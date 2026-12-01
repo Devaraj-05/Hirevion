@@ -36,7 +36,8 @@ APPLICATION_STAGES = (
     "interview",
     "interviewed",
 )
-APPLICATION_SOURCES = ("upload",)
+# "ats": imported by an integration (D6-2, ADR-0064).
+APPLICATION_SOURCES = ("upload", "ats")
 # PRD §72's nine hiring statuses, in the order the pipeline shows them. The screening `stage`
 # says how far the resume got; this says where the hiring stands (SP-17, ADR-0023).
 HIRING_STATUSES = (

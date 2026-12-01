@@ -51,3 +51,9 @@ class TooLarge(AccessError):
     """More than the operation accepts (a workspace snapshot over its limit, ...)."""
 
     status = 413
+
+
+class Unavailable(AccessError):
+    """Can't be done in this deployment now (a missing key, an unreachable service, ...)."""
+
+    status = 503

@@ -26,6 +26,7 @@ from hirevion_api import (
     dashboard,
     governance,
     health,
+    integrations,
     platform_admin,
     proctoring_admin,
     public_api,
@@ -91,6 +92,7 @@ from hirevion_core.identity.breach import (
 )
 from hirevion_core.identity.passwords import PasswordPolicy
 from hirevion_core.identity.settings import IdentitySettings, load_identity_settings
+from hirevion_core.integrations.crypto import IntegrationSettings
 from hirevion_core.interview_session.media import MediaControl, build_media
 from hirevion_core.mail.runner import run_workers
 from hirevion_core.ratelimit import RateRule
@@ -195,6 +197,9 @@ def create_app(
     app.state.storage = storage
     app.state.ai = ai
     app.state.identity = identity_settings
+    # ATS integrations (ADR-0064): the credentials key, and a transport tests can replace.
+    app.state.integrations = IntegrationSettings()
+    app.state.integration_transport = None
     # What the middleware enforces, for Platform → Security (ADR-0061).
     app.state.api_settings = settings
     app.state.media = media
@@ -235,6 +240,7 @@ def create_app(
     app.include_router(platform_admin.router)
     app.include_router(api_keys.router)
     app.include_router(public_api.router)
+    app.include_router(integrations.router)
     app.include_router(candidate_auth_router)
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)

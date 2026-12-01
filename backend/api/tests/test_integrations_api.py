@@ -1,0 +1,272 @@
+"""ATS integrations over HTTP (D6-2 SP-20; ADR-0064): credentials sealed and never shown; a sync
+pulls jobs and candidates once (a second run creates nothing), pushes results once per
+evaluation, and records failures instead of raising them."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from hirevion_core.ids import uuid7
+from hirevion_core.integrations.crypto import IntegrationSettings
+
+pytestmark = pytest.mark.db
+
+CONFIG: dict[str, Any] = {
+    "base_url": "https://ats.example.test/api",
+    "auth": {"scheme": "bearer"},
+    "jobs": {
+        "path": "/jobs",
+        "items": "/jobs",
+        "fields": {"external_id": "/id", "title": "/title"},
+    },
+    "candidates": {
+        "path": "/jobs/{job_id}/apps",
+        "items": "/apps",
+        "fields": {
+            "application_external_id": "/id",
+            "external_id": "/person/id",
+            "name": "/person/name",
+            "email": "/person/email",
+        },
+    },
+    "results": {"path": "/apps/{application_id}/result", "fields": {"score": "overall_score"}},
+}
+
+
+class MockAts:
+    def __init__(self) -> None:
+        self.pushed: list[dict[str, Any]] = []
+        self.fail = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.fail:
+            return httpx.Response(503)
+        if request.headers.get("authorization") != "Bearer tok":
+            return httpx.Response(401)
+        if request.url.path == "/api/jobs":
+            return httpx.Response(200, json={"jobs": [{"id": "J1", "title": "Data Engineer"}]})
+        if request.url.path == "/api/jobs/J1/apps":
+            person = {"id": "P1", "name": "Ravi Kumar", "email": "ravi@example.test"}
+            return httpx.Response(200, json={"apps": [{"id": "A1", "person": person}]})
+        if request.method == "POST" and request.url.path == "/api/apps/A1/result":
+            self.pushed.append(json.loads(request.content))
+            return httpx.Response(201)
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def ats(api: FastAPI) -> MockAts:
+    mock = MockAts()
+    key = base64.b64encode(os.urandom(32)).decode()
+    api.state.integrations = IntegrationSettings(integrations_key=key)  # type: ignore[call-arg]
+    api.state.integration_transport = httpx.MockTransport(mock)
+    return mock
+
+
+@pytest.fixture
+async def org(make_organization) -> UUID:  # type: ignore[no-untyped-def]
+    return await make_organization("Acme")
+
+
+@pytest.fixture
+async def admin(signed_in, make_user, org: UUID) -> AsyncClient:  # type: ignore[no-untyped-def]
+    return await signed_in(org, await make_user(org, roles=["org_admin"]))  # type: ignore[no-any-return]
+
+
+async def connect(admin: AsyncClient) -> dict[str, Any]:
+    created = await admin.post(
+        "/api/v1/organization/integrations",
+        json={
+            "provider": "custom_rest",
+            "name": "Our ATS",
+            "config": CONFIG,
+            "secrets": {"token": "tok"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    body: dict[str, Any] = created.json()
+    return body
+
+
+async def count(engine: AsyncEngine, sql: str, **params: object) -> int:
+    async with engine.connect() as conn:
+        return int(await conn.scalar(text(sql), params) or 0)
+
+
+async def test_credentials_are_sealed_never_shown_and_creation_is_audited(
+    admin: AsyncClient, ats: MockAts, admin_engine: AsyncEngine, org: UUID
+) -> None:
+    created = await connect(admin)
+    assert created["has_secrets"] is True and "tok" not in json.dumps(created)
+    async with admin_engine.connect() as conn:
+        sealed = await conn.scalar(
+            text("SELECT sealed_secrets FROM integrations WHERE id = :id"), {"id": created["id"]}
+        )
+    assert b"tok" not in bytes(sealed)
+    assert (
+        await count(
+            admin_engine,
+            "SELECT count(*) FROM audit_logs WHERE organization_id = :org "
+            "AND action = 'integration.created'",
+            org=org,
+        )
+        == 1
+    )
+    listed = (await admin.get("/api/v1/organization/integrations")).json()
+    assert "tok" not in json.dumps(listed)
+
+
+async def test_a_sync_imports_once_and_pushes_each_result_once(
+    admin: AsyncClient,
+    ats: MockAts,
+    admin_engine: AsyncEngine,
+    org: UUID,
+    make_hiring,  # type: ignore[no-untyped-def]
+) -> None:
+    template = (await make_hiring(org)).template_id  # an interview template to interview from
+    integration = await connect(admin)
+    sync = f"/api/v1/organization/integrations/{integration['id']}/sync"
+    first = (await admin.post(sync)).json()
+    assert first["status"] == "succeeded", first
+    assert first["counts"] == {
+        "jobs_created": 1,
+        "candidates_created": 1,
+        "applications_created": 1,
+    }
+    second = (await admin.post(sync)).json()
+    assert second["status"] == "succeeded" and second["counts"] == {}
+    assert (
+        await count(
+            admin_engine,
+            "SELECT count(*) FROM jobs WHERE organization_id = :o AND title = 'Data Engineer' "
+            "AND status = 'draft'",
+            o=org,
+        )
+        == 1
+    )
+    assert (
+        await count(
+            admin_engine,
+            "SELECT count(*) FROM applications WHERE organization_id = :o AND source = 'ats' "
+            "AND stage = 'uploaded'",
+            o=org,
+        )
+        == 1
+    )
+    async with admin_engine.begin() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT a.id, a.candidate_id, a.job_id FROM applications a "
+                    "WHERE a.organization_id = :o AND a.source = 'ats'"
+                ),
+                {"o": org},
+            )
+        ).one()
+        interview = uuid7()
+        now = datetime.now(UTC)
+        await conn.execute(
+            text(
+                "INSERT INTO interviews (id, organization_id, number, application_id, "
+                "candidate_id, job_id, template_id, template_version, status, starts_at, "
+                "expires_at, "
+                "duration_minutes, completed_at) VALUES (:id, :o, 1, :app, :cand, :job, :t, 1, "
+                "'completed', :s, :e, 30, :s)"
+            ),
+            {
+                "id": interview,
+                "o": org,
+                "app": row.id,
+                "cand": row.candidate_id,
+                "job": row.job_id,
+                "t": template,
+                "s": now - timedelta(hours=1),
+                "e": now + timedelta(days=1),
+            },
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO evaluations (id, organization_id, interview_id, sequence, "
+                "prompt_version, rubric_version, evaluation_version, status, overall_score, "
+                "completed_at) VALUES (:id, :o, :iv, 1, 'p', 'r', 'e', 'ready', 6.5, now())"
+            ),
+            {"id": uuid7(), "o": org, "iv": interview},
+        )
+    third = (await admin.post(sync)).json()
+    assert third["counts"] == {"results_pushed": 1}
+    assert ats.pushed == [{"score": 6.5}]
+    fourth = (await admin.post(sync)).json()
+    assert fourth["counts"] == {} and len(ats.pushed) == 1
+
+
+async def test_a_failing_ats_is_recorded_not_raised(
+    admin: AsyncClient, ats: MockAts, org: UUID
+) -> None:
+    integration = await connect(admin)
+    ats.fail = True
+    run = (await admin.post(f"/api/v1/organization/integrations/{integration['id']}/sync")).json()
+    assert run["status"] == "failed" and "503" in run["error"]
+    listed = (await admin.get("/api/v1/organization/integrations")).json()
+    assert "503" in listed[0]["last_error"]
+    runs = (await admin.get(f"/api/v1/organization/integrations/{integration['id']}/runs")).json()
+    assert [r["status"] for r in runs] == ["failed"]
+
+
+async def test_bad_mappings_and_a_missing_key_are_refused(
+    admin: AsyncClient, api: FastAPI, ats: MockAts
+) -> None:
+    bad = await admin.post(
+        "/api/v1/organization/integrations",
+        json={
+            "provider": "custom_rest",
+            "name": "x",
+            "config": {"base_url": "https://a.test"},
+            "secrets": {"token": "t"},
+        },
+    )
+    assert bad.status_code == 422
+    no_secret = await admin.post(
+        "/api/v1/organization/integrations",
+        json={"provider": "custom_rest", "name": "x", "config": CONFIG, "secrets": {}},
+    )
+    assert no_secret.status_code == 422
+    api.state.integrations = IntegrationSettings(integrations_key="")  # type: ignore[call-arg]
+    missing = await admin.post(
+        "/api/v1/organization/integrations",
+        json={"provider": "custom_rest", "name": "x", "config": CONFIG, "secrets": {"token": "t"}},
+    )
+    assert missing.status_code == 503 and missing.json()["code"] == "integrations-key-missing"
+
+
+async def test_switching_off_stops_syncs_and_removing_keeps_imported_records(
+    admin: AsyncClient, ats: MockAts, admin_engine: AsyncEngine, org: UUID
+) -> None:
+    integration = await connect(admin)
+    path = f"/api/v1/organization/integrations/{integration['id']}"
+    await admin.post(f"{path}/sync")
+    off = await admin.patch(path, json={"enabled": False})
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    assert (await admin.post(f"{path}/sync")).status_code == 422
+    assert (await admin.delete(path)).status_code == 204
+    assert (
+        await count(admin_engine, "SELECT count(*) FROM jobs WHERE organization_id = :o", o=org)
+        == 1
+    )
+    assert (
+        await count(
+            admin_engine, "SELECT count(*) FROM integration_links WHERE organization_id = :o", o=org
+        )
+        == 0
+    )

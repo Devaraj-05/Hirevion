@@ -21,6 +21,7 @@ from hirevion_core.models.evaluation import Evaluation, HumanScore, QuestionEval
 from hirevion_core.models.feature_flag import FeatureFlag
 from hirevion_core.models.governance import LegalHold
 from hirevion_core.models.idempotency_key import IdempotencyKey
+from hirevion_core.models.integration import Integration, IntegrationLink, IntegrationRun
 from hirevion_core.models.interview import (
     Interview,
     InterviewEvent,
@@ -110,6 +111,9 @@ __all__ = [
     "HiringInput",
     "HumanScore",
     "IdempotencyKey",
+    "Integration",
+    "IntegrationLink",
+    "IntegrationRun",
     "Interview",
     "InterviewAnswer",
     "InterviewEvent",

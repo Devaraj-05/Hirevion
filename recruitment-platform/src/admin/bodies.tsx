@@ -7,6 +7,7 @@ import { ApiKeysPanel } from "@/admin/api-keys/api-keys-panel";
 import { AuditLogPanel } from "@/admin/audit/audit-log-panel";
 import { BrandingPanel } from "@/admin/branding/branding-panel";
 import { AdminDevNotice } from "@/admin/dev-notice";
+import { IntegrationsPanel } from "@/admin/integrations/integrations-panel";
 import { InterviewDefaultsCard } from "@/interviews/defaults-card";
 import type { PageBodyProps } from "@/page/bodies";
 import { PlatformAiPanel } from "@/platform/ai/platform-ai-panel";
@@ -28,6 +29,11 @@ import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
+
+/** The organisation's ATS integrations (D6-2 SP-20). */
+export async function IntegrationsBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <IntegrationsPanel />;
+}
 
 /** The organisation's API keys (D6-1 SP-20). */
 export async function ApiKeysBody({ session }: PageBodyProps) {

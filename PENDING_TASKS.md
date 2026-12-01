@@ -269,7 +269,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [ ] **D6 SP-20 ATS integrations and public API.** Depends on: A5 (the outbound webhook adapter was skipped with A4). See MASTER §14 SP-20.
   - Exit: as in MASTER §14 SP-20.
   - [x] D6-1 (ADR-0063): the public API (read-only jobs, applications, interviews, results) with scoped, hashed organisation keys, rate limits and published docs; Administration → API keys. Done 2026-12-01.
-  - [ ] D6-2: the provider-neutral ATS adapter interface, the idempotent sync with external-id mapping, the custom REST adapter (outbound, field mapping), the lint rule keeping provider code in the adapters, Administration → Integrations.
+  - [x] D6-2 (ADR-0064): the provider-neutral ATS adapter interface, the idempotent sync with external-id mapping, the custom REST adapter (field mapping, SSRF-safe), the boundary lint rule, Administration → Integrations. Done 2026-12-01.
   - [ ] D6-3: the Greenhouse, Lever, Workday, SAP SuccessFactors, Oracle Recruiting and iCIMS adapters, each against its documented API with contract tests on local mocks.
 - [ ] **D7 SP-23 Automated hardening.** Depends on: everything above. See MASTER §14 SP-23.
   - Exit: the §107 golden-path test passes on the mock (with C's simulator); every CI gate is green; the §105 checklist status is recorded.
