@@ -70,12 +70,17 @@ class HttpClient:
         return f"{self._base}{path}"
 
     async def _send(
-        self, method: str, path: str, headers: dict[str, str], body: Any = None
+        self,
+        method: str,
+        path: str,
+        headers: dict[str, str],
+        body: Any = None,
+        form: dict[str, str] | None = None,
     ) -> bytes:
         """One call; a 429 is retried after the ATS's `Retry-After` (at most 10 s, 3 times)."""
         for attempt in range(RATE_RETRIES + 1):
             try:
-                return await self._send_once(method, path, headers, body)
+                return await self._send_once(method, path, headers, body, form)
             except _RateLimited as limited:
                 if attempt == RATE_RETRIES:
                     raise AdapterError(f"{method} {path}: the ATS kept answering 429") from None
@@ -83,11 +88,16 @@ class HttpClient:
         raise AssertionError("unreachable")
 
     async def _send_once(
-        self, method: str, path: str, headers: dict[str, str], body: Any = None
+        self,
+        method: str,
+        path: str,
+        headers: dict[str, str],
+        body: Any = None,
+        form: dict[str, str] | None = None,
     ) -> bytes:
         try:
             async with self._client.stream(
-                method, self._url(path), headers=headers, json=body
+                method, self._url(path), headers=headers, json=body, data=form
             ) as response:
                 if response.is_redirect:
                     raise AdapterError(
@@ -118,6 +128,24 @@ class HttpClient:
             return json.loads(content)
         except ValueError as error:
             raise AdapterError(f"GET {path}: the answer isn't JSON") from error
+
+    async def post_json(self, path: str, body: Any, headers: dict[str, str]) -> Any:
+        """A POST whose answer is JSON (search APIs)."""
+        content = await self._send(
+            "POST", path, {**headers, "Content-Type": "application/json"}, body
+        )
+        try:
+            return json.loads(content)
+        except ValueError as error:
+            raise AdapterError(f"POST {path}: the answer isn't JSON") from error
+
+    async def post_form(self, path: str, form: dict[str, str], headers: dict[str, str]) -> Any:
+        """A form POST whose answer is JSON (OAuth token endpoints)."""
+        content = await self._send("POST", path, headers, form=form)
+        try:
+            return json.loads(content)
+        except ValueError as error:
+            raise AdapterError(f"POST {path}: the answer isn't JSON") from error
 
     async def send_json(self, method: str, path: str, body: Any, headers: dict[str, str]) -> None:
         await self._send(method, path, {**headers, "Content-Type": "application/json"}, body)

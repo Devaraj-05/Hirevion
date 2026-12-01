@@ -119,6 +119,27 @@ describe("vendorBody", () => {
   });
 });
 
+describe("vendorBody for Workday", () => {
+  it("sends the tenant and the OAuth client with its refresh token", () => {
+    const body = vendorBody("workday", VENDORS.workday as Vendor, {
+      name: "Workday",
+      baseUrl: "https://wd5.example.test",
+      writeAs: "",
+      writeBack: false,
+      token: "cid",
+      password: "secret",
+      refresh: "rt",
+      extra: " acme_tenant ",
+    });
+    expect(body.config).toEqual({ base_url: "https://wd5.example.test", tenant: "acme_tenant" });
+    expect(body.secrets).toEqual({
+      client_id: "cid",
+      client_secret: "secret",
+      refresh_token: "rt",
+    });
+  });
+});
+
 describe("parseMapping", () => {
   it("accepts an object and names what's wrong otherwise", () => {
     expect(parseMapping('{"jobs": {}}')).toEqual({ jobs: {} });

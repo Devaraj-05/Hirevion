@@ -12,9 +12,11 @@ import httpx
 from hirevion_core.integrations.adapters import (
     custom_rest,
     greenhouse,
+    icims,
     lever,
     oracle,
     successfactors,
+    workday,
 )
 from hirevion_core.integrations.adapters.http import HttpClient
 from hirevion_core.integrations.model import AdapterError, AtsAdapter
@@ -37,6 +39,8 @@ PROVIDERS: dict[str, tuple[Validator, Factory, tuple[str, ...]]] = {
         successfactors.SECRETS,
     ),
     oracle.PROVIDER: (oracle.validate_config, oracle.OracleRecruitingAdapter, oracle.SECRETS),
+    workday.PROVIDER: (workday.validate_config, workday.WorkdayAdapter, workday.SECRETS),
+    icims.PROVIDER: (icims.validate_config, icims.IcimsAdapter, icims.SECRETS),
 }
 
 

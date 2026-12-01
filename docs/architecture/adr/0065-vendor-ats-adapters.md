@@ -1,6 +1,6 @@
 # ADR-0065: Vendor ATS adapters
 
-- **Status:** Accepted (Greenhouse and Lever, D6-3a; SuccessFactors and Oracle, D6-3b; Workday and iCIMS follow in D6-3c)
+- **Status:** Accepted (Greenhouse and Lever, D6-3a; SuccessFactors and Oracle, D6-3b; Workday and iCIMS, D6-3c)
 - **Date:** 2026-12-01
 - **Sub-project:** D6-3 (SP-20: ATS integrations and public API)
 - **Request:** the product owner, 2026-12-01: "continue with D6-2 then D6-3 and D7".
@@ -39,6 +39,18 @@
   - **Candidates:** `recruitingJobApplications?q=RequisitionId=`. A non-numeric id is quoted into the filter.
   - **Renaming:** tenants rename and extend these, so every resource and field name can be renamed (letters, digits and `_` only).
   - **Results:** not written back until a write endpoint is certified.
+- **Workday** (REST API, `https://{host}/ccx/api/recruiting/v4/{tenant}`):
+  - **Auth:** an API client's refresh token is exchanged once per run at `/ccx/oauth2/{tenant}/token` (HTTP Basic with the client id and secret) for a bearer token.
+  - **Collections:** `{total, data}`, paged with `limit` and `offset`.
+  - **Jobs and candidates:** requisitions (title, primary location, a closed, filled or frozen status) and their applications with the candidate.
+  - **Renaming:** the resource names depend on the tenant's REST directory, so they can be renamed (letters, digits and `_`).
+  - **Results:** not written back until certified.
+- **iCIMS** (`https://api.icims.com/customers/{customerId}`):
+  - **Auth:** HTTP Basic with an integration user.
+  - **Search API:** `POST /search/{profile}` with filters, at most 1,000 ids per call; each next page asks for ids greater than the last.
+  - **Jobs:** each read with `fields=jobtitle,joblocation,folder`; a "Closed" folder means closed.
+  - **Candidates:** applicant workflows filtered by job, then each workflow's person. iCIMS has no bulk read, so they are read one by one, with 429s retried.
+  - **Results:** not written back until certified.
 - **A result an adapter didn't write** (no user named yet) isn't marked as pushed, so it goes out once a user is named.
 - **Rate limits:** an ATS answering 429 is retried after its `Retry-After` (at most 10 s, three times).
 - **Settings are checked when saved:** the base URL's shape, Greenhouse's numeric user id, and renamed field names (letters, digits and `_`). Ids are checked as ASCII digits wherever they become numbers.

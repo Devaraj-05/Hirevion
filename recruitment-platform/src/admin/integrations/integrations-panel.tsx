@@ -71,8 +71,10 @@ export const integrationsApi = {
 /** The vendors with an adapter of their own (ADR-0065): their secret, and the setting that names
  * the vendor user results are written as (without it, results aren't written back). */
 export interface Vendor {
-  /** One API key, or a user name and password. */
-  login: "api_key" | "user_password";
+  /** One API key, a user name and password, or an OAuth client with a refresh token. */
+  login: "api_key" | "user_password" | "oauth_refresh";
+  /** A required setting of the vendor's own (Workday's tenant, iCIMS's customer id). */
+  extra?: "tenant" | "customer_id";
   /** The setting naming the vendor user results are written as, if the vendor has one. */
   writeAs?: string;
   /** Whether results are written back by a switch (`write_back`). */
@@ -86,6 +88,8 @@ export const VENDORS: Record<string, Vendor> = {
   lever: { login: "api_key", writeAs: "perform_as" },
   successfactors: { login: "user_password", writeBack: true, baseRequired: true },
   oracle_recruiting: { login: "user_password", baseRequired: true },
+  workday: { login: "oauth_refresh", baseRequired: true, extra: "tenant" },
+  icims: { login: "user_password", extra: "customer_id" },
 };
 
 /** The request a vendor's form makes. */
@@ -99,6 +103,8 @@ export function vendorBody(
     writeBack: boolean;
     token: string;
     password: string;
+    refresh?: string;
+    extra?: string;
   },
 ) {
   return {
@@ -108,11 +114,18 @@ export function vendorBody(
       ...(form.baseUrl.trim() ? { base_url: form.baseUrl.trim() } : {}),
       ...(vendor.writeAs && form.writeAs.trim() ? { [vendor.writeAs]: form.writeAs.trim() } : {}),
       ...(vendor.writeBack ? { write_back: form.writeBack } : {}),
+      ...(vendor.extra ? { [vendor.extra]: (form.extra ?? "").trim() } : {}),
     },
     secrets:
       vendor.login === "api_key"
         ? { api_key: form.token }
-        : { username: form.token, password: form.password },
+        : vendor.login === "oauth_refresh"
+          ? {
+              client_id: form.token,
+              client_secret: form.password,
+              refresh_token: form.refresh ?? "",
+            }
+          : { username: form.token, password: form.password },
   };
 }
 
@@ -309,6 +322,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const [writeAs, setWriteAs] = useState("");
   const [writeBack, setWriteBack] = useState(false);
   const [password, setPassword] = useState("");
+  const [refresh, setRefresh] = useState("");
+  const [extra, setExtra] = useState("");
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [scheme, setScheme] = useState("bearer");
@@ -321,7 +336,16 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
       withStepUp(() =>
         integrationsApi.create(
           vendor
-            ? vendorBody(provider, vendor, { name, baseUrl, writeAs, writeBack, token, password })
+            ? vendorBody(provider, vendor, {
+                name,
+                baseUrl,
+                writeAs,
+                writeBack,
+                token,
+                password,
+                refresh,
+                extra,
+              })
             : {
                 provider,
                 name: name.trim(),
@@ -346,7 +370,9 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
     (vendor
       ? (vendor.baseRequired ? baseUrl.trim() !== "" : true) &&
         (baseUrl.trim() === "" || baseUrl.trim().startsWith("https://")) &&
-        (vendor.login === "api_key" || password !== "")
+        (vendor.login === "api_key" || password !== "") &&
+        (vendor.login !== "oauth_refresh" || refresh !== "") &&
+        (!vendor.extra || extra.trim() !== "")
       : baseUrl.trim().startsWith("https://") &&
         typeof parsed !== "string" &&
         (scheme === "bearer" || header.trim() !== ""));
@@ -383,6 +409,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
                 { value: "lever", label: t("providers.lever") },
                 { value: "successfactors", label: t("providers.successfactors") },
                 { value: "oracle_recruiting", label: t("providers.oracle_recruiting") },
+                { value: "workday", label: t("providers.workday") },
+                { value: "icims", label: t("providers.icims") },
               ]}
             />,
           )}
@@ -406,6 +434,17 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               onChange={(e) => setBaseUrl(e.target.value)}
             />,
           )}
+          {vendor?.extra
+            ? field(
+                "extra",
+                t(`extra.${vendor.extra}`),
+                <Input
+                  id={`${id}-extra`}
+                  value={extra}
+                  onChange={(e) => setExtra(e.target.value)}
+                />,
+              )
+            : null}
           {vendor?.writeBack ? (
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -455,25 +494,44 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             : null}
           {field(
             "token",
-            vendor?.login === "user_password" ? t("username") : vendor ? t("apiKey") : t("token"),
+            vendor?.login === "oauth_refresh"
+              ? t("clientId")
+              : vendor?.login === "user_password"
+                ? t("username")
+                : vendor
+                  ? t("apiKey")
+                  : t("token"),
             <Input
               id={`${id}-token`}
-              type={vendor?.login === "user_password" ? "text" : "password"}
+              type={vendor && vendor.login !== "api_key" ? "text" : "password"}
               autoComplete="off"
               value={token}
               onChange={(e) => setToken(e.target.value)}
             />,
           )}
-          {vendor?.login === "user_password"
+          {vendor && vendor.login !== "api_key"
             ? field(
                 "password",
-                t("password"),
+                vendor.login === "oauth_refresh" ? t("clientSecret") : t("password"),
                 <Input
                   id={`${id}-password`}
                   type="password"
                   autoComplete="off"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                />,
+              )
+            : null}
+          {vendor?.login === "oauth_refresh"
+            ? field(
+                "refresh",
+                t("refreshToken"),
+                <Input
+                  id={`${id}-refresh`}
+                  type="password"
+                  autoComplete="off"
+                  value={refresh}
+                  onChange={(e) => setRefresh(e.target.value)}
                 />,
               )
             : null}
