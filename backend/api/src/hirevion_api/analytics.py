@@ -4,8 +4,6 @@ figures under the dashboard's seven filters, and each table as CSV. Definitions:
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -16,6 +14,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
+from hirevion_api.csv_export import csv_response
 from hirevion_api.interviews.assigned_schemas import InterviewStatus
 from hirevion_api.problems import ProblemError
 from hirevion_api.review.schemas import HiringStatus
@@ -274,13 +273,6 @@ def _rows(table: str, result: Analytics) -> tuple[list[str], list[list[Any]]]:
     ]
 
 
-def _safe(value: Any) -> Any:
-    """A cell a spreadsheet won't run as a formula (CSV injection, OWASP)."""
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
-        return "'" + value
-    return value
-
-
 @router.get("/analytics/export", response_class=Response)
 async def export_analytics(
     request: Request,
@@ -322,12 +314,4 @@ async def export_analytics(
             details={"table": table},
         )
     header, rows = _rows(table, result)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(header)
-    writer.writerows([[_safe(cell) for cell in row] for row in rows])
-    return Response(
-        buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="analytics-{table}.csv"'},
-    )
+    return csv_response(f"analytics-{table}.csv", header, rows)

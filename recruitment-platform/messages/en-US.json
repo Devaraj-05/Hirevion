@@ -1258,6 +1258,43 @@
       "ofLimit": "{used} of {limit}",
       "meterLabel": "{percent}% of the limit used",
       "lastMonth": "Last month: {used}"
+    },
+    "audit": {
+      "filters": {
+        "action": "Action (or a prefix like screening.)",
+        "actor": "Actor ID",
+        "resourceType": "Resource type",
+        "resourceId": "Resource ID",
+        "from": "From",
+        "to": "To"
+      },
+      "apply": "Apply filters",
+      "clear": "Clear",
+      "export": "Export CSV",
+      "exportHint": "Choose From and To (a year at most) to export.",
+      "verify": "Check the chain",
+      "intact": "Intact: {count} entries checked",
+      "broken": "Changed at entry {seq}: the log after it can't be trusted",
+      "emptyTitle": "No entries",
+      "emptyHint": "Nothing matches these filters.",
+      "caption": "Audit log, newest first",
+      "columns": {
+        "when": "When",
+        "who": "Who",
+        "action": "Action",
+        "resource": "Resource",
+        "details": "Details"
+      },
+      "actors": {
+        "platform": "Platform",
+        "candidate": "Candidate",
+        "system": "System",
+        "unknown": "Unknown user"
+      },
+      "resource": "{type} {id}",
+      "show": "Entry {seq}",
+      "whose": "Whose log",
+      "platformLog": "The platform's own"
     }
   },
   "platform": {

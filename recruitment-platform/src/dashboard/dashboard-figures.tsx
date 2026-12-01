@@ -11,7 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A `YYYY-MM-DD` filter as the instant its day starts in the reader's time zone, or undefined
  * for anything that isn't a real date (an edited or mistyped link). */
-function dayStart(value: string, addDays = 0): string | undefined {
+export function dayStart(value: string, addDays = 0): string | undefined {
   if (!DATE.test(value)) return undefined;
   const day = new Date(`${value}T00:00:00`);
   if (Number.isNaN(day.getTime())) return undefined;
