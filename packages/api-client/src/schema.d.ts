@@ -10722,6 +10722,8 @@ export interface components {
             length: number;
             /** Name */
             name: string;
+            /** Newest At */
+            newest_at?: string | null;
         };
         /** Submission */
         Submission: {

@@ -22,7 +22,15 @@ const TONES: Record<HealthState, BadgeTone> = {
   degraded: "warning",
   down: "danger",
 };
-const KNOWN_CHECKS = ["database", "valkey", "storage", "outbox", "ai", "dead_letters"] as const;
+const KNOWN_CHECKS = [
+  "database",
+  "valkey",
+  "storage",
+  "outbox",
+  "ai",
+  "dead_letters",
+  "streams",
+] as const;
 const REFRESH_MS = 30_000;
 
 /** Platform → Health (D5-4c SP-22; ADR-0061): each service's state now, refreshed every 30 s;

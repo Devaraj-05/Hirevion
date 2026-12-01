@@ -193,6 +193,8 @@ def create_app(
     app.state.storage = storage
     app.state.ai = ai
     app.state.identity = identity_settings
+    # What the middleware enforces, for Platform → Security (ADR-0061).
+    app.state.api_settings = settings
     app.state.media = media
     app.state.pdf_renderer = pdf or PlaywrightPdfRenderer()
     app.state.allowed_origins = settings.origins

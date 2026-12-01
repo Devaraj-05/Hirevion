@@ -21,7 +21,8 @@
     - Degraded after a minute, or when any event has been retried more than five times.
     - Down after ten minutes.
   - **AI calls in the last hour:** degraded when at least 10 calls were made and a fifth or more of them failed.
-  - **Event streams and dead letters:** the length of each. Any dead letter makes the page degraded.
+  - **Event streams and dead letters:** the length of each, and the newest entry's time. A dead letter from the last 24 hours makes the page degraded; older ones are listed as history. Listing is under the same 2-second limit as every probe.
+  - **Why a probe failed** (timed out, or the error's type) is shown and the error is logged, never sent.
   - **Organisations** by status.
   - **The overall state** is the worst one.
   - **Cross-tenant counts** come from the definer function `platform_health()` (migration 0030). It returns aggregates only, never a tenant's rows.
@@ -38,4 +39,5 @@
 
 - The super admin sees at a glance whether mail, documents and evaluations are flowing, and where they're stuck.
 - **Alerts aren't sent from here.** The §96 dashboards and alerts belong to SP-23 (Grafana is already in the local stack). This page is for a person looking.
-- **Changing a security setting** is a deployment change, and the deployment's history records it.
+- **Changing a security setting** is a deployment change, and the deployment's history records it. The page reads the settings the running app enforces (kept on its state), not the environment again.
+- **The details are English text from the server.** Structured codes for them belong with the language packs (D5-4d).

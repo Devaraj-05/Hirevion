@@ -11,9 +11,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import Request
@@ -24,10 +25,11 @@ from sqlalchemy import text
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import get_db
 from hirevion_api.routing import api_router
-from hirevion_api.settings import load_api_settings
+from hirevion_api.settings import ApiSettings
 from hirevion_core.candidate_access.tokens import CandidateAuthSettings
 from hirevion_core.identity.settings import IdentitySettings
 
+log = logging.getLogger(__name__)
 router = api_router(tags=["platform"])
 
 ViewsHealth = Annotated[Principal, requires("platform.health.view")]
@@ -40,6 +42,8 @@ OUTBOX_SLOW_SECONDS = 60
 OUTBOX_STALLED_SECONDS = 600
 AI_MIN_CALLS = 10
 AI_FAILURE_SHARE = 0.2
+# A dead letter keeps the page degraded for a day; after that it's history (still listed).
+DEAD_RECENT = timedelta(hours=24)
 
 
 class Check(BaseModel):
@@ -52,6 +56,7 @@ class Check(BaseModel):
 class Stream(BaseModel):
     name: str
     length: int
+    newest_at: datetime | None = None
 
 
 class Health(BaseModel):
@@ -73,22 +78,55 @@ class SecurityGroup(BaseModel):
     settings: list[Setting]
 
 
-async def _timed(probe: Callable[[], Awaitable[None]]) -> tuple[bool, int]:
+async def _timed(name: str, probe: Callable[[], Awaitable[None]]) -> tuple[str | None, int]:
+    """None when the probe passed, else why it didn't ("timed out", or the error's type); the
+    error itself is logged, never sent."""
     started = time.perf_counter()
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
             await probe()
-    except Exception:
-        return False, round((time.perf_counter() - started) * 1000)
-    return True, round((time.perf_counter() - started) * 1000)
+    except TimeoutError:
+        log.warning("Health check %s timed out", name)
+        return "timed out", round((time.perf_counter() - started) * 1000)
+    except Exception as error:
+        log.warning("Health check %s failed", name, exc_info=True)
+        return f"failed ({type(error).__name__})", round((time.perf_counter() - started) * 1000)
+    return None, round((time.perf_counter() - started) * 1000)
 
 
-async def _stream_lengths(redis: Redis, pattern: str) -> list[Stream]:
+def _entry_time(entry_id: object) -> datetime | None:
+    """A stream entry id is `<milliseconds>-<sequence>`."""
+    text_id = entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
+    millis = text_id.split("-", 1)[0]
+    return datetime.fromtimestamp(int(millis) / 1000, UTC) if millis.isdigit() else None
+
+
+async def _streams(redis: Redis, pattern: str) -> list[Stream]:
+    """Every stream matching `pattern`, its length and newest entry's time."""
     streams: list[Stream] = []
-    async for key in redis.scan_iter(match=pattern, count=200, _type="stream"):
+    async for key in redis.scan_iter(match=pattern, count=1000, _type="stream"):
         name = key.decode() if isinstance(key, bytes) else str(key)
-        streams.append(Stream(name=name, length=int(await redis.xlen(name))))
+        newest = await redis.xrevrange(name, count=1)
+        streams.append(
+            Stream(
+                name=name,
+                length=int(await redis.xlen(name)),
+                newest_at=_entry_time(newest[0][0]) if newest else None,
+            )
+        )
     return sorted(streams, key=lambda stream: stream.name)
+
+
+def dead_letter_check(dead: list[Stream], now: datetime) -> Check | None:
+    """Degraded while an event gave up in the last day; older ones are history, still listed."""
+    recent = [s for s in dead if s.newest_at is not None and now - s.newest_at < DEAD_RECENT]
+    if not recent:
+        return None
+    return Check(
+        name="dead_letters",
+        state="degraded",
+        detail=f"events gave up in the last 24 hours on {', '.join(s.name for s in recent)}",
+    )
 
 
 def worst(states: list[State]) -> State:
@@ -136,19 +174,19 @@ async def get_platform_health(request: Request, principal: ViewsHealth) -> Healt
     async def valkey() -> None:
         await redis.ping()
 
-    db_ok, db_ms = await _timed(database)
-    vk_ok, vk_ms = await _timed(valkey)
+    db_error, db_ms = await _timed("database", database)
+    vk_error, vk_ms = await _timed("valkey", valkey)
     checks = [
         Check(
             name="database",
-            state="ok" if db_ok else "down",
-            detail="answering" if db_ok else "not answering",
+            state="down" if db_error else "ok",
+            detail=db_error or "answering",
             latency_ms=db_ms,
         ),
         Check(
             name="valkey",
-            state="ok" if vk_ok else "down",
-            detail="answering" if vk_ok else "not answering",
+            state="down" if vk_error else "ok",
+            detail=vk_error or "answering",
             latency_ms=vk_ms,
         ),
         Check(
@@ -159,18 +197,18 @@ async def get_platform_health(request: Request, principal: ViewsHealth) -> Healt
     ]
     streams: list[Stream] = []
     dead: list[Stream] = []
-    if vk_ok:
-        streams = await _stream_lengths(redis, "hv:events:*")
-        dead = await _stream_lengths(redis, "hv:dead:*")
-        if any(stream.length for stream in dead):
-            checks.append(
-                Check(
-                    name="dead_letters",
-                    state="degraded",
-                    detail=f"{sum(s.length for s in dead)} events gave up after their retries",
-                )
-            )
-    if db_ok:
+    if not vk_error:
+
+        async def listed() -> None:
+            streams.extend(await _streams(redis, "hv:events:*"))
+            dead.extend(await _streams(redis, "hv:dead:*"))
+
+        list_error, _ = await _timed("streams", listed)
+        if list_error:
+            checks.append(Check(name="streams", state="degraded", detail=f"listing {list_error}"))
+        elif (late := dead_letter_check(dead, datetime.now(UTC))) is not None:
+            checks.append(late)
+    if not db_error:
         checks.extend(judge(figures))
     return Health(
         checked_at=datetime.now(UTC),
@@ -231,7 +269,7 @@ async def get_platform_security(
     request: Request, principal: ManagesSecurity
 ) -> list[SecurityGroup]:
     """What this deployment enforces; set in its environment, so read-only here."""
-    api = load_api_settings()
+    api: ApiSettings = request.app.state.api_settings
     return security_groups(
         request.app.state.identity,
         request.app.state.candidate_auth,
@@ -239,5 +277,6 @@ async def get_platform_security(
             "rate_limit_per_ip": f"{api.ip_rate_limit} per {api.ip_rate_window_seconds} s",
             "max_body_bytes": api.max_body_bytes,
             "max_upload_bytes": api.max_upload_bytes,
+            "max_archive_upload_bytes": api.max_archive_upload_bytes,
         },
     )

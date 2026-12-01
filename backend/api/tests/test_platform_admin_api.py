@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -10,9 +11,12 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from hirevion_api.platform_admin import judge, worst
+from hirevion_api.platform_admin import Stream, dead_letter_check, judge, worst
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.ids import uuid7
+
+# A stream of this test's own, so a real dead-letter stream is never touched.
+DEAD = f"hv:dead:test-{uuid7()}"
 
 
 def figures(**changes: object) -> dict[str, object]:
@@ -40,6 +44,16 @@ def test_ai_failures_count_only_with_enough_calls() -> None:
     assert judge(figures(ai_calls_hour=4, ai_failures_hour=4))[1].state == "ok"
     assert judge(figures(ai_calls_hour=20, ai_failures_hour=5))[1].state == "degraded"
     assert judge(figures(ai_calls_hour=20, ai_failures_hour=3))[1].state == "ok"
+
+
+def test_a_dead_letter_degrades_for_a_day_then_is_history() -> None:
+    now = datetime.now(UTC)
+    fresh = Stream(name="hv:dead:mail", length=3, newest_at=now - timedelta(hours=2))
+    old = Stream(name="hv:dead:docs", length=9, newest_at=now - timedelta(days=3))
+    check = dead_letter_check([fresh, old], now)
+    assert check is not None and check.state == "degraded" and "hv:dead:mail" in check.detail
+    assert "hv:dead:docs" not in check.detail
+    assert dead_letter_check([old], now) is None
 
 
 def test_the_overall_state_is_the_worst() -> None:
@@ -72,7 +86,7 @@ async def test_health_counts_across_tenants_and_names_what_is_wrong(
                 ),
                 {"id": event, "org": org},
             )
-        await valkey.xadd("hv:dead:mail", {"id": "x"})
+        await valkey.xadd(DEAD, {"id": "x"})
         response = await platform.get("/api/v1/platform/health")
         assert response.status_code == 200, response.text
         body = response.json()
@@ -80,11 +94,12 @@ async def test_health_counts_across_tenants_and_names_what_is_wrong(
         assert checks["database"]["state"] == "ok" and checks["valkey"]["state"] == "ok"
         assert checks["outbox"]["state"] == "down"
         assert checks["dead_letters"]["state"] == "degraded"
+        assert DEAD in checks["dead_letters"]["detail"]
         assert body["state"] == "down"
-        assert {"name": "hv:dead:mail", "length": 1} in body["dead_letters"]
+        assert [s["length"] for s in body["dead_letters"] if s["name"] == DEAD] == [1]
         assert body["organizations"]["active"] >= 1
     finally:
-        await valkey.delete("hv:dead:mail")
+        await valkey.delete(DEAD)
         async with admin_engine.begin() as conn:
             await conn.execute(text("DELETE FROM outbox_events WHERE id = :id"), {"id": event})
 

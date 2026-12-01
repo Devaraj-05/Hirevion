@@ -1459,7 +1459,8 @@
         "storage": "File storage",
         "outbox": "Event outbox",
         "ai": "AI calls",
-        "dead_letters": "Dead letters"
+        "dead_letters": "Dead letters",
+        "streams": "Event streams"
       },
       "ms": "{value} ms",
       "streamsTitle": "Event streams",
@@ -1494,7 +1495,8 @@
         "code_attempts": "Code attempts",
         "rate_limit_per_ip": "Requests per address",
         "max_body_bytes": "Largest request (bytes)",
-        "max_upload_bytes": "Largest upload (bytes)"
+        "max_upload_bytes": "Largest upload (bytes)",
+        "max_archive_upload_bytes": "Largest resume archive (bytes)"
       }
     }
   },
