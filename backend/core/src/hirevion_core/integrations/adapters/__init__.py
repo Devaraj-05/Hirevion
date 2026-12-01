@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from hirevion_core.integrations.adapters import custom_rest
+from hirevion_core.integrations.adapters import custom_rest, greenhouse, lever
 from hirevion_core.integrations.adapters.http import HttpClient
 from hirevion_core.integrations.model import AdapterError, AtsAdapter
 
@@ -19,6 +19,12 @@ Validator = Callable[[dict[str, Any]], dict[str, Any]]
 # provider -> (validate the non-secret configuration, build an adapter, the secret fields)
 PROVIDERS: dict[str, tuple[Validator, Factory, tuple[str, ...]]] = {
     custom_rest.PROVIDER: (custom_rest.validate_config, custom_rest.CustomRestAdapter, ("token",)),
+    greenhouse.PROVIDER: (
+        greenhouse.validate_config,
+        greenhouse.GreenhouseAdapter,
+        greenhouse.SECRETS,
+    ),
+    lever.PROVIDER: (lever.validate_config, lever.LeverAdapter, lever.SECRETS),
 }
 
 

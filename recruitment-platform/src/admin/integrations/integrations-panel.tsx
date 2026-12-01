@@ -68,6 +68,13 @@ export const integrationsApi = {
   },
 };
 
+/** The vendors with an adapter of their own (ADR-0065): their secret, and the setting that names
+ * the vendor user results are written as (without it, results aren't written back). */
+export const VENDORS: Record<string, { secret: string; writeAs: string }> = {
+  greenhouse: { secret: "api_key", writeAs: "on_behalf_of" },
+  lever: { secret: "api_key", writeAs: "perform_as" },
+};
+
 /** The mapping a new custom REST integration starts from (ADR-0064); edited to fit the ATS. */
 export const MAPPING_TEMPLATE = JSON.stringify(
   {
@@ -256,6 +263,9 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const problems = useAdminProblem();
   const withStepUp = useStepUp();
   const id = useId();
+  const [provider, setProvider] = useState("custom_rest");
+  const vendor = VENDORS[provider];
+  const [writeAs, setWriteAs] = useState("");
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [scheme, setScheme] = useState("bearer");
@@ -266,16 +276,28 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const create = useMutation({
     mutationFn: () =>
       withStepUp(() =>
-        integrationsApi.create({
-          provider: "custom_rest",
-          name: name.trim(),
-          config: {
-            ...(typeof parsed === "string" ? {} : parsed),
-            base_url: baseUrl.trim(),
-            auth: scheme === "bearer" ? { scheme } : { scheme, header: header.trim() },
-          },
-          secrets: { token },
-        }),
+        integrationsApi.create(
+          vendor
+            ? {
+                provider,
+                name: name.trim(),
+                config: {
+                  ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
+                  ...(writeAs.trim() ? { [vendor.writeAs]: writeAs.trim() } : {}),
+                },
+                secrets: { [vendor.secret]: token },
+              }
+            : {
+                provider,
+                name: name.trim(),
+                config: {
+                  ...(typeof parsed === "string" ? {} : parsed),
+                  base_url: baseUrl.trim(),
+                  auth: scheme === "bearer" ? { scheme } : { scheme, header: header.trim() },
+                },
+                secrets: { token },
+              },
+        ),
       ),
     onSuccess: () => {
       toast.success(t("connected"), {});
@@ -285,10 +307,12 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   });
   const valid =
     name.trim() !== "" &&
-    baseUrl.startsWith("https://") &&
     token !== "" &&
-    typeof parsed !== "string" &&
-    (scheme === "bearer" || header.trim() !== "");
+    (vendor
+      ? baseUrl.trim() === "" || baseUrl.startsWith("https://")
+      : baseUrl.startsWith("https://") &&
+        typeof parsed !== "string" &&
+        (scheme === "bearer" || header.trim() !== ""));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -310,6 +334,20 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
       >
         <form className="grid gap-3" onSubmit={submit}>
           {field(
+            "provider",
+            t("provider"),
+            <NativeSelect
+              id={`${id}-provider`}
+              value={provider}
+              onChange={(e) => setProvider(e.target.value)}
+              options={[
+                { value: "custom_rest", label: t("providers.custom_rest") },
+                { value: "greenhouse", label: t("providers.greenhouse") },
+                { value: "lever", label: t("providers.lever") },
+              ]}
+            />,
+          )}
+          {field(
             "name",
             t("name"),
             <Input
@@ -321,7 +359,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
           )}
           {field(
             "url",
-            t("baseUrl"),
+            vendor ? t("baseUrlOptional") : t("baseUrl"),
             <Input
               id={`${id}-url`}
               value={baseUrl}
@@ -329,20 +367,33 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               onChange={(e) => setBaseUrl(e.target.value)}
             />,
           )}
-          {field(
-            "scheme",
-            t("auth"),
-            <NativeSelect
-              id={`${id}-scheme`}
-              value={scheme}
-              onChange={(e) => setScheme(e.target.value)}
-              options={[
-                { value: "bearer", label: t("bearer") },
-                { value: "header", label: t("header") },
-              ]}
-            />,
-          )}
-          {scheme === "header"
+          {vendor
+            ? field(
+                "writeAs",
+                t("writeAs"),
+                <Input
+                  id={`${id}-writeAs`}
+                  value={writeAs}
+                  onChange={(e) => setWriteAs(e.target.value)}
+                />,
+              )
+            : null}
+          {vendor
+            ? null
+            : field(
+                "scheme",
+                t("auth"),
+                <NativeSelect
+                  id={`${id}-scheme`}
+                  value={scheme}
+                  onChange={(e) => setScheme(e.target.value)}
+                  options={[
+                    { value: "bearer", label: t("bearer") },
+                    { value: "header", label: t("header") },
+                  ]}
+                />,
+              )}
+          {!vendor && scheme === "header"
             ? field(
                 "header",
                 t("headerName"),
@@ -355,7 +406,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             : null}
           {field(
             "token",
-            t("token"),
+            vendor ? t("apiKey") : t("token"),
             <Input
               id={`${id}-token`}
               type="password"
@@ -364,7 +415,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               onChange={(e) => setToken(e.target.value)}
             />,
           )}
-          <div className="grid gap-1">
+          <div className="grid gap-1" hidden={Boolean(vendor)}>
             <Label htmlFor={`${id}-mapping`}>{t("mapping")}</Label>
             <Textarea
               id={`${id}-mapping`}

@@ -1390,7 +1390,16 @@
       "lastError": "Last error: {error}",
       "never": "never",
       "count": "{what}: {value}",
-      "nothingChanged": "Nothing changed"
+      "nothingChanged": "Nothing changed",
+      "provider": "ATS",
+      "providers": {
+        "custom_rest": "Any REST ATS (field mapping)",
+        "greenhouse": "Greenhouse",
+        "lever": "Lever"
+      },
+      "baseUrlOptional": "API base URL (leave empty for the vendor's own)",
+      "writeAs": "Write results as (the ATS user id; leave empty not to write back)",
+      "apiKey": "API key"
     }
   },
   "platform": {

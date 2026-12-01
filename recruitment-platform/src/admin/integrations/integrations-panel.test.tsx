@@ -65,6 +65,26 @@ describe("IntegrationsPanel", () => {
   });
 });
 
+describe("connecting a vendor", () => {
+  it("sends the vendor's key and the user to write results as, without a mapping", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<IntegrationsPanel />);
+    await user.click(await screen.findByRole("button", { name: "Connect an ATS" }));
+    const dialog = screen.getByRole("dialog", { name: "Connect an ATS (REST)" });
+    await user.selectOptions(within(dialog).getByLabelText("ATS"), "greenhouse");
+    await user.type(within(dialog).getByLabelText("Name"), "Greenhouse");
+    await user.type(within(dialog).getByLabelText("API key"), "harvest");
+    await user.type(within(dialog).getByLabelText(/Write results as/), "4080");
+    await user.click(within(dialog).getByRole("button", { name: "Connect an ATS" }));
+    expect(vi.mocked(integrationsApi.create).mock.calls.at(-1)?.[0]).toEqual({
+      provider: "greenhouse",
+      name: "Greenhouse",
+      config: { on_behalf_of: "4080" },
+      secrets: { api_key: "harvest" },
+    });
+  });
+});
+
 describe("parseMapping", () => {
   it("accepts an object and names what's wrong otherwise", () => {
     expect(parseMapping('{"jobs": {}}')).toEqual({ jobs: {} });
