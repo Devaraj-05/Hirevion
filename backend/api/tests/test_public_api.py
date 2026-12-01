@@ -234,3 +234,63 @@ async def test_calls_are_rate_limited_per_key(
     await anonymous.get("/api/v1/public/jobs", headers=bearer(key))
     third = await anonymous.get("/api/v1/public/jobs", headers=bearer(key))
     assert third.status_code == 429 and third.headers["retry-after"]
+
+
+async def test_the_result_is_the_interviews_own_evaluation_with_human_changes(
+    admin: AsyncClient,
+    anonymous: AsyncClient,
+    admin_engine: AsyncEngine,
+    make_hiring,  # type: ignore[no-untyped-def]
+    org: UUID,
+) -> None:
+    hiring = await make_hiring(org)
+    interview = await seed_interview(admin_engine, hiring, evaluated=True)
+    async with admin_engine.begin() as conn:
+        # A calibration re-run with other scores must not replace the interview's own.
+        await conn.execute(
+            text(
+                "INSERT INTO evaluations (id, organization_id, interview_id, sequence, kind, "
+                "prompt_version, rubric_version, evaluation_version, status, overall_score, "
+                "skills, completed_at) VALUES (:id, :org, :iv, 2, 'rerun', 'p', 'r', 'e', "
+                "'ready', 2.0, CAST(:skills AS jsonb), now())"
+            ),
+            {
+                "id": uuid7(),
+                "org": org,
+                "iv": interview,
+                "skills": json.dumps([{"skill": "Python", "score": 1.0}]),
+            },
+        )
+    key, _ = await new_key(admin, "results:read")
+    result = (
+        await anonymous.get(f"/api/v1/public/interviews/{interview}/result", headers=bearer(key))
+    ).json()
+    assert result["overall_score"] == 7.5
+    assert result["skills"] == [{"skill": "Python", "score": 8.0}]
+
+
+async def test_errors_keep_the_rate_headers(admin: AsyncClient, anonymous: AsyncClient) -> None:
+    key, _ = await new_key(admin, "jobs:read")
+    refused = await anonymous.get("/api/v1/public/interviews", headers=bearer(key))
+    assert refused.status_code == 403
+    assert "ratelimit" in {h.lower() for h in refused.headers}
+
+
+async def test_expired_keys_do_not_count_toward_the_limit(
+    admin: AsyncClient, admin_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hirevion_core import api_keys
+
+    monkeypatch.setattr(api_keys, "MAX_KEYS", 2)
+    _, first = await new_key(admin, "jobs:read")
+    await new_key(admin, "jobs:read")
+    full = await admin.post(
+        "/api/v1/organization/api-keys", json={"name": "third", "scopes": ["jobs:read"]}
+    )
+    assert full.status_code == 422
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE api_keys SET expires_at = now() - interval '1 minute' WHERE id = :id"),
+            {"id": first["id"]},
+        )
+    await new_key(admin, "jobs:read")

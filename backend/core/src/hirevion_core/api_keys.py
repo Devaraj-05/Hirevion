@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
@@ -89,8 +89,19 @@ async def create_key(
     moment = now or datetime.now(UTC)
     if expires_at is not None and expires_at <= moment:
         raise Invalid("expires", "The expiry must be in the future", field="expires_at")
+    # One creation at a time per organisation, so the count can't be raced past the limit.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"api-keys:{actor.organization_id}"},
+    )
     active = await session.scalar(
-        select(ApiKey.id).where(ApiKey.revoked_at.is_(None)).limit(MAX_KEYS).offset(MAX_KEYS - 1)
+        select(ApiKey.id)
+        .where(
+            ApiKey.revoked_at.is_(None),
+            or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > moment),
+        )
+        .limit(1)
+        .offset(MAX_KEYS - 1)
     )
     if active is not None:
         raise Invalid("too-many", "Revoke a key first: 50 at most", field="name")

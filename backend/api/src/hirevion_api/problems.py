@@ -134,13 +134,15 @@ def _validation_entry(error: Mapping[str, Any]) -> dict[str, str]:
 # Starlette types every handler as (Request, Exception); each is registered for one class.
 async def _problem_error(request: Request, exc: Exception) -> JSONResponse:
     problem = cast(ProblemError, exc)
+    # A route that counted the call against a rate limit keeps its headers on errors too.
+    rate: dict[str, str] = getattr(request.state, "rate_headers", None) or {}
     return problem_response(
         problem.status,
         problem.code,
         problem.title,
         problem.detail,
         instance=request.url.path,
-        headers=problem.headers,
+        headers={**rate, **(problem.headers or {})} or None,
         **problem.extensions,
     )
 

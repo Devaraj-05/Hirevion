@@ -122,7 +122,12 @@ export function ApiKeysPanel() {
           {keys.data.map((key) => (
             <li key={key.id} className="rounded-xl border border-border/70 p-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{key.name}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  {key.name}
+                  {!key.revoked_at && key.expires_at && Date.parse(key.expires_at) <= Date.now() ? (
+                    <Badge tone="warning">{t("expiredOn", { date: when(key.expires_at) })}</Badge>
+                  ) : null}
+                </span>
                 {key.revoked_at ? (
                   <Badge tone="neutral">{t("revokedOn", { date: when(key.revoked_at) })}</Badge>
                 ) : (

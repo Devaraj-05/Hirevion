@@ -18,16 +18,16 @@
   - **What's kept:** only the SHA-256 of the whole key. A secret this long needs no slow hash, and checking compares hashes in constant time.
   - **Display:** the key is shown once, when created. Afterwards only its prefix identifies it.
   - **Each key has:** a name, one or more scopes, an optional expiry, its last-used time (written at most once a minute) and its revocation.
-  - **At most 50 live keys** per organisation.
+  - **At most 50 live keys** per organisation: revoked and expired keys don't count, and creations are serialised so the limit can't be raced.
 - **Authentication:**
   - `Authorization: Bearer hv_…` is looked up by public id through the definer function `api_key_lookup()`, since the tenant isn't known until the key is.
   - **One answer for every failure:** an unknown, wrong, revoked or expired key, or a suspended organisation's key, all get 401 `invalid-api-key`. Nothing tells them apart.
   - A live key without the route's scope gets 403 `insufficient-scope`.
   - The data is then read in the key's own tenant (row-level security).
 - **Scopes:** `jobs:read`, `candidates:read`, `interviews:read`, `results:read`.
-- **The calls** are read-only (`/api/v1/public/…`): jobs, a job's applications with their candidates, interviews, and an interview's latest finished evaluation.
+- **The calls** are read-only (`/api/v1/public/…`): jobs, a job's applications with their candidates, interviews, and an interview's result. The result is the interview's own evaluation (never a calibration re-run) with the people's score changes laid over it, exactly as the portal and reports show it.
   - Writing (creating candidates from an ATS) comes with the sync engine (D6-2), where external ids map records idempotently.
-- **Rate limit:** 600 requests a minute per key, with the `RateLimit` headers, as for other routes (ADR-0010).
+- **Rate limit:** 600 requests a minute per key, with the `RateLimit` headers on every answer, errors included, as for other routes (ADR-0010).
 - **Administration → API keys** (`admin.api_keys.manage`):
   - list, create (needs a confirmed password, step-up) and revoke;
   - creating and revoking are audited (`api_key.created`, `api_key.revoked`).

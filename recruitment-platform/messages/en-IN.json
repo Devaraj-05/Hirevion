@@ -1354,7 +1354,8 @@
       "revoked": "Key revoked",
       "revokedOn": "Revoked {date}",
       "never": "never",
-      "dates": "Created {created} · last used {used} · expires {expires}"
+      "dates": "Created {created} · last used {used} · expires {expires}",
+      "expiredOn": "Expired {date}"
     }
   },
   "platform": {

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -26,8 +25,9 @@ from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce
 from hirevion_api.routing import api_router
 from hirevion_core.api_keys import KeyPrincipal, authenticate
+from hirevion_core.hiring.scores import latest_evaluation, score_view
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
-from hirevion_core.models import Application, Candidate, Evaluation, Interview, Job
+from hirevion_core.models import Application, Candidate, Interview, Job
 from hirevion_core.ratelimit import RateRule
 
 router = api_router(tags=["public"])
@@ -56,9 +56,16 @@ def key_with(scope: Scope) -> Callable[[Request, Response], Awaitable[KeyPrincip
                 headers={"WWW-Authenticate": 'Bearer realm="hirevion"'},
             )
         await enforce(request, response, PUBLIC_RATE, f"key:{principal.key_id}")
+        # Kept for problem answers (this 403, the route's 404s), which the handler adds them to.
+        request.state.rate_headers = {
+            k: v for k, v in response.headers.items() if k.lower().startswith("ratelimit")
+        }
         if scope not in principal.scopes:
             raise ProblemError(
-                403, "insufficient-scope", "Insufficient scope", f"This key lacks `{scope}`."
+                403,
+                "insufficient-scope",
+                "Insufficient scope",
+                f"This key lacks `{scope}`.",
             )
         request.state.api_key = principal
         return principal
@@ -125,10 +132,6 @@ class PublicResult(BaseModel):
     communication_score: float | None
     skills: list[SkillScore]
     completed_at: datetime | None
-
-
-def _float(value: Decimal | None) -> float | None:
-    return None if value is None else float(value)
 
 
 @router.get("/public/jobs")
@@ -227,27 +230,23 @@ async def public_result(
     request: Request,
     principal: Annotated[KeyPrincipal, Depends(key_with("results:read"))],
 ) -> PublicResult:
-    """The interview's latest finished (`ready`) evaluation; 404 `result-not-ready` until then."""
+    """The interview's own evaluation once ready, with the people's score changes laid over it,
+    as the portal and reports show it; 404 `result-not-ready` until then."""
     async with _tenant(request, principal) as session:
-        if await session.get(Interview, interview_id) is None:
+        interview = await session.get(Interview, interview_id)
+        if interview is None:
             raise ProblemError(404, "interview-not-found", "No such interview")
-        evaluation = await session.scalar(
-            select(Evaluation)
-            .where(Evaluation.interview_id == interview_id, Evaluation.status == "ready")
-            .order_by(Evaluation.sequence.desc())
-            .limit(1)
-        )
-    if evaluation is None:
-        raise ProblemError(404, "result-not-ready", "No result yet", "The evaluation isn't done.")
+        evaluation = await latest_evaluation(session, interview_id)
+        if evaluation is None:
+            raise ProblemError(
+                404, "result-not-ready", "No result yet", "The evaluation isn't done."
+            )
+        view = await score_view(session, interview, evaluation=evaluation)
     return PublicResult(
         interview_id=interview_id,
-        evaluation_id=evaluation.id,
-        overall_score=_float(evaluation.overall_score),
-        communication_score=_float(evaluation.communication_score),
-        skills=[
-            SkillScore(skill=str(s.get("skill") or ""), score=s.get("score"))
-            for s in evaluation.skills or []
-            if isinstance(s, dict) and s.get("skill")
-        ],
+        evaluation_id=view.evaluation_id,
+        overall_score=view.overall.value,
+        communication_score=view.communication.value,
+        skills=[SkillScore(skill=name, score=score.value) for name, score in view.skills.items()],
         completed_at=evaluation.completed_at,
     )
