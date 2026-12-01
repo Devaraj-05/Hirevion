@@ -25,6 +25,7 @@ from hirevion_api import (
     dashboard,
     governance,
     health,
+    platform_admin,
     proctoring_admin,
 )
 from hirevion_api.access.errors import install_access_handlers
@@ -227,6 +228,7 @@ def create_app(
     app.include_router(ai_admin.router)
     app.include_router(audit_logs.router)
     app.include_router(branding.router)
+    app.include_router(platform_admin.router)
     app.include_router(candidate_auth_router)
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)

@@ -3294,6 +3294,45 @@
         "title": "ChannelUpdate",
         "type": "object"
       },
+      "Check": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "title": "Check",
+        "type": "object"
+      },
       "CheckItem": {
         "properties": {
           "check": {
@@ -6252,6 +6291,62 @@
           "model"
         ],
         "title": "GenerateResponse",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "dead_letters": {
+            "items": {
+              "$ref": "#/components/schemas/Stream"
+            },
+            "title": "Dead Letters",
+            "type": "array"
+          },
+          "organizations": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Organizations",
+            "type": "object"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "streams": {
+            "items": {
+              "$ref": "#/components/schemas/Stream"
+            },
+            "title": "Streams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "state",
+          "checks",
+          "streams",
+          "dead_letters",
+          "organizations"
+        ],
+        "title": "Health",
         "type": "object"
       },
       "HeartbeatAck": {
@@ -16750,6 +16845,27 @@
         "title": "ScreeningSummary",
         "type": "object"
       },
+      "SecurityGroup": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "settings"
+        ],
+        "title": "SecurityGroup",
+        "type": "object"
+      },
       "SegmentBody": {
         "properties": {
           "bytes": {
@@ -17376,6 +17492,24 @@
         "title": "SessionUser",
         "type": "object"
       },
+      "Setting": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "Setting",
+        "type": "object"
+      },
       "SignedInResponse": {
         "properties": {
           "access_token": {
@@ -17907,6 +18041,24 @@
           "password"
         ],
         "title": "StepUpRequest",
+        "type": "object"
+      },
+      "Stream": {
+        "properties": {
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "length"
+        ],
+        "title": "Stream",
         "type": "object"
       },
       "Submission": {
@@ -31309,6 +31461,48 @@
         ]
       }
     },
+    "/api/v1/platform/health": {
+      "get": {
+        "description": "How the platform's services are doing now; counts only.",
+        "operationId": "get_platform_health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Platform Health",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/organizations": {
       "get": {
         "description": "Every organisation, the Platform one included, by name, with its user count.",
@@ -31781,6 +31975,52 @@
           }
         },
         "summary": "Suspend Organization",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/security": {
+      "get": {
+        "description": "What this deployment enforces; set in its environment, so read-only here.",
+        "operationId": "get_platform_security",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecurityGroup"
+                  },
+                  "title": "Response Get Platform Security",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Platform Security",
         "tags": [
           "platform"
         ]

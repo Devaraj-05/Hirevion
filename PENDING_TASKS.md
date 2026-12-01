@@ -263,7 +263,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] D5-4a (ADR-0059): the audit-log viewer for the organisation and the platform (filters, chain check, audited CSV export; opening or exporting another organisation's log recorded). Done 2026-12-01.
   - [x] D5-4b-1 (ADR-0060): branding settings (name, accent at 4.5:1, logo from its bytes), the public logo by hash, emails and the recruiter shell. Done 2026-12-01.
   - [x] D5-4b-2 (ADR-0060): branding on the candidate portal, the desktop interview app (logo fetched natively, shown as a `data:` image) and the third-eye page. Done 2026-12-01.
-  - [ ] D5-4c: platform health, and the platform's AI and security settings.
+  - [x] D5-4c (ADR-0061): platform health (counts only) and the deployment's security settings (read-only, like Platform → AI). Done 2026-12-01.
   - [ ] D5-4d: localisation packs (§102: UI strings, email templates, interview instructions, policy text; en-IN and en-US first).
   - Exit: retention respects holds; the DSR bundle is complete; every change is audited.
 - [ ] **D6 SP-20 ATS integrations and public API.** Depends on: A5 (the outbound webhook adapter was skipped with A4). See MASTER §14 SP-20.

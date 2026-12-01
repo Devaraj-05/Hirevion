@@ -1443,6 +1443,59 @@
       "noLimit": "No limit",
       "usedThisMonth": "Used this month: {used}",
       "saved": "Quotas saved for {name}"
+    },
+    "health": {
+      "states": {
+        "ok": "OK",
+        "degraded": "Degraded",
+        "down": "Down"
+      },
+      "checkedAt": "Checked at {time}; refreshes every 30 seconds.",
+      "refresh": "Check now",
+      "servicesTitle": "Services",
+      "checks": {
+        "database": "Database",
+        "valkey": "Queues (Valkey)",
+        "storage": "File storage",
+        "outbox": "Event outbox",
+        "ai": "AI calls",
+        "dead_letters": "Dead letters"
+      },
+      "ms": "{value} ms",
+      "streamsTitle": "Event streams",
+      "noStreams": "No event streams yet.",
+      "deadTitle": "Dead letters",
+      "noDead": "Nothing has given up.",
+      "organizations": "{active} active organizations, {suspended} suspended."
+    },
+    "security": {
+      "lead": "What this deployment enforces. These are set in its environment (and changed by redeploying), so they are shown here, not edited.",
+      "labels": {
+        "staff_sessions": "Staff sessions",
+        "sign_in": "Sign-in",
+        "links": "Emailed links",
+        "candidates": "Candidates",
+        "requests": "Requests",
+        "idle_minutes": "Signed out after idle (minutes)",
+        "absolute_hours": "Longest session (hours)",
+        "step_up_minutes": "Password confirmation lasts (minutes)",
+        "lockout_after_failures": "Lock after failed attempts",
+        "lockout_first_seconds": "First lock (seconds)",
+        "lockout_longest_seconds": "Longest lock (seconds)",
+        "breached_password_check": "Breached-password check",
+        "reset_password_minutes": "Password reset link (minutes)",
+        "verify_email_hours": "Email confirmation link (hours)",
+        "set_password_hours": "Staff invitation link (hours)",
+        "candidate_invitation_hours": "Candidate invitation link (hours)",
+        "desktop_access_minutes": "Interview app access token (minutes)",
+        "desktop_refresh_hours": "Interview app sign-in lasts (hours)",
+        "portal_session_hours": "Portal session (hours)",
+        "code_minutes": "Emailed code lasts (minutes)",
+        "code_attempts": "Code attempts",
+        "rate_limit_per_ip": "Requests per address",
+        "max_body_bytes": "Largest request (bytes)",
+        "max_upload_bytes": "Largest upload (bytes)"
+      }
     }
   },
   "candidates": {

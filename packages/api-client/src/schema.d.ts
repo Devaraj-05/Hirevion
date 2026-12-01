@@ -2982,6 +2982,26 @@ export interface paths {
         patch: operations["update_desktop_release"];
         trace?: never;
     };
+    "/api/v1/platform/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Platform Health
+         * @description How the platform's services are doing now; counts only.
+         */
+        get: operations["get_platform_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/organizations": {
         parameters: {
             query?: never;
@@ -3079,6 +3099,26 @@ export interface paths {
          * @description Suspends an organisation: its users' sessions end and nobody there can sign in.
          */
         post: operations["suspend_organization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Platform Security
+         * @description What this deployment enforces; set in its environment, so read-only here.
+         */
+        get: operations["get_platform_security"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5468,6 +5508,20 @@ export interface components {
             /** Minimum Version */
             minimum_version?: string | null;
         };
+        /** Check */
+        Check: {
+            /** Detail */
+            detail: string;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down";
+        };
         /** CheckItem */
         CheckItem: {
             /** Check */
@@ -6505,6 +6559,29 @@ export interface components {
             model: string;
             /** Skipped */
             skipped: number;
+        };
+        /** Health */
+        Health: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+            /** Dead Letters */
+            dead_letters: components["schemas"]["Stream"][];
+            /** Organizations */
+            organizations: {
+                [key: string]: number;
+            };
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down";
+            /** Streams */
+            streams: components["schemas"]["Stream"][];
         };
         /** HeartbeatAck */
         HeartbeatAck: {
@@ -10155,6 +10232,13 @@ export interface components {
             /** Waiting */
             waiting: number;
         };
+        /** SecurityGroup */
+        SecurityGroup: {
+            /** Key */
+            key: string;
+            /** Settings */
+            settings: components["schemas"]["Setting"][];
+        };
         /** SegmentBody */
         SegmentBody: {
             /** Bytes */
@@ -10411,6 +10495,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** Setting */
+        Setting: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
         /** SignedInResponse */
         SignedInResponse: {
             /** Access Token */
@@ -10624,6 +10715,13 @@ export interface components {
         StepUpRequest: {
             /** Password */
             password: string;
+        };
+        /** Stream */
+        Stream: {
+            /** Length */
+            length: number;
+            /** Name */
+            name: string;
         };
         /** Submission */
         Submission: {
@@ -18644,6 +18742,44 @@ export interface operations {
             };
         };
     };
+    get_platform_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_organizations: {
         parameters: {
             query?: {
@@ -18925,6 +19061,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationListingResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_platform_security: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGroup"][];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

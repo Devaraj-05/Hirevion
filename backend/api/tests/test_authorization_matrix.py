@@ -204,6 +204,9 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/platform/app-rules": (("platform.app_catalog.manage",), False),
     "PATCH /api/v1/platform/app-rules/{rule_id}": (("platform.app_catalog.manage",), False),
     "DELETE /api/v1/platform/app-rules/{rule_id}": (("platform.app_catalog.manage",), False),
+    # D5-4c SP-22: platform health and security settings.
+    "GET /api/v1/platform/health": (("platform.health.view",), False),
+    "GET /api/v1/platform/security": (("platform.security.manage",), False),
     # D5-4b SP-22: branding.
     "GET /api/v1/organization/branding": (("admin.branding.manage",), False),
     "PUT /api/v1/organization/branding": (("admin.branding.manage",), False),
