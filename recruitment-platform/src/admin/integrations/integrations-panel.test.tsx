@@ -2,7 +2,14 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAdmin } from "@/test/render";
-import { IntegrationsPanel, integrationsApi, parseMapping } from "./integrations-panel";
+import {
+  IntegrationsPanel,
+  integrationsApi,
+  parseMapping,
+  VENDORS,
+  type Vendor,
+  vendorBody,
+} from "./integrations-panel";
 
 const ROW = {
   id: "i1",
@@ -82,6 +89,33 @@ describe("connecting a vendor", () => {
       config: { on_behalf_of: "4080" },
       secrets: { api_key: "harvest" },
     });
+  });
+});
+
+describe("vendorBody", () => {
+  it("builds each vendor's settings and credentials", () => {
+    const form = {
+      name: " SF ",
+      baseUrl: " https://api4.sf.test/odata/v2 ",
+      writeAs: "",
+      writeBack: true,
+      token: "api@acme",
+      password: "pw",
+    };
+    expect(vendorBody("successfactors", VENDORS.successfactors as Vendor, form)).toEqual({
+      provider: "successfactors",
+      name: "SF",
+      config: { base_url: "https://api4.sf.test/odata/v2", write_back: true },
+      secrets: { username: "api@acme", password: "pw" },
+    });
+    expect(
+      vendorBody("lever", VENDORS.lever as Vendor, {
+        ...form,
+        baseUrl: "",
+        writeAs: "u-7",
+        token: "k",
+      }).config,
+    ).toEqual({ perform_as: "u-7" });
   });
 });
 

@@ -1,6 +1,6 @@
 # ADR-0065: Vendor ATS adapters
 
-- **Status:** Accepted (Greenhouse and Lever, D6-3a; the other four follow in D6-3b and D6-3c)
+- **Status:** Accepted (Greenhouse and Lever, D6-3a; SuccessFactors and Oracle, D6-3b; Workday and iCIMS follow in D6-3c)
 - **Date:** 2026-12-01
 - **Sub-project:** D6-3 (SP-20: ATS integrations and public API)
 - **Request:** the product owner, 2026-12-01: "continue with D6-2 then D6-3 and D7".
@@ -26,6 +26,19 @@
   - **Jobs:** published postings, following `{data, hasNext, next}` offsets.
   - **Candidates:** opportunities that aren't archived. The person is the opportunity's `contact`, so one person applying to two postings is one candidate; each opportunity is one application.
   - **Results:** a note on the opportunity through `POST /opportunities/{id}/notes?perform_as=`, only when the organisation names the Lever user.
+- **SAP SuccessFactors** (Recruiting OData v2, the data centre's API server):
+  - **Auth:** HTTP Basic with `user@companyId` and the password.
+  - **Paging:** `$format=json`, server-driven, following `d.__next`. A next link to another host or path is refused.
+  - **Jobs:** `JobRequisition`, with `jobReqLocale` expanded for the title (`externalTitle`, else `jobTitle`, renameable). A `closedDateTime` marks it closed.
+  - **Candidates:** `JobApplication` filtered by requisition id, plus the organisation's own status clause (`application_filter`, plain OData only), since statuses are configured per company.
+  - **Results:** when `write_back` is on, a `JobApplicationComments` entry.
+- **Oracle Recruiting** (Fusion Cloud HCM REST, resources 11.13.18.05):
+  - **Auth:** HTTP Basic with an integration user.
+  - **Paging:** `onlyData`, `limit` and `offset`, while `hasMore`.
+  - **Jobs:** `recruitingICEJobRequisitions`.
+  - **Candidates:** `recruitingJobApplications?q=RequisitionId=`.
+  - **Renaming:** tenants rename and extend these, so every resource and field name can be renamed (letters, digits and `_` only).
+  - **Results:** not written back until a write endpoint is certified.
 - **A result an adapter didn't write** (no user named yet) isn't marked as pushed, so it goes out once a user is named.
 - **Rate limits:** an ATS answering 429 is retried after its `Retry-After` (at most 10 s, three times).
 - **Settings are checked when saved:** the base URL's shape, and Greenhouse's numeric user id.

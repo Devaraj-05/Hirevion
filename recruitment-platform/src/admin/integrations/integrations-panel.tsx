@@ -70,10 +70,51 @@ export const integrationsApi = {
 
 /** The vendors with an adapter of their own (ADR-0065): their secret, and the setting that names
  * the vendor user results are written as (without it, results aren't written back). */
-export const VENDORS: Record<string, { secret: string; writeAs: string }> = {
-  greenhouse: { secret: "api_key", writeAs: "on_behalf_of" },
-  lever: { secret: "api_key", writeAs: "perform_as" },
+export interface Vendor {
+  /** One API key, or a user name and password. */
+  login: "api_key" | "user_password";
+  /** The setting naming the vendor user results are written as, if the vendor has one. */
+  writeAs?: string;
+  /** Whether results are written back by a switch (`write_back`). */
+  writeBack?: boolean;
+  /** Whether the base URL must be given (tenant hosts). */
+  baseRequired?: boolean;
+}
+
+export const VENDORS: Record<string, Vendor> = {
+  greenhouse: { login: "api_key", writeAs: "on_behalf_of" },
+  lever: { login: "api_key", writeAs: "perform_as" },
+  successfactors: { login: "user_password", writeBack: true, baseRequired: true },
+  oracle_recruiting: { login: "user_password", baseRequired: true },
 };
+
+/** The request a vendor's form makes. */
+export function vendorBody(
+  provider: string,
+  vendor: Vendor,
+  form: {
+    name: string;
+    baseUrl: string;
+    writeAs: string;
+    writeBack: boolean;
+    token: string;
+    password: string;
+  },
+) {
+  return {
+    provider,
+    name: form.name.trim(),
+    config: {
+      ...(form.baseUrl.trim() ? { base_url: form.baseUrl.trim() } : {}),
+      ...(vendor.writeAs && form.writeAs.trim() ? { [vendor.writeAs]: form.writeAs.trim() } : {}),
+      ...(vendor.writeBack ? { write_back: form.writeBack } : {}),
+    },
+    secrets:
+      vendor.login === "api_key"
+        ? { api_key: form.token }
+        : { username: form.token, password: form.password },
+  };
+}
 
 /** The mapping a new custom REST integration starts from (ADR-0064); edited to fit the ATS. */
 export const MAPPING_TEMPLATE = JSON.stringify(
@@ -266,6 +307,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const [provider, setProvider] = useState("custom_rest");
   const vendor = VENDORS[provider];
   const [writeAs, setWriteAs] = useState("");
+  const [writeBack, setWriteBack] = useState(false);
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [scheme, setScheme] = useState("bearer");
@@ -278,15 +321,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
       withStepUp(() =>
         integrationsApi.create(
           vendor
-            ? {
-                provider,
-                name: name.trim(),
-                config: {
-                  ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
-                  ...(writeAs.trim() ? { [vendor.writeAs]: writeAs.trim() } : {}),
-                },
-                secrets: { [vendor.secret]: token },
-              }
+            ? vendorBody(provider, vendor, { name, baseUrl, writeAs, writeBack, token, password })
             : {
                 provider,
                 name: name.trim(),
@@ -309,7 +344,9 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
     name.trim() !== "" &&
     token !== "" &&
     (vendor
-      ? baseUrl.trim() === "" || baseUrl.trim().startsWith("https://")
+      ? (vendor.baseRequired ? baseUrl.trim() !== "" : true) &&
+        (baseUrl.trim() === "" || baseUrl.trim().startsWith("https://")) &&
+        (vendor.login === "api_key" || password !== "")
       : baseUrl.trim().startsWith("https://") &&
         typeof parsed !== "string" &&
         (scheme === "bearer" || header.trim() !== ""));
@@ -344,6 +381,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
                 { value: "custom_rest", label: t("providers.custom_rest") },
                 { value: "greenhouse", label: t("providers.greenhouse") },
                 { value: "lever", label: t("providers.lever") },
+                { value: "successfactors", label: t("providers.successfactors") },
+                { value: "oracle_recruiting", label: t("providers.oracle_recruiting") },
               ]}
             />,
           )}
@@ -359,7 +398,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
           )}
           {field(
             "url",
-            vendor ? t("baseUrlOptional") : t("baseUrl"),
+            vendor && !vendor.baseRequired ? t("baseUrlOptional") : t("baseUrl"),
             <Input
               id={`${id}-url`}
               value={baseUrl}
@@ -367,7 +406,17 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               onChange={(e) => setBaseUrl(e.target.value)}
             />,
           )}
-          {vendor
+          {vendor?.writeBack ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={writeBack}
+                onChange={(e) => setWriteBack(e.target.checked)}
+              />
+              {t("writeBack")}
+            </label>
+          ) : null}
+          {vendor?.writeAs
             ? field(
                 "writeAs",
                 t("writeAs"),
@@ -406,7 +455,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             : null}
           {field(
             "token",
-            vendor ? t("apiKey") : t("token"),
+            vendor?.login === "user_password" ? t("username") : vendor ? t("apiKey") : t("token"),
             <Input
               id={`${id}-token`}
               type="password"
@@ -415,6 +464,19 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               onChange={(e) => setToken(e.target.value)}
             />,
           )}
+          {vendor?.login === "user_password"
+            ? field(
+                "password",
+                t("password"),
+                <Input
+                  id={`${id}-password`}
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />,
+              )
+            : null}
           <div className="grid gap-1" hidden={Boolean(vendor)}>
             <Label htmlFor={`${id}-mapping`}>{t("mapping")}</Label>
             <Textarea

@@ -9,7 +9,13 @@ from typing import Any
 
 import httpx
 
-from hirevion_core.integrations.adapters import custom_rest, greenhouse, lever
+from hirevion_core.integrations.adapters import (
+    custom_rest,
+    greenhouse,
+    lever,
+    oracle,
+    successfactors,
+)
 from hirevion_core.integrations.adapters.http import HttpClient
 from hirevion_core.integrations.model import AdapterError, AtsAdapter
 
@@ -25,6 +31,12 @@ PROVIDERS: dict[str, tuple[Validator, Factory, tuple[str, ...]]] = {
         greenhouse.SECRETS,
     ),
     lever.PROVIDER: (lever.validate_config, lever.LeverAdapter, lever.SECRETS),
+    successfactors.PROVIDER: (
+        successfactors.validate_config,
+        successfactors.SuccessFactorsAdapter,
+        successfactors.SECRETS,
+    ),
+    oracle.PROVIDER: (oracle.validate_config, oracle.OracleRecruitingAdapter, oracle.SECRETS),
 }
 
 

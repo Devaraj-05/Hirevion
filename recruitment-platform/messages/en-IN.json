@@ -1395,11 +1395,16 @@
       "providers": {
         "custom_rest": "Any REST ATS (field mapping)",
         "greenhouse": "Greenhouse",
-        "lever": "Lever"
+        "lever": "Lever",
+        "successfactors": "SAP SuccessFactors",
+        "oracle_recruiting": "Oracle Recruiting"
       },
       "baseUrlOptional": "API base URL (leave empty for the vendor's own)",
       "writeAs": "Write results as (the ATS user id; leave empty not to write back)",
-      "apiKey": "API key"
+      "apiKey": "API key",
+      "username": "API user (SuccessFactors: user@companyId)",
+      "password": "Password",
+      "writeBack": "Write results back as comments on the application"
     }
   },
   "platform": {

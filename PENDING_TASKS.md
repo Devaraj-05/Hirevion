@@ -271,7 +271,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] D6-1 (ADR-0063): the public API (read-only jobs, applications, interviews, results) with scoped, hashed organisation keys, rate limits and published docs; Administration → API keys. Done 2026-12-01.
   - [x] D6-2 (ADR-0064): the provider-neutral ATS adapter interface, the idempotent sync with external-id mapping, the custom REST adapter (field mapping, SSRF-safe), the boundary lint rule, Administration → Integrations. Done 2026-12-01.
   - [x] D6-3a (ADR-0065): the Greenhouse (Harvest v1) and Lever (Data API v1) adapters with contract tests on mocks of their documented APIs. Done 2026-12-01.
-  - [ ] D6-3b: the SAP SuccessFactors (OData v2) and Oracle Recruiting (Fusion HCM REST) adapters.
+  - [x] D6-3b (ADR-0065): the SAP SuccessFactors (OData v2) and Oracle Recruiting (Fusion HCM REST) adapters with contract tests on mocks of their documented APIs. Done 2026-12-01.
   - [ ] D6-3c: the Workday (Recruiting REST) and iCIMS (Search and Workflows APIs) adapters.
 - [ ] **D7 SP-23 Automated hardening.** Depends on: everything above. See MASTER §14 SP-23.
   - Exit: the §107 golden-path test passes on the mock (with C's simulator); every CI gate is green; the §105 checklist status is recorded.
