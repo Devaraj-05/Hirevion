@@ -3,8 +3,8 @@
 Documented in SAP's "SAP SuccessFactors Recruiting OData API" reference:
 - Base: the data centre's API server, e.g. `https://api4.successfactors.com/odata/v2`.
 - Auth: HTTP Basic with `user@companyId` and the password (secrets `username`, `password`).
-- Answers: `{"d": {"results": [...], "__next": "<url>"}}` with `$format=json`; paging follows
-  `__next` (server-driven) and stops on a short page.
+- Answers: `{"d": {"results": [...], "__next": "<url>"}}` with `$format=json`; paging is
+  server-driven: no `$top` (which would cap the whole answer); `__next` is followed.
 - `JobRequisition`: `jobReqId`, `location`, `closedDateTime`, and `jobReqLocale` (expanded)
   with `externalTitle` / `jobTitle`.
 - `JobApplication?$filter=jobReqId eq {id}`: `applicationId`, `candidateId`, `firstName`,
@@ -21,13 +21,15 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from hirevion_core.integrations.adapters.common import (
-    PAGE,
+    NAME,
     basic,
+    digits,
     full_name,
     guard_pages,
     note,
     query,
     required,
+    same_origin,
     text,
 )
 from hirevion_core.integrations.adapters.http import HttpClient
@@ -44,13 +46,20 @@ SECRETS = ("username", "password")
 _ODATA_CLAUSE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _'.,()-")
 
 
+def _name(value: Any, default: str) -> str:
+    chosen = text(value) or default
+    if not NAME.fullmatch(chosen):
+        raise AdapterError("Field names are letters, digits and _")
+    return chosen
+
+
 def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     base = required(config, "base_url", "the OData API's base URL")
     check_shape(base, allow_private=True)
     checked: dict[str, Any] = {
         "base_url": base,
-        "title_field": text(config.get("title_field")) or "externalTitle",
-        "location_field": text(config.get("location_field")) or "location",
+        "title_field": _name(config.get("title_field"), "externalTitle"),
+        "location_field": _name(config.get("location_field"), "location"),
         "write_back": bool(config.get("write_back")),
     }
     clause = text(config.get("application_filter"))
@@ -81,8 +90,9 @@ class SuccessFactorsAdapter:
     def _relative(self, url: str) -> str:
         """`__next` is absolute; it must stay on the configured API."""
         parts = urlsplit(url)
-        base = urlsplit(self._config["base_url"])
-        if parts.netloc != base.netloc or not parts.path.startswith(self._base_path + "/"):
+        if not same_origin(url, self._config["base_url"]) or not parts.path.startswith(
+            self._base_path + "/"
+        ):
             raise AdapterError("The OData API pointed its next page somewhere else")
         rest = parts.path[len(self._base_path) :]
         return f"{rest}?{parts.query}" if parts.query else rest
@@ -110,7 +120,6 @@ class SuccessFactorsAdapter:
             "/JobRequisition",
             **{
                 "$format": "json",
-                "$top": PAGE,
                 "$expand": "jobReqLocale",
                 "$select": f"jobReqId,{location_field},closedDateTime,"
                 f"jobReqLocale/{title_field},jobReqLocale/jobTitle",
@@ -119,11 +128,9 @@ class SuccessFactorsAdapter:
         jobs: list[ExternalJob] = []
         for item in await self._list(path):
             locales = item.get("jobReqLocale")
-            locale = (
-                locales.get("results", [{}])[0]
-                if isinstance(locales, dict) and locales.get("results")
-                else {}
-            )
+            entries = locales.get("results") if isinstance(locales, dict) else None
+            first = entries[0] if isinstance(entries, list) and entries else None
+            locale: dict[str, Any] = first if isinstance(first, dict) else {}
             title = text(locale.get(title_field)) or text(locale.get("jobTitle"))
             external_id = text(item.get("jobReqId"))
             if not external_id or not title:
@@ -139,7 +146,7 @@ class SuccessFactorsAdapter:
         return jobs
 
     async def candidates(self, job: ExternalJob) -> list[ExternalCandidate]:
-        if not job.external_id.isdigit():
+        if not digits(job.external_id):
             return []
         rule = f"jobReqId eq {job.external_id}"
         if self._config.get("application_filter"):
@@ -148,7 +155,6 @@ class SuccessFactorsAdapter:
             "/JobApplication",
             **{
                 "$format": "json",
-                "$top": PAGE,
                 "$filter": rule,
                 "$select": "applicationId,candidateId,firstName,lastName,contactEmail,cellPhone",
             },
@@ -171,7 +177,7 @@ class SuccessFactorsAdapter:
         return found
 
     async def push_result(self, result: OutboundResult) -> bool:
-        if not self._config["write_back"] or not result.application_external_id.isdigit():
+        if not self._config["write_back"] or not digits(result.application_external_id):
             return False
         await self._http.send_json(
             "POST",

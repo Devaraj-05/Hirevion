@@ -28,20 +28,21 @@
   - **Results:** a note on the opportunity through `POST /opportunities/{id}/notes?perform_as=`, only when the organisation names the Lever user.
 - **SAP SuccessFactors** (Recruiting OData v2, the data centre's API server):
   - **Auth:** HTTP Basic with `user@companyId` and the password.
-  - **Paging:** `$format=json`, server-driven, following `d.__next`. A next link to another host or path is refused.
+  - **Paging:** `$format=json`, server-driven, following `d.__next`; no `$top`, which would cap the whole answer in OData v2. A next link must match the API's scheme, host and effective port and stay under its path.
   - **Jobs:** `JobRequisition`, with `jobReqLocale` expanded for the title (`externalTitle`, else `jobTitle`, renameable). A `closedDateTime` marks it closed.
   - **Candidates:** `JobApplication` filtered by requisition id, plus the organisation's own status clause (`application_filter`, plain OData only), since statuses are configured per company.
   - **Results:** when `write_back` is on, a `JobApplicationComments` entry.
 - **Oracle Recruiting** (Fusion Cloud HCM REST, resources 11.13.18.05):
   - **Auth:** HTTP Basic with an integration user.
   - **Paging:** `onlyData`, `limit` and `offset`, while `hasMore`.
-  - **Jobs:** `recruitingICEJobRequisitions`.
-  - **Candidates:** `recruitingJobApplications?q=RequisitionId=`.
+  - **Jobs:** `recruitingICEJobRequisitions`. A closed, filled or cancelled status (renameable field and values) marks a requisition closed, so it isn't imported.
+  - **Candidates:** `recruitingJobApplications?q=RequisitionId=`. A non-numeric id is quoted into the filter.
   - **Renaming:** tenants rename and extend these, so every resource and field name can be renamed (letters, digits and `_` only).
   - **Results:** not written back until a write endpoint is certified.
 - **A result an adapter didn't write** (no user named yet) isn't marked as pushed, so it goes out once a user is named.
 - **Rate limits:** an ATS answering 429 is retried after its `Retry-After` (at most 10 s, three times).
-- **Settings are checked when saved:** the base URL's shape, and Greenhouse's numeric user id.
+- **Settings are checked when saved:** the base URL's shape, Greenhouse's numeric user id, and renamed field names (letters, digits and `_`). Ids are checked as ASCII digits wherever they become numbers.
+- **Base URLs in the page** must be `https://`. The API also accepts `http://` for tenant hosts, so local mocks can be connected through the API directly.
 - **Where results go:** Greenhouse and Lever have no general score fields, so results are written as notes. A score field in an ATS's own schema needs that ATS's custom-field setup, so it isn't assumed.
 - **Contract tests** (`tests/integrations/test_vendor_contracts.py`) run each adapter against a local mock shaped like the vendor's documented answers. They check:
   - the host, the paging parameters, the auth header and the write-back request;

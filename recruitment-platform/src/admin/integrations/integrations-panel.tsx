@@ -458,7 +458,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             vendor?.login === "user_password" ? t("username") : vendor ? t("apiKey") : t("token"),
             <Input
               id={`${id}-token`}
-              type="password"
+              type={vendor?.login === "user_password" ? "text" : "password"}
               autoComplete="off"
               value={token}
               onChange={(e) => setToken(e.target.value)}

@@ -39,6 +39,7 @@ def successfactors(request: httpx.Request) -> httpx.Response:
     path, q = request.url.path, params(request)
     if path == "/odata/v2/JobRequisition":
         assert q["$format"] == "json" and q["$expand"] == "jobReqLocale"
+        assert "$top" not in q  # server-driven paging: $top would cap the whole answer
         if "$skiptoken" not in q:
             locale = {"results": [{"externalTitle": "Backend Engineer", "jobTitle": "BE II"}]}
             first = {
@@ -58,7 +59,7 @@ def successfactors(request: httpx.Request) -> httpx.Response:
                 json={
                     "d": {
                         "results": [first, closed],
-                        "__next": f"{SF}/JobRequisition?$skiptoken=2"
+                        "__next": "https://API4.successfactors.test:443/odata/v2/JobRequisition?$skiptoken=2"
                         "&$format=json&$expand=jobReqLocale",
                     }
                 },
@@ -144,11 +145,20 @@ def oracle(request: httpx.Request) -> httpx.Response:
     if path == f"{base}/recruitingICEJobRequisitions":
         assert q["onlyData"] == "true" and q["limit"] == "100"
         if q["offset"] == "0":
-            item = {"RequisitionId": 300, "Title": "Data Engineer", "PrimaryLocation": "Chennai"}
+            item = {
+                "RequisitionId": 300,
+                "Title": "Data Engineer",
+                "PrimaryLocation": "Chennai",
+                "Status": "Open",
+            }
             return httpx.Response(200, json={"items": [item], "hasMore": True, "count": 1})
         assert q["offset"] == "1"
         return httpx.Response(
-            200, json={"items": [{"RequisitionId": 301, "Title": "Analyst"}], "hasMore": False}
+            200,
+            json={
+                "items": [{"RequisitionId": 301, "Title": "Analyst", "Status": "Filled"}],
+                "hasMore": False,
+            },
         )
     if path == f"{base}/recruitingJobApplications":
         assert q["q"] == "RequisitionId=300"
@@ -171,6 +181,7 @@ async def test_oracle_pages_with_offsets_and_reads_requisitions() -> None:
         ("300", "Data Engineer", "Chennai"),
         ("301", "Analyst", None),
     ]
+    assert [j.state for j in jobs] == ["open", "closed"]
     assert mock.requests[0].headers["authorization"].startswith("Basic ")
 
 
@@ -192,3 +203,27 @@ def test_oracle_names_can_be_renamed_but_not_injected() -> None:
         validate("oracle_recruiting", {"base_url": ORACLE, "fields": {"email": "a;b"}})
     with pytest.raises(AdapterError):
         validate("oracle_recruiting", {"base_url": ORACLE, "fields": {"unknown": "x"}})
+
+
+async def test_oracle_quotes_a_non_numeric_requisition_id() -> None:
+    seen: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(params(request)["q"])
+        return httpx.Response(200, json={"items": [], "hasMore": False})
+
+    orc = await adapter("oracle_recruiting", Mock(answer), {"base_url": ORACLE})
+    assert await orc.candidates(ExternalJob(external_id="REQ-1'42", title="x")) == []
+    assert seen == ["RequisitionId='REQ-1''42'"]
+
+
+async def test_successfactors_tolerates_a_malformed_locale_and_odd_digits() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        row = {"jobReqId": "9", "jobReqLocale": {"results": [None]}}
+        return httpx.Response(200, json={"d": {"results": [row]}})
+
+    sf = await adapter("successfactors", Mock(answer), {"base_url": SF})
+    assert await sf.jobs() == []  # no title: skipped, not a crash
+    assert await sf.candidates(ExternalJob(external_id="1\u00b2", title="x")) == []
+    with pytest.raises(AdapterError):
+        validate("successfactors", {"base_url": SF, "title_field": "a,b/c"})

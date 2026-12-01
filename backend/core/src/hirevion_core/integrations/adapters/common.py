@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import base64
+import re
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from hirevion_core.integrations.model import AdapterError, OutboundResult
 
 PAGE = 100
+NAME = re.compile(r"^[A-Za-z0-9_]{1,60}$")
+_DIGITS = re.compile(r"^[0-9]{1,30}$")
 MAX_PAGES = 200  # 20,000 records per listing: a runaway paginator stops, loudly
 
 
@@ -63,6 +66,22 @@ def note(result: OutboundResult) -> str:
 
 def _score(value: float | None) -> str:
     return "not scored" if value is None else f"{value:.1f} / 10"
+
+
+def digits(value: str) -> bool:
+    """ASCII digits only (`str.isdigit` also accepts other scripts' digits, which `int` refuses)."""
+    return bool(_DIGITS.fullmatch(value))
+
+
+def same_origin(url: str, base: str) -> bool:
+    """Scheme, host (case-insensitive) and effective port match."""
+    a, b = urlsplit(url), urlsplit(base)
+    default = {"https": 443, "http": 80}
+    return (
+        a.scheme == b.scheme
+        and (a.hostname or "").lower() == (b.hostname or "").lower()
+        and (a.port or default.get(a.scheme)) == (b.port or default.get(b.scheme))
+    )
 
 
 def required(config: dict[str, Any], key: str, what: str) -> str:

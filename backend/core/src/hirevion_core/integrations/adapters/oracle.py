@@ -6,7 +6,7 @@ Documented in "REST API for Oracle Fusion Cloud HCM" (resources version 11.13.18
 - Collections: `{items, count, hasMore, limit, offset}`; paging with `limit` and `offset`;
   `onlyData=true` leaves out links.
 - Job requisitions: `recruitingICEJobRequisitions` ("Get all job requisitions"): `RequisitionId`,
-  `Title`, `PrimaryLocation`.
+  `Title`, `PrimaryLocation`, and a status (closed, filled or cancelled ones are closed).
 - Job applications: `recruitingJobApplications?q=RequisitionId=`: `JobApplicationId`, the
   candidate's number, names, email and phone.
 Fusion tenants rename and extend these, so the resource and field names can be renamed in the
@@ -20,6 +20,7 @@ from typing import Any
 from hirevion_core.integrations.adapters.common import (
     PAGE,
     basic,
+    digits,
     full_name,
     guard_pages,
     query,
@@ -43,6 +44,7 @@ FIELDS = {
     "requisition_id": "RequisitionId",
     "requisition_title": "Title",
     "requisition_location": "PrimaryLocation",
+    "requisition_status": "Status",
     "application_id": "JobApplicationId",
     "candidate_id": "CandidateNumber",
     "first_name": "FirstName",
@@ -64,7 +66,15 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     merged = {**FIELDS, **{k: str(v) for k, v in names.items()}}
     if any(not v or not set(v) <= _NAME for v in merged.values()):
         raise AdapterError("Resource and field names are letters, digits and _")
-    return {"base_url": base, "fields": merged}
+    closed = config.get("closed_values", ["closed", "filled", "cancelled", "canceled"])
+    if not isinstance(closed, list) or not all(isinstance(v, str) for v in closed):
+        raise AdapterError("closed_values is a list of strings")
+    return {"base_url": base, "fields": merged, "closed_values": [v.lower() for v in closed]}
+
+
+def _literal(value: str) -> str:
+    """A value in a `q` filter: a number as it is, anything else quoted (quotes doubled)."""
+    return value if digits(value) else "'" + value.replace("'", "''") + "'"
 
 
 class OracleRecruitingAdapter:
@@ -117,17 +127,19 @@ class OracleRecruitingAdapter:
                     external_id=external_id,
                     title=title,
                     location=text(item.get(f["requisition_location"])),
+                    state="closed"
+                    if (text(item.get(f["requisition_status"])) or "").lower()
+                    in self._config["closed_values"]
+                    else "open",
                 )
             )
         return jobs
 
     async def candidates(self, job: ExternalJob) -> list[ExternalCandidate]:
         f = self._f
-        if not job.external_id.isdigit():
-            return []
         found: list[ExternalCandidate] = []
         for item in await self._list(
-            f["applications"], q=f"{f['requisition_id']}={job.external_id}"
+            f["applications"], q=f"{f['requisition_id']}={_literal(job.external_id)}"
         ):
             application, candidate = (
                 text(item.get(f["application_id"])),
