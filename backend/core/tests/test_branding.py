@@ -65,6 +65,23 @@ def test_an_email_shows_the_brand_and_buttons_take_its_accent() -> None:
     assert "Acme Hiring · sent with Hirevion" in mail.html
 
 
+def test_a_queued_brand_is_read_back_checked() -> None:
+    sha = "a" * 64
+    good = Brand.from_payload(
+        {"name": "Acme", "accent": "#0b6e4f", "logo_path": f"/api/v1/branding/logos/{sha}"}
+    )
+    assert good.as_mail("https://app.example") == {
+        "name": "Acme",
+        "accent": "#0b6e4f",
+        "logo_url": f"https://app.example/api/v1/branding/logos/{sha}",
+    }
+    hostile = Brand.from_payload(
+        {"name": "", "accent": "red;background:url(x)", "logo_path": "https://evil.example/x"}
+    )
+    assert hostile == DEFAULT_BRAND
+    assert Brand.from_payload(None) == DEFAULT_BRAND
+
+
 def test_without_a_brand_an_email_looks_as_before() -> None:
     mail = render(
         "invitation",

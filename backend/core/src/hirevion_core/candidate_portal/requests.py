@@ -25,6 +25,7 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, scope_clause
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.branding import brand
 from hirevion_core.candidates.candidates import CandidateFilters, candidates_statement
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session.briefing import ACCOMMODATION_KINDS, CONSENT_PURPOSES
@@ -231,7 +232,7 @@ async def _acknowledge(
         locale=account.locale,
         context={
             "name": account.name,
-            "organization": organization.name,
+            "organization": (await brand(session, organization.id)).name,
             "kind": KIND_LABELS[row.kind],
             "reference": reference(row.id),
             "requests_link": f"{settings.candidate_origin.rstrip('/')}/requests",

@@ -71,6 +71,8 @@ def upgrade() -> None:
     op.create_index(
         op.f(f"ux_{TABLE}_organization_sha256"), TABLE, ["organization_id", "sha256"], unique=True
     )
+    # The public logo lookup goes by hash alone.
+    op.create_index(op.f(f"ix_{TABLE}_sha256"), TABLE, ["sha256"])
     for statement in tenant_policy_sql(TABLE):
         op.execute(statement)
     op.execute(grant_sql(TABLE, ["SELECT", "INSERT", "DELETE"]))

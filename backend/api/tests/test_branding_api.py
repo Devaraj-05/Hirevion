@@ -73,6 +73,21 @@ async def test_the_name_and_accent_are_saved_checked_and_audited(
     assert audited == 1
 
 
+async def test_a_change_keeps_what_it_leaves_out_and_null_clears(admin: AsyncClient) -> None:
+    await admin.put(
+        "/api/v1/organization/branding",
+        json={"display_name": "Acme Careers", "accent_color": "#0b6e4f"},
+    )
+    accent_only = await admin.put("/api/v1/organization/branding", json={"accent_color": "#1f6feb"})
+    assert accent_only.json()["display_name"] == "Acme Careers"
+    assert accent_only.json()["accent_color"] == "#1f6feb"
+    cleared = await admin.put(
+        "/api/v1/organization/branding", json={"display_name": "  ", "accent_color": None}
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["display_name"] is None and cleared.json()["accent_color"] is None
+
+
 async def test_the_logo_is_public_by_its_hash_only_while_it_is_current(
     admin: AsyncClient, client: AsyncClient
 ) -> None:

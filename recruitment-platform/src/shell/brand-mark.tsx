@@ -21,7 +21,7 @@ export function OrganizationMark({
         {/* biome-ignore lint/performance/noImgElement: the organisation's own logo from the API, content-addressed and cached; not an asset Next.js could optimise */}
         <img
           src={organization.logoUrl}
-          alt={collapsed ? name : ""}
+          alt=""
           className="h-8 max-w-[7.5rem] shrink-0 object-contain"
         />
         <span className={collapsed ? "sr-only" : "truncate"}>{name}</span>

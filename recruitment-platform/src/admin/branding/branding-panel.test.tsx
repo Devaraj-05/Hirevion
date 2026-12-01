@@ -6,7 +6,7 @@ import { resolveSession } from "@/auth/session";
 import { OrganizationMark } from "@/shell/brand-mark";
 import { renderAdmin, renderWithIntl } from "@/test/render";
 import { contrastWithWhite, getBranding, removeLogo, saveBranding, uploadLogo } from "./api";
-import { BrandingPanel } from "./branding-panel";
+import { acceptedLogo, BrandingPanel } from "./branding-panel";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -114,6 +114,16 @@ describe("branding in the shell", () => {
       displayName: "Acme Careers",
       logoUrl: null,
     });
+  });
+});
+
+describe("acceptedLogo", () => {
+  it("goes by the reported type, or by the name when there is none", () => {
+    expect(acceptedLogo({ type: "image/png", name: "a.png" })).toBe(true);
+    expect(acceptedLogo({ type: "image/svg+xml", name: "a.png" })).toBe(false);
+    expect(acceptedLogo({ type: "", name: "logo.webp" })).toBe(true);
+    expect(acceptedLogo({ type: "", name: "logo.jfif" })).toBe(true);
+    expect(acceptedLogo({ type: "", name: "logo.svg" })).toBe(false);
   });
 });
 

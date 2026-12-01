@@ -28,6 +28,13 @@ import {
 const MIN_CONTRAST = 4.5;
 const MAX_LOGO_BYTES = 262_144;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const LOGO_EXTENSIONS = /\.(png|jpe?g|jfif|webp)$/i;
+
+/** Whether a picked file looks like an accepted logo. Some systems report no type at all, so
+ * the name decides then; the API checks the bytes either way. */
+export function acceptedLogo(file: { type: string; name: string }): boolean {
+  return file.type ? LOGO_TYPES.includes(file.type) : LOGO_EXTENSIONS.test(file.name);
+}
 
 /**
  * Administration → Branding (D5-4b SP-22; ADR-0060): the name candidates see, the accent of
@@ -95,7 +102,7 @@ function BrandingForm({ branding }: { branding: Branding }) {
 
   function pick(file: File | undefined) {
     if (!file) return;
-    if (!LOGO_TYPES.includes(file.type)) setFileProblem(t("logoType"));
+    if (!acceptedLogo(file)) setFileProblem(t("logoType"));
     else if (file.size > MAX_LOGO_BYTES) setFileProblem(t("logoTooLarge"));
     else {
       setFileProblem(null);

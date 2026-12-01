@@ -1736,6 +1736,7 @@
         "type": "object"
       },
       "BrandingBody": {
+        "description": "What to change: a field left out is kept; null (or an empty name) clears it.",
         "properties": {
           "accent_color": {
             "anyOf": [

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
+from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.models import BrandLogo, Organization, OrganizationSettings
 from hirevion_core.models.branding import LOGO_MAX_BYTES
 from hirevion_core.proctoring.admin import locked_settings
@@ -76,8 +77,38 @@ class Brand:
             "logo_url": f"{origin.rstrip('/')}{self.logo_path}" if self.logo_path else "",
         }
 
+    def as_payload(self) -> dict[str, str]:
+        """As queued with an email; `from_payload` reads it back."""
+        return {"name": self.name, "accent": self.accent_color, "logo_path": self.logo_path or ""}
+
+    @classmethod
+    def from_payload(cls, raw: object) -> Brand:
+        """A queued brand, each value checked (anything malformed falls back to the default)."""
+        if not isinstance(raw, dict):
+            return DEFAULT_BRAND
+        name, accent, logo = raw.get("name"), raw.get("accent"), raw.get("logo_path")
+        good_name = isinstance(name, str) and bool(name.strip())
+        good_accent = isinstance(accent, str) and bool(_HEX.match(accent))
+        good_logo = (
+            isinstance(logo, str)
+            and logo.startswith(LOGO_PATH)
+            and bool(_SHA.match(logo[len(LOGO_PATH) :]))
+        )
+        return cls(
+            name=str(name).strip()[:NAME_MAX] if good_name else PRODUCT,
+            accent_color=str(accent) if good_accent else DEFAULT_ACCENT,
+            logo_path=str(logo) if good_logo else None,
+        )
+
 
 DEFAULT_BRAND = Brand(name=PRODUCT, accent_color=DEFAULT_ACCENT, logo_path=None)
+
+
+class _Unset:
+    """A field left out of a change (as opposed to None, which clears it)."""
+
+
+UNSET = _Unset()
 
 
 def _clean(raw: dict[str, Any] | None) -> dict[str, Any]:
@@ -108,8 +139,10 @@ async def organization_name(session: AsyncSession, organization_id: UUID) -> str
 
 
 async def brand(session: AsyncSession, organization_id: UUID) -> Brand:
-    """The brand to show for the organisation; the product's own when the session's tenant
-    can't see it (or it has set nothing)."""
+    """The brand to show for the organisation; the product's own for the platform itself, and
+    when the session's tenant can't see the organisation (or it has set nothing)."""
+    if organization_id == PLATFORM_ORGANIZATION_ID:
+        return DEFAULT_BRAND
     organization = await session.get(Organization, organization_id)
     if organization is None:
         return DEFAULT_BRAND
@@ -123,29 +156,42 @@ async def brand(session: AsyncSession, organization_id: UUID) -> Brand:
 
 
 async def set_branding(
-    session: AsyncSession, actor: Actor, *, display_name: str | None, accent_color: str | None
+    session: AsyncSession,
+    actor: Actor,
+    *,
+    display_name: str | _Unset | None = UNSET,
+    accent_color: str | _Unset | None = UNSET,
 ) -> dict[str, Any]:
-    """Sets (or, with None, clears) the name and the accent; audited."""
-    name = display_name.strip() if display_name is not None else None
-    if name is not None and not 1 <= len(name) <= NAME_MAX:
-        raise Invalid("display-name", "Give a name of 1 to 80 characters", field="display_name")
-    color = accent_color.lower() if accent_color is not None else None
-    if color is not None:
-        if not _HEX.match(color):
-            raise Invalid("accent", "Give a colour like #1f6feb", field="accent_color")
-        if contrast_with_white(color) < MIN_CONTRAST:
+    """Changes what is given: a value sets it, None (or an empty name) clears it, and what is
+    left out is kept. Audited."""
+    changes: dict[str, str | None] = {}
+    if not isinstance(display_name, _Unset):
+        name = (display_name or "").strip() or None
+        if name is not None and len(name) > NAME_MAX:
             raise Invalid(
-                "accent-contrast",
-                "That colour is too light for white text on buttons; choose a darker one",
-                field="accent_color",
+                "display-name", "Give a name of 80 characters at most", field="display_name"
             )
+        changes["display_name"] = name
+    if not isinstance(accent_color, _Unset):
+        color = (accent_color or "").strip().lower() or None
+        if color is not None:
+            if not _HEX.match(color):
+                raise Invalid("accent", "Give a colour like #1f6feb", field="accent_color")
+            if contrast_with_white(color) < MIN_CONTRAST:
+                raise Invalid(
+                    "accent-contrast",
+                    "That colour is too light for white text on buttons; choose a darker one",
+                    field="accent_color",
+                )
+        changes["accent_color"] = color
     row = await locked_settings(session, actor.organization_id)
     before = _clean(row.branding)
-    after = {k: v for k, v in before.items() if k == "logo_sha256"}
-    if name:
-        after["display_name"] = name
-    if color:
-        after["accent_color"] = color
+    after = dict(before)
+    for key, value in changes.items():
+        if value is None:
+            after.pop(key, None)
+        else:
+            after[key] = value
     row.branding, row.updated_by = after, actor.user_id
     await session.flush()
     await record(

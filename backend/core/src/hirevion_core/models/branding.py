@@ -25,6 +25,7 @@ class BrandLogo(IdMixin, TenantMixin, Base):
         ),
         CheckConstraint("octet_length(data) BETWEEN 1 AND 262144", name="size"),
         Index("ux_brand_logos_organization_sha256", "organization_id", "sha256", unique=True),
+        Index("ix_brand_logos_sha256", "sha256"),
     )
 
     sha256: Mapped[str] = mapped_column(Text)

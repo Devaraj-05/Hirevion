@@ -14,7 +14,8 @@
 ## Decision
 
 - **What an organisation sets** (Administration → Branding, `admin.branding.manage`). These live in `organization_settings.branding`, and changes are audited (`branding.changed`, `branding.logo_changed`):
-  - **The name candidates see:** its own name when left empty; 80 characters at most.
+  - **The name candidates see:** its own name when left empty; 80 characters at most. Candidate emails use it in their text too (the invitation's company, request acknowledgements), not only in the footer.
+  - **Partial changes:** a field left out of a change is kept; null (or an empty name) clears it.
   - **An accent colour:** the colour of buttons in emails and on candidate pages. White text on it must reach WCAG AA (4.5:1). A lighter colour is refused, not adjusted, and the page shows the ratio as you type.
   - **A logo:** PNG, JPEG or WebP, 256 KiB at most.
     - The type is recognised from the bytes, never from the file name or the type the browser sent.
@@ -28,7 +29,8 @@
 - **Emails** (this part):
   - `queue_mail` puts the organisation's brand into the queued email. The consumer makes the logo URL absolute with `HV_WEB_ORIGIN`.
   - **The layout shows:** the logo at the top, an accent rule, buttons in the accent, and "{name} · sent with Hirevion" at the foot.
-  - Mail queued before this change, or for an organisation the session can't see, keeps Hirevion's look.
+  - Mail queued before this change, for the platform's own staff, or for an organisation the session can't see, keeps Hirevion's look.
+  - **The queued brand is checked again** when the email is rendered (a colour, a name, and a logo path under the logo URL), so a malformed payload can't put anything else into the email's styles or links.
 - **The recruiter app** (this part): the session (`/auth/session`) carries the display name, the accent and the logo path. With a logo, the sidebar shows it and the chosen name instead of Hirevion's mark. The app's own colours stay Hirevion's: its tokens are tuned for contrast in light and dark themes.
 - **Candidate surfaces** (part D5-4b-2): the candidate portal, the desktop interview app and the third-eye page take the same brand from the responses they already load. The desktop interview screen keeps its owner-designed palette (C8-12) and shows the logo and name only.
 

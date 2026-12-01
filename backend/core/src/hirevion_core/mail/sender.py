@@ -45,11 +45,7 @@ async def queue_mail(
             "to": to,
             "locale": locale,
             "context": dict(context),
-            "brand": {
-                "name": look.name,
-                "accent": look.accent_color,
-                "logo_path": look.logo_path or "",
-            },
+            "brand": look.as_payload(),
         },
     )
 

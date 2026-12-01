@@ -39,6 +39,8 @@ class Branding(BaseModel):
 
 
 class BrandingBody(BaseModel):
+    """What to change: a field left out is kept; null (or an empty name) clears it."""
+
     display_name: str | None = Field(default=None, max_length=200)
     accent_color: str | None = Field(default=None, max_length=7)
 
@@ -72,11 +74,12 @@ async def put_branding(
 ) -> Branding:
     """The name candidates see and the accent (white text on it must reach 4.5:1); audited."""
     async with own_tenant(request, principal) as session:
+        given = body.model_fields_set
         await branding.set_branding(
             session,
             principal.actor(request),
-            display_name=body.display_name,
-            accent_color=body.accent_color,
+            display_name=body.display_name if "display_name" in given else branding.UNSET,
+            accent_color=body.accent_color if "accent_color" in given else branding.UNSET,
         )
     return await _view(request, principal)
 

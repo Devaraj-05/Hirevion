@@ -4866,7 +4866,10 @@ export interface components {
             /** Organization Name */
             organization_name: string;
         };
-        /** BrandingBody */
+        /**
+         * BrandingBody
+         * @description What to change: a field left out is kept; null (or an empty name) clears it.
+         */
         BrandingBody: {
             /** Accent Color */
             accent_color?: string | null;

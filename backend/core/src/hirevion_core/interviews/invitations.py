@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Invalid
+from hirevion_core.branding import brand
 from hirevion_core.candidate_access.accounts import ensure_account, issue_candidate_token
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.mail.render import MailTemplate
@@ -102,11 +103,13 @@ def contents(
     organization: Organization,
     job: Job,
     settings: IdentitySettings,
+    company: str | None = None,
 ) -> dict[str, Any]:
-    """PRD §25's eight contents, as stored on the invitation and rendered into the email."""
+    """PRD §25's eight contents, as stored on the invitation and rendered into the email.
+    `company` is the name candidates see (ADR-0060), the organisation's own by default."""
     portal = settings.candidate_origin.rstrip("/")
     return {
-        "company": organization.name,
+        "company": company or organization.name,
         "job": job.title,
         "duration_minutes": interview.duration_minutes,
         "window": {
@@ -162,7 +165,9 @@ async def send(
         account_action, account_link = "set_password", f"{portal}/invitation/{token}"
     else:
         account_action, account_link = "sign_in", f"{portal}/forgot-password"
-    details = contents(interview, organization, job, settings)
+    details = contents(
+        interview, organization, job, settings, (await brand(session, organization.id)).name
+    )
     await queue_mail(
         session,
         organization_id=interview.organization_id,
