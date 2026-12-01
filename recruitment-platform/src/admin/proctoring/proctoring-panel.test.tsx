@@ -55,7 +55,7 @@ describe("ProctoringPanel", () => {
     const user = userEvent.setup();
     renderAdmin(<ProctoringPanel />);
     const warn = await screen.findByLabelText("Warning after, in seconds, for Face not visible");
-    expect(warn).toHaveValue(5);
+    expect(warn).toHaveValue("5");
     await user.clear(warn);
     await user.type(warn, "8");
     await user.selectOptions(screen.getByLabelText("Severity of Virtual machine"), "WARNING");
@@ -89,5 +89,27 @@ describe("ProctoringPanel", () => {
       category: "ai_assistant",
       conditions: [{ match: "publisher", value: "Overlay Ltd" }],
     });
+  });
+
+  it("refuses seconds that aren't a number instead of saving them as never", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<ProctoringPanel />);
+    const warn = await screen.findByLabelText("Warning after, in seconds, for Face not visible");
+    await user.clear(warn);
+    await user.type(warn, "5e");
+    await user.click(screen.getByRole("button", { name: "Save policy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/as a number/);
+    expect(savePolicy).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refused rule's fields to correct", async () => {
+    vi.mocked(createRule).mockRejectedValue(new Error("refused"));
+    const user = userEvent.setup();
+    renderAdmin(<ProctoringPanel />);
+    await screen.findByText("TeamViewer");
+    await user.type(screen.getByLabelText("Value"), "Overlay Ltd");
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(createRule).toHaveBeenCalled();
+    expect(screen.getByLabelText("Value")).toHaveValue("Overlay Ltd");
   });
 });

@@ -1205,7 +1205,8 @@
         "add": "Add rule",
         "added": "Rule added",
         "matchValue": "{match}: {value}"
-      }
+      },
+      "invalidSeconds": "Give seconds as a number (or leave it empty for never) in the highlighted boxes."
     }
   },
   "platform": {

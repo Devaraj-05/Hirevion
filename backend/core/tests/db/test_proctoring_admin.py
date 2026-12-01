@@ -202,3 +202,81 @@ async def test_only_the_platform_writes_the_catalogue_and_its_rules_reach_everyo
         assert "note_takers" in keys
         seen = await session.get(AppRule, rule.id)
         assert seen is not None and seen.organization_id is None
+
+
+# Review findings, 2026-12-01.
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"tiers": ["FACE_ABSENT"]}, {"escalation": [1]}, {"fixed": {"FACE_ABSENT": ["x"]}}],
+)
+def test_badly_shaped_overrides_are_refused_not_a_server_error(overrides: dict[str, Any]) -> None:
+    with pytest.raises(Invalid):
+        admin.validate_overrides(overrides)
+
+
+async def test_a_name_rule_needs_an_identifying_second_condition(
+    scene: Any, app_db: Database
+) -> None:
+    org = scene.organization_id
+    async with app_db.tenant(org) as session:
+        for conditions in (
+            [{"match": "name", "value": "chrome.exe"}],
+            [{"match": "window_title", "value": "Chat"}],
+            [{"match": "publisher", "value": "   "}],
+        ):
+            with pytest.raises(Invalid):
+                await admin.create_rule(
+                    session,
+                    actor(org),
+                    action="block",
+                    match="name",
+                    value="chrome.exe",
+                    label="x",
+                    category="ai_assistant",
+                    conditions=conditions,
+                )
+
+
+async def test_an_organisations_weights_never_undo_a_candidates_accommodation(
+    scene: Any, app_db: Database
+) -> None:
+    org = scene.organization_id
+    async with app_db.tenant(org) as session:
+        await admin.set_settings(
+            session,
+            actor(org),
+            overrides={
+                "tiers": {
+                    "GAZE_DEVIATION": {"warn_after_ms": 8000, "critical_after_ms": None},
+                    "FACE_ABSENT": {"warn_after_ms": 8000, "critical_after_ms": 40000},
+                }
+            },
+            accommodations=["relaxed_gaze"],
+        )
+    async with app_db.tenant(org) as session:
+        interview = await session.get_one(Interview, scene.interview_id)
+        interview.policy = {
+            **interview.policy,
+            "accommodations": ["relaxed_gaze"],
+            "proctoring": {"fixed": {"FACE_ABSENT": "INFO"}},
+        }
+    async with app_db.tenant(org) as session:
+        policy = await build_policy(session, await session.get_one(Interview, scene.interview_id))
+    assert "GAZE_DEVIATION" not in policy["tiers"] and policy["fixed"]["GAZE_DEVIATION"] == "INFO"
+    # The interview's fixed severity wins whole over the organisation's tiers for that event.
+    assert "FACE_ABSENT" not in policy["tiers"] and policy["fixed"]["FACE_ABSENT"] == "INFO"
+
+
+async def test_a_category_key_is_plain_lower_case(app_db: Database) -> None:
+    async with app_db.tenant(PLATFORM_ORGANIZATION_ID) as session:
+        with pytest.raises(Invalid):
+            await admin.save_category(
+                session,
+                actor(PLATFORM_ORGANIZATION_ID),
+                key="café_²",
+                name="Cafe",
+                description="",
+                severity="WARNING",
+            )

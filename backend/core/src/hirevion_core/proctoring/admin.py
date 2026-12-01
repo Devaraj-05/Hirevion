@@ -14,11 +14,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
@@ -31,6 +33,10 @@ from hirevion_core.models.proctoring import RULE_ACTIONS, RULE_MATCHES
 from hirevion_core.proctoring.catalogue import EVENTS, SEVERITIES
 
 MAX_MS = 3_600_000
+CATEGORY_KEY = re.compile(r"^[a-z0-9_]{1,40}$")
+# What makes a blocking rule more than a name (PRD §61).
+IDENTIFYING = ("path", "publisher", "signature", "hash")
+SECTIONS = ("tiers", "fixed", "escalation", "gaze", "nudges")
 LABEL_MAX = 120
 VALUE_MAX = 300
 NUDGE_SEVERITIES = ("WARNING", "CRITICAL")
@@ -57,14 +63,17 @@ def _tier(event: str, raw: Any) -> dict[str, int | None]:
 
 def validate_overrides(raw: Mapping[str, Any]) -> dict[str, Any]:
     """The editor's overrides, checked: known events, real severities, sane numbers."""
-    unknown = sorted(set(raw) - {"tiers", "fixed", "escalation", "gaze", "nudges"})
+    unknown = sorted(str(key) for key in set(raw) - set(SECTIONS))
     if unknown:
-        raise Invalid("unknown-setting", f"Unknown setting: {unknown[0]}", field=unknown[0])
+        raise Invalid("unknown-setting", f"Unknown setting: {unknown[0][:40]}", field=unknown[0])
+    for section in SECTIONS:
+        if raw.get(section) is not None and not isinstance(raw[section], Mapping):
+            raise Invalid("shape", f"{section} is a set of named values", field=section)
     out: dict[str, Any] = {}
     tiers = raw.get("tiers") or {}
     fixed = raw.get("fixed") or {}
     for event in [*tiers, *fixed]:
-        if event not in EVENTS:
+        if not isinstance(event, str) or event not in EVENTS:
             raise Invalid("unknown-event", f"Unknown event: {event[:60]}", field=event)
     both = sorted(set(tiers) & set(fixed))
     if both:
@@ -75,7 +84,7 @@ def validate_overrides(raw: Mapping[str, Any]) -> dict[str, Any]:
         out["tiers"] = {event: _tier(event, value) for event, value in tiers.items()}
     if fixed:
         for event, severity in fixed.items():
-            if severity not in SEVERITIES:
+            if not isinstance(severity, str) or severity not in SEVERITIES:
                 raise Invalid("severity", "Choose INFO, WARNING or CRITICAL", field=event)
         out["fixed"] = dict(fixed)
     if "escalation" in raw:
@@ -94,7 +103,9 @@ def validate_overrides(raw: Mapping[str, Any]) -> dict[str, Any]:
         enabled = nudges.get("enabled")
         if not isinstance(enabled, bool):
             raise Invalid("nudges", "Say whether candidates are nudged", field="nudges")
-        if nudges.get("min_severity") not in NUDGE_SEVERITIES:
+        if not isinstance(nudges.get("min_severity"), str) or (
+            nudges["min_severity"] not in NUDGE_SEVERITIES
+        ):
             raise Invalid("severity", "Nudge from WARNING or CRITICAL", field="min_severity")
         out["nudges"] = {
             "enabled": enabled,
@@ -143,10 +154,7 @@ async def set_settings(
         raise Invalid(
             "unknown-kind", f"Unknown accommodation: {unknown[0][:40]}", field="accommodations"
         )
-    row = await session.get(OrganizationSettings, actor.organization_id)
-    if row is None:
-        row = OrganizationSettings(organization_id=actor.organization_id)
-        session.add(row)
+    row = await locked_settings(session, actor.organization_id)
     before = _settings_view(row.proctoring)
     after = {
         "overrides": checked,
@@ -163,6 +171,25 @@ async def set_settings(
         details={"before": before, "after": after},
     )
     return after
+
+
+async def locked_settings(session: AsyncSession, organization_id: UUID) -> OrganizationSettings:
+    """The organisation's settings row, made if missing (two first saves at once make one) and
+    locked for the save, as `interviews.templates` does."""
+    await session.execute(
+        pg_insert(OrganizationSettings)
+        .values(organization_id=organization_id)
+        .on_conflict_do_nothing()
+    )
+    row = await session.scalar(
+        select(OrganizationSettings)
+        .where(OrganizationSettings.organization_id == organization_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise NotFound("settings-not-found", "No settings for this organisation")
+    return row
 
 
 # --- app rules ------------------------------------------------------------------------------
@@ -185,13 +212,14 @@ def _rule_fields(
     for item in conditions:
         if not isinstance(item, Mapping) or item.get("match") not in RULE_MATCHES:
             raise Invalid("conditions", "Each condition matches one more field", field="conditions")
-        checked.append(
-            {"match": str(item["match"]), "value": str(item.get("value") or "")[:VALUE_MAX]}
-        )
+        condition_value = str(item.get("value") or "").strip()
+        if not condition_value:
+            raise Invalid("conditions", "Give each condition a value", field="conditions")
+        checked.append({"match": str(item["match"]), "value": condition_value[:VALUE_MAX]})
     if action == "block":
         if not category:
             raise Invalid("category", "A blocking rule belongs to a category", field="category")
-        if match == "name" and not checked:
+        if match == "name" and not any(c["match"] in IDENTIFYING for c in checked):
             raise Invalid(
                 "name-alone",
                 "A blocking rule can't match by name alone; add a path, publisher or signature",
@@ -318,7 +346,7 @@ async def save_category(
     if severity not in ("WARNING", "CRITICAL"):
         raise Invalid("severity", "A category's hit is a WARNING or CRITICAL", field="severity")
     cleaned = key.strip().lower()
-    if not cleaned.replace("_", "").isalnum() or len(cleaned) > 40:
+    if not CATEGORY_KEY.fullmatch(cleaned):
         raise Invalid("key", "Use lower-case letters, digits and underscores", field="key")
     category = await session.get(AppCategory, cleaned)
     created = category is None

@@ -182,6 +182,8 @@ async def request_accommodation(
     unknown = [kind for kind in chosen if kind not in ACCOMMODATION_KINDS]
     if unknown:
         raise Invalid("unknown-kind", f"Unknown accommodation: {unknown[0][:40]}", field="kinds")
+    if interview.status not in DECIDABLE:
+        raise Conflict("interview-started", "Accommodations are requested before the interview")
     # The organisation decides which accommodations candidates may ask for (D5-2).
     from hirevion_core.proctoring.admin import accommodations_offered
 
@@ -193,8 +195,6 @@ async def request_accommodation(
             "That accommodation isn't offered; contact the recruiter",
             field="kinds",
         )
-    if interview.status not in DECIDABLE:
-        raise Conflict("interview-started", "Accommodations are requested before the interview")
     row = Accommodation(
         organization_id=interview.organization_id,
         interview_id=interview.id,

@@ -111,15 +111,15 @@ def base_policy(
     if third_eye == "required":
         warn, critical = REQUIRED_THIRD_EYE_TIER
         tiers["THIRD_EYE_DISCONNECTED"] = {"warn_after_ms": warn, "critical_after_ms": critical}
-    elif third_eye == "not_required":
-        tiers.pop("THIRD_EYE_DISCONNECTED")
-        fixed["THIRD_EYE_DISCONNECTED"] = "INFO"
+    # What an accommodation or a waived third eye makes information only; applied after the
+    # overrides below, so an organisation's or a template's weights can't undo it (review).
+    information_only: list[str] = []
+    if third_eye == "not_required":
+        information_only.append("THIRD_EYE_DISCONNECTED")
     if "relaxed_gaze" in accommodations:
-        tiers.pop("GAZE_DEVIATION")
-        fixed["GAZE_DEVIATION"] = "INFO"
+        information_only.append("GAZE_DEVIATION")
     if "text_answers" in accommodations:
-        tiers.pop("MIC_DISCONNECTED")
-        fixed["MIC_DISCONNECTED"] = "INFO"
+        information_only.append("MIC_DISCONNECTED")
     allow_rules = [dict(rule) for rule in allowed]
     if "assistive_technology" in accommodations:
         allow_rules += copy.deepcopy(ASSISTIVE_RULES)
@@ -150,7 +150,11 @@ def base_policy(
         policy["fixed"].pop(event, None)
     for event in extra.get("fixed") or {}:
         policy["tiers"].pop(event, None)
-    return _merge(policy, extra)
+    merged = _merge(policy, extra)
+    for event in information_only:
+        merged["tiers"].pop(event, None)
+        merged["fixed"][event] = "INFO"
+    return merged
 
 
 def _rule_body(rule: AppRule) -> dict[str, Any]:
@@ -191,8 +195,21 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
 
     organization = await organization_overrides(session, interview.organization_id)
     if organization:
-        own = overrides if isinstance(overrides, Mapping) else {}
-        overrides = _merge(dict(organization), dict(own))
+        own = dict(overrides) if isinstance(overrides, Mapping) else {}
+        base = dict(organization)
+        # The interview's own choice for an event wins whole: its fixed severity drops the
+        # organisation's tiers for that event, and its tiers drop the organisation's fixed one.
+        base["tiers"] = {
+            event: tier
+            for event, tier in (base.get("tiers") or {}).items()
+            if event not in (own.get("fixed") or {})
+        }
+        base["fixed"] = {
+            event: severity
+            for event, severity in (base.get("fixed") or {}).items()
+            if event not in (own.get("tiers") or {})
+        }
+        overrides = _merge(base, own)
     return base_policy(
         level,
         third_eye=str(snapshot.get("third_eye") or "optional"),

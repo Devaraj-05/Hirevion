@@ -43,6 +43,9 @@ const SEVERITIES = ["INFO", "WARNING", "CRITICAL"] as const;
 const seconds = (ms: number | null | undefined) =>
   ms === null || ms === undefined ? "" : String(ms / 1000);
 const ms = (text: string) => (text.trim() === "" ? null : Math.round(Number(text) * 1000));
+/** Empty (never) or a real, non-negative number of seconds. */
+const valid = (text: string) =>
+  text.trim() === "" || (Number.isFinite(Number(text)) && Number(text) >= 0);
 
 /** Administration → Proctoring (D5-2 SP-22; PRD §61, §64): the presets, each event's weight
  * over the platform's defaults, the accommodations offered, and the organisation's app rules. */
@@ -147,6 +150,7 @@ function Weights({ view }: { view: PolicyView }) {
   const id = useId();
   const [rows, setRows] = useState(() => rowsOf(view));
   const [offered, setOffered] = useState(new Set(view.accommodations_offered));
+  const [invalid, setInvalid] = useState(false);
   useEffect(() => {
     setRows(rowsOf(view));
     setOffered(new Set(view.accommodations_offered));
@@ -176,7 +180,11 @@ function Weights({ view }: { view: PolicyView }) {
           className="grid gap-5"
           onSubmit={(event) => {
             event.preventDefault();
-            save.mutate();
+            const bad = Object.values(rows).some(
+              (row) => row.mode === "tiers" && (!valid(row.warn) || !valid(row.critical)),
+            );
+            setInvalid(bad);
+            if (!bad) save.mutate();
           }}
         >
           <TableScroll label={t("weightsTitle")} className="max-h-[28rem]">
@@ -220,14 +228,16 @@ function Weights({ view }: { view: PolicyView }) {
                       (["warn", "critical"] as const).map((level) => (
                         <td key={level} className="py-1.5 pr-3">
                           <Input
-                            type="number"
-                            min={0}
-                            step="0.5"
+                            // Text, not number: a number box reports what isn't a number as
+                            // empty, which would read as "never" (review).
+                            type="text"
+                            inputMode="decimal"
                             aria-label={t(level === "warn" ? "warnOf" : "criticalOf", {
                               event: label(event),
                             })}
                             placeholder={t("never")}
                             value={row[level]}
+                            aria-invalid={!valid(row[level])}
                             onChange={(e) =>
                               setRows({ ...rows, [event]: { ...row, [level]: e.target.value } })
                             }
@@ -262,6 +272,11 @@ function Weights({ view }: { view: PolicyView }) {
               ))}
             </div>
           </fieldset>
+          {invalid ? (
+            <p role="alert" className="text-danger text-sm">
+              {t("invalidSeconds")}
+            </p>
+          ) : null}
           <div>
             <Button type="submit" disabled={save.isPending}>
               {t("save")}
@@ -360,7 +375,7 @@ function Rules({ view }: { view: PolicyView }) {
           <RuleForm
             categories={view.categories}
             pending={create.isPending}
-            onSubmit={(body) => create.mutate(body)}
+            onSubmit={(body) => create.mutateAsync(body)}
           />
         </div>
       </CardContent>

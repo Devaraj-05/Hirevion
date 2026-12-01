@@ -100,10 +100,9 @@ async def set_policy(
 ) -> dict[str, int]:
     """Stores the organisation's days per class (all classes, whole days); audited."""
     checked = validate(values)
-    row = await _settings(session, actor.organization_id)
-    if row is None:
-        row = OrganizationSettings(organization_id=actor.organization_id)
-        session.add(row)
+    from hirevion_core.proctoring.admin import locked_settings
+
+    row = await locked_settings(session, actor.organization_id)
     before = policy_of(row.retention)
     after = {**before, **checked}
     row.retention, row.updated_by = after, actor.user_id

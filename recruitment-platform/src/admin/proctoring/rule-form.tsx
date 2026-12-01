@@ -17,7 +17,8 @@ export function RuleForm({
 }: {
   categories: { key: string; name: string }[];
   pending: boolean;
-  onSubmit: (body: RuleBody) => void;
+  /** Resolves once saved: the fields clear then, and stay for a refused rule. */
+  onSubmit: (body: RuleBody) => Promise<unknown>;
 }) {
   const t = useTranslations("admin.proctoring.rules");
   const id = useId();
@@ -35,18 +36,25 @@ export function RuleForm({
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
+        // The categories can arrive after the form first renders: the select then shows the
+        // first one while the state is still empty (review).
+        const chosen = category || categories[0]?.key || null;
         onSubmit({
           action,
           match,
           value: value.trim(),
           label: label.trim(),
-          category: action === "block" ? category : null,
+          category: action === "block" ? chosen : null,
           conditions:
             needsMore && extraValue.trim() ? [{ match: extraMatch, value: extraValue.trim() }] : [],
-        });
-        setValue("");
-        setExtraValue("");
-        setLabel("");
+        }).then(
+          () => {
+            setValue("");
+            setExtraValue("");
+            setLabel("");
+          },
+          () => undefined,
+        );
       }}
     >
       <div className="grid gap-3 sm:grid-cols-3">
@@ -110,7 +118,7 @@ export function RuleForm({
             <Label htmlFor={`${id}-category`}>{t("category")}</Label>
             <NativeSelect
               id={`${id}-category`}
-              value={category}
+              value={category || categories[0]?.key || ""}
               onChange={(event) => setCategory(event.target.value)}
               options={categories.map((c) => ({ value: c.key, label: c.name }))}
             />

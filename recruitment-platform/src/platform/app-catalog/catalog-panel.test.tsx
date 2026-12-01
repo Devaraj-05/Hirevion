@@ -75,8 +75,14 @@ describe("CatalogPanel", () => {
     await screen.findByLabelText("What a hit in Messaging weighs");
     await user.type(screen.getByLabelText("Value"), "Chat Corp");
     await user.click(screen.getByRole("button", { name: "Add rule" }));
+    // The categories loaded after the form: the first one is the category, not an empty one.
     expect(createPlatformRule).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "block", match: "publisher", value: "Chat Corp" }),
+      expect.objectContaining({
+        action: "block",
+        match: "publisher",
+        value: "Chat Corp",
+        category: "messaging",
+      }),
     );
   });
 });

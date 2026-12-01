@@ -101,7 +101,7 @@ export function CatalogPanel() {
               ))}
             </ul>
           )}
-          <NewCategory onSave={(category) => save.mutate(category)} pending={save.isPending} />
+          <NewCategory onSave={(category) => save.mutateAsync(category)} pending={save.isPending} />
         </CardContent>
       </Card>
       <Card className="max-w-4xl">
@@ -143,7 +143,7 @@ export function CatalogPanel() {
           <RuleForm
             categories={(categories.data ?? []).map((c) => ({ key: c.key, name: c.name }))}
             pending={create.isPending}
-            onSubmit={(body) => create.mutate(body)}
+            onSubmit={(body) => create.mutateAsync(body)}
           />
         </CardContent>
       </Card>
@@ -155,7 +155,12 @@ function NewCategory({
   onSave,
   pending,
 }: {
-  onSave: (category: { key: string; name: string; description: string; severity: string }) => void;
+  onSave: (category: {
+    key: string;
+    name: string;
+    description: string;
+    severity: string;
+  }) => Promise<unknown>;
   pending: boolean;
 }) {
   const t = useTranslations("platform.appCatalog");
@@ -168,9 +173,14 @@ function NewCategory({
       className="grid gap-3 border-border/70 border-t pt-4 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave({ key: key.trim(), name: name.trim(), description: "", severity });
-        setKey("");
-        setName("");
+        // Cleared once saved; a refused key stays to be corrected.
+        onSave({ key: key.trim(), name: name.trim(), description: "", severity }).then(
+          () => {
+            setKey("");
+            setName("");
+          },
+          () => undefined,
+        );
       }}
     >
       <div className="grid gap-1">
