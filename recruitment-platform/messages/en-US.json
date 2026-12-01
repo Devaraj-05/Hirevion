@@ -918,7 +918,12 @@
       "duplicate-skill": "A skill is listed twice.",
       "legal-hold": "A legal hold covers this candidate. Release it first.",
       "already-held": "That is already held.",
-      "already-released": "That hold was already released."
+      "already-released": "That hold was already released.",
+      "name-alone": "A blocking rule can't match by name alone. Add a path, publisher or signature.",
+      "platform-rule": "The platform's rules can't be changed here.",
+      "unknown-event": "That event isn't known.",
+      "tier-order": "A warning can't come after critical.",
+      "accommodation-not-offered": "That accommodation isn't offered."
     },
     "users": {
       "caption": "Users",
@@ -1124,6 +1129,83 @@
         "released": "Hold released",
         "cancel": "Cancel"
       }
+    },
+    "proctoring": {
+      "presetsTitle": "Proctoring levels",
+      "presetsLead": "Each interview template picks a level; these are the checks each level runs.",
+      "levels": {
+        "off": "Off",
+        "basic": "Basic",
+        "standard": "Standard",
+        "strict": "Strict"
+      },
+      "checks": {
+        "face": "Face",
+        "focus": "Focus",
+        "gaze": "Gaze",
+        "phone": "Phone",
+        "processes": "Apps",
+        "displays": "Displays",
+        "audio": "Audio",
+        "third_eye": "Third eye"
+      },
+      "noChecks": "No checks",
+      "weightsTitle": "How each event weighs",
+      "weightsLead": "Seconds an event must last before it is a warning or critical; leave a box empty for never. Changes apply to interviews that start after you save. Signals are evidence for a person, never proof.",
+      "event": "Event",
+      "warnAfter": "Warning after (s)",
+      "criticalAfter": "Critical after (s)",
+      "warnOf": "Warning after, in seconds, for {event}",
+      "criticalOf": "Critical after, in seconds, for {event}",
+      "alwaysOf": "Severity of {event}",
+      "always": {
+        "INFO": "Always information",
+        "WARNING": "Always a warning",
+        "CRITICAL": "Always critical"
+      },
+      "never": "Never",
+      "accommodationsTitle": "Accommodations candidates may ask for",
+      "accommodationsLead": "A recruiter still approves each request.",
+      "accommodations": {
+        "extended_time": "Extended time",
+        "text_answers": "Typed answers instead of speech",
+        "breaks": "Breaks",
+        "assistive_technology": "Assistive technology",
+        "relaxed_gaze": "Relaxed gaze and face distance",
+        "third_eye_waiver": "No phone camera"
+      },
+      "save": "Save policy",
+      "saved": "Proctoring policy saved",
+      "rules": {
+        "title": "App rules",
+        "lead": "Apps that are blocked or allowed during interviews. The platform's rules apply to everyone; yours add to them.",
+        "platform": "Platform",
+        "block": "Block",
+        "allow": "Allow",
+        "matches": {
+          "name": "Process name",
+          "path": "Path",
+          "publisher": "Publisher",
+          "signature": "Signature (certificate SHA-256)",
+          "hash": "File hash",
+          "window_title": "Window title"
+        },
+        "enabledOf": "Rule {rule} on",
+        "removeOf": "Remove rule {rule}",
+        "remove": "Remove",
+        "addTitle": "Add a rule",
+        "action": "Rule",
+        "match": "Match by",
+        "value": "Value",
+        "andMatch": "And by",
+        "andValue": "Second value",
+        "nameAlone": "A blocking rule can't match by name alone: name a path, publisher or signature too.",
+        "category": "Category",
+        "label": "Label (optional)",
+        "add": "Add rule",
+        "added": "Rule added",
+        "matchValue": "{match}: {value}"
+      }
     }
   },
   "platform": {
@@ -1208,6 +1290,26 @@
       "addSubmit": "Add the release",
       "added": "Release added as a draft",
       "cancel": "Cancel"
+    },
+    "appCatalog": {
+      "categoriesTitle": "App categories",
+      "categoriesLead": "What a hit on a blocking rule in each category weighs, for every organisation.",
+      "severityOf": "What a hit in {name} weighs",
+      "warning": "Warning",
+      "critical": "Critical",
+      "key": "Key",
+      "name": "Name",
+      "severity": "A hit weighs",
+      "addCategory": "Add category",
+      "saved": "Category saved",
+      "rulesTitle": "Rules every organisation inherits",
+      "rulesLead": "Organisations see these and can't change them; they add their own on top.",
+      "block": "Block",
+      "allow": "Allow",
+      "removeOf": "Remove rule {rule}",
+      "remove": "Remove",
+      "ruleAdded": "Rule added",
+      "matchValue": "{match}: {value}"
     }
   },
   "candidates": {

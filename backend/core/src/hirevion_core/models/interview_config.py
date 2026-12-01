@@ -210,5 +210,10 @@ class OrganizationSettings(Base):
     )
     # Days each PRD §84 class is kept (D5-1); a missing class keeps its default.
     retention: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    # The proctoring policy editor (D5-2): overrides of the default weights, and the
+    # accommodations candidates may ask for.
+    proctoring: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=sql_text("'{}'::jsonb")
+    )
     updated_by: Mapped[UUID | None]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

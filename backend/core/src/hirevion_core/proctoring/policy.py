@@ -186,6 +186,13 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
         )
     ).all()
     overrides = snapshot.get("proctoring")
+    # The organisation's policy (D5-2) sits under the interview's own overrides.
+    from hirevion_core.proctoring.admin import organization_overrides
+
+    organization = await organization_overrides(session, interview.organization_id)
+    if organization:
+        own = overrides if isinstance(overrides, Mapping) else {}
+        overrides = _merge(dict(organization), dict(own))
     return base_policy(
         level,
         third_eye=str(snapshot.get("third_eye") or "optional"),
