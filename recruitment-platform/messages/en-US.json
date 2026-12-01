@@ -1360,8 +1360,8 @@
     "integrations": {
       "lead": "Connect your organization's applicant tracking system. Each sync brings its jobs (as drafts to complete) and candidates in, once, and sends interview results back.",
       "connect": "Connect an ATS",
-      "connectTitle": "Connect an ATS (REST)",
-      "connectLead": "Describe your ATS's API: where it is, how to sign in, and where its fields are. The token is sealed and never shown again.",
+      "connectTitle": "Connect an ATS",
+      "connectLead": "Choose your ATS and give its API key. Any other ATS with a JSON REST API connects through a field mapping. Credentials are sealed and never shown again.",
       "name": "Name",
       "baseUrl": "API base URL (https)",
       "auth": "How to send the token",

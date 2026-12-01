@@ -4,6 +4,7 @@ the call and its status but never echo a body (which could hold the ATS's data o
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -17,6 +18,22 @@ from hirevion_core.integrations.net import (
 )
 
 MAX_BYTES = 5 * 1024 * 1024
+RATE_RETRIES = 3
+RATE_WAIT_MAX = 10.0
+
+
+class _RateLimited(Exception):
+    def __init__(self, wait: float) -> None:
+        self.wait = wait
+
+
+def _retry_after(value: str | None) -> float:
+    try:
+        return max(0.0, float(value or 1))
+    except ValueError:
+        return 1.0
+
+
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 
 
@@ -55,6 +72,19 @@ class HttpClient:
     async def _send(
         self, method: str, path: str, headers: dict[str, str], body: Any = None
     ) -> bytes:
+        """One call; a 429 is retried after the ATS's `Retry-After` (at most 10 s, 3 times)."""
+        for attempt in range(RATE_RETRIES + 1):
+            try:
+                return await self._send_once(method, path, headers, body)
+            except _RateLimited as limited:
+                if attempt == RATE_RETRIES:
+                    raise AdapterError(f"{method} {path}: the ATS kept answering 429") from None
+                await asyncio.sleep(min(limited.wait, RATE_WAIT_MAX))
+        raise AssertionError("unreachable")
+
+    async def _send_once(
+        self, method: str, path: str, headers: dict[str, str], body: Any = None
+    ) -> bytes:
         try:
             async with self._client.stream(
                 method, self._url(path), headers=headers, json=body
@@ -63,6 +93,8 @@ class HttpClient:
                     raise AdapterError(
                         f"{method} {path}: the ATS redirected; redirects aren't followed"
                     )
+                if response.status_code == 429:
+                    raise _RateLimited(_retry_after(response.headers.get("retry-after")))
                 if response.status_code in (401, 403):
                     raise AdapterError(
                         f"{method} {path}: the ATS refused the credentials ({response.status_code})"

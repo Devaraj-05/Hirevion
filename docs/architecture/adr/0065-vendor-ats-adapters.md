@@ -18,14 +18,17 @@
   - a 200-page stop on any listing, so a runaway paginator fails loudly.
 - **Greenhouse** (Harvest API v1, `https://harvest.greenhouse.io/v1`):
   - **Auth:** HTTP Basic with the API key and an empty password.
-  - **Jobs:** `per_page`/`page` paging; drafts are skipped; status maps to open or closed; the first office is the location.
-  - **Candidates:** each application's candidate (`GET /candidates/{id}`).
+  - **Jobs:** `per_page`/`page` paging; drafts are skipped; status maps to open or closed; the first office is the location. A job's notes are private to the hiring team, so they aren't imported.
+  - **Candidates:** one paged listing (`GET /candidates?job_id=`), not a request per candidate. Only an active application to the job is imported, never a rejected one or a prospect.
   - **Results:** written as an admin-only note through `POST /candidates/{id}/activity_feed/notes` with the `On-Behalf-Of` header, only when the organisation names the Greenhouse user to write as.
 - **Lever** (Data API v1, `https://api.lever.co/v1`):
   - **Auth:** HTTP Basic with the API key.
   - **Jobs:** published postings, following `{data, hasNext, next}` offsets.
-  - **Candidates:** opportunities, with the application id when there is one.
-  - **Results:** a note through `POST /opportunities/{id}/notes?perform_as=`, only when the organisation names the Lever user.
+  - **Candidates:** opportunities that aren't archived. The person is the opportunity's `contact`, so one person applying to two postings is one candidate; each opportunity is one application.
+  - **Results:** a note on the opportunity through `POST /opportunities/{id}/notes?perform_as=`, only when the organisation names the Lever user.
+- **A result an adapter didn't write** (no user named yet) isn't marked as pushed, so it goes out once a user is named.
+- **Rate limits:** an ATS answering 429 is retried after its `Retry-After` (at most 10 s, three times).
+- **Settings are checked when saved:** the base URL's shape, and Greenhouse's numeric user id.
 - **Where results go:** Greenhouse and Lever have no general score fields, so results are written as notes. A score field in an ATS's own schema needs that ATS's custom-field setup, so it isn't assumed.
 - **Contract tests** (`tests/integrations/test_vendor_contracts.py`) run each adapter against a local mock shaped like the vendor's documented answers. They check:
   - the host, the paging parameters, the auth header and the write-back request;

@@ -13,9 +13,10 @@ from urllib.parse import parse_qs
 from uuid import UUID
 
 import httpx
+import pytest
 
-from hirevion_core.integrations.adapters import build_adapter
-from hirevion_core.integrations.model import ExternalJob, OutboundResult
+from hirevion_core.integrations.adapters import build_adapter, validate
+from hirevion_core.integrations.model import AdapterError, ExternalJob, OutboundResult
 
 Handler = Callable[[httpx.Request], httpx.Response]
 RESULT = OutboundResult(
@@ -56,11 +57,21 @@ async def adapter(
 # Greenhouse Harvest v1
 
 
+def _person(cid: int, first: str, apps: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "id": cid,
+        "first_name": first,
+        "last_name": "Rao",
+        "email_addresses": [{"value": f"{first.lower()}@example.test", "type": "personal"}],
+        "phone_numbers": [{"value": "+91 98765 43210", "type": "mobile"}],
+        "applications": apps,
+    }
+
+
 def greenhouse(request: httpx.Request) -> httpx.Response:
     path, q = request.url.path, params(request)
     if path == "/v1/jobs":
-        page = int(q["page"])
-        if page == 1:
+        if int(q["page"]) == 1:
             jobs = [
                 {"id": 100 + i, "name": f"Role {i}", "status": "open", "offices": []}
                 for i in range(100)
@@ -70,26 +81,25 @@ def greenhouse(request: httpx.Request) -> httpx.Response:
                 "name": "Backend Engineer",
                 "status": "open",
                 "offices": [{"name": "Pune"}],
-                "notes": "Build APIs",
+                "notes": "Private: budget capped",
             }
             jobs[1] = {"id": 2, "name": "Old", "status": "closed", "offices": []}
             jobs[2] = {"id": 3, "name": "Not yet", "status": "draft", "offices": []}
             return httpx.Response(200, json=jobs)
-        return httpx.Response(
-            200, json=[{"id": 900, "name": "Last page role", "status": "open", "offices": []}]
-        )
-    if path == "/v1/applications":
+        return httpx.Response(200, json=[{"id": 900, "name": "Last", "status": "open"}])
+    if path == "/v1/candidates":
         assert q["job_id"] == "1"
-        return httpx.Response(200, json=[{"id": 11, "candidate_id": 21, "status": "active"}])
-    if path == "/v1/candidates/21":
+        on_job = {"jobs": [{"id": 1}]}
         return httpx.Response(
             200,
-            json={
-                "first_name": "Asha",
-                "last_name": "Rao",
-                "email_addresses": [{"value": "asha@example.test", "type": "personal"}],
-                "phone_numbers": [{"value": "+91 98765 43210", "type": "mobile"}],
-            },
+            json=[
+                _person(21, "Asha", [{"id": 11, "status": "active", "prospect": False, **on_job}]),
+                _person(
+                    22, "Gone", [{"id": 12, "status": "rejected", "prospect": False, **on_job}]
+                ),
+                _person(23, "Maybe", [{"id": 13, "status": "active", "prospect": True, **on_job}]),
+                _person(24, "Other", [{"id": 14, "status": "active", "jobs": [{"id": 9}]}]),
+            ],
         )
     if path == "/v1/candidates/cand-1/activity_feed/notes":
         return httpx.Response(201, json={"id": 5})
@@ -100,42 +110,52 @@ async def test_greenhouse_reads_jobs_across_pages_with_basic_auth() -> None:
     mock = Mock(greenhouse)
     gh = await adapter("greenhouse", mock, {}, {"api_key": "harvest-key"})
     jobs = await gh.jobs()
-    assert jobs[0] == ExternalJob(
-        external_id="1", title="Backend Engineer", location="Pune", description="Build APIs"
-    )
+    assert jobs[0] == ExternalJob(external_id="1", title="Backend Engineer", location="Pune")
+    assert jobs[0].description is None  # a job's notes are private to the hiring team
     assert jobs[1].state == "closed" and "Not yet" not in {j.title for j in jobs}
-    assert jobs[-1].title == "Last page role"
+    assert jobs[-1].title == "Last"
     first = mock.requests[0]
-    assert first.url.host == "harvest.greenhouse.io" and params(first) == {
-        "per_page": "100",
-        "page": "1",
-    }
+    assert first.url.host == "harvest.greenhouse.io"
+    assert params(first) == {"per_page": "100", "page": "1"}
     assert first.headers["authorization"] == "Basic " + base64.b64encode(b"harvest-key:").decode()
 
 
-async def test_greenhouse_reads_each_applications_candidate() -> None:
-    gh = await adapter("greenhouse", Mock(greenhouse), {}, {"api_key": "k"})
+async def test_greenhouse_reads_active_applications_in_one_paged_listing() -> None:
+    mock = Mock(greenhouse)
+    gh = await adapter("greenhouse", mock, {}, {"api_key": "k"})
     [candidate] = await gh.candidates(ExternalJob(external_id="1", title="x"))
-    assert (candidate.external_id, candidate.application_external_id, candidate.name) == (
-        "21",
-        "11",
-        "Asha Rao",
-    )
-    assert candidate.email == "asha@example.test" and candidate.phone == "+91 98765 43210"
+    assert (candidate.external_id, candidate.application_external_id) == ("21", "11")
+    assert candidate.name == "Asha Rao" and candidate.email == "asha@example.test"
+    assert candidate.phone == "+91 98765 43210"
+    assert len(mock.requests) == 1  # no request per candidate
 
 
 async def test_greenhouse_writes_a_note_on_behalf_of_its_user_and_only_then() -> None:
     mock = Mock(greenhouse)
     silent = await adapter("greenhouse", mock, {}, {"api_key": "k"})
-    await silent.push_result(RESULT)
-    assert mock.requests == []
+    assert await silent.push_result(RESULT) is False and mock.requests == []
     gh = await adapter("greenhouse", mock, {"on_behalf_of": "4080"}, {"api_key": "k"})
-    await gh.push_result(RESULT)
+    assert await gh.push_result(RESULT) is True
     sent = mock.requests[-1]
     assert sent.method == "POST" and sent.headers["on-behalf-of"] == "4080"
     body = json.loads(sent.content)
-    assert body["user_id"] == "4080" and body["visibility"] == "admin_only"
+    assert body["user_id"] == 4080 and body["visibility"] == "admin_only"
     assert "Overall score: 7.5 / 10" in body["body"] and "Python: 8.0 / 10" in body["body"]
+
+
+def test_greenhouse_settings_are_checked_when_saved() -> None:
+    with pytest.raises(AdapterError, match="numeric"):
+        validate("greenhouse", {"on_behalf_of": "hr@example.test"})
+    with pytest.raises(AdapterError):
+        validate("greenhouse", {"base_url": "not a url"})
+
+
+async def test_a_rate_limited_call_is_retried_after_its_wait() -> None:
+    answers = iter(
+        [httpx.Response(429, headers={"retry-after": "0"}), httpx.Response(200, json=[])]
+    )
+    gh = await adapter("greenhouse", Mock(lambda request: next(answers)), {}, {"api_key": "k"})
+    assert await gh.jobs() == []
 
 
 # Lever Data API v1
@@ -146,45 +166,30 @@ def lever(request: httpx.Request) -> httpx.Response:
     if path == "/v1/postings":
         assert q["state"] == "published" and q["limit"] == "100"
         if "offset" not in q:
-            return httpx.Response(
-                200,
-                json={
-                    "data": [
-                        {
-                            "id": "p1",
-                            "text": "Data Engineer",
-                            "categories": {"location": "Remote"},
-                            "content": {"descriptionPlain": "Pipelines"},
-                        }
-                    ],
-                    "hasNext": True,
-                    "next": "abc",
-                },
-            )
+            data = [
+                {
+                    "id": "p1",
+                    "text": "Data Engineer",
+                    "categories": {"location": "Remote"},
+                    "content": {"descriptionPlain": "Pipelines"},
+                }
+            ]
+            return httpx.Response(200, json={"data": data, "hasNext": True, "next": "abc"})
         assert q["offset"] == "abc"
-        return httpx.Response(
-            200,
-            json={"data": [{"id": "p2", "text": "Analyst", "categories": {}}], "hasNext": False},
-        )
+        data = [{"id": "p2", "text": "Analyst", "categories": {}}]
+        return httpx.Response(200, json={"data": data, "hasNext": False})
     if path == "/v1/opportunities":
-        assert q["posting_id"] == "p1"
-        return httpx.Response(
-            200,
-            json={
-                "data": [
-                    {
-                        "id": "o1",
-                        "name": "Ravi Kumar",
-                        "emails": ["ravi@example.test"],
-                        "phones": [{"value": "+1 555"}],
-                        "applications": ["a1"],
-                    },
-                    {"id": "o2", "name": "", "emails": []},
-                ],
-                "hasNext": False,
-            },
-        )
-    if path == "/v1/opportunities/cand-1/notes":
+        assert q["posting_id"] == "p1" and q["archived"] == "false"
+        ravi = {
+            "id": "o1",
+            "contact": "c1",
+            "name": "Ravi Kumar",
+            "emails": ["ravi@example.test"],
+            "phones": [{"value": "+1 555"}],
+        }
+        nameless = {"id": "o2", "contact": "c2", "name": "", "emails": []}
+        return httpx.Response(200, json={"data": [ravi, nameless], "hasNext": False})
+    if path == "/v1/opportunities/app-1/notes":
         return httpx.Response(201, json={"data": {"id": "n1"}})
     return httpx.Response(404)
 
@@ -199,25 +204,24 @@ async def test_lever_follows_the_next_offset_and_maps_postings() -> None:
     ]
     assert jobs[0].description == "Pipelines"
     assert mock.requests[0].url.host == "api.lever.co"
-    assert (
-        mock.requests[0].headers["authorization"]
-        == "Basic " + base64.b64encode(b"lever-key:").decode()
-    )
+    expected = "Basic " + base64.b64encode(b"lever-key:").decode()
+    assert mock.requests[0].headers["authorization"] == expected
 
 
-async def test_lever_reads_opportunities_as_candidates_with_their_application() -> None:
+async def test_lever_reads_the_person_once_across_postings_and_skips_archived() -> None:
     lv = await adapter("lever", Mock(lever), {}, {"api_key": "k"})
     [candidate] = await lv.candidates(ExternalJob(external_id="p1", title="x"))
-    assert (candidate.external_id, candidate.application_external_id) == ("o1", "a1")
+    assert (candidate.external_id, candidate.application_external_id) == ("c1", "o1")
     assert candidate.email == "ravi@example.test" and candidate.phone == "+1 555"
 
 
-async def test_lever_writes_a_note_performed_as_its_user() -> None:
+async def test_lever_writes_a_note_on_the_opportunity_performed_as_its_user() -> None:
     mock = Mock(lever)
+    silent = await adapter("lever", mock, {}, {"api_key": "k"})
+    assert await silent.push_result(RESULT) is False
     lv = await adapter("lever", mock, {"perform_as": "u-7"}, {"api_key": "k"})
-    await lv.push_result(RESULT)
+    assert await lv.push_result(RESULT) is True
     sent = mock.requests[-1]
-    assert sent.url.path == "/v1/opportunities/cand-1/notes" and params(sent) == {
-        "perform_as": "u-7"
-    }
+    assert sent.url.path == "/v1/opportunities/app-1/notes"
+    assert params(sent) == {"perform_as": "u-7"}
     assert "Hiring status: shortlisted" in json.loads(sent.content)["value"]

@@ -309,8 +309,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
     name.trim() !== "" &&
     token !== "" &&
     (vendor
-      ? baseUrl.trim() === "" || baseUrl.startsWith("https://")
-      : baseUrl.startsWith("https://") &&
+      ? baseUrl.trim() === "" || baseUrl.trim().startsWith("https://")
+      : baseUrl.trim().startsWith("https://") &&
         typeof parsed !== "string" &&
         (scheme === "bearer" || header.trim() !== ""));
 

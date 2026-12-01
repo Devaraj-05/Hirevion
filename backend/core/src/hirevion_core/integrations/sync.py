@@ -207,7 +207,7 @@ async def _push(
                 IntegrationLink.local_id == application.candidate_id,
             )
         )
-        await adapter.push_result(
+        written = await adapter.push_result(
             OutboundResult(
                 application_external_id=link.external_id,
                 candidate_external_id=candidate_link,
@@ -220,6 +220,8 @@ async def _push(
                 skills={name: score.value for name, score in view.skills.items()},
             )
         )
+        if not written:
+            continue
         link.pushed_evaluation_id = evaluation.id
         await session.flush()
         counts["results_pushed"] += 1

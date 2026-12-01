@@ -5,8 +5,8 @@ Documented at https://hire.lever.co/developer/documentation:
 - Paging: `limit` (1 to 100) and `offset`; answers are `{data, hasNext, next}`, `next` being the
   offset of the following page.
 - `GET /postings?state=published`: `id`, `text` (the title), `categories.location`, `content`.
-- `GET /opportunities?posting_id=`: `id`, `name`, `emails[]`, `phones[].value`,
-  `applications[]` (application ids).
+- `GET /opportunities?posting_id=&archived=false`: `id` (one per application), `contact` (the
+  person, the same across their applications), `name`, `emails[]`, `phones[].value`.
 - `POST /opportunities/{id}/notes?perform_as=` with `{value}`: how results are written back
   (`perform_as` is a Lever user id).
 """
@@ -33,6 +33,7 @@ from hirevion_core.integrations.model import (
     ExternalJob,
     OutboundResult,
 )
+from hirevion_core.integrations.net import check_shape
 
 PROVIDER = "lever"
 DEFAULT_BASE = "https://api.lever.co/v1"
@@ -40,7 +41,9 @@ SECRETS = ("api_key",)
 
 
 def validate_config(config: dict[str, Any]) -> dict[str, Any]:
-    checked = {"base_url": text(config.get("base_url")) or DEFAULT_BASE}
+    base = text(config.get("base_url")) or DEFAULT_BASE
+    check_shape(base, allow_private=True)
+    checked = {"base_url": base}
     if text(config.get("perform_as")):
         checked["perform_as"] = str(config["perform_as"]).strip()
     return checked
@@ -94,18 +97,17 @@ class LeverAdapter:
 
     async def candidates(self, job: ExternalJob) -> list[ExternalCandidate]:
         found: list[ExternalCandidate] = []
-        for item in await self._list("/opportunities", posting_id=job.external_id):
+        for item in await self._list(
+            "/opportunities", posting_id=job.external_id, archived="false"
+        ):
             opportunity, name = text(item.get("id")), text(item.get("name"))
-            if not opportunity or not name:
+            person = text(item.get("contact")) or opportunity
+            if not opportunity or not person or not name:
                 continue
-            applications = (
-                item.get("applications") if isinstance(item.get("applications"), list) else []
-            )
             found.append(
                 ExternalCandidate(
-                    external_id=opportunity,
-                    application_external_id=(text(applications[0]) if applications else None)
-                    or opportunity,
+                    external_id=person,
+                    application_external_id=opportunity,
                     name=name,
                     email=first_value(item.get("emails")),
                     phone=first_value(item.get("phones")),
@@ -113,13 +115,17 @@ class LeverAdapter:
             )
         return found
 
-    async def push_result(self, result: OutboundResult) -> None:
+    async def push_result(self, result: OutboundResult) -> bool:
         user = self._config.get("perform_as")
-        if not user or not result.candidate_external_id:
-            return  # writing back needs a Lever user to write as
+        if not user:
+            return False  # writing back needs a Lever user to write as
         await self._http.send_json(
             "POST",
-            query(f"/opportunities/{segment(result.candidate_external_id)}/notes", perform_as=user),
+            query(
+                f"/opportunities/{segment(result.application_external_id)}/notes",
+                perform_as=user,
+            ),
             {"value": note(result)},
             self._headers,
         )
+        return True

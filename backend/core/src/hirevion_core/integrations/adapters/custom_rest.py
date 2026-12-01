@@ -202,10 +202,10 @@ class CustomRestAdapter:
             )
         return found
 
-    async def push_result(self, result: OutboundResult) -> None:
+    async def push_result(self, result: OutboundResult) -> bool:
         section = self._config.get("results")
         if section is None:
-            return
+            return False
         neutral: dict[str, Any] = {
             "application_external_id": result.application_external_id,
             "candidate_external_id": result.candidate_external_id,
@@ -223,3 +223,4 @@ class CustomRestAdapter:
             "{application_id}", quote(result.application_external_id, safe="")
         )
         await self._http.send_json(section.get("method", "POST"), path, body, self._headers)
+        return True

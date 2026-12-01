@@ -44,7 +44,7 @@ describe("IntegrationsPanel", () => {
     const user = userEvent.setup();
     renderAdmin(<IntegrationsPanel />);
     await user.click(await screen.findByRole("button", { name: "Connect an ATS" }));
-    const dialog = screen.getByRole("dialog", { name: "Connect an ATS (REST)" });
+    const dialog = screen.getByRole("dialog", { name: "Connect an ATS" });
     const submit = within(dialog).getByRole("button", { name: "Connect an ATS" });
     expect(submit).toBeDisabled();
     await user.type(within(dialog).getByLabelText("Name"), "Our ATS");
@@ -70,7 +70,7 @@ describe("connecting a vendor", () => {
     const user = userEvent.setup();
     renderAdmin(<IntegrationsPanel />);
     await user.click(await screen.findByRole("button", { name: "Connect an ATS" }));
-    const dialog = screen.getByRole("dialog", { name: "Connect an ATS (REST)" });
+    const dialog = screen.getByRole("dialog", { name: "Connect an ATS" });
     await user.selectOptions(within(dialog).getByLabelText("ATS"), "greenhouse");
     await user.type(within(dialog).getByLabelText("Name"), "Greenhouse");
     await user.type(within(dialog).getByLabelText("API key"), "harvest");

@@ -134,7 +134,7 @@ async def test_candidates_skip_records_missing_required_fields() -> None:
 async def test_a_result_is_sent_with_the_configured_method_path_and_names() -> None:
     ats = MockAts()
     adapter = await adapter_for(ats)
-    await adapter.push_result(
+    written = await adapter.push_result(
         OutboundResult(
             application_external_id="a-1",
             candidate_external_id="c-1",
@@ -147,6 +147,7 @@ async def test_a_result_is_sent_with_the_configured_method_path_and_names() -> N
             skills={"Python": 8.0},
         )
     )
+    assert written is True
     sent = ats.requests[-1]
     assert sent.method == "PUT" and sent.url.path == "/api/applications/a-1/assessment"
     assert json.loads(sent.content) == {
