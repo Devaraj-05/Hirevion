@@ -167,10 +167,29 @@ async def test_the_platform_reads_its_own_log_or_an_organisations_and_that_is_re
         "/api/v1/platform/audit-logs", params={"action": "platform.audit_viewed"}
     )
     assert viewed.json()["items"][0]["resource_id"] == str(org)
+    # A later page is a read too: it is recorded like the first.
+    first = await platform.get(
+        "/api/v1/platform/audit-logs", params={"organization": str(org), "limit": 1}
+    )
+    cursor = first.json()["next_cursor"]
+    assert cursor
+    paged = await platform.get(
+        "/api/v1/platform/audit-logs",
+        params={"organization": str(org), "limit": 1, "cursor": cursor},
+    )
+    assert paged.status_code == 200, paged.text
+    pages = await platform.get(
+        "/api/v1/platform/audit-logs", params={"action": "platform.audit_viewed"}
+    )
+    assert [e["details"]["page"] for e in pages.json()["items"]] == ["next", "first", "first"]
     check = await platform.get(
         "/api/v1/platform/audit-logs/verify", params={"organization": str(org)}
     )
     assert check.json()["ok"] is True
+    verified = await platform.get(
+        "/api/v1/platform/audit-logs", params={"action": "platform.audit_verified"}
+    )
+    assert verified.json()["items"][0]["resource_id"] == str(org)
     exported = await platform.get(
         "/api/v1/platform/audit-logs/export", params={**window(), "organization": str(org)}
     )

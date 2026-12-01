@@ -1294,7 +1294,10 @@
       "resource": "{type} {id}",
       "show": "Entry {seq}",
       "whose": "Whose log",
-      "platformLog": "The platform's own"
+      "platformLog": "The platform's own",
+      "orderProblem": "The From day must be on or before the To day.",
+      "exportTooLong": "Export at most a year at a time.",
+      "findOrganization": "Find an organisation"
     }
   },
   "platform": {

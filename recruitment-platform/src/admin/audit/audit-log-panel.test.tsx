@@ -3,13 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listOrganizations } from "@/admin/api";
 import { renderAdmin } from "@/test/render";
-import { exportHref, listAuditLogs, verifyAuditLogs } from "./api";
-import { AuditLogPanel, toQuery } from "./audit-log-panel";
+import { exportAuditLogs, listAuditLogs, saveBlob, verifyAuditLogs } from "./api";
+import { AuditLogPanel, toQuery, windowProblem } from "./audit-log-panel";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
   listAuditLogs: vi.fn(),
   verifyAuditLogs: vi.fn(),
+  exportAuditLogs: vi.fn(),
+  saveBlob: vi.fn(),
 }));
 vi.mock("@/admin/api", async (original) => ({
   ...(await original<typeof import("@/admin/api")>()),
@@ -43,6 +45,7 @@ const FROM_PLATFORM = {
 beforeEach(() => {
   vi.mocked(listAuditLogs).mockResolvedValue({ items: [ENTRY, FROM_PLATFORM], next_cursor: "c2" });
   vi.mocked(verifyAuditLogs).mockResolvedValue({ ok: true, checked: 2, first_bad_seq: null });
+  vi.mocked(exportAuditLogs).mockResolvedValue(new Blob(["seq\n"]));
   vi.mocked(listOrganizations).mockResolvedValue({
     items: [
       {
@@ -95,16 +98,46 @@ describe("AuditLogPanel", () => {
     ).toBeVisible();
   });
 
-  it("offers the export only for a window", async () => {
+  it("exports a window of a year at most, and refuses a reversed one before sending", async () => {
     const user = userEvent.setup();
     renderAdmin(<AuditLogPanel />);
     await screen.findByRole("table");
-    expect(screen.queryByRole("link", { name: "Export CSV" })).toBeNull();
-    await user.type(screen.getByLabelText("From"), "2026-11-01");
-    await user.type(screen.getByLabelText("To"), "2026-11-30");
+    expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
+    const from = screen.getByLabelText("From");
+    const to = screen.getByLabelText("To");
+    await user.type(from, "2026-11-30");
+    await user.type(to, "2026-11-01");
     await user.click(screen.getByRole("button", { name: "Apply filters" }));
-    const link = screen.getByRole("link", { name: "Export CSV" });
-    expect(link.getAttribute("href")).toMatch(/^\/api\/v1\/audit-logs\/export\?from=.+&to=.+/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The From day must be on or before the To day.",
+    );
+    expect(listAuditLogs).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ from: expect.any(String) }),
+      null,
+    );
+    await user.clear(from);
+    await user.type(from, "2024-01-01");
+    await user.clear(to);
+    await user.type(to, "2026-11-30");
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(screen.getByText("Export at most a year at a time.")).toBeVisible();
+    await user.clear(from);
+    await user.type(from, "2026-11-01");
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(exportAuditLogs).toHaveBeenCalledWith(
+      { kind: "organization" },
+      expect.objectContaining({ from: expect.any(String), to: expect.any(String) }),
+    );
+    await vi.waitFor(() => expect(saveBlob).toHaveBeenCalled());
+  });
+
+  it("shows a failed load as a failure, not as an empty log", async () => {
+    vi.mocked(listAuditLogs).mockRejectedValue(new Error("down"));
+    renderAdmin(<AuditLogPanel />);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("No entries")).toBeNull();
   });
 
   it("lets the platform choose whose log to read", async () => {
@@ -113,12 +146,18 @@ describe("AuditLogPanel", () => {
     const whose = await screen.findByLabelText("Whose log");
     expect(listAuditLogs).toHaveBeenLastCalledWith({ kind: "platform" }, {}, null);
     await screen.findByRole("option", { name: "Acme" });
+    await user.click(screen.getByRole("button", { name: "Check the chain" }));
+    expect(await screen.findByText("Intact: 2 entries checked")).toBeVisible();
     await user.selectOptions(whose, "org-1");
     expect(listAuditLogs).toHaveBeenLastCalledWith(
       { kind: "platform", organization: "org-1" },
       {},
       null,
     );
+    // The platform log's check isn't shown under another organisation's.
+    expect(screen.queryByText("Intact: 2 entries checked")).toBeNull();
+    await user.type(screen.getByLabelText("Find an organisation"), "acm{Enter}");
+    expect(listOrganizations).toHaveBeenLastCalledWith({ q: "acm", limit: 100 });
   });
 });
 
@@ -139,9 +178,12 @@ describe("audit filters", () => {
     );
   });
 
-  it("builds the platform's export link with the organisation", () => {
-    expect(exportHref({ kind: "platform", organization: "org-1" }, { from: "a", to: "b" })).toBe(
-      "/api/v1/platform/audit-logs/export?from=a&to=b&organization=org-1",
-    );
+  it("knows a window's problems before it is sent", () => {
+    const day = (d: string) => new Date(`${d}T00:00:00Z`).toISOString();
+    expect(windowProblem({ from: day("2026-11-02"), to: day("2026-11-01") })).toBe("order");
+    expect(windowProblem({ from: day("2026-11-01") })).toBeNull();
+    expect(windowProblem({ from: day("2026-11-01") }, true)).toBe("needed");
+    expect(windowProblem({ from: day("2025-01-01"), to: day("2026-11-01") }, true)).toBe("tooLong");
+    expect(windowProblem({ from: day("2026-01-01"), to: day("2026-12-01") }, true)).toBeNull();
   });
 });

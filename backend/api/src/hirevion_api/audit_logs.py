@@ -2,9 +2,9 @@
 
 - The organisation's own log: `admin.audit.view`. Reading isn't audited (it would flood the log
   it reads); an export is (`audit.exported`).
-- The platform's log, or any organisation's: `platform.audit.view`. Opening another
-  organisation's log, and exporting it, are recorded in the platform's chain; an export is also
-  recorded in that organisation's chain, so it can see the platform took a copy.
+- The platform's log, or any organisation's: `platform.audit.view`. Every read of another
+  organisation's log (each page, and each chain check) is recorded in the platform's chain; an
+  export is recorded in both chains, so the organisation can see the platform took a copy.
 """
 
 from __future__ import annotations
@@ -183,10 +183,11 @@ async def list_platform_audit_logs(
     params: Params,
     organization: Organization = None,
 ) -> Page[AuditEntry]:
-    """The platform's log, or an organisation's; opening another organisation's is recorded."""
+    """The platform's log, or an organisation's; every page of another organisation's is
+    recorded in the platform's chain."""
     async with _platform_chain(request, principal, organization) as (session, chosen):
         page = await _page(session, chosen, filters, params)
-        if chosen != PLATFORM_ORGANIZATION_ID and params.cursor is None:
+        if chosen != PLATFORM_ORGANIZATION_ID:
             await switch_tenant(session, PLATFORM_ORGANIZATION_ID)
             await record(
                 session,
@@ -194,7 +195,11 @@ async def list_platform_audit_logs(
                 "platform.audit_viewed",
                 "organization",
                 chosen,
-                details=filters.as_details(),
+                details={
+                    **filters.as_details(),
+                    "page": "next" if params.cursor else "first",
+                    "entries": len(page.items),
+                },
             )
     return page
 
@@ -203,10 +208,20 @@ async def list_platform_audit_logs(
 async def verify_platform_audit_logs(
     request: Request, principal: ViewsPlatformAudit, organization: Organization = None
 ) -> ChainStatus:
+    """Checks the platform's chain or an organisation's; a check of another organisation's is
+    recorded in the platform's chain."""
     async with _platform_chain(request, principal, organization) as (session, chosen):
         check = await audit_view.verify(session, chosen)
         if chosen != PLATFORM_ORGANIZATION_ID:
             await switch_tenant(session, PLATFORM_ORGANIZATION_ID)
+            await record(
+                session,
+                principal.actor(request),
+                "platform.audit_verified",
+                "organization",
+                chosen,
+                details={"ok": check.ok, "checked": check.checked},
+            )
     return ChainStatus(ok=check.ok, checked=check.checked, first_bad_seq=check.first_bad_seq)
 
 

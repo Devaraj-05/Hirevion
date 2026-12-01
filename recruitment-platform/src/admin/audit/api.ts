@@ -67,15 +67,35 @@ export async function verifyAuditLogs(scope: AuditScope): Promise<ChainStatus> {
   );
 }
 
-/** The CSV download under the filters (a plain link: the gateway sends /api/* to the backend
- * with the session cookie). */
-export function exportHref(scope: AuditScope, query: AuditQuery): string {
-  const params = new URLSearchParams(
-    cleaned({
-      ...query,
-      organization: scope.kind === "platform" ? scope.organization : undefined,
-    }),
+/** The CSV under the filters, fetched so that a refusal (more than 50,000 entries, say) is shown
+ * as a problem rather than saved as the file. */
+export async function exportAuditLogs(scope: AuditScope, query: AuditQuery): Promise<Blob> {
+  if (scope.kind === "organization") {
+    return required(
+      (
+        await apiClient().GET("/api/v1/audit-logs/export", {
+          params: { query: cleaned(query) },
+          parseAs: "blob",
+        })
+      ).data,
+    );
+  }
+  return required(
+    (
+      await apiClient().GET("/api/v1/platform/audit-logs/export", {
+        params: { query: cleaned({ ...query, organization: scope.organization }) },
+        parseAs: "blob",
+      })
+    ).data,
   );
-  const base = scope.kind === "organization" ? "/api/v1/audit-logs" : "/api/v1/platform/audit-logs";
-  return `${base}/export?${params.toString()}`;
+}
+
+/** Hands `blob` to the browser as a download named `filename`. */
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }

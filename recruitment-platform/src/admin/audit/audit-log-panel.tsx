@@ -20,6 +20,7 @@ import { listOrganizations } from "@/admin/api";
 import { useAdminProblem } from "@/admin/problems";
 import { dayStart } from "@/dashboard/dashboard-figures";
 import { Pager } from "@/data/pager";
+import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { PLATFORM_ORGANIZATION_ID } from "@/platform/organizations/organizations-panel";
 import {
@@ -27,8 +28,9 @@ import {
   type AuditQuery,
   type AuditScope,
   auditKeys,
-  exportHref,
+  exportAuditLogs,
   listAuditLogs,
+  saveBlob,
   verifyAuditLogs,
 } from "./api";
 
@@ -42,6 +44,21 @@ type Draft = {
 };
 const EMPTY: Draft = { action: "", actor: "", resourceType: "", resourceId: "", from: "", to: "" };
 const PLATFORM = "platform";
+const YEAR_MS = 366 * 24 * 3600 * 1000;
+
+/** What's wrong with a window before it's sent: the end before the start, or (for an export)
+ * more than a year. */
+export function windowProblem(
+  query: AuditQuery,
+  forExport = false,
+): "order" | "tooLong" | "needed" | null {
+  const from = query.from ? Date.parse(query.from) : null;
+  const to = query.to ? Date.parse(query.to) : null;
+  if (from !== null && to !== null && from >= to) return "order";
+  if (!forExport) return null;
+  if (from === null || to === null) return "needed";
+  return to - from > YEAR_MS ? "tooLong" : null;
+}
 
 /** The typed filters as the API takes them: days become the instants they start in the reader's
  * time zone, and the end day is included. */
@@ -64,8 +81,10 @@ export function toQuery(draft: Draft): AuditQuery {
 export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
   const t = useTranslations("admin.audit");
   const id = useId();
+  const problems = useAdminProblem();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [query, setQuery] = useState<AuditQuery>({});
+  const [invalid, setInvalid] = useState(false);
   const [organization, setOrganization] = useState(PLATFORM);
   const scope: AuditScope = !platform
     ? { kind: "organization" }
@@ -76,9 +95,18 @@ export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
     listAuditLogs(scope, query, cursor),
   );
 
+  const download = useMutation({
+    mutationFn: () => exportAuditLogs(scope, query),
+    onSuccess: (blob) => saveBlob(blob, "audit-log.csv"),
+    onError: problems.show,
+  });
+
   function apply(event: FormEvent) {
     event.preventDefault();
-    setQuery(toQuery(draft));
+    const next = toQuery(draft);
+    const wrong = windowProblem(next) !== null;
+    setInvalid(wrong);
+    if (!wrong) setQuery(next);
   }
 
   const field = (name: keyof Draft, type: "text" | "date" = "text") => (
@@ -88,11 +116,13 @@ export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
         id={`${id}-${name}`}
         type={type}
         value={draft[name]}
+        aria-invalid={type === "date" && invalid ? true : undefined}
+        aria-describedby={type === "date" && invalid ? `${id}-order` : undefined}
         onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}
       />
     </div>
   );
-  const canExport = Boolean(query.from && query.to);
+  const exportProblem = windowProblem(query, true);
 
   return (
     <div className="grid gap-6">
@@ -106,6 +136,11 @@ export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
             {field("resourceId")}
             {field("from", "date")}
             {field("to", "date")}
+            {invalid ? (
+              <p id={`${id}-order`} role="alert" className="text-danger text-sm sm:col-span-3">
+                {t("orderProblem")}
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
               <Button type="submit">{t("apply")}</Button>
               <Button
@@ -119,24 +154,30 @@ export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
                 {t("clear")}
               </Button>
               <span className="grow" />
-              {canExport ? (
-                <a
-                  href={exportHref(scope, query)}
-                  download
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-accent text-sm hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-ring"
+              {exportProblem === null ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => download.mutate()}
+                  disabled={download.isPending}
                 >
                   <Download aria-hidden className="size-4" />
                   {t("export")}
-                </a>
+                </Button>
               ) : (
-                <span className="text-muted-foreground text-xs">{t("exportHint")}</span>
+                <span className="text-muted-foreground text-xs">
+                  {exportProblem === "tooLong" ? t("exportTooLong") : t("exportHint")}
+                </span>
               )}
             </div>
           </form>
         </CardContent>
       </Card>
-      <ChainCheck scope={scope} />
-      {page.isLoading ? (
+      {/* A new key per log: a check of one log is never shown under another. */}
+      <ChainCheck key={JSON.stringify(scope)} scope={scope} />
+      {page.error ? (
+        <QueryFailed onRetry={page.refetch} />
+      ) : page.isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : page.rows.length === 0 ? (
         <EmptyState icon={<ScrollText />} title={t("emptyTitle")} description={t("emptyHint")} />
@@ -162,24 +203,51 @@ function OrganizationPicker({
 }) {
   const t = useTranslations("admin.audit");
   const id = useId();
+  // Searched on the server, so every organisation can be reached however many there are.
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [chosen, setChosen] = useState<{ value: string; label: string } | null>(null);
   const organizations = useQuery({
-    queryKey: ["platform", "organizations", "audit-picker"],
-    queryFn: () => listOrganizations({ limit: 100 }),
+    queryKey: ["platform", "organizations", "audit-picker", q],
+    queryFn: () => listOrganizations({ ...(q ? { q } : {}), limit: 100 }),
   });
+  const found = (organizations.data?.items ?? [])
+    .filter((organization) => organization.id !== PLATFORM_ORGANIZATION_ID)
+    .map((organization) => ({ value: organization.id, label: organization.name }));
+  const options = [
+    { value: PLATFORM, label: t("platformLog") },
+    ...(chosen && !found.some((option) => option.value === chosen.value) ? [chosen] : []),
+    ...found,
+  ];
   return (
-    <div className="grid max-w-sm gap-1">
-      <Label htmlFor={`${id}-organization`}>{t("whose")}</Label>
-      <NativeSelect
-        id={`${id}-organization`}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        options={[
-          { value: PLATFORM, label: t("platformLog") },
-          ...(organizations.data?.items ?? [])
-            .filter((organization) => organization.id !== PLATFORM_ORGANIZATION_ID)
-            .map((organization) => ({ value: organization.id, label: organization.name })),
-        ]}
-      />
+    <div className="flex flex-wrap items-end gap-3">
+      <form
+        className="grid min-w-56 gap-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setQ(search.trim());
+        }}
+      >
+        <Label htmlFor={`${id}-search`}>{t("findOrganization")}</Label>
+        <Input
+          id={`${id}-search`}
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </form>
+      <div className="grid min-w-56 gap-1">
+        <Label htmlFor={`${id}-organization`}>{t("whose")}</Label>
+        <NativeSelect
+          id={`${id}-organization`}
+          value={value}
+          onChange={(event) => {
+            setChosen(options.find((option) => option.value === event.target.value) ?? null);
+            onChange(event.target.value);
+          }}
+          options={options}
+        />
+      </div>
     </div>
   );
 }
