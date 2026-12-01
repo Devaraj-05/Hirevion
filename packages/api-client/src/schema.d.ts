@@ -5060,6 +5060,24 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CandidateBrand */
+        CandidateBrand: {
+            /**
+             * Accent Color
+             * @description `#rrggbb`; white text on it reaches 4.5:1.
+             */
+            accent_color: string;
+            /**
+             * Logo Url
+             * @description The logo's path on the API (`/api/v1/branding/logos/{sha256}`); none if unset.
+             */
+            logo_url: string | null;
+            /**
+             * Name
+             * @description The name candidates see.
+             */
+            name: string;
+        };
         /** CandidateBrief */
         CandidateBrief: {
             /** Flags */
@@ -7583,6 +7601,7 @@ export interface components {
         };
         /** JoinResponse */
         JoinResponse: {
+            brand: components["schemas"]["CandidateBrand"];
             /** Device Token */
             device_token: string | null;
             /**
@@ -7902,6 +7921,7 @@ export interface components {
         };
         /** OrganizationBody */
         OrganizationBody: {
+            brand: components["schemas"]["CandidateBrand"];
             /**
              * Id
              * Format: uuid
@@ -8553,6 +8573,7 @@ export interface components {
         };
         /** PortalOrganization */
         PortalOrganization: {
+            brand: components["schemas"]["CandidateBrand"];
             /**
              * Id
              * Format: uuid

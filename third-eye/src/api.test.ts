@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PairingError, redeem, rejoin, roomUrl, stillValid } from "./api";
+import { brandOf, PairingError, redeem, rejoin, roomUrl, stillValid } from "./api";
 
 const joined = {
   pairing_id: "p-1",
@@ -76,5 +76,25 @@ describe("roomUrl", () => {
       "wss://livekit.example.test",
     );
     expect(roomUrl(null, "abc.trycloudflare.com")).toBe("wss://abc.trycloudflare.com");
+  });
+});
+
+describe("brandOf", () => {
+  const sha = "a".repeat(64);
+  it("takes the logo path and accent the API gives", () => {
+    expect(
+      brandOf({
+        brand: { name: "Acme", accent_color: "#0b6e4f", logo_url: `/api/v1/branding/logos/${sha}` },
+      }),
+    ).toEqual({ logo: `/api/v1/branding/logos/${sha}`, accent: "#0b6e4f" });
+  });
+
+  it("drops anything else, and copes with an API that sends none", () => {
+    expect(
+      brandOf({
+        brand: { name: "Acme", accent_color: "red;x", logo_url: "https://evil.example/x.png" },
+      }),
+    ).toEqual({ logo: null, accent: null });
+    expect(brandOf({})).toEqual({ logo: null, accent: null });
   });
 });

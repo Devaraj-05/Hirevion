@@ -13,6 +13,30 @@ export interface JoinResponse {
   device_token: string | null;
   interview: { company: string; job_title: string };
   placement: { distance_m: number; angle: string; show: string[] };
+  /** The organisation's brand (ADR-0060); absent from an older API. */
+  brand?: Brand;
+}
+
+export interface Brand {
+  name: string;
+  accent_color: string;
+  logo_url: string | null;
+}
+
+const LOGO = /^\/api\/v1\/branding\/logos\/[0-9a-f]{64}$/;
+const ACCENT = /^#[0-9a-fA-F]{6}$/;
+
+/** The brand's logo path and accent, only in the shapes the API gives (the logo is always this
+ * page's own origin, which proxies it); anything else is dropped. */
+export function brandOf(joined: Pick<JoinResponse, "brand">): {
+  logo: string | null;
+  accent: string | null;
+} {
+  const brand = joined.brand;
+  return {
+    logo: brand?.logo_url && LOGO.test(brand.logo_url) ? brand.logo_url : null,
+    accent: brand?.accent_color && ACCENT.test(brand.accent_color) ? brand.accent_color : null,
+  };
 }
 
 const MESSAGES: Record<string, string> = {

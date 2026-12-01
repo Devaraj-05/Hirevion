@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
+import { PortalBrand } from "@/portal/brand";
 import { getPortalSession } from "@/portal/server";
 import { SignOutButton } from "@/portal/sign-out-button";
 import { LanguageSwitcher } from "@/shell/language-switcher";
@@ -37,9 +38,16 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       >
         {shell("skipToContent")}
       </a>
-      <header className="border-border border-b bg-surface">
+      <header
+        className="border-border border-b bg-surface"
+        style={
+          session
+            ? { borderTop: `3px solid ${session.organization.brand.accent_color}` }
+            : undefined
+        }
+      >
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <span className="font-semibold">{app("name")}</span>
+          <PortalBrand brand={session?.organization.brand ?? null} fallback={app("name")} />
           <nav aria-label={nav("label")} className="flex flex-wrap items-center gap-1 text-sm">
             {links.map((link) => (
               <Link key={link.href} href={link.href} className={LINK}>

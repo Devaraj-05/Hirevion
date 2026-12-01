@@ -143,10 +143,25 @@ async def test_the_invitation_link_then_sign_in_lists_the_interview(
     assert client.cookies.get(PORTAL_SESSION_COOKIE)
     assert client.cookies.get(SESSION_COOKIE) is None
 
+    # The portal shows the brand the organisation set (ADR-0060).
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO organization_settings (organization_id, branding) VALUES (:org, "
+                '\'{"display_name": "Acme Careers", "accent_color": "#0b6e4f"}\') '
+                "ON CONFLICT (organization_id) DO UPDATE SET branding = EXCLUDED.branding"
+            ),
+            {"org": org},
+        )
     session = await client.get("/api/v1/portal/auth/session")
     assert session.status_code == 200
     assert session.json()["account"]["email"] == email
     assert session.json()["organization"]["name"] == "Acme"
+    assert session.json()["organization"]["brand"] == {
+        "name": "Acme Careers",
+        "accent_color": "#0b6e4f",
+        "logo_url": None,
+    }
 
     listed = await client.get("/api/v1/portal/interviews")
     assert listed.status_code == 200

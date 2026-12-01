@@ -32,7 +32,15 @@
   - Mail queued before this change, for the platform's own staff, or for an organisation the session can't see, keeps Hirevion's look.
   - **The queued brand is checked again** when the email is rendered (a colour, a name, and a logo path under the logo URL), so a malformed payload can't put anything else into the email's styles or links.
 - **The recruiter app** (this part): the session (`/auth/session`) carries the display name, the accent and the logo path. With a logo, the sidebar shows it and the chosen name instead of Hirevion's mark. The app's own colours stay Hirevion's: its tokens are tuned for contrast in light and dark themes.
-- **Candidate surfaces** (part D5-4b-2): the candidate portal, the desktop interview app and the third-eye page take the same brand from the responses they already load. The desktop interview screen keeps its owner-designed palette (C8-12) and shows the logo and name only.
+- **Candidate surfaces** (D5-4b-2). Each takes the brand (`name`, `accent_color`, `logo_url`) from a response it already loads:
+  - **The candidate portal:** from its session. Once signed in, the header shows the logo and the name over an accent rule.
+  - **The desktop app:** from sign-in and the profile.
+    - **How the logo arrives:** the app's Rust side fetches it itself. It accepts only a logo path with a SHA-256, and only PNG, JPEG or WebP of at most 256 KiB. It hands the webview a `data:` URL, so the webview's image policy stays `'self' data: blob:` and it loads no remote image.
+    - **What shows:** the logo and the name in the top bar, and the name on the interview cards.
+    - **What doesn't change:** the interview screen keeps its owner-designed palette (C8-12).
+  - **The phone page:** from the pairing it redeems. It shows the logo and an accent rule over the title, and the brand's name as the company.
+  - **Defensive checks:** each surface takes the logo only as the API's logo path, or the app's own `data:` image, and the accent only as `#rrggbb`.
+- **The gateway** (local Caddy): the candidate portal's origin, the phone page's origin and its tunnel now also pass `/api/v1/branding/logos/*` to the API. Every other API route stays closed to them.
 
 ## Consequences
 

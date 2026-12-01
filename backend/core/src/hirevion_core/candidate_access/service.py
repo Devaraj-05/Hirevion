@@ -28,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.candidate_access.accounts import (
     AccountRow,
     candidate_lockout_key,
@@ -130,6 +131,8 @@ class OrganizationView:
     id: UUID
     name: str
     support_email: str
+    # The brand candidates see (D5-4b, ADR-0060).
+    brand: Brand = DEFAULT_BRAND
 
 
 @dataclass(frozen=True, slots=True)
@@ -846,6 +849,7 @@ class CandidateAuthService:
                 organization.id,
                 organization.name,
                 organization.support_email or self._identity.support_email,
+                await brand(session, organization.id),
             ),
         )
 

@@ -207,6 +207,13 @@
     background: var(--card-bg);
     box-shadow: var(--card-shadow);
   }
+  /* The organisation's logo (ADR-0060), before its name. */
+  .app-bar-logo {
+    flex-shrink: 0;
+    max-height: 1.75rem;
+    max-width: 7.5rem;
+    object-fit: contain;
+  }
   .app-bar-org {
     min-width: 0;
     overflow: hidden;

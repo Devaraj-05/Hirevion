@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from hirevion_api.brand_schema import CandidateBrand
 from hirevion_core.candidate_portal.requests import MESSAGE_MAX
 
 RequestKind = Literal[
@@ -36,6 +37,7 @@ class PortalOrganization(BaseModel):
     id: UUID
     name: str
     support_email: str = Field(description="Where the candidate writes for help (PRD §25).")
+    brand: CandidateBrand
 
 
 class PortalSessionResponse(BaseModel):

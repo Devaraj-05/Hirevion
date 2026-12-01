@@ -18,6 +18,7 @@ from uuid import UUID
 from fastapi import Depends, Request, Response
 
 from hirevion_api.auth.schemas import ForgotPasswordRequest, LoginRequest, TokenPasswordRequest
+from hirevion_api.brand_schema import candidate_brand
 from hirevion_api.deps import client_ip, get_db, get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
 from hirevion_api.portal.cookies import clear_portal_cookies, set_portal_cookies
@@ -145,7 +146,10 @@ async def get_portal_session(auth: PortalAuth, context: CurrentCandidate) -> Por
             id=view.account_id, name=view.name, email=view.email, locale=view.locale
         ),
         organization=PortalOrganization(
-            id=view.organization_id, name=view.organization_name, support_email=view.support_email
+            id=view.organization_id,
+            name=view.organization_name,
+            support_email=view.support_email,
+            brand=candidate_brand(view.brand),
         ),
     )
 

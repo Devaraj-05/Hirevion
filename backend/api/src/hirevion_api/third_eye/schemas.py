@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from hirevion_api.brand_schema import CandidateBrand
+
 PairingStatus = Literal["issued", "redeemed", "connected", "disconnected", "revoked", "expired"]
 
 
@@ -79,6 +81,7 @@ class JoinResponse(BaseModel):
     device_token: str | None
     interview: InterviewNames
     placement: Placement
+    brand: CandidateBrand
 
 
 class PreviewResponse(BaseModel):

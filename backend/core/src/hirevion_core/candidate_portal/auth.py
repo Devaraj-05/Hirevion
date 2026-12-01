@@ -21,6 +21,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.candidate_access.accounts import (
     AccountRow,
     CandidateTokenPurpose,
@@ -69,6 +70,8 @@ class PortalView:
     organization_id: UUID
     organization_name: str
     support_email: str
+    # The brand candidates see (D5-4b, ADR-0060).
+    brand: Brand = DEFAULT_BRAND
 
 
 def _now() -> datetime:
@@ -175,6 +178,7 @@ class PortalAuthService:
         async with self._db.tenant(context.organization_id) as session:
             account = await session.get_one(CandidateAccount, context.account_id)
             organization = await session.get_one(Organization, context.organization_id)
+            look = await brand(session, organization.id)
         return PortalView(
             account_id=account.id,
             name=account.name,
@@ -183,6 +187,7 @@ class PortalAuthService:
             organization_id=organization.id,
             organization_name=organization.name,
             support_email=organization.support_email or self._settings.support_email,
+            brand=look,
         )
 
     # Passwords

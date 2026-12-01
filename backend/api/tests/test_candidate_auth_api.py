@@ -194,6 +194,12 @@ async def test_sign_in_me_session_token_and_sign_out(
     assert body["expires_in"] == 600 and body["refresh_expires_in"] == 28800
     assert body["refresh_token"].startswith("rt_")
     assert body["organization"]["name"] == "Acme"
+    # Nothing set: Hirevion's accent and the organisation's own name (ADR-0060).
+    assert body["organization"]["brand"] == {
+        "name": "Acme",
+        "accent_color": "#4f46e5",
+        "logo_url": None,
+    }
     assert [item["id"] for item in body["interviews"]] == [str(interview_id)]
     assert body["interviews"][0]["status"] == "invited"
     claims = jwt.decode(body["access_token"], options={"verify_signature": False})

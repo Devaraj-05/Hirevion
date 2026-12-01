@@ -26,6 +26,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Conflict, Gone, NotFound
+from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.db.session import Database
 from hirevion_core.ids import uuid7
 from hirevion_core.interview_session import realtime
@@ -40,7 +41,7 @@ from hirevion_core.interview_session.media import (
     third_eye_identity,
 )
 from hirevion_core.interviews.lifecycle import By, record_event
-from hirevion_core.models import Interview, Job, Organization, ThirdEyePairing
+from hirevion_core.models import Interview, Job, ThirdEyePairing
 from hirevion_core.third_eye import egress
 from hirevion_core.third_eye.egress import EgressRecorder
 from hirevion_core.third_eye.pairing import (
@@ -133,6 +134,8 @@ class Joined:
     company: str
     job_title: str
     placement: dict[str, Any] = field(default_factory=lambda: dict(PLACEMENT))
+    # The brand candidates see (D5-4b, ADR-0060); `company` is its name.
+    brand: Brand = DEFAULT_BRAND
 
 
 Change = Literal["connected", "reconnected", "disconnected", "revoked", "redeemed"]
@@ -387,7 +390,7 @@ class ThirdEye:
             row.status, row.redeemed_at = "redeemed", now
             row.device_hash = hash_secret(device)
             row.device = {"platform": platform_of(agent), "user_agent": agent}
-            company, job_title = await self._names(session, interview)
+            company, job_title, look = await self._names(session, interview)
             await record_event(
                 session,
                 interview,
@@ -406,6 +409,7 @@ class ThirdEye:
             device,
             company,
             job_title,
+            brand=look,
         )
 
     @staticmethod
@@ -437,19 +441,24 @@ class ThirdEye:
             interview = await session.get_one(Interview, found.interview_id)
             if interview.status not in OPEN_STATUSES:
                 raise Gone("pairing-revoked", f"The interview is {interview.status}")
-            company, job_title = await self._names(session, interview)
+            company, job_title, look = await self._names(session, interview)
         participant = media.third_eye_token(found.interview_id, row.id, now + LIVEKIT_TTL)
         return Joined(
-            row.id, self._settings.third_eye_livekit_url, participant, None, company, job_title
+            row.id,
+            self._settings.third_eye_livekit_url,
+            participant,
+            None,
+            company,
+            job_title,
+            brand=look,
         )
 
     @staticmethod
-    async def _names(session: AsyncSession, interview: Interview) -> tuple[str, str]:
-        company = await session.scalar(
-            select(Organization.name).where(Organization.id == interview.organization_id)
-        )
+    async def _names(session: AsyncSession, interview: Interview) -> tuple[str, str, Brand]:
+        """The company as candidates see it (its brand's name), the job and the brand."""
+        look = await brand(session, interview.organization_id)
         title = await session.scalar(select(Job.title).where(Job.id == interview.job_id))
-        return company or "", title or ""
+        return look.name, title or "", look
 
     # LiveKit's webhooks.
 

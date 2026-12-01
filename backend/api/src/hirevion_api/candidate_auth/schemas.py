@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from hirevion_api.brand_schema import CandidateBrand
+
 
 class AppBody(BaseModel):
     version: str = Field(max_length=40)
@@ -40,6 +42,7 @@ class OrganizationBody(BaseModel):
     id: UUID
     name: str
     support_email: str
+    brand: CandidateBrand
 
 
 class CandidateInterview(BaseModel):

@@ -57,6 +57,10 @@ export interface Organization {
   id: string;
   name: string;
   support_email: string | null;
+  /** The brand candidates see (ADR-0060); absent from an older API. */
+  brand?: { name: string; accent_color: string; logo_url: string | null } | null;
+  /** The logo as a `data:` URL the app fetched; absent without a logo. */
+  logo_data?: string | null;
 }
 
 export interface InterviewSummary {

@@ -1,7 +1,8 @@
 //! The commands the webview calls instead of the API (master plan §6.4, ADR-0018). Each
 //! returns only what the screens show; tokens stay in Rust. Failures are `CommandError`s.
 
-use hv_api_client::auth::{self, AppInfo, DeviceInfo, LoginRequest, OtpVerify};
+use hv_api_client::ApiClient;
+use hv_api_client::auth::{self, AppInfo, DeviceInfo, LoginRequest, Organization, OtpVerify};
 use hv_event_queue::{AppRules, AppsToClose, PolicyMatcher};
 use hv_system_check::CheckResult;
 use tauri::State;
@@ -61,7 +62,7 @@ pub async fn sign_in(
                     name: state.device_name.clone(),
                 },
             };
-            Ok(session.sign_in(&request).await?.into())
+            Ok(with_logo(session.api(), session.sign_in(&request).await?.into()).await)
         }
     }
 }
@@ -74,10 +75,14 @@ pub async fn verify_code(
 ) -> CommandResult<SignInView> {
     match &state.backend {
         Backend::Stub(stub) => stub.verify_code(&challenge_id, &code),
-        Backend::Live(session) => Ok(session
-            .verify_code(&OtpVerify { challenge_id, code })
-            .await?
-            .into()),
+        Backend::Live(session) => Ok(with_logo(
+            session.api(),
+            session
+                .verify_code(&OtpVerify { challenge_id, code })
+                .await?
+                .into(),
+        )
+        .await),
     }
 }
 
@@ -111,9 +116,36 @@ pub async fn profile(state: State<'_, AppState>) -> CommandResult<ProfileView> {
             let me = session.me().await?;
             // Signed in: upload what an earlier run (a crash, a closed laptop) left behind.
             state.services.resume_pending();
-            Ok(me.into())
+            let mut view: ProfileView = me.into();
+            attach_logo(session.api(), &mut view.organization).await;
+            Ok(view)
         }
     }
+}
+
+/// Fetches the organisation's logo (ADR-0060) and keeps it as a `data:` URL, so the webview's
+/// image policy can stay `'self' data: blob:`. A logo that can't be had is left out: it's
+/// decoration, never a reason to fail sign-in.
+async fn attach_logo(api: &ApiClient, organization: &mut Organization) {
+    use base64::Engine as _;
+    let Some(path) = organization
+        .brand
+        .as_ref()
+        .and_then(|brand| brand.logo_url.clone())
+    else {
+        return;
+    };
+    if let Ok(Some((kind, bytes))) = api.logo(&path).await {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+        organization.logo_data = Some(format!("data:{kind};base64,{encoded}"));
+    }
+}
+
+async fn with_logo(api: &ApiClient, mut view: SignInView) -> SignInView {
+    if let SignInView::Ok(profile) = &mut view {
+        attach_logo(api, &mut profile.organization).await;
+    }
+    view
 }
 
 #[tauri::command]

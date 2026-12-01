@@ -21,6 +21,10 @@ candidate.hirevion.localhost {
 	handle /api/v1/portal/* {
 		reverse_proxy host.docker.internal:8000
 	}
+	# The organisation's logo (ADR-0060): public by its hash.
+	handle /api/v1/branding/logos/* {
+		reverse_proxy host.docker.internal:8000
+	}
 	handle /api/* {
 		respond 404
 	}
@@ -38,13 +42,16 @@ ws.hirevion.localhost {
 }
 
 # The third-eye phone page (SP-13): LiveKit signalling and the phone's two API calls share its
-# origin; no other API route is reachable from it.
+# origin, with the organisation's logo; no other API route is reachable from it.
 eye.hirevion.localhost {
 	# Path blocks, so Caddy orders them before the broader /api/* one.
 	handle /api/v1/third-eye/redeem {
 		reverse_proxy host.docker.internal:8000
 	}
 	handle /api/v1/third-eye/rejoin {
+		reverse_proxy host.docker.internal:8000
+	}
+	handle /api/v1/branding/logos/* {
 		reverse_proxy host.docker.internal:8000
 	}
 	handle /api/* {
@@ -95,6 +102,11 @@ http://:8088 {
 		}
 	}
 	handle /api/v1/third-eye/rejoin {
+		reverse_proxy host.docker.internal:8000 {
+			header_up Host {upstream_hostport}
+		}
+	}
+	handle /api/v1/branding/logos/* {
 		reverse_proxy host.docker.internal:8000 {
 			header_up Host {upstream_hostport}
 		}

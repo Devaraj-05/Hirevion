@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { organizationLabel, organizationLogo } from "../native/brand";
 import type { Profile } from "../native/commands";
 import { Wordmark } from "../ui/emblem";
 import { PillButton } from "../ui/kit";
@@ -33,7 +34,14 @@ export function Shell({
         {profile ? (
           <>
             <span aria-hidden className="top-bar-rule h-7" />
-            <span className="app-bar-org">{profile.organization.name}</span>
+            {organizationLogo(profile.organization) ? (
+              <img
+                src={organizationLogo(profile.organization) ?? undefined}
+                alt=""
+                className="app-bar-logo"
+              />
+            ) : null}
+            <span className="app-bar-org">{organizationLabel(profile.organization)}</span>
           </>
         ) : (
           <span className="sr-only">{t("name")}</span>

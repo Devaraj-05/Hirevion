@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use hv_api_client::auth::{Candidate, Interview, Organization};
+use hv_api_client::auth::{Brand, Candidate, Interview, Organization};
 use hv_event_queue::{AppToClose, AppsToClose};
 use hv_system_check::{CheckResult, NATIVE_CHECKS, Status, names};
 
@@ -187,6 +187,12 @@ fn profile(email: &str) -> ProfileView {
             id: "stub-org".into(),
             name: "Acme (stub)".into(),
             support_email: Some("help@acme.example.test".into()),
+            brand: Some(Brand {
+                name: "Acme Careers (stub)".into(),
+                accent_color: "#0b6e4f".into(),
+                logo_url: None,
+            }),
+            logo_data: None,
         },
         interviews: vec![
             Interview {
@@ -287,14 +293,14 @@ impl Stub {
                 sent_to: "n***@example.test".into(),
             });
         }
-        Ok(SignInView::Ok(profile(email)))
+        Ok(SignInView::Ok(Box::new(profile(email))))
     }
 
     pub fn verify_code(&self, challenge_id: &str, code: &str) -> CommandResult<SignInView> {
         if challenge_id != CHALLENGE || code != CODE {
             return Err(CommandError::new("otp-invalid", None));
         }
-        Ok(SignInView::Ok(profile(&self.email()?)))
+        Ok(SignInView::Ok(Box::new(profile(&self.email()?))))
     }
 
     pub fn profile(&self) -> CommandResult<ProfileView> {

@@ -10,7 +10,15 @@ import {
   SwitchCamera,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type JoinResponse, PairingError, redeem, rejoin, roomUrl, stillValid } from "./api";
+import {
+  brandOf,
+  type JoinResponse,
+  PairingError,
+  redeem,
+  rejoin,
+  roomUrl,
+  stillValid,
+} from "./api";
 import { captureOptions, type Facing, needsTurning, nextFacing } from "./camera";
 import { cameraHelp, detectBrowser } from "./guidance";
 import { browserDeps } from "./livekit";
@@ -212,6 +220,7 @@ export function App() {
 
   const advice = turnAdvice(lock);
   const placing = (phase === "ready" || phase === "camera" || phase === "denied") && joined;
+  const look = joined ? brandOf(joined) : { logo: null, accent: null };
   return (
     <main className="eye">
       <header className="brand">
@@ -243,7 +252,11 @@ export function App() {
 
       {placing && (
         <>
-          <div className="hero">
+          <div
+            className="hero"
+            style={look.accent ? { borderTop: `3px solid ${look.accent}` } : undefined}
+          >
+            {look.logo ? <img className="brand-logo" src={look.logo} alt="" /> : null}
             <h1>Set up your second camera</h1>
             <p className="context">
               {joined.interview.company} · {joined.interview.job_title}

@@ -43,6 +43,20 @@ impl std::fmt::Debug for ApiClient {
     }
 }
 
+const LOGO_PREFIX: &str = "/api/v1/branding/logos/";
+const LOGO_MAX_BYTES: u64 = 262_144;
+const LOGO_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+
+/// The SHA-256 in a logo path, if the path is exactly a logo's (64 lower-case hex digits).
+pub fn logo_hash(path: &str) -> Option<&str> {
+    let sha = path.strip_prefix(LOGO_PREFIX)?;
+    (sha.len() == 64
+        && sha
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then_some(sha)
+}
+
 impl ApiClient {
     /// A client for the API at `base`, the `/api/v1` root (for example
     /// `https://api.hirevion.localhost/api/v1`). Request paths are relative to it.
@@ -176,6 +190,39 @@ impl ApiClient {
         token: Option<&str>,
     ) -> Result<(), ApiError> {
         self.execute(method, path, body, token).await.map(drop)
+    }
+
+    /// An organisation's logo, given the path the API names it by
+    /// (`/api/v1/branding/logos/{sha256}`, ADR-0060): its type and bytes, or None when the path
+    /// isn't one, the logo is gone, or the answer isn't a PNG, JPEG or WebP of at most 256 KiB.
+    /// Logos are public, so this is sent without a token or proof.
+    pub async fn logo(&self, path: &str) -> Result<Option<(String, Vec<u8>)>, ApiError> {
+        let Some(sha) = logo_hash(path) else {
+            return Ok(None);
+        };
+        let url = self.url(&format!("branding/logos/{sha}"))?;
+        let response = self.http.get(url).send().await.map_err(network)?;
+        if !response.status().is_success()
+            || response
+                .content_length()
+                .is_some_and(|length| length > LOGO_MAX_BYTES)
+        {
+            return Ok(None);
+        }
+        let kind = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        if !LOGO_TYPES.contains(&kind.as_str()) {
+            return Ok(None);
+        }
+        let bytes = response.bytes().await.map_err(network)?;
+        if bytes.is_empty() || bytes.len() as u64 > LOGO_MAX_BYTES {
+            return Ok(None);
+        }
+        Ok(Some((kind, bytes.to_vec())))
     }
 
     /// Resolves `path` against the API root, refusing anything that would leave it.
@@ -325,4 +372,27 @@ fn error_chain(error: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     message
+}
+
+#[cfg(test)]
+mod logo_tests {
+    use super::logo_hash;
+
+    #[test]
+    fn only_a_logo_path_names_a_logo() {
+        let sha = "a1".repeat(32);
+        assert_eq!(
+            logo_hash(&format!("/api/v1/branding/logos/{sha}")),
+            Some(sha.as_str())
+        );
+        for path in [
+            "/api/v1/branding/logos/".to_owned(),
+            format!("/api/v1/branding/logos/{}", "A1".repeat(32)),
+            format!("/api/v1/branding/logos/{sha}/x"),
+            format!("https://evil.example/api/v1/branding/logos/{sha}"),
+            format!("/api/v1/candidate-auth/me?{sha}"),
+        ] {
+            assert_eq!(logo_hash(&path), None, "{path}");
+        }
+    }
 }

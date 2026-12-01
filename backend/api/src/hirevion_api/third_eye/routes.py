@@ -13,6 +13,7 @@ from uuid import UUID
 
 from fastapi import Depends, Request, Response
 
+from hirevion_api.brand_schema import candidate_brand
 from hirevion_api.candidate_auth.deps import AnyInterviewSession, CandidatePrincipal, where
 from hirevion_api.deps import client_ip, get_db, get_redis
 from hirevion_api.interview_session.routes import media
@@ -109,6 +110,7 @@ def _joined(joined: Joined) -> JoinResponse:
         device_token=joined.device_token,
         interview=InterviewNames(company=joined.company, job_title=joined.job_title),
         placement=Placement(**joined.placement),
+        brand=candidate_brand(joined.brand),
     )
 
 

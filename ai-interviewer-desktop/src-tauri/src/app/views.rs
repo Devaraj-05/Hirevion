@@ -58,7 +58,7 @@ impl From<Me> for ProfileView {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SignInView {
-    Ok(ProfileView),
+    Ok(Box<ProfileView>),
     CodeRequired {
         challenge_id: String,
         sent_to: String,
@@ -70,11 +70,11 @@ impl From<LoginOutcome> for SignInView {
         match outcome {
             LoginOutcome::Ok(signed_in) => {
                 let signed_in = *signed_in;
-                Self::Ok(ProfileView {
+                Self::Ok(Box::new(ProfileView {
                     candidate: signed_in.candidate,
                     organization: signed_in.organization,
                     interviews: signed_in.interviews,
-                })
+                }))
             }
             LoginOutcome::OtpRequired(challenge) => Self::CodeRequired {
                 challenge_id: challenge.challenge_id,

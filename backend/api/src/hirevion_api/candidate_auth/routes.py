@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 
+from hirevion_api.brand_schema import candidate_brand
 from hirevion_api.candidate_auth.deps import (
     Candidate,
     DeviceProof,
@@ -93,6 +94,7 @@ def _profile_parts(result: SignedIn | Profile) -> dict[str, object]:
             id=result.organization.id,
             name=result.organization.name,
             support_email=result.organization.support_email,
+            brand=candidate_brand(result.organization.brand),
         ),
         "interviews": [_interview(view) for view in result.interviews],
     }

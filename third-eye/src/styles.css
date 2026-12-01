@@ -132,6 +132,14 @@ figure {
   font-size: 0.9375rem;
 }
 
+/* The organisation's logo (ADR-0060), above the title. */
+.brand-logo {
+  max-height: 2rem;
+  max-width: 10rem;
+  object-fit: contain;
+  margin-bottom: 0.25rem;
+}
+
 .card {
   display: grid;
   gap: 1rem;

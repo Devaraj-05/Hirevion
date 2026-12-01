@@ -2,6 +2,7 @@ import { CalendarClock, Clock3, Code2, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { formatRejoin, listed, offerFor, rejoinSecondsLeft } from "../interview/attempt";
+import { organizationLabel } from "../native/brand";
 import { commands, type InterviewSummary, type Profile } from "../native/commands";
 import { Panel, PillButton } from "../ui/kit";
 
@@ -91,7 +92,9 @@ export function InterviewsScreen({
                   <div className="grid gap-3">
                     <div className="grid gap-1">
                       <h2 className="font-semibold text-[1.2rem]">{interview.job_title}</h2>
-                      <p className="text-muted-foreground">{profile.organization.name}</p>
+                      <p className="text-muted-foreground">
+                        {organizationLabel(profile.organization)}
+                      </p>
                     </div>
                     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[0.9rem] text-muted-foreground">
                       <li className="flex items-center gap-1.5">

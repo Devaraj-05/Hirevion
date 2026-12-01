@@ -233,6 +233,7 @@ async def test_the_desktop_pairs_and_the_phone_streams(
     assert body["participant_token"] == f"fake-third-eye-{pairing}"
     assert body["livekit_url"] is None  # the page's own origin proxies LiveKit
     assert body["interview"] == {"company": "Acme", "job_title": "Backend Engineer (simulated)"}
+    assert body["brand"] == {"name": "Acme", "accent_color": "#4f46e5", "logo_url": None}
     assert body["placement"] == {
         "distance_m": 1.5,
         "angle": "side-rear",

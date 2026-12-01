@@ -2236,6 +2236,39 @@
         "title": "CandidateBody",
         "type": "object"
       },
+      "CandidateBrand": {
+        "properties": {
+          "accent_color": {
+            "description": "`#rrggbb`; white text on it reaches 4.5:1.",
+            "title": "Accent Color",
+            "type": "string"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logo's path on the API (`/api/v1/branding/logos/{sha256}`); none if unset.",
+            "title": "Logo Url"
+          },
+          "name": {
+            "description": "The name candidates see.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "accent_color",
+          "logo_url"
+        ],
+        "title": "CandidateBrand",
+        "type": "object"
+      },
       "CandidateBrief": {
         "properties": {
           "flags": {
@@ -9739,6 +9772,9 @@
       },
       "JoinResponse": {
         "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CandidateBrand"
+          },
           "device_token": {
             "anyOf": [
               {
@@ -9794,7 +9830,8 @@
           "expires_at",
           "device_token",
           "interview",
-          "placement"
+          "placement",
+          "brand"
         ],
         "title": "JoinResponse",
         "type": "object"
@@ -10612,6 +10649,9 @@
       },
       "OrganizationBody": {
         "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CandidateBrand"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -10629,7 +10669,8 @@
         "required": [
           "id",
           "name",
-          "support_email"
+          "support_email",
+          "brand"
         ],
         "title": "OrganizationBody",
         "type": "object"
@@ -12294,6 +12335,9 @@
       },
       "PortalOrganization": {
         "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CandidateBrand"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12312,7 +12356,8 @@
         "required": [
           "id",
           "name",
-          "support_email"
+          "support_email",
+          "brand"
         ],
         "title": "PortalOrganization",
         "type": "object"

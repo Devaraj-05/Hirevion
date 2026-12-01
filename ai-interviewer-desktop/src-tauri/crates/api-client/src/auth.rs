@@ -107,6 +107,22 @@ pub struct Organization {
     /// Missing until the organisation sets one.
     #[serde(default)]
     pub support_email: Option<String>,
+    /// The brand candidates see (ADR-0060); missing from an older API.
+    #[serde(default)]
+    pub brand: Option<Brand>,
+    /// The logo as a `data:` URL, fetched by the app so the webview loads no remote image.
+    /// Never read from the API.
+    #[serde(default, skip_deserializing)]
+    pub logo_data: Option<String>,
+}
+
+/// The organisation's brand: the name candidates see, its accent, and its logo's path.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Brand {
+    pub name: String,
+    pub accent_color: String,
+    #[serde(default)]
+    pub logo_url: Option<String>,
 }
 
 /// An interview the candidate may start or resume. Times are RFC 3339 strings.
@@ -360,7 +376,21 @@ impl fmt::Debug for Redacted {
 
 #[cfg(test)]
 mod tests {
-    use super::path_segment;
+    use super::{Organization, path_segment};
+
+    #[test]
+    fn the_brand_is_read_and_the_logo_data_never_is() {
+        let organization: Organization = serde_json::from_str(
+            r##"{"id":"o","name":"Acme","support_email":null,"logo_data":"data:x",
+                "brand":{"name":"Acme Careers","accent_color":"#0b6e4f","logo_url":null}}"##,
+        )
+        .expect("valid");
+        assert_eq!(organization.brand.expect("brand").name, "Acme Careers");
+        assert_eq!(organization.logo_data, None);
+        let older: Organization =
+            serde_json::from_str(r#"{"id":"o","name":"Acme"}"#).expect("valid");
+        assert_eq!(older.brand, None);
+    }
 
     #[test]
     fn path_segments_are_escaped() {
