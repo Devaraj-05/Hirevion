@@ -85,9 +85,7 @@ async def test_erasure_needs_a_confirmed_password(
     assert response.status_code == 403 and response.json()["code"] == "step-up-required"
 
 
-async def test_a_candidates_data_downloads_as_one_json_file(
-    admin: AsyncClient, scene: Any
-) -> None:
+async def test_a_candidates_data_downloads_as_one_json_file(admin: AsyncClient, scene: Any) -> None:
     response = await admin.get(f"/api/v1/candidates/{scene.hiring.candidate_id}/data-export")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")

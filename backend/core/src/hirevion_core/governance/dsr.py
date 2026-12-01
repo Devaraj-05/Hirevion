@@ -3,17 +3,20 @@ export, and the erasure of all of it.
 
 **Export.** Every table that holds the candidate's data is found from the schema itself: the
 candidate row, and every table with a `candidate_id`, an `application_id` of one of their
-applications or an `interview_id` of one of their interviews. So a table added later is in the
-export without anyone remembering to add it (`test_dsr.py` checks the walk covers the schema).
+applications, an `interview_id` of one of their interviews or an `account_id` of their portal
+account (sessions, devices). So a table added later is in the export without anyone remembering
+to add it (`tests/db/test_governance.py` checks the walk covers the schema).
 Secrets (token and key hashes, password hashes) and the resume's embedding vector are left out;
 files are listed with their path, size and SHA-256, to be fetched through the recruiter app's
 audited downloads.
 
-**Erasure.** Refused while a legal hold covers the candidate or any of their interviews. The
+**Erasure.** Refused while a legal hold covers the candidate or any of their interviews; the
+candidate's row is locked first, as placing a hold locks it, so the two can't race. The
 candidate's files go first (resumes, recordings and their segments, evidence pictures, stored
-reports, and everything under the candidate's and their interviews' storage folders), then the
-candidate row, which takes the rest with it (every key to it is ON DELETE CASCADE). The audit
-log keeps the ids and counts, never the person's details.
+reports, and everything under the candidate's and their interviews' storage folders), then their
+documents (whose keys don't cascade), then the candidate row, which takes the rest with it. The
+audit log keeps the ids, counts and the references of the requests it fulfilled (their rows go
+with the candidate), never the person's details.
 """
 
 from __future__ import annotations
@@ -25,17 +28,20 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from sqlalchemy import Table, select
+from sqlalchemy import Table, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, NotFound
+from hirevion_core.candidate_portal.requests import reference
 from hirevion_core.db.base import Base
-from hirevion_core.governance.holds import candidate_held
+from hirevion_core.governance.holds import candidate_held, lock_candidate
 from hirevion_core.models import (
     Application,
     Candidate,
+    CandidateAccount,
+    CandidateRequest,
     Document,
     Interview,
     ProctorEvidence,
@@ -53,6 +59,8 @@ SECRET_COLUMNS = frozenset(
 # Tables that hold no data about the person (only ids and machine state) or are the audit log,
 # which the organisation must keep (PRD §97) and which names no personal details.
 NOT_PERSONAL = frozenset({"outbox_events", "idempotency_keys", "audit_logs"})
+# How a table ties to the candidate, in order of preference.
+LINKS = ("candidate_id", "application_id", "interview_id", "account_id")
 
 
 class Blobs(Protocol):
@@ -92,7 +100,7 @@ def personal_tables() -> dict[str, str]:
     for name, table in Base.metadata.tables.items():
         if name in NOT_PERSONAL or name == "candidates":
             continue
-        for column in ("candidate_id", "application_id", "interview_id"):
+        for column in LINKS:
             if column in table.c:
                 found[name] = column
                 break
@@ -104,6 +112,7 @@ class Subject:
     candidate_id: UUID
     applications: tuple[UUID, ...]
     interviews: tuple[UUID, ...]
+    accounts: tuple[UUID, ...]
 
     def ids(self, column: str) -> Sequence[UUID]:
         return {
@@ -111,6 +120,7 @@ class Subject:
             "candidate_id": (self.candidate_id,),
             "application_id": self.applications,
             "interview_id": self.interviews,
+            "account_id": self.accounts,
         }[column]
 
 
@@ -125,7 +135,12 @@ async def _subject(session: AsyncSession, candidate_id: UUID) -> Subject:
     interviews = (
         await session.scalars(select(Interview.id).where(Interview.candidate_id == candidate_id))
     ).all()
-    return Subject(candidate_id, tuple(applications), tuple(interviews))
+    accounts = (
+        await session.scalars(
+            select(CandidateAccount.id).where(CandidateAccount.candidate_id == candidate_id)
+        )
+    ).all()
+    return Subject(candidate_id, tuple(applications), tuple(interviews), tuple(accounts))
 
 
 async def _files(session: AsyncSession, subject: Subject) -> list[dict[str, Any]]:
@@ -146,6 +161,7 @@ async def _files(session: AsyncSession, subject: Subject) -> list[dict[str, Any]
             )
         ).all():
             add(f"recording:{rec.track}", rec.blob_path, rec.assembled_bytes, rec.assembled_sha256)
+            add(f"timeline:{rec.track}", rec.timeline_path, None, None)
         for seg in (
             await session.scalars(
                 select(RecordingSegment).where(
@@ -225,9 +241,19 @@ async def erase(
 ) -> Erasure:
     """Deletes the candidate and everything about them; refused under a legal hold. Files are
     deleted before the rows, so a failure leaves the rows to try again, never orphan files."""
+    if await lock_candidate(session, candidate_id) is None:
+        raise NotFound("candidate-not-found", "No such candidate")
     if await candidate_held(session, candidate_id):
         raise Conflict("legal-hold", "A legal hold covers this candidate; release it first")
     subject = await _subject(session, candidate_id)
+    requests = [
+        reference(request_id)
+        for request_id in (
+            await session.scalars(
+                select(CandidateRequest.id).where(CandidateRequest.candidate_id == candidate_id)
+            )
+        ).all()
+    ]
     org = actor.organization_id
     listed = await _files(session, subject)
     files = 0
@@ -237,9 +263,19 @@ async def erase(
     files += await blobs.delete_prefix(org, f"candidates/{candidate_id}/")
     for interview_id in subject.interviews:
         files += await blobs.delete_prefix(org, f"interviews/{interview_id}/")
-    candidate = await session.get(Candidate, candidate_id)
-    if candidate is not None:
-        await session.delete(candidate)
+    # Documents don't cascade from the candidate: unlink them, then delete them (with any
+    # pieces made from them), before the candidate row.
+    own = select(Document.id).where(Document.candidate_id == candidate_id).scalar_subquery()
+    await session.execute(
+        update(Candidate).where(Candidate.id == candidate_id).values(resume_document_id=None)
+    )
+    await session.execute(
+        update(Application).where(Application.candidate_id == candidate_id).values(document_id=None)
+    )
+    doomed = or_(Document.candidate_id == candidate_id, Document.parent_id.in_(own))
+    await session.execute(update(Document).where(doomed).values(parent_id=None))
+    await session.execute(delete(Document).where(Document.candidate_id == candidate_id))
+    await session.execute(delete(Candidate).where(Candidate.id == candidate_id))
     await session.flush()
     await record(
         session,
@@ -251,6 +287,7 @@ async def erase(
             "applications": len(subject.applications),
             "interviews": len(subject.interviews),
             "files": files,
+            "requests": sorted(requests),
         },
     )
     return Erasure(candidate_id, len(subject.applications), len(subject.interviews), files)

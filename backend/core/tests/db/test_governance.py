@@ -21,6 +21,7 @@ from hirevion_core.access.errors import Conflict, Invalid
 from hirevion_core.db.base import Base
 from hirevion_core.db.session import Database
 from hirevion_core.governance import dsr, holds, retention
+from hirevion_core.ids import uuid7
 from hirevion_core.models import AuditLog, Candidate, Interview, ProctorEvent, Recording
 from hirevion_core.storage.paths import BlobPath
 
@@ -191,12 +192,45 @@ async def test_a_held_subject_cant_be_held_twice(scene: Any, app_db: Database) -
             )
 
 
+async def test_a_held_backlog_doesnt_stall_the_sweep_for_everyone_else(
+    scene: Any,
+    make_completed_interview,
+    add_telemetry,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Held rows are left out before a batch's limit (review, 2026-12-01)."""
+    org = scene.organization_id
+    other = await make_completed_interview(org)
+    await add_telemetry(other)
+    await age(admin_engine, scene.interview_id, 100)
+    await age(admin_engine, other.interview_id, 100)
+    monkeypatch.setattr(retention, "BATCH", 1)
+    async with app_db.tenant(org) as session:
+        await holds.place(
+            session,
+            actor(org, scene.hiring.recruiter_id),
+            subject_type="interview",
+            subject_id=scene.interview_id,
+            reason="Audit",
+        )
+    async with app_db.tenant(org) as session:
+        report = await retention.sweep(session, org, now=NOW, blobs=FakeBlobs())
+    assert report.rows["screen_recordings"] == 1
+    async with app_db.tenant(org) as session:
+        kept = (await session.scalars(select(Recording.interview_id))).all()
+    assert scene.interview_id in kept
+    # One batch per class: screen, one of camera and mic, and third eye went; the other stays.
+    assert sum(1 for i in kept if i == other.interview_id) == 1
+
+
 def test_the_export_walks_every_table_that_holds_a_candidates_data() -> None:
     """Completeness by construction: every table tied to a candidate, an application or an
     interview is in the export, except the ones named as holding no personal data."""
     tables = dsr.personal_tables()
     for name, table in Base.metadata.tables.items():
-        tied = {"candidate_id", "application_id", "interview_id"} & set(table.c.keys())
+        tied = set(dsr.LINKS) & set(table.c.keys())
         if tied and name not in dsr.NOT_PERSONAL:
             assert name in tables, name
     for expected in (
@@ -211,6 +245,9 @@ def test_the_export_walks_every_table_that_holds_a_candidates_data() -> None:
         "consents",
         "candidate_requests",
         "screening_results",
+        "candidate_accounts",
+        "candidate_web_sessions",
+        "candidate_devices",
     ):
         assert expected in tables, expected
 
@@ -234,15 +271,47 @@ async def test_the_export_holds_their_data_and_files_but_no_secrets(
 
 
 async def test_erasure_deletes_the_candidate_their_files_and_everything_tied_to_them(
-    scene: Any, app_db: Database
+    scene: Any, app_db: Database, admin_engine: AsyncEngine
 ) -> None:
     org, candidate = scene.organization_id, scene.hiring.candidate_id
+    # A resume, linked from the candidate and the application, and a piece made from it: the
+    # documents' keys don't cascade (review, 2026-12-01).
+    resume, piece = uuid7(), uuid7()
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO documents (id, organization_id, kind, candidate_id, size, status, "
+                "blob_path) VALUES (:id, :org, 'resume', :c, 10, 'parsed', :path)"
+            ),
+            {
+                "id": resume,
+                "org": org,
+                "c": candidate,
+                "path": f"{org}/candidates/{candidate}/cv.pdf",
+            },
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO documents (id, organization_id, kind, parent_id, size, status) "
+                "VALUES (:id, :org, 'resume', :parent, 5, 'parsed')"
+            ),
+            {"id": piece, "org": org, "parent": resume},
+        )
+        await conn.execute(
+            text("UPDATE candidates SET resume_document_id = :d WHERE id = :c"),
+            {"d": resume, "c": candidate},
+        )
+        await conn.execute(
+            text("UPDATE applications SET document_id = :d WHERE candidate_id = :c"),
+            {"d": resume, "c": candidate},
+        )
     blobs = FakeBlobs()
     async with app_db.tenant(org) as session:
         erased = await dsr.erase(
             session, actor(org, scene.hiring.recruiter_id), candidate, blobs=blobs
         )
     assert erased.interviews == 1 and erased.files > 0
+    assert f"{org}/candidates/{candidate}/cv.pdf" in blobs.deleted
     assert f"{org}/candidates/{candidate}/" in blobs.prefixes
     assert f"{org}/interviews/{scene.interview_id}/" in blobs.prefixes
     async with app_db.tenant(org) as session:
@@ -250,4 +319,9 @@ async def test_erasure_deletes_the_candidate_their_files_and_everything_tied_to_
         assert await session.get(Interview, scene.interview_id) is None
         assert (await session.scalars(select(Recording))).all() == []
     (entry,) = await audited(app_db, org, "candidate.erased")
-    assert entry.details == {"applications": 1, "interviews": 1, "files": erased.files}
+    assert entry.details == {
+        "applications": 1,
+        "interviews": 1,
+        "files": erased.files,
+        "requests": [],
+    }

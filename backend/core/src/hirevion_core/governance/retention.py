@@ -1,5 +1,5 @@
 """Retention (D5-1 SP-22; PRD §84; ADR-0056): how long each class of data is kept, set by the
-organisation, and the daily sweep that deletes what has expired.
+organisation, and the sweep (every 6 hours) that deletes what has expired.
 
 The classes and their defaults are PRD §84's example. A recording class counts from the end of
 the interview; proctoring events from the event's start; stored report files from when they were
@@ -145,6 +145,33 @@ def _ended_before(cutoff: datetime) -> Any:
     return func.coalesce(Interview.ended_at, Interview.completed_at) < cutoff
 
 
+def _free(held: Held) -> list[Any]:
+    """Interviews no hold covers, as SQL: held rows are left out before a batch's limit, so a
+    large held backlog can't fill every batch and stall the sweep (review, 2026-12-01)."""
+    conditions: list[Any] = []
+    if held.interviews:
+        conditions.append(Interview.id.notin_(held.interviews))
+    if held.candidates:
+        conditions.append(Interview.candidate_id.notin_(held.candidates))
+    return conditions
+
+
+def _held(held: Held) -> Any:
+    clauses = []
+    if held.interviews:
+        clauses.append(Interview.id.in_(held.interviews))
+    if held.candidates:
+        clauses.append(Interview.candidate_id.in_(held.candidates))
+    return or_(*clauses) if clauses else None
+
+
+async def _count_held(session: AsyncSession, statement: Any, held: Held) -> int:
+    condition = _held(held)
+    if condition is None:
+        return 0
+    return int(await session.scalar(statement.where(condition)) or 0)
+
+
 async def _delete_files(blobs: Blobs, paths: list[BlobPath]) -> int:
     for path in paths:
         await blobs.delete(path)
@@ -183,19 +210,26 @@ async def _recordings(
     blobs: Blobs,
     report: SweepReport,
 ) -> None:
+    expired = (_ended_before(cutoff), RECORDING_CLASSES[klass])
+    report.skipped_for_holds += await _count_held(
+        session,
+        select(func.count())
+        .select_from(Recording)
+        .join(Interview, Interview.id == Recording.interview_id)
+        .where(*expired),
+        held,
+    )
     rows = (
-        await session.execute(
-            select(Recording, Interview.candidate_id)
+        await session.scalars(
+            select(Recording)
             .join(Interview, Interview.id == Recording.interview_id)
-            .where(_ended_before(cutoff), RECORDING_CLASSES[klass])
+            .where(*expired, *_free(held))
+            .order_by(Recording.id)
             .limit(BATCH)
         )
     ).all()
     per_interview: dict[UUID, dict[str, int]] = defaultdict(lambda: {"recordings": 0, "files": 0})
-    for recording, candidate_id in rows:
-        if held.covers_interview(recording.interview_id, candidate_id):
-            report.skipped_for_holds += 1
-            continue
+    for recording in rows:
         segments = (
             await session.scalars(
                 select(RecordingSegment.blob_path).where(
@@ -239,19 +273,25 @@ async def _events(
     report: SweepReport,
 ) -> None:
     klass = "proctor_events"
+    report.skipped_for_holds += await _count_held(
+        session,
+        select(func.count())
+        .select_from(ProctorEvent)
+        .join(Interview, Interview.id == ProctorEvent.interview_id)
+        .where(ProctorEvent.started_at < cutoff),
+        held,
+    )
     rows = (
         await session.execute(
-            select(ProctorEvent.id, ProctorEvent.interview_id, Interview.candidate_id)
+            select(ProctorEvent.id, ProctorEvent.interview_id)
             .join(Interview, Interview.id == ProctorEvent.interview_id)
-            .where(ProctorEvent.started_at < cutoff)
+            .where(ProctorEvent.started_at < cutoff, *_free(held))
+            .order_by(ProctorEvent.id)
             .limit(BATCH * 5)
         )
     ).all()
     doomed: dict[UUID, list[UUID]] = defaultdict(list)
-    for event_id, interview_id, candidate_id in rows:
-        if held.covers_interview(interview_id, candidate_id):
-            report.skipped_for_holds += 1
-            continue
+    for event_id, interview_id in rows:
         doomed[interview_id].append(event_id)
     for interview_id, event_ids in doomed.items():
         evidence = (
@@ -285,20 +325,30 @@ async def _reports(
     report: SweepReport,
 ) -> None:
     klass = "interview_reports"
-    statement = (
-        select(ReportExport, Interview.candidate_id)
+    owner = func.coalesce(ReportExport.candidate_id, Interview.candidate_id)
+    covered = []
+    if held.interviews:
+        covered.append(ReportExport.interview_id.in_(held.interviews))
+    if held.candidates:
+        covered.append(owner.in_(held.candidates))
+    base = (
+        select(ReportExport)
         .outerjoin(Interview, Interview.id == ReportExport.interview_id)
         .where(ReportExport.created_at < cutoff)
-        .limit(BATCH)
     )
-    for export, interview_candidate in (await session.execute(statement)).all():
-        candidate_id = export.candidate_id or interview_candidate
-        interview_id = export.interview_id
-        if (interview_id is not None and interview_id in held.interviews) or (
-            candidate_id is not None and candidate_id in held.candidates
-        ):
-            report.skipped_for_holds += 1
-            continue
+    if covered:
+        report.skipped_for_holds += int(
+            await session.scalar(
+                select(func.count())
+                .select_from(ReportExport)
+                .outerjoin(Interview, Interview.id == ReportExport.interview_id)
+                .where(ReportExport.created_at < cutoff, or_(*covered))
+            )
+            or 0
+        )
+        # NULLs (a file with no interview or candidate) are not covered: coalesce to keep them.
+        base = base.where(~func.coalesce(or_(*covered), False))
+    for export in (await session.scalars(base.order_by(ReportExport.id).limit(BATCH))).all():
         path = _path(organization_id, export.blob_path)
         files = await _delete_files(blobs, [path] if path else [])
         await session.delete(export)

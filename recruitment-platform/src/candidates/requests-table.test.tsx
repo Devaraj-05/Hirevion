@@ -129,4 +129,16 @@ describe("CandidateRequestsTable", () => {
     await user.click(erase);
     expect(eraseCandidate).toHaveBeenCalledWith("c-1");
   });
+
+  it("lets a retention admin without request rights carry out an erasure", async () => {
+    vi.mocked(listCandidateRequests).mockResolvedValue({
+      items: [{ ...REQUEST, kind: "data_erasure" }],
+      next_cursor: null,
+    });
+    renderAdmin(<CandidateRequestsTable canManage={false} canErase />);
+    expect(
+      await screen.findByRole("button", { name: "Erase the data for request RQ-1A2B3C4D" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Update/ })).toBeNull();
+  });
 });

@@ -46,7 +46,14 @@
   - Files go first: listed ones, then everything under the candidate's and their interviews' storage folders (`StorageService.delete_prefix`). Then the candidate row goes, and every key to it cascades.
   - A failure leaves rows to try again, never orphan files.
   - **Audit:** the audit log keeps the ids and counts, not the person's details.
-- **DELETE grants:** given to the app only on what retention and erasure remove: `recordings`, `recording_segments`, `proctor_events`, `proctor_evidence`, `report_exports` and `candidates` (migration 0026).
+- **DELETE grants:** given to the app only on what retention and erasure remove: `recordings`, `recording_segments`, `proctor_events`, `proctor_evidence`, `report_exports`, `documents` and `candidates` (migration 0026).
+- **From the review (2026-12-01):**
+  - **Holds and erasure can't race:** placing a hold and erasing both lock the candidate's row first, and a unique partial index allows one active hold per subject.
+  - **Held rows are left out in SQL before a batch's limit,** so a large held backlog can't stall the sweep for everyone else.
+  - **Documents don't cascade from the candidate:** erasure unlinks and deletes them explicitly before the candidate row.
+  - **The export also walks `account_id`** (portal sessions and devices).
+  - **Request references:** erasure records the references of the requests it fulfilled in its audit entry, because the request rows go with the candidate.
+  - **Report files only:** the "interview reports" class is labelled "Stored report files", which is what it deletes.
 - **Web:**
   - Administration → Retention has the six periods and the legal holds (place, list, release with a reason).
   - Candidates → Requests offers "Download data" on a data-access request, and "Erase data" on a data-erasure request. Erasure is for `admin.retention.manage` only, with a confirmation and the password step-up.

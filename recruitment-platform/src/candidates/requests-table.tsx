@@ -249,7 +249,7 @@ export function CandidateRequestsTable({
                     {t(`columns.${column}`)}
                   </th>
                 ))}
-                {canManage ? (
+                {canManage || canErase ? (
                   <th scope="col" className="p-2 font-medium">
                     <span className="sr-only">{t("columns.actions")}</span>
                   </th>
@@ -282,10 +282,10 @@ export function CandidateRequestsTable({
                   <td className="p-2">
                     <Badge tone={TONES[row.status]}>{portal(`status.${row.status}`)}</Badge>
                   </td>
-                  {canManage ? (
+                  {canManage || canErase ? (
                     <td className="p-2">
                       <div className="flex flex-wrap gap-2">
-                        {CLOSED.has(row.status) ? null : (
+                        {!canManage || CLOSED.has(row.status) ? null : (
                           <Button
                             size="sm"
                             variant="secondary"
@@ -295,7 +295,7 @@ export function CandidateRequestsTable({
                             {t("updateShort")}
                           </Button>
                         )}
-                        {row.kind === "data_access" && !CLOSED.has(row.status) ? (
+                        {canManage && row.kind === "data_access" && !CLOSED.has(row.status) ? (
                           <a
                             href={dataExportHref(row.candidate_id)}
                             download

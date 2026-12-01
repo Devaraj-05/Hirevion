@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Index, Text, func
+from sqlalchemy import CheckConstraint, Index, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin
@@ -23,6 +23,14 @@ class LegalHold(IdMixin, TenantMixin, Base):
         ),
         CheckConstraint("length(reason) BETWEEN 1 AND 1000", name="reason"),
         Index("ix_legal_holds_subject", "organization_id", "subject_type", "subject_id"),
+        Index(
+            "ux_legal_holds_active",
+            "organization_id",
+            "subject_type",
+            "subject_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
     )
 
     subject_type: Mapped[str] = mapped_column(Text)

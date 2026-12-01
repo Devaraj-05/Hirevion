@@ -3,8 +3,10 @@
 - `organization_settings.retention`: each §84 class's days, set by an organisation admin.
 - `legal_holds`: a candidate or an interview kept from retention and erasure until released.
 - DELETE, granted only where the retention sweep or an erasure removes rows: recordings and
-  their segments, proctoring events and evidence, stored report files, and candidates (the
-  rest of a candidate's data goes with them by the existing ON DELETE CASCADE keys).
+  their segments, proctoring events and evidence, stored report files, the candidate's documents
+  (their keys don't cascade) and candidates (the rest of a candidate's data goes with them by
+  the existing ON DELETE CASCADE keys).
+- One active hold per subject: a unique partial index.
 - `retention_organizations()`: the active organisations, for the daily sweep (cross-tenant,
   like the scheduler's function).
 """
@@ -32,6 +34,7 @@ DELETABLE = (
     "proctor_events",
     "proctor_evidence",
     "report_exports",
+    "documents",
     "candidates",
 )
 FUNCTION = "retention_organizations()"
@@ -82,6 +85,14 @@ def upgrade() -> None:
     )
     op.create_index(
         op.f(f"ix_{TABLE}_subject"), TABLE, ["organization_id", "subject_type", "subject_id"]
+    )
+    # One active hold per subject, enforced by the database (two admins at once can't race).
+    op.create_index(
+        op.f(f"ux_{TABLE}_active"),
+        TABLE,
+        ["organization_id", "subject_type", "subject_id"],
+        unique=True,
+        postgresql_where=sa.text("released_at IS NULL"),
     )
     for statement in tenant_policy_sql(TABLE):
         op.execute(statement)

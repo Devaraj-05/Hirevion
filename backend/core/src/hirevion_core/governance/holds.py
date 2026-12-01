@@ -10,6 +10,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
@@ -61,6 +62,14 @@ async def candidate_held(session: AsyncSession, candidate_id: UUID) -> bool:
     return any(interview in held.interviews for interview in interviews)
 
 
+async def lock_candidate(session: AsyncSession, candidate_id: UUID) -> Candidate | None:
+    """Locks the candidate's row: placing a hold and erasing take this lock first, so a hold
+    can't slip in between an erasure's check and its deletes (review, 2026-12-01)."""
+    return await session.scalar(
+        select(Candidate).where(Candidate.id == candidate_id).with_for_update()
+    )
+
+
 async def place(
     session: AsyncSession,
     actor: Actor,
@@ -71,8 +80,13 @@ async def place(
 ) -> LegalHold:
     if subject_type not in HOLD_SUBJECTS:
         raise Invalid("subject-type", "Hold a candidate or an interview", field="subject_type")
-    model = Candidate if subject_type == "candidate" else Interview
-    if await session.get(model, subject_id) is None:
+    if subject_type == "candidate":
+        candidate_id: UUID | None = subject_id
+    else:
+        candidate_id = await session.scalar(
+            select(Interview.candidate_id).where(Interview.id == subject_id)
+        )
+    if candidate_id is None or await lock_candidate(session, candidate_id) is None:
         raise NotFound(f"{subject_type}-not-found", f"No such {subject_type}")
     existing = await session.scalar(
         select(LegalHold).where(
@@ -90,8 +104,12 @@ async def place(
         reason=_reason(reason),
         placed_by=actor.user_id,
     )
-    session.add(hold)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(hold)
+            await session.flush()
+    except IntegrityError as error:
+        raise Conflict("already-held", f"That {subject_type} is already held") from error
     await record(
         session,
         actor,
