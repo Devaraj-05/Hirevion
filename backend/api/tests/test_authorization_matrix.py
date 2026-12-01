@@ -180,6 +180,9 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     ),
     "POST /api/v1/proctoring/{interview_id}/observe": (("reports.proctoring.view",), False),
     "GET /api/v1/dashboard": (("dashboard.view",), False),
+    # A6 SP-21: the analytics page; its CSV export also needs reports.export (checked inside).
+    "GET /api/v1/analytics": (("reports.analytics.view",), False),
+    "GET /api/v1/analytics/export": (("reports.analytics.view",), False),
     "GET /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "PUT /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "GET /api/v1/platform/desktop-releases": (("platform.desktop_releases.manage",), False),

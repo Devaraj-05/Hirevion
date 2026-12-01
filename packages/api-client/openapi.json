@@ -764,6 +764,189 @@
         "title": "AnalyticsSpeech",
         "type": "object"
       },
+      "AnalyticsSummary": {
+        "properties": {
+          "adverse_impact": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactGroup"
+            },
+            "title": "Adverse Impact",
+            "type": "array"
+          },
+          "adverse_impact_definition": {
+            "title": "Adverse Impact Definition",
+            "type": "string"
+          },
+          "coding": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Coding",
+            "type": "object"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "definitions": {
+            "items": {
+              "$ref": "#/components/schemas/Definition"
+            },
+            "title": "Definitions",
+            "type": "array"
+          },
+          "drop_off": {
+            "items": {
+              "$ref": "#/components/schemas/DropOffStep"
+            },
+            "title": "Drop Off",
+            "type": "array"
+          },
+          "duration": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Duration",
+            "type": "object"
+          },
+          "funnel": {
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            },
+            "title": "Funnel",
+            "type": "array"
+          },
+          "funnel_definitions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Funnel Definitions",
+            "type": "object"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobApplications"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "kpis": {
+            "items": {
+              "$ref": "#/components/schemas/Kpi"
+            },
+            "title": "Kpis",
+            "type": "array"
+          },
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Outcomes",
+            "type": "object"
+          },
+          "proctoring": {
+            "$ref": "#/components/schemas/Proctoring"
+          },
+          "rates": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Rates",
+            "type": "object"
+          },
+          "recruiters": {
+            "items": {
+              "$ref": "#/components/schemas/RecruiterActivity"
+            },
+            "title": "Recruiters",
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillAverage"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "times": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Times",
+            "type": "object"
+          },
+          "window_from": {
+            "format": "date-time",
+            "title": "Window From",
+            "type": "string"
+          },
+          "window_to": {
+            "format": "date-time",
+            "title": "Window To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "window_from",
+          "window_to",
+          "funnel",
+          "outcomes",
+          "rates",
+          "jobs",
+          "duration",
+          "times",
+          "skills",
+          "coding",
+          "proctoring",
+          "recruiters",
+          "daily",
+          "drop_off",
+          "kpis",
+          "adverse_impact",
+          "definitions",
+          "funnel_definitions",
+          "adverse_impact_definition"
+        ],
+        "title": "AnalyticsSummary",
+        "type": "object"
+      },
       "AnswerBody": {
         "properties": {
           "question_id": {
@@ -3491,6 +3674,34 @@
         "title": "DashboardSummary",
         "type": "object"
       },
+      "Day": {
+        "properties": {
+          "applications": {
+            "title": "Applications",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "screened": {
+            "title": "Screened",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "applications",
+          "screened",
+          "completed"
+        ],
+        "title": "Day",
+        "type": "object"
+      },
       "DecisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3516,6 +3727,34 @@
           "job_id"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "Definition": {
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "unit",
+          "definition"
+        ],
+        "title": "Definition",
         "type": "object"
       },
       "DepartmentCreate": {
@@ -3918,6 +4157,36 @@
           "include"
         ],
         "title": "DraftItem",
+        "type": "object"
+      },
+      "DropOffStep": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "count",
+          "share"
+        ],
+        "title": "DropOffStep",
         "type": "object"
       },
       "EmailChangeRequest": {
@@ -4592,6 +4861,24 @@
           "started_at"
         ],
         "title": "EventBody",
+        "type": "object"
+      },
+      "EventCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "count"
+        ],
+        "title": "EventCount",
         "type": "object"
       },
       "EventCounts": {
@@ -5939,6 +6226,56 @@
           "updated_at"
         ],
         "title": "HumanScoreResponse",
+        "type": "object"
+      },
+      "ImpactGroup": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "boolean"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "impact_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact Ratio"
+          },
+          "screened": {
+            "title": "Screened",
+            "type": "integer"
+          },
+          "selection_rate": {
+            "title": "Selection Rate",
+            "type": "number"
+          },
+          "shortlisted": {
+            "title": "Shortlisted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension",
+          "group",
+          "screened",
+          "shortlisted",
+          "selection_rate",
+          "impact_ratio",
+          "flagged"
+        ],
+        "title": "ImpactGroup",
         "type": "object"
       },
       "InterviewAnalytics": {
@@ -7527,6 +7864,35 @@
         "title": "JdResponse",
         "type": "object"
       },
+      "JobApplications": {
+        "properties": {
+          "applications": {
+            "title": "Applications",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "number",
+          "title",
+          "applications"
+        ],
+        "title": "JobApplications",
+        "type": "object"
+      },
       "JobChoices": {
         "description": "What the job form picks from: live departments and teams, and active people.",
         "properties": {
@@ -8701,6 +9067,59 @@
           "placement"
         ],
         "title": "JoinResponse",
+        "type": "object"
+      },
+      "Kpi": {
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "measured_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured In"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "unit",
+          "value",
+          "measured_in",
+          "details"
+        ],
+        "title": "Kpi",
         "type": "object"
       },
       "ListBlock": {
@@ -11630,6 +12049,38 @@
         "title": "ProctorSessionResponse",
         "type": "object"
       },
+      "Proctoring": {
+        "properties": {
+          "by_event": {
+            "items": {
+              "$ref": "#/components/schemas/EventCount"
+            },
+            "title": "By Event",
+            "type": "array"
+          },
+          "by_severity": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Severity",
+            "type": "object"
+          },
+          "reviews": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Reviews",
+            "type": "object"
+          }
+        },
+        "required": [
+          "by_severity",
+          "by_event",
+          "reviews"
+        ],
+        "title": "Proctoring",
+        "type": "object"
+      },
       "ProctoringReport": {
         "description": "What PRD §68's proctoring report is built from: every event, dismissed ones included.",
         "properties": {
@@ -12928,6 +13379,45 @@
           "tracks"
         ],
         "title": "RecoveryResponse",
+        "type": "object"
+      },
+      "RecruiterActivity": {
+        "properties": {
+          "decisions": {
+            "title": "Decisions",
+            "type": "integer"
+          },
+          "interviews_scheduled": {
+            "title": "Interviews Scheduled",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "status_changes": {
+            "title": "Status Changes",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "status_changes",
+          "decisions",
+          "interviews_scheduled",
+          "reviews"
+        ],
+        "title": "RecruiterActivity",
         "type": "object"
       },
       "RedeemBody": {
@@ -15693,6 +16183,29 @@
         "title": "SignedInResponse",
         "type": "object"
       },
+      "SkillAverage": {
+        "properties": {
+          "average": {
+            "title": "Average",
+            "type": "number"
+          },
+          "interviews": {
+            "title": "Interviews",
+            "type": "integer"
+          },
+          "skill": {
+            "title": "Skill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "average",
+          "interviews"
+        ],
+        "title": "SkillAverage",
+        "type": "object"
+      },
       "SkillBody": {
         "additionalProperties": false,
         "properties": {
@@ -16031,6 +16544,24 @@
           "requested_at"
         ],
         "title": "SnapshotRequest",
+        "type": "object"
+      },
+      "Stage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "count"
+        ],
+        "title": "Stage",
         "type": "object"
       },
       "StartBody": {
@@ -18330,6 +18861,444 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/analytics": {
+      "get": {
+        "description": "PRD §73's analytics, §74's funnel and §106's KPIs, within the reader's scope and under the\ndashboard's seven filters. `baselineMinutes` is the minutes a person would spend screening\none resume (recruiter time saved).",
+        "operationId": "get_analytics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recruiter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recruiter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Team"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
+          },
+          {
+            "in": "query",
+            "name": "interviewStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "scheduled",
+                    "invited",
+                    "in_progress",
+                    "interrupted",
+                    "completed",
+                    "evaluating",
+                    "evaluated",
+                    "expired",
+                    "cancelled",
+                    "abandoned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interviewstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "candidateStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_review",
+                    "shortlisted",
+                    "interview_invited",
+                    "interview_started",
+                    "interview_completed",
+                    "additional_review",
+                    "selected",
+                    "rejected",
+                    "on_hold"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Candidatestatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baselineMinutes",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Baselineminutes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Analytics",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/export": {
+      "get": {
+        "description": "One of the page's tables as CSV, under the same filters; it also needs `reports.export`.\nEvery export is audited (PRD §97 \"report exported\").",
+        "operationId": "export_analytics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "table",
+            "required": true,
+            "schema": {
+              "enum": [
+                "funnel",
+                "jobs",
+                "skills",
+                "recruiters",
+                "proctoring",
+                "daily",
+                "kpis",
+                "impact"
+              ],
+              "title": "Table",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recruiter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recruiter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Team"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
+          },
+          {
+            "in": "query",
+            "name": "interviewStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "scheduled",
+                    "invited",
+                    "in_progress",
+                    "interrupted",
+                    "completed",
+                    "evaluating",
+                    "evaluated",
+                    "expired",
+                    "cancelled",
+                    "abandoned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interviewstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "candidateStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_review",
+                    "shortlisted",
+                    "interview_invited",
+                    "interview_started",
+                    "interview_completed",
+                    "additional_review",
+                    "selected",
+                    "rejected",
+                    "on_hold"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Candidatestatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baselineMinutes",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Baselineminutes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Export Analytics",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/v1/applications/{application_id}/hiring": {
       "get": {
         "description": "Where the hiring stands (PRD §72): the status, what may be chosen next, the history of\nevery change, the final decision and the Hiring Managers' input.",

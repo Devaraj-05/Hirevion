@@ -60,7 +60,7 @@ class DashboardFilters:
     candidate_status: str | None = None
 
 
-def _between(
+def in_window(
     column: InstrumentedAttribute[datetime], filters: DashboardFilters
 ) -> list[ColumnElement[bool]]:
     found: list[ColumnElement[bool]] = []
@@ -95,13 +95,13 @@ def _interview_filter(filters: DashboardFilters) -> ColumnElement[bool] | None:
     )
 
 
-def _applications(scope: ResourceScope, filters: DashboardFilters) -> Select[Application]:
+def applications_in(scope: ResourceScope, filters: DashboardFilters) -> Select[Application]:
     """The applications `scope` reaches that the filters keep."""
     statement = (
         select(Application)
         .join(Job, Job.id == Application.job_id)
         .where(job_scope_clause(scope), *_job_filters(filters))
-        .where(*_between(Application.created_at, filters))
+        .where(*in_window(Application.created_at, filters))
     )
     if filters.recruiter_id is not None:
         # Who looks after the candidate: the person named for them, else the job's recruiter.
@@ -123,7 +123,7 @@ async def job_figures(
         select(func.count())
         .select_from(Job)
         .where(Job.status == "open", job_scope_clause(scope), *_job_filters(filters))
-        .where(*_between(Job.created_at, filters))
+        .where(*in_window(Job.created_at, filters))
     )
     if filters.recruiter_id is not None:
         statement = statement.where(Job.recruiter_id == filters.recruiter_id)
@@ -142,7 +142,7 @@ async def job_figures(
 async def candidate_figures(
     session: AsyncSession, scope: ResourceScope, filters: DashboardFilters
 ) -> dict[str, int]:
-    applications = _applications(scope, filters).subquery()
+    applications = applications_in(scope, filters).subquery()
     screened = applications.c.screening_result_id.is_not(None)
     active = applications.c.hiring_status.not_in(DECIDED)
     row = (
@@ -165,7 +165,7 @@ async def candidate_figures(
     }
 
 
-def _interviews(
+def interviews_in(
     scope: ResourceScope, filters: DashboardFilters, reviewer_only: UUID | None
 ) -> Select[Interview]:
     """The interviews `scope` reaches (or the reader reviews) that the filters keep."""
@@ -173,7 +173,7 @@ def _interviews(
         scope,
         InterviewFilters(job_id=filters.job_id, status=filters.interview_status),
         reviewer_only=reviewer_only,
-    ).where(*_between(Interview.starts_at, filters))
+    ).where(*in_window(Interview.starts_at, filters))
     if filters.recruiter_id is not None:
         statement = statement.where(Interview.recruiter_id == filters.recruiter_id)
     if filters.team_id is not None:
@@ -198,7 +198,7 @@ async def interview_figures(
     *,
     reviewer_only: UUID | None = None,
 ) -> dict[str, int]:
-    counted = _interviews(scope, filters, reviewer_only).subquery()
+    counted = interviews_in(scope, filters, reviewer_only).subquery()
     rows = await session.execute(select(counted.c.status, func.count()).group_by(counted.c.status))
     by_status = {str(status): int(count) for status, count in rows}
     return {
@@ -216,7 +216,7 @@ async def review_figures(
     alerts: bool = True,
 ) -> dict[str, int]:
     """Pending reviews, and (with `alerts`) the proctoring alerts of the same interviews."""
-    base = _interviews(scope, filters, reviewer_only).subquery()
+    base = interviews_in(scope, filters, reviewer_only).subquery()
     pending = await session.scalar(
         select(func.count())
         .select_from(base)

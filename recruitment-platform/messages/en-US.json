@@ -2734,5 +2734,137 @@
       }
     },
     "noScore": "—"
+  },
+  "analytics": {
+    "loading": "Loading the analytics…",
+    "noData": "Analytics appear here once the API is connected.",
+    "empty": "Nothing to show under these filters.",
+    "export": "CSV",
+    "exportOf": "Download {name} as CSV",
+    "units": {
+      "hours": "{value} h",
+      "minutes": "{value} min",
+      "seconds": "{value} s",
+      "ms": "{value} ms",
+      "score": "{value} / 10"
+    },
+    "headline": {
+      "title": "Headline figures",
+      "applications": "Applications",
+      "screeningConversion": "Screening conversion",
+      "shortlistRate": "Shortlist rate",
+      "interviewCompletion": "Interview completion",
+      "timeToShortlist": "Time to shortlist",
+      "timeSaved": "Recruiter time saved"
+    },
+    "funnel": {
+      "title": "Candidate funnel",
+      "lead": "Each stage counts the applications that reached it, with its share of the stage before.",
+      "ofPrevious": "{share} of the stage before",
+      "outcomes": "Decided after interview: {selected} selected, {rejected} rejected, {held} on hold.",
+      "applications": "Applications",
+      "parsed": "Resumes read",
+      "screened": "Screened",
+      "shortlisted": "Shortlisted",
+      "interview_invited": "Interview invited",
+      "interview_started": "Interview started",
+      "interview_completed": "Interview completed",
+      "recruiter_review": "Recruiter review",
+      "decided": "Selected, rejected or held"
+    },
+    "daily": {
+      "title": "Applications by day",
+      "lead": "Applications that arrived each day in the period (the last 30 days unless dates are set).",
+      "chartLabel": "Applications per day over {days} days, {total} in all. The table below lists each day.",
+      "asTable": "Show as a table",
+      "day": "Day",
+      "applications": "Applications",
+      "screened": "Screened",
+      "completed": "Interviews completed"
+    },
+    "jobs": {
+      "title": "Applications per job",
+      "lead": "The busiest jobs under the filters.",
+      "job": "#{number} {title}"
+    },
+    "skills": {
+      "title": "Average skill scores",
+      "lead": "Mean score per skill in finished interviews' latest evaluation.",
+      "interviews": "{count, plural, one {# interview} other {# interviews}}",
+      "coding": "Coding: {asked, plural, one {# interview} other {# interviews}} asked a coding question; mean score {average}.",
+      "noCoding": "No evaluated interview asked a coding question.",
+      "duration": "Interview duration: median {median}, mean {mean}."
+    },
+    "proctoring": {
+      "title": "Proctoring events",
+      "lead": "Signals for a person to review, never proof.",
+      "critical": "{count} critical",
+      "warning": "{count} warnings",
+      "info": "{count} information",
+      "reviews": "Reviewed: {confirmed} confirmed, {falsePositive} false positives."
+    },
+    "recruiters": {
+      "title": "Recruiter activity",
+      "lead": "What each person did on the applications and interviews under the filters.",
+      "empty": "No one has acted on these applications yet.",
+      "name": "Person",
+      "statusChanges": "Status changes",
+      "decisions": "Decisions",
+      "scheduled": "Interviews scheduled",
+      "reviews": "Events reviewed",
+      "unknown": "A former user"
+    },
+    "kpis": {
+      "title": "Product KPIs",
+      "lead": "PRD §106's twenty measures, each with its definition.",
+      "groups": {
+        "recruitment": "Recruitment",
+        "interview": "Interview",
+        "proctoring": "Proctoring",
+        "platform": "Platform"
+      },
+      "measuredIn": {
+        "health-dashboards": "Measured by the health dashboards",
+        "crash-reporting": "Measured in crash reporting"
+      },
+      "names": {
+        "time_jd_to_shortlist": "Time from job to shortlist",
+        "resume_screening_time": "Resume screening time",
+        "screening_quality": "Screening quality",
+        "recruiter_time_saved": "Recruiter time saved",
+        "shortlist_conversion": "Shortlist conversion",
+        "interview_completion": "Interview completion",
+        "candidate_drop_off": "Candidate drop-off",
+        "ai_response_latency": "AI response latency (p95)",
+        "interview_duration": "Interview duration",
+        "skill_coverage": "Skill coverage",
+        "detection_latency": "Detection latency",
+        "false_positive_rate": "False-positive rate",
+        "recording_availability": "Recording availability",
+        "third_eye_reliability": "Third-eye reliability",
+        "api_availability": "API availability",
+        "desktop_crash_rate": "Desktop crash rate",
+        "upload_success": "Upload success",
+        "webrtc_reliability": "Connection reliability",
+        "worker_success": "Background job success",
+        "report_generation_time": "Report generation time"
+      }
+    },
+    "impact": {
+      "title": "Adverse impact",
+      "empty": "No screened applications under these filters.",
+      "dimension": "By",
+      "group": "Group",
+      "screened": "Screened",
+      "shortlisted": "Shortlisted",
+      "rate": "Selection rate",
+      "ratio": "Impact ratio",
+      "tooFew": "Too few to compare",
+      "flagged": "{ratio}: under four-fifths",
+      "dimensions": {
+        "source": "Application source",
+        "location": "Location"
+      }
+    }
   }
 }

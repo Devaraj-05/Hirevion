@@ -4,6 +4,49 @@
  */
 
 export interface paths {
+    "/api/v1/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analytics
+         * @description PRD §73's analytics, §74's funnel and §106's KPIs, within the reader's scope and under the
+         *     dashboard's seven filters. `baselineMinutes` is the minutes a person would spend screening
+         *     one resume (recruiter time saved).
+         */
+        get: operations["get_analytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Analytics
+         * @description One of the page's tables as CSV, under the same filters; it also needs `reports.export`.
+         *     Every export is audited (PRD §97 "report exported").
+         */
+        get: operations["export_analytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/hiring": {
         parameters: {
             query?: never;
@@ -3969,6 +4012,64 @@ export interface components {
             /** Words Per Minute */
             words_per_minute: number | null;
         };
+        /** AnalyticsSummary */
+        AnalyticsSummary: {
+            /** Adverse Impact */
+            adverse_impact: components["schemas"]["ImpactGroup"][];
+            /** Adverse Impact Definition */
+            adverse_impact_definition: string;
+            /** Coding */
+            coding: {
+                [key: string]: number | null;
+            };
+            /** Daily */
+            daily: components["schemas"]["Day"][];
+            /** Definitions */
+            definitions: components["schemas"]["Definition"][];
+            /** Drop Off */
+            drop_off: components["schemas"]["DropOffStep"][];
+            /** Duration */
+            duration: {
+                [key: string]: number | null;
+            };
+            /** Funnel */
+            funnel: components["schemas"]["Stage"][];
+            /** Funnel Definitions */
+            funnel_definitions: {
+                [key: string]: string;
+            };
+            /** Jobs */
+            jobs: components["schemas"]["JobApplications"][];
+            /** Kpis */
+            kpis: components["schemas"]["Kpi"][];
+            /** Outcomes */
+            outcomes: {
+                [key: string]: number;
+            };
+            proctoring: components["schemas"]["Proctoring"];
+            /** Rates */
+            rates: {
+                [key: string]: number | null;
+            };
+            /** Recruiters */
+            recruiters: components["schemas"]["RecruiterActivity"][];
+            /** Skills */
+            skills: components["schemas"]["SkillAverage"][];
+            /** Times */
+            times: {
+                [key: string]: number | null;
+            };
+            /**
+             * Window From
+             * Format: date-time
+             */
+            window_from: string;
+            /**
+             * Window To
+             * Format: date-time
+             */
+            window_to: string;
+        };
         /** AnswerBody */
         AnswerBody: {
             /**
@@ -4995,6 +5096,17 @@ export interface components {
             /** Shortlisted */
             shortlisted?: number | null;
         };
+        /** Day */
+        Day: {
+            /** Applications */
+            applications: number;
+            /** Completed */
+            completed: number;
+            /** Day */
+            day: string;
+            /** Screened */
+            screened: number;
+        };
         /** DecisionRequest */
         DecisionRequest: {
             /**
@@ -5004,6 +5116,17 @@ export interface components {
             job_id: string;
             /** Reason */
             reason?: string | null;
+        };
+        /** Definition */
+        Definition: {
+            /** Definition */
+            definition: string;
+            /** Group */
+            group: string;
+            /** Key */
+            key: string;
+            /** Unit */
+            unit: string;
         };
         /** DepartmentCreate */
         DepartmentCreate: {
@@ -5152,6 +5275,15 @@ export interface components {
             include: boolean;
             /** Text */
             text: string;
+        };
+        /** DropOffStep */
+        DropOffStep: {
+            /** Count */
+            count: number;
+            /** Share */
+            share: number | null;
+            /** Step */
+            step: string;
         };
         /** EmailChangeRequest */
         EmailChangeRequest: {
@@ -5369,6 +5501,13 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /** EventCount */
+        EventCount: {
+            /** Count */
+            count: number;
+            /** Event */
+            event: string;
         };
         /** EventCounts */
         EventCounts: {
@@ -5840,6 +5979,23 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ImpactGroup */
+        ImpactGroup: {
+            /** Dimension */
+            dimension: string;
+            /** Flagged */
+            flagged: boolean;
+            /** Group */
+            group: string;
+            /** Impact Ratio */
+            impact_ratio: number | null;
+            /** Screened */
+            screened: number;
+            /** Selection Rate */
+            selection_rate: number;
+            /** Shortlisted */
+            shortlisted: number;
         };
         /** InterviewAnalytics */
         InterviewAnalytics: {
@@ -6381,6 +6537,20 @@ export interface components {
              */
             updated_at: string;
         };
+        /** JobApplications */
+        JobApplications: {
+            /** Applications */
+            applications: number;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Number */
+            number: number;
+            /** Title */
+            title: string;
+        };
         /**
          * JobChoices
          * @description What the job form picks from: live departments and teams, and active people.
@@ -6657,6 +6827,23 @@ export interface components {
             /** Participant Token */
             participant_token: string;
             placement: components["schemas"]["Placement"];
+        };
+        /** Kpi */
+        Kpi: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Group */
+            group: string;
+            /** Key */
+            key: string;
+            /** Measured In */
+            measured_in: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number | null;
         };
         /** ListBlock */
         ListBlock: {
@@ -7812,6 +7999,19 @@ export interface components {
                 [key: string]: components["schemas"]["Threshold"];
             };
         };
+        /** Proctoring */
+        Proctoring: {
+            /** By Event */
+            by_event: components["schemas"]["EventCount"][];
+            /** By Severity */
+            by_severity: {
+                [key: string]: number;
+            };
+            /** Reviews */
+            reviews: {
+                [key: string]: number;
+            };
+        };
         /**
          * ProctoringReport
          * @description What PRD §68's proctoring report is built from: every event, dismissed ones included.
@@ -8254,6 +8454,24 @@ export interface components {
             tracks: {
                 [key: string]: components["schemas"]["TrackProgress"];
             };
+        };
+        /** RecruiterActivity */
+        RecruiterActivity: {
+            /** Decisions */
+            decisions: number;
+            /** Interviews Scheduled */
+            interviews_scheduled: number;
+            /** Name */
+            name: string;
+            /** Reviews */
+            reviews: number;
+            /** Status Changes */
+            status_changes: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /** RedeemBody */
         RedeemBody: {
@@ -9259,6 +9477,15 @@ export interface components {
              */
             token_type: "DPoP";
         };
+        /** SkillAverage */
+        SkillAverage: {
+            /** Average */
+            average: number;
+            /** Interviews */
+            interviews: number;
+            /** Skill */
+            skill: string;
+        };
         /** SkillBody */
         SkillBody: {
             /**
@@ -9393,6 +9620,13 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+        };
+        /** Stage */
+        Stage: {
+            /** Count */
+            count: number;
+            /** Stage */
+            stage: string;
         };
         /**
          * StartBody
@@ -10182,6 +10416,101 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_analytics: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                recruiter?: string | null;
+                team?: string | null;
+                job?: string | null;
+                department?: string | null;
+                interviewStatus?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
+                candidateStatus?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
+                baselineMinutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsSummary"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_analytics: {
+        parameters: {
+            query: {
+                table: "funnel" | "jobs" | "skills" | "recruiters" | "proctoring" | "daily" | "kpis" | "impact";
+                from?: string | null;
+                to?: string | null;
+                recruiter?: string | null;
+                team?: string | null;
+                job?: string | null;
+                department?: string | null;
+                interviewStatus?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
+                candidateStatus?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
+                baselineMinutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_hiring_state: {
         parameters: {
             query?: never;

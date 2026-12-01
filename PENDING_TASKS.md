@@ -153,7 +153,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [-] **A4 SP-18 Notifications and webhooks — skipped by product-owner decision, 2026-10-25.** Not built; A1's emails and scheduler loop stay as they are. See MASTER §6.14.
 - [x] **A5 SP-17 Reports, review and Candidate 360.** Depends on: C4, C5, D2. See MASTER §14 SP-17.
   - Exit: the CP3 golden path passes; every report section is populated from a simulator run; views, downloads and score changes are audited.
-- [ ] **A6 SP-21 Analytics and KPIs.** Depends on: A5. See MASTER §14 SP-21.
+- [x] **A6 SP-21 Analytics and KPIs.** Depends on: A5. See MASTER §14 SP-21. Done 2026-12-01 (ADR-0055): `/reports/analytics` with PRD §73's twelve analytics, §74's nine-stage funnel and §106's twenty KPIs under the dashboard's filters and scope, adverse impact (four-fifths rule by source and location), daily roll-ups, captioned tables and a CSV export per table (audited); every definition in one catalogue and `docs/analytics/metrics.md`, tested against a hand-worked seed; axe clean on the charts. Open: the baseline minutes as an organisation setting (D5); API availability and crash rate come from SP-23's dashboards and GlitchTip.
   - Exit: every metric is defined and tested against seed data; every chart passes axe.
 
 ### Lane B — desktop and native (the local Windows PC)

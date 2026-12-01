@@ -58,6 +58,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Bell, Inbox, Plus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
+import { AnalyticsView } from "@/analytics/analytics-page";
+import { SAMPLE_ANALYTICS } from "@/analytics/sample";
 import { z } from "@/config/zod";
 
 // A development-only page (404 unless HV_WEB_DEV_TOOLS), so its demo text isn't translated.
@@ -143,6 +145,7 @@ const T = {
   submit: "Save",
   saved: "Saved",
   table: "Data table",
+  analytics: "Analytics charts",
   tableCaption: "Demo jobs",
   columns: { title: "Title", location: "Location", status: "Status" },
 };
@@ -472,6 +475,10 @@ export function Gallery() {
 
       <Section title={T.table}>
         <DemoTable />
+      </Section>
+
+      <Section title={T.analytics}>
+        <AnalyticsView data={SAMPLE_ANALYTICS} query={{}} />
       </Section>
     </main>
   );

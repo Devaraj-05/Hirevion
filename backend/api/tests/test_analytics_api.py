@@ -1,0 +1,417 @@
+"""Recruitment analytics and KPIs from real data (A6 SP-21; PRD §73, §74, §106): every figure on
+the analytics page counted from a small seed whose right answers are worked out by hand below,
+read back through the HTTP route the way the page reads it, plus the CSV export.
+
+The seed: job J with 13 applications (12 screened: 5 in Pune, 4 of them shortlisted; 5 in
+Chennai, 2 shortlisted; 2 in Delhi, none; one resume read), three recruiter actions on it (one
+an override), and job K with one candidate whose interview finished, was evaluated and ended in
+a selection, with a desktop run's telemetry.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from hirevion_core.analytics.catalogue import ANALYTICS, FUNNEL, KPIS
+from hirevion_core.ids import uuid7
+
+pytestmark = pytest.mark.db
+
+MakeOrganization = Callable[[str], Awaitable[UUID]]
+
+
+@dataclass
+class World:
+    org: UUID
+    recruiter: UUID
+    job_j: UUID
+    job_k: UUID
+    interview: UUID
+
+
+async def run(engine: AsyncEngine, sql: str, **values: Any) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(text(sql), values)
+
+
+async def candidate(
+    engine: AsyncEngine,
+    org: UUID,
+    job: UUID,
+    recruiter: UUID,
+    *,
+    location: str,
+    screened: bool,
+    shortlisted: bool,
+) -> UUID:
+    person, application = uuid7(), uuid7()
+    await run(
+        engine,
+        "INSERT INTO candidates (id, organization_id, name, email, location) "
+        "VALUES (:id, :org, 'Seed Person', :email, :location)",
+        id=person,
+        org=org,
+        email=f"p-{person.hex[-10:]}@example.test",
+        location=location,
+    )
+    await run(
+        engine,
+        "INSERT INTO applications (id, organization_id, candidate_id, job_id, stage, "
+        "hiring_status) VALUES (:id, :org, :candidate, :job, 'screened', :status)",
+        id=application,
+        org=org,
+        candidate=person,
+        job=job,
+        status="shortlisted" if shortlisted else "under_review",
+    )
+    if screened:
+        result = uuid7()
+        await run(
+            engine,
+            "INSERT INTO screening_results (id, organization_id, application_id, job_id, "
+            "candidate_id, cache_key, score) VALUES (:id, :org, :app, :job, :candidate, :key, 70)",
+            id=result,
+            org=org,
+            app=application,
+            job=job,
+            candidate=person,
+            key=f"seed-{result}",
+        )
+        await run(
+            engine,
+            "UPDATE applications SET screening_result_id = :result WHERE id = :app",
+            result=result,
+            app=application,
+        )
+    if shortlisted:
+        await run(
+            engine,
+            "INSERT INTO application_status_history (id, organization_id, application_id, "
+            "from_status, to_status, source, actor_id) VALUES (:id, :org, :app, 'under_review', "
+            "'shortlisted', 'user', :actor)",
+            id=uuid7(),
+            org=org,
+            app=application,
+            actor=recruiter,
+        )
+    return application
+
+
+@pytest.fixture
+async def world(
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_user,
+    make_hiring,
+    make_completed_interview,
+    add_telemetry,
+) -> World:
+    org = await make_organization("Acme")
+    recruiter = await make_user(org, roles=["recruiter"])
+    first = await make_hiring(org, recruiter_id=recruiter)  # J's first application: unscreened
+    job_j = first.job_id
+    pune = [
+        await candidate(
+            admin_engine, org, job_j, recruiter, location="Pune", screened=True, shortlisted=i < 4
+        )
+        for i in range(5)
+    ]
+    for i in range(5):
+        await candidate(
+            admin_engine,
+            org,
+            job_j,
+            recruiter,
+            location="Chennai",
+            screened=True,
+            shortlisted=i < 2,
+        )
+    for _ in range(2):
+        await candidate(
+            admin_engine, org, job_j, recruiter, location="Delhi", screened=True, shortlisted=False
+        )
+    # One resume read.
+    document = uuid7()
+    await run(
+        admin_engine,
+        "INSERT INTO documents (id, organization_id, kind, size, status) "
+        "VALUES (:id, :org, 'resume', 10, 'parsed')",
+        id=document,
+        org=org,
+    )
+    await run(
+        admin_engine,
+        "UPDATE applications SET document_id = :d WHERE id = :a",
+        d=document,
+        a=pune[0],
+    )
+    # Three recruiter actions on the AI's ranking; one went against it.
+    for app, action, override in (
+        (pune[0], "shortlist", False),
+        (pune[1], "shortlist", False),
+        (pune[4], "reject", True),
+    ):
+        await run(
+            admin_engine,
+            "INSERT INTO application_history (id, organization_id, application_id, action, "
+            "override, actor_id) VALUES (:id, :org, :app, :action, :override, :actor)",
+            id=uuid7(),
+            org=org,
+            app=app,
+            action=action,
+            override=override,
+            actor=recruiter,
+        )
+
+    # K: a finished, evaluated interview that ended in a selection.
+    scene = await make_completed_interview(org)
+    telemetry = await add_telemetry(scene)
+    interview = scene.interview_id
+    job_k = scene.hiring.job_id
+    await run(
+        admin_engine,
+        "UPDATE interviews SET invited_at = starts_at, created_by = :r WHERE id = :id",
+        r=recruiter,
+        id=interview,
+    )
+    await run(
+        admin_engine,
+        "UPDATE applications SET hiring_status = 'selected' WHERE id = :app",
+        app=scene.hiring.application_id,
+    )
+    await run(
+        admin_engine,
+        "INSERT INTO evaluations (id, organization_id, interview_id, sequence, prompt_version, "
+        "rubric_version, evaluation_version, status, overall_score, skills, summary, "
+        "completed_at) SELECT :id, :org, :iv, 1, 'p', 'r', 'e', 'ready', 7.2, "
+        "CAST(:skills AS jsonb), CAST(:summary AS jsonb), completed_at + interval '30 minutes' "
+        "FROM interviews WHERE id = :iv",
+        id=uuid7(),
+        org=org,
+        iv=interview,
+        skills=json.dumps(
+            [{"skill": "PostgreSQL", "score": 8.0}, {"skill": "Python", "score": 6.0}]
+        ),
+        summary=json.dumps({"coding": {"status": "reviewed", "score": 7.5}}),
+    )
+    for position, (name, importance) in enumerate(
+        (("PostgreSQL", "required"), ("Kubernetes", "required"), ("Docker", "preferred"))
+    ):
+        await run(
+            admin_engine,
+            "INSERT INTO job_skills (organization_id, job_id, position, name, importance) "
+            "VALUES (:org, :job, :position, :name, :importance)",
+            org=org,
+            job=job_k,
+            position=position,
+            name=name,
+            importance=importance,
+        )
+    # Two events reviewed: one a false positive.
+    reviewed = list(telemetry.events.values())[:2]
+    await run(
+        admin_engine,
+        "UPDATE proctor_events SET review_status = 'false_positive' WHERE id = :id",
+        id=reviewed[0],
+    )
+    await run(
+        admin_engine,
+        "UPDATE proctor_events SET review_status = 'confirmed' WHERE id = :id",
+        id=reviewed[1],
+    )
+    # Three segments asked for, two acknowledged.
+    for seq, acknowledged in ((1, True), (2, True), (3, False)):
+        await run(
+            admin_engine,
+            "INSERT INTO recording_segments (id, organization_id, interview_id, track, seq, "
+            "started_at, duration_ms, bytes, sha256, container, codec, blob_path, state, "
+            "acknowledged_at) VALUES (:id, :org, :iv, 'screen-8', :seq, now(), 1000, 10, "
+            ":sha, 'webm', 'vp8', :path, :state, :ack)",
+            id=uuid7(),
+            org=org,
+            iv=interview,
+            seq=seq,
+            sha="a" * 64,
+            path=f"{org}/interviews/{interview}/recordings/screen-8/{seq}.webm",
+            state="acknowledged" if acknowledged else "requested",
+            ack=datetime.now(UTC) if acknowledged else None,
+        )
+    return World(org=org, recruiter=recruiter, job_j=job_j, job_k=job_k, interview=interview)
+
+
+@pytest.fixture
+async def admin(signed_in, world: World, make_user) -> AsyncClient:
+    return await signed_in(world.org, await make_user(world.org, roles=["org_admin"]))
+
+
+async def read(client: AsyncClient, **params: str) -> dict[str, Any]:
+    response = await client.get("/api/v1/analytics", params=params)
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+def kpi(data: dict[str, Any], key: str) -> dict[str, Any]:
+    return next(item for item in data["kpis"] if item["key"] == key)
+
+
+async def test_the_funnel_counts_each_stage_from_the_data(admin: AsyncClient) -> None:
+    data = await read(admin)
+    stages = {s["stage"]: s["count"] for s in data["funnel"]}
+    assert stages == {
+        "applications": 14,
+        "parsed": 1,
+        "screened": 12,
+        "shortlisted": 7,  # 6 on J's shortlist, and K's candidate who was interviewed
+        "interview_invited": 1,
+        "interview_started": 1,
+        "interview_completed": 1,
+        "recruiter_review": 1,
+        "decided": 1,
+    }
+    assert [s["stage"] for s in data["funnel"]] == [key for key, _ in FUNNEL]
+    assert data["outcomes"] == {"selected": 1, "rejected": 0, "on_hold": 0}
+
+
+async def test_the_rates_jobs_and_interview_figures(admin: AsyncClient, world: World) -> None:
+    data = await read(admin)
+    assert data["rates"]["screening_conversion"] == round(12 / 14, 4)
+    assert data["rates"]["shortlist_rate"] == round(7 / 12, 4)
+    assert data["rates"]["shortlist_conversion"] == 0.5
+    assert data["rates"]["interview_completion"] == 1.0
+    assert data["jobs"][0] == {
+        "job_id": str(world.job_j),
+        "number": data["jobs"][0]["number"],
+        "title": "Backend Engineer",
+        "applications": 13,
+    }
+    assert data["duration"]["interviews"] == 1
+    assert data["duration"]["median_minutes"] == pytest.approx(40, abs=1)  # the desktop run's 40
+    assert data["skills"] == [
+        {"skill": "PostgreSQL", "average": 8.0, "interviews": 1},
+        {"skill": "Python", "average": 6.0, "interviews": 1},
+    ]
+    assert data["coding"] == {"evaluated": 1, "asked": 1, "average": 7.5}
+    assert data["times"]["time_to_shortlist"] is not None
+    assert data["times"]["time_to_interview"] is not None
+    assert sum(data["proctoring"]["by_severity"].values()) > 0
+    assert data["proctoring"]["reviews"] == {"false_positive": 1, "confirmed": 1}
+    (person,) = [r for r in data["recruiters"] if r["user_id"] == str(world.recruiter)]
+    assert person["status_changes"] == 6 and person["interviews_scheduled"] == 1
+
+
+async def test_the_kpis_are_measured_as_defined(admin: AsyncClient) -> None:
+    data = await read(admin)
+    assert [k["key"] for k in data["kpis"]] == [m.key for m in KPIS]
+    assert kpi(data, "screening_quality")["value"] == round(2 / 3, 4)
+    assert kpi(data, "screening_quality")["details"]["override_rate"] == round(1 / 3, 4)
+    assert kpi(data, "screening_quality")["details"]["shortlisted_interview_score"] == 7.2
+    assert kpi(data, "recruiter_time_saved")["value"] == 1.2  # 12 resumes x 6 minutes
+    assert kpi(data, "shortlist_conversion")["value"] == 0.5
+    assert kpi(data, "candidate_drop_off")["value"] == 0.0
+    assert kpi(data, "skill_coverage")["value"] == 0.5  # PostgreSQL asked, Kubernetes not
+    assert kpi(data, "false_positive_rate")["value"] == 0.5
+    assert kpi(data, "recording_availability")["value"] == 1.0
+    assert kpi(data, "upload_success")["value"] == round(2 / 3, 4)
+    assert kpi(data, "webrtc_reliability")["value"] == 0.0  # the run was interrupted once
+    assert kpi(data, "report_generation_time")["value"] == pytest.approx(1800, abs=1)
+    assert kpi(data, "interview_duration")["value"] == pytest.approx(40, abs=1)
+    # What the database can't measure says where it is measured, and shows no number.
+    assert kpi(data, "api_availability") == {
+        "key": "api_availability",
+        "group": "platform",
+        "unit": "rate",
+        "value": None,
+        "measured_in": "health-dashboards",
+        "details": {},
+    }
+    assert kpi(data, "desktop_crash_rate")["measured_in"] == "crash-reporting"
+    steps = {s["step"]: s["count"] for s in data["drop_off"]}
+    assert steps == {"invited": 1, "system_check": 1, "consent": 0, "started": 1, "finished": 1}
+
+
+async def test_the_baseline_minutes_change_the_time_saved(admin: AsyncClient) -> None:
+    data = await read(admin, baselineMinutes="10")
+    assert kpi(data, "recruiter_time_saved")["value"] == 2.0
+    response = await admin.get("/api/v1/analytics", params={"baselineMinutes": "0"})
+    assert response.status_code == 422
+
+
+async def test_adverse_impact_flags_a_group_under_four_fifths(admin: AsyncClient) -> None:
+    data = await read(admin)
+    location = {g["group"]: g for g in data["adverse_impact"] if g["dimension"] == "location"}
+    assert location["Pune"]["selection_rate"] == 0.8
+    assert location["Pune"]["impact_ratio"] == 1.0 and not location["Pune"]["flagged"]
+    assert location["Chennai"]["selection_rate"] == 0.4
+    assert location["Chennai"]["impact_ratio"] == 0.5 and location["Chennai"]["flagged"]
+    # Too few to compare: shown, never flagged.
+    assert location["Delhi"]["impact_ratio"] is None and not location["Delhi"]["flagged"]
+    assert "four-fifths" in data["adverse_impact_definition"]
+
+
+async def test_the_filters_narrow_the_figures(admin: AsyncClient, world: World) -> None:
+    only_k = await read(admin, job=str(world.job_k))
+    assert {s["stage"]: s["count"] for s in only_k["funnel"]}["applications"] == 1
+    assert only_k["adverse_impact"] == []
+    selected = await read(admin, candidateStatus="selected")
+    assert {s["stage"]: s["count"] for s in selected["funnel"]}["applications"] == 1
+
+
+async def test_every_metric_has_its_definition(admin: AsyncClient) -> None:
+    data = await read(admin)
+    keys = {d["key"] for d in data["definitions"]}
+    assert keys == {m.key for m in (*ANALYTICS, *KPIS)}
+    assert set(data["funnel_definitions"]) == {key for key, _ in FUNNEL}
+
+
+async def test_a_table_exports_as_csv_and_the_export_is_audited(
+    admin: AsyncClient, admin_engine: AsyncEngine, world: World
+) -> None:
+    response = await admin.get("/api/v1/analytics/export", params={"table": "impact"})
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/csv")
+    assert 'filename="analytics-impact.csv"' in response.headers["content-disposition"]
+    rows = list(csv.reader(io.StringIO(response.text)))
+    assert rows[0] == [
+        "dimension",
+        "group",
+        "screened",
+        "shortlisted",
+        "selection_rate",
+        "impact_ratio",
+    ]
+    assert ["location", "Chennai", "5", "2", "0.4", "0.5"] in rows
+    async with admin_engine.connect() as conn:
+        audited = await conn.scalar(
+            text(
+                "SELECT count(*) FROM audit_logs WHERE organization_id = :org "
+                "AND action = 'analytics.exported'"
+            ),
+            {"org": world.org},
+        )
+    assert audited == 1
+    kpis = await admin.get("/api/v1/analytics/export", params={"table": "kpis"})
+    assert kpis.text.splitlines()[0] == "kpi,group,unit,value,measured_in"
+
+
+async def test_a_cell_that_looks_like_a_formula_is_defused(
+    admin: AsyncClient, admin_engine: AsyncEngine, world: World
+) -> None:
+    await run(
+        admin_engine,
+        "UPDATE jobs SET title = '=HYPERLINK(\"x\")' WHERE id = :job",
+        job=world.job_j,
+    )
+    response = await admin.get("/api/v1/analytics/export", params={"table": "jobs"})
+    assert "'=HYPERLINK" in response.text
