@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { eraseCandidate } from "@/admin/retention/api";
 import { renderAdmin } from "@/test/render";
 import {
   type CandidateRequest,
@@ -8,6 +9,11 @@ import {
   updateCandidateRequest,
 } from "./requests-api";
 import { CandidateRequestsTable } from "./requests-table";
+
+vi.mock("@/admin/retention/api", async (original) => ({
+  ...(await original<typeof import("@/admin/retention/api")>()),
+  eraseCandidate: vi.fn(),
+}));
 
 vi.mock("./requests-api", async (original) => ({
   ...(await original<typeof import("./requests-api")>()),
@@ -82,5 +88,45 @@ describe("CandidateRequestsTable", () => {
     renderAdmin(<CandidateRequestsTable canManage={false} />);
     await screen.findByText("RQ-1A2B3C4D");
     expect(screen.queryByRole("button", { name: /Update/ })).toBeNull();
+  });
+
+  it("offers a data-access request's complete data as a download", async () => {
+    vi.mocked(listCandidateRequests).mockResolvedValue({
+      items: [{ ...REQUEST, kind: "data_access" }],
+      next_cursor: null,
+    });
+    renderAdmin(<CandidateRequestsTable canManage />);
+    const link = await screen.findByRole("link", {
+      name: "Download the data for request RQ-1A2B3C4D",
+    });
+    expect(link).toHaveAttribute("href", "/api/v1/candidates/c-1/data-export");
+  });
+
+  it("erases on a data-erasure request only with the retention permission and a confirmation", async () => {
+    vi.mocked(eraseCandidate).mockResolvedValue({
+      candidate_id: "c-1",
+      applications: 1,
+      interviews: 1,
+      files: 3,
+    });
+    vi.mocked(listCandidateRequests).mockResolvedValue({
+      items: [{ ...REQUEST, kind: "data_erasure" }],
+      next_cursor: null,
+    });
+    const user = userEvent.setup();
+    const { unmount } = renderAdmin(<CandidateRequestsTable canManage />);
+    await screen.findByText("RQ-1A2B3C4D");
+    expect(screen.queryByRole("button", { name: /Erase the data/ })).toBeNull();
+    unmount();
+    renderAdmin(<CandidateRequestsTable canManage canErase />);
+    await user.click(
+      await screen.findByRole("button", { name: "Erase the data for request RQ-1A2B3C4D" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Erase Asha Rao's data?" });
+    const erase = within(dialog).getByRole("button", { name: "Erase data" });
+    expect(erase).toBeDisabled();
+    await user.click(within(dialog).getByLabelText("I understand this can't be undone"));
+    await user.click(erase);
+    expect(eraseCandidate).toHaveBeenCalledWith("c-1");
   });
 });

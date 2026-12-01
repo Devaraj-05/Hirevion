@@ -183,6 +183,14 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     # A6 SP-21: the analytics page; its CSV export also needs reports.export (checked inside).
     "GET /api/v1/analytics": (("reports.analytics.view",), False),
     "GET /api/v1/analytics/export": (("reports.analytics.view",), False),
+    # D5-1 SP-22: retention, legal holds, data-subject requests (erasure needs a step-up).
+    "GET /api/v1/organization/retention": (("admin.retention.manage",), False),
+    "PUT /api/v1/organization/retention": (("admin.retention.manage",), False),
+    "GET /api/v1/legal-holds": (("admin.retention.manage",), False),
+    "POST /api/v1/legal-holds": (("admin.retention.manage",), False),
+    "POST /api/v1/legal-holds/{hold_id}/release": (("admin.retention.manage",), False),
+    "GET /api/v1/candidates/{candidate_id}/data-export": (("candidates.requests.manage",), False),
+    "POST /api/v1/candidates/{candidate_id}/erase": (("admin.retention.manage",), True),
     "GET /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "PUT /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "GET /api/v1/platform/desktop-releases": (("platform.desktop_releases.manage",), False),

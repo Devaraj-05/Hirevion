@@ -14,5 +14,10 @@ export async function CandidatesBody({ session }: PageBodyProps) {
 /** Candidates' requests from the portal (SP-07b). */
 export async function CandidateRequestsBody({ session }: PageBodyProps) {
   if (session.source === "dev") return <AdminDevNotice />;
-  return <CandidateRequestsTable canManage={can(session, "candidates.requests.manage")} />;
+  return (
+    <CandidateRequestsTable
+      canManage={can(session, "candidates.requests.manage")}
+      canErase={can(session, "admin.retention.manage")}
+    />
+  );
 }

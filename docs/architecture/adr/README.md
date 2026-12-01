@@ -32,6 +32,7 @@
 | [0034](0034-ai-routing-openrouter-nemotron.md) | Development AI routed by task: OpenRouter screens, NVIDIA Nemotron interviews | Accepted |
 | [0041](0041-design-notes-pad.md) | A plain-text notes pad for design questions, instead of a whiteboard | Accepted |
 | [0040](0040-third-eye-and-egress.md) | The third eye: a single-use pairing, LiveKit's view as its status, and Egress files beside the desktop's tracks | Accepted |
+| [0056](0056-retention-holds-and-data-subject-requests.md) | Retention per PRD §84 class with a sweep that respects legal holds and audits each deletion; a data-subject export walked from the schema; erasure under a step-up | Accepted |
 | [0055](0055-analytics-and-kpis.md) | Analytics and KPIs counted on read within the dashboard's scope and filters, defined in one catalogue shown beside each figure; adverse impact by the four-fifths rule; CSV export, audited | Accepted |
 | [0054](0054-proctoring-signals.md) | The other proctoring signals: the third eye's secondary screen, absence, hands, movement and moved phone; gaze and a phone on the desktop camera; both cameras correlated; a second voice and repetition; their precision, recall and false positives | Accepted |
 | [0053](0053-interview-performance.md) | Interview performance: the question-plan worker holds no transaction across AI calls (a start waited a minute), the interviewer runs at above-normal priority (live audio first), and the screen stops re-blurring its cards on every camera frame and restyling per audio frame | Accepted |

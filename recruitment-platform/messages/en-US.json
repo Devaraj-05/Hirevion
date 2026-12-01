@@ -915,7 +915,10 @@
       "question-not-approved": "Only approved questions can be pinned. Approve the draft first.",
       "question-archived": "Restore the question before changing it.",
       "template-archived": "Restore the template before editing it.",
-      "duplicate-skill": "A skill is listed twice."
+      "duplicate-skill": "A skill is listed twice.",
+      "legal-hold": "A legal hold covers this candidate. Release it first.",
+      "already-held": "That is already held.",
+      "already-released": "That hold was already released."
     },
     "users": {
       "caption": "Users",
@@ -1082,6 +1085,45 @@
       "emptyHint": "Teams share work, and can limit what their members see.",
       "archivedNoMembers": "An archived team takes no new members.",
       "removeShort": "Remove"
+    },
+    "retention": {
+      "policyTitle": "How long data is kept",
+      "policyLead": "Each class is deleted automatically once it is this old, unless a legal hold covers it. Recordings count from the end of the interview.",
+      "classes": {
+        "screen_recordings": "Screen recordings",
+        "camera_recordings": "Camera and audio recordings",
+        "third_eye_recordings": "Third-eye recordings",
+        "proctor_events": "Proctoring events and evidence",
+        "interview_reports": "Stored report files",
+        "audit_logs": "Audit log"
+      },
+      "days": "days",
+      "auditNote": "Kept at least a year and never deleted early: the audit log can't be changed.",
+      "save": "Save retention",
+      "saved": "Retention saved",
+      "holds": {
+        "title": "Legal holds",
+        "lead": "A hold keeps a candidate's or an interview's data from deletion and erasure until you release it.",
+        "empty": "No active holds",
+        "emptyHint": "Data is deleted on schedule.",
+        "subjects": {
+          "candidate": "Candidate",
+          "interview": "Interview"
+        },
+        "since": "Held since {date}",
+        "release": "Release",
+        "placeTitle": "Place a hold",
+        "subjectType": "Hold a",
+        "subjectId": "Its ID",
+        "reason": "Reason",
+        "place": "Place hold",
+        "placed": "Hold placed",
+        "releaseTitle": "Release this hold?",
+        "releaseLead": "Its data will be deleted on schedule again. Say why it can be released.",
+        "releaseConfirm": "Release hold",
+        "released": "Hold released",
+        "cancel": "Cancel"
+      }
     }
   },
   "platform": {
@@ -2348,7 +2390,20 @@
     "responseHint": "The candidate sees this in the portal.",
     "save": "Save",
     "saved": "Request updated.",
-    "closed": "This request is closed."
+    "closed": "This request is closed.",
+    "exportData": "Download the data for request {reference}",
+    "exportDataShort": "Download data",
+    "eraseData": "Erase the data for request {reference}",
+    "eraseDataShort": "Erase data",
+    "erase": {
+      "title": "Erase {name}'s data?",
+      "lead": "Everything about this candidate is deleted: their profile, applications, interviews, recordings, evidence and reports. It can't be undone.",
+      "holds": "Refused while a legal hold covers them. The audit log keeps a record that it was done, without their details.",
+      "confirm": "I understand this can't be undone",
+      "action": "Erase data",
+      "cancel": "Keep data",
+      "done": "{name}'s data was erased"
+    }
   },
   "reports": {
     "page": {

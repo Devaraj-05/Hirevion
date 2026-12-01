@@ -31,6 +31,7 @@ from hirevion_core.evaluation.runner import (
     give_up_evaluation,
     handle_evaluation_event,
 )
+from hirevion_core.governance.retention import RetentionWorker
 from hirevion_core.identity.settings import load_identity_settings
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.transcripts import ABANDONED_TOPIC, handle_completed
@@ -115,6 +116,8 @@ async def run_workers(
             ),
             # Recording continuity and assembly (SP-12).
             *media_workers(app_db, redis, storage, load_recording_settings(), stop),
+            # Retention (D5-1): expired recordings, events and report files, holds respected.
+            *([RetentionWorker(app_db, storage).run_forever(stop)] if storage else []),
         ]
         try:
             documents = load_document_settings()

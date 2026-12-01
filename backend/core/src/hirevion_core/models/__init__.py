@@ -17,6 +17,7 @@ from hirevion_core.models.desktop_release import DesktopChannel, DesktopRelease
 from hirevion_core.models.document import Document
 from hirevion_core.models.evaluation import Evaluation, HumanScore, QuestionEvaluation
 from hirevion_core.models.feature_flag import FeatureFlag
+from hirevion_core.models.governance import LegalHold
 from hirevion_core.models.idempotency_key import IdempotencyKey
 from hirevion_core.models.interview import (
     Interview,
@@ -118,6 +119,7 @@ __all__ = [
     "Job",
     "JobSkill",
     "JobVersion",
+    "LegalHold",
     "Organization",
     "OrganizationSettings",
     "OutboxEvent",

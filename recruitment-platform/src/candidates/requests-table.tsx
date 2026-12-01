@@ -19,6 +19,8 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { dataExportHref, eraseCandidate } from "@/admin/retention/api";
+import { useStepUp } from "@/admin/step-up";
 import {
   type CandidateRequest,
   listCandidateRequests,
@@ -135,13 +137,74 @@ function UpdateDialog({ request, onClose }: { request: CandidateRequest; onClose
   );
 }
 
-export function CandidateRequestsTable({ canManage }: { canManage: boolean }) {
+/** A data-erasure request, carried out (D5-1): everything about the candidate is deleted. */
+function EraseDialog({ request, onClose }: { request: CandidateRequest; onClose: () => void }) {
+  const t = useTranslations("candidateRequests.erase");
+  const shell = useTranslations("shell");
+  const problems = useAdminProblem();
+  const withStepUp = useStepUp();
+  const queryClient = useQueryClient();
+  const id = useId();
+  const [sure, setSure] = useState(false);
+  const erase = useMutation({
+    mutationFn: () => withStepUp(() => eraseCandidate(request.candidate_id)),
+    onSuccess: () => {
+      toast.success(t("done", { name: request.candidate_name }), {});
+      void queryClient.invalidateQueries({ queryKey: requestKeys.all });
+      onClose();
+    },
+    onError: problems.show,
+  });
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent
+        title={t("title", { name: request.candidate_name })}
+        closeLabel={shell("close")}
+      >
+        <p className="text-sm">{t("lead")}</p>
+        <p className="text-muted-foreground text-sm">{t("holds")}</p>
+        <label htmlFor={`${id}-sure`} className="flex items-start gap-2 text-sm">
+          <input
+            id={`${id}-sure`}
+            type="checkbox"
+            className="mt-0.5 size-4"
+            checked={sure}
+            onChange={(event) => setSure(event.target.checked)}
+          />
+          {t("confirm")}
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={!sure || erase.isPending}
+            onClick={() => erase.mutate()}
+          >
+            {t("action")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CandidateRequestsTable({
+  canManage,
+  canErase = false,
+}: {
+  canManage: boolean;
+  /** `admin.retention.manage`: carry out a data-erasure request. */
+  canErase?: boolean;
+}) {
   const t = useTranslations("candidateRequests");
   const portal = useTranslations("portal.requests");
   const format = useFormatter();
   const id = useId();
   const [status, setStatus] = useState<RequestStatus | null>(null);
   const [editing, setEditing] = useState<CandidateRequest | null>(null);
+  const [erasing, setErasing] = useState<CandidateRequest | null>(null);
   const query = useInfiniteQuery({
     queryKey: requestKeys.list(status),
     queryFn: ({ pageParam }) => listCandidateRequests(status, pageParam),
@@ -221,16 +284,38 @@ export function CandidateRequestsTable({ canManage }: { canManage: boolean }) {
                   </td>
                   {canManage ? (
                     <td className="p-2">
-                      {CLOSED.has(row.status) ? null : (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          aria-label={t("update", { reference: row.reference })}
-                          onClick={() => setEditing(row)}
-                        >
-                          {t("updateShort")}
-                        </Button>
-                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {CLOSED.has(row.status) ? null : (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            aria-label={t("update", { reference: row.reference })}
+                            onClick={() => setEditing(row)}
+                          >
+                            {t("updateShort")}
+                          </Button>
+                        )}
+                        {row.kind === "data_access" && !CLOSED.has(row.status) ? (
+                          <a
+                            href={dataExportHref(row.candidate_id)}
+                            download
+                            className="inline-flex h-8 items-center rounded-full px-3 font-medium text-accent text-sm hover:bg-accent-subtle"
+                            aria-label={t("exportData", { reference: row.reference })}
+                          >
+                            {t("exportDataShort")}
+                          </a>
+                        ) : null}
+                        {row.kind === "data_erasure" && canErase && !CLOSED.has(row.status) ? (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            aria-label={t("eraseData", { reference: row.reference })}
+                            onClick={() => setErasing(row)}
+                          >
+                            {t("eraseDataShort")}
+                          </Button>
+                        ) : null}
+                      </div>
                     </td>
                   ) : null}
                 </tr>
@@ -251,6 +336,7 @@ export function CandidateRequestsTable({ canManage }: { canManage: boolean }) {
         </div>
       ) : null}
       {editing ? <UpdateDialog request={editing} onClose={() => setEditing(null)} /> : null}
+      {erasing ? <EraseDialog request={erasing} onClose={() => setErasing(null)} /> : null}
     </div>
   );
 }

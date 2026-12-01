@@ -12,6 +12,7 @@ import { CandidateAccessCard } from "./organization/candidate-access-card";
 import { CandidateReportCard } from "./organization/candidate-report-card";
 import { InterviewBriefingCard } from "./organization/interview-briefing-card";
 import { OrganizationForm } from "./organization/organization-form";
+import { RetentionPanel } from "./retention/retention-panel";
 import { RolesPanel } from "./roles/roles-panel";
 import { DepartmentsPanel } from "./structure/departments-panel";
 import { TeamsPanel } from "./structure/teams-panel";
@@ -19,6 +20,11 @@ import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
+
+/** Retention and legal holds (D5-1 SP-22). */
+export async function RetentionBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <RetentionPanel />;
+}
 
 export async function UsersBody({ session }: PageBodyProps) {
   return session.source === "dev" ? <AdminDevNotice /> : <UsersTable />;

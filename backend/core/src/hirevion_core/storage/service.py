@@ -255,6 +255,20 @@ class StorageService:
         with suppress(ResourceNotFoundError):
             await self._container.delete_blob(str(path))
 
+    async def delete_prefix(self, organization_id: UUID, prefix: str) -> int:
+        """Deletes every blob under `{organization_id}/{prefix}` (an erasure, D5-1); returns how
+        many. The prefix must name a folder (end with `/`), so it can't match a sibling."""
+        if not prefix.endswith("/") or prefix.startswith("/") or ".." in prefix:
+            raise ValueError(f"not a folder prefix: {prefix!r}")
+        deleted = 0
+        async for blob in self._container.list_blobs(
+            name_starts_with=f"{organization_id}/{prefix}"
+        ):
+            with suppress(ResourceNotFoundError):
+                await self._container.delete_blob(blob.name)
+                deleted += 1
+        return deleted
+
     def upload_url(
         self, organization_id: UUID, path: BlobPath, expires: timedelta = UPLOAD_TTL
     ) -> str:

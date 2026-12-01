@@ -257,6 +257,10 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [ ] **D4 SP-19 Enterprise identity** (includes TOTP MFA, moved from SP-02). Depends on: SP-02. See MASTER §14 SP-19.
   - Exit: Keycloak logins work; SCIM compliance passes; SAML signature wrapping is refused.
 - [ ] **D5 SP-22 Administration and governance.** Depends on: A5, C5. See MASTER §14 SP-22.
+  - [x] D5-1 (owner, 2026-11-26; ADR-0056): retention per PRD §84 class (organisation-set, audited; audit logs kept at least a year and never pruned), the sweep every 6 hours (holds respected, each deletion audited), legal holds on a candidate or an interview, a data-subject export walked from the schema (secrets left out, files listed), and erasure under a step-up (refused under a hold); Administration → Retention and the request actions. Done 2026-12-01.
+  - [ ] D5-2: the proctoring policy editor (presets, per-event thresholds and severities, blocked and allowed apps and categories, accommodation rules) and the platform's app category catalogue.
+  - [ ] D5-3: AI configuration (profile, model and prompt version per route, thresholds; audited), usage, cost and quotas.
+  - [ ] D5-4: branding (web, emails, portal, desktop, third eye), the audit-log viewer (organisation and platform), platform health and AI/security settings, localisation packs (§102).
   - Exit: retention respects holds; the DSR bundle is complete; every change is audited.
 - [ ] **D6 SP-20 ATS integrations and public API.** Depends on: A5 (the outbound webhook adapter was skipped with A4). See MASTER §14 SP-20.
   - Exit: as in MASTER §14 SP-20.

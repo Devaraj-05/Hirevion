@@ -4239,6 +4239,35 @@
         "title": "EmailVerifyRequest",
         "type": "object"
       },
+      "Erased": {
+        "properties": {
+          "applications": {
+            "title": "Applications",
+            "type": "integer"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "interviews": {
+            "title": "Interviews",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "applications",
+          "interviews",
+          "files"
+        ],
+        "title": "Erased",
+        "type": "object"
+      },
       "EvaluationAgreement": {
         "properties": {
           "mean_abs_diff": {
@@ -6181,6 +6210,123 @@
           "created_at"
         ],
         "title": "HistoryItem",
+        "type": "object"
+      },
+      "Hold": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "placed_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placed By"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "release_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Reason"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "released_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released By"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "title": "Subject Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_type",
+          "subject_id",
+          "reason",
+          "placed_by",
+          "created_at",
+          "released_by",
+          "released_at",
+          "release_reason"
+        ],
+        "title": "Hold",
+        "type": "object"
+      },
+      "HoldBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "enum": [
+              "candidate",
+              "interview"
+            ],
+            "title": "Subject Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id",
+          "reason"
+        ],
+        "title": "HoldBody",
         "type": "object"
       },
       "HumanScoreBody": {
@@ -13514,6 +13660,21 @@
         "title": "RejoinBody",
         "type": "object"
       },
+      "ReleaseBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReleaseBody",
+        "type": "object"
+      },
       "ReleaseCheckResponse": {
         "properties": {
           "download_url": {
@@ -14430,6 +14591,57 @@
           "updated_at"
         ],
         "title": "ResumeDocumentResponse",
+        "type": "object"
+      },
+      "RetentionPolicy": {
+        "description": "Days each PRD §84 class is kept. Audit logs are never deleted before their days, and\ncan't be set under a year.",
+        "properties": {
+          "audit_logs": {
+            "maximum": 3650.0,
+            "minimum": 365.0,
+            "title": "Audit Logs",
+            "type": "integer"
+          },
+          "camera_recordings": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Camera Recordings",
+            "type": "integer"
+          },
+          "interview_reports": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Interview Reports",
+            "type": "integer"
+          },
+          "proctor_events": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Proctor Events",
+            "type": "integer"
+          },
+          "screen_recordings": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Screen Recordings",
+            "type": "integer"
+          },
+          "third_eye_recordings": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Third Eye Recordings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "screen_recordings",
+          "camera_recordings",
+          "third_eye_recordings",
+          "proctor_events",
+          "interview_reports",
+          "audit_logs"
+        ],
+        "title": "RetentionPolicy",
         "type": "object"
       },
       "ReviewBody": {
@@ -20934,6 +21146,107 @@
         ]
       }
     },
+    "/api/v1/candidates/{candidate_id}/data-export": {
+      "get": {
+        "description": "Everything held about the candidate as one JSON file (a data-access request).",
+        "operationId": "export_candidate_data",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Export Candidate Data",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/candidates/{candidate_id}/erase": {
+      "post": {
+        "description": "Deletes the candidate and all their data and files; refused (409 `legal-hold`) while a\nhold covers them. Can't be undone.",
+        "operationId": "erase_candidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erased"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Erase Candidate",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
     "/api/v1/candidates/{candidate_id}/notes": {
       "get": {
         "description": "Every note on the candidate, newest first.",
@@ -27170,6 +27483,176 @@
         ]
       }
     },
+    "/api/v1/legal-holds": {
+      "get": {
+        "description": "Active holds, newest first; `released=true` lists the released ones too.",
+        "operationId": "list_holds",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "released",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Released",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Hold"
+                  },
+                  "title": "Response List Holds",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Holds",
+        "tags": [
+          "governance"
+        ]
+      },
+      "post": {
+        "operationId": "place_hold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Place Hold",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/legal-holds/{hold_id}/release": {
+      "post": {
+        "operationId": "release_hold",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Hold Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Release Hold",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
     "/api/v1/livekit/webhook": {
       "post": {
         "description": "Room events from LiveKit, signed with the server's API secret.",
@@ -27567,6 +28050,97 @@
         "summary": "Update Interview Briefing",
         "tags": [
           "interviews"
+        ]
+      }
+    },
+    "/api/v1/organization/retention": {
+      "get": {
+        "operationId": "get_retention",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Retention",
+        "tags": [
+          "governance"
+        ]
+      },
+      "put": {
+        "description": "Sets every class's days; the change is audited with the values before and after.",
+        "operationId": "put_retention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Retention",
+        "tags": [
+          "governance"
         ]
       }
     },

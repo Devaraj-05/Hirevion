@@ -1,0 +1,384 @@
+"""Retention (D5-1 SP-22; PRD §84; ADR-0056): how long each class of data is kept, set by the
+organisation, and the daily sweep that deletes what has expired.
+
+The classes and their defaults are PRD §84's example. A recording class counts from the end of
+the interview; proctoring events from the event's start; stored report files from when they were
+made. Anything a legal hold covers (the interview, or its candidate) is skipped. Every deletion
+is audited per interview (or per report file) with what went: rows and files.
+
+Audit logs are append-only and hash-chained (`hirevion_core.audit`): the sweep never deletes
+them, and their setting can't go under a year, which is what §84's "1 year+" asks.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections import defaultdict
+from collections.abc import Mapping
+from contextlib import suppress
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
+from uuid import UUID
+
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from hirevion_core.access.actor import Actor
+from hirevion_core.access.audit import record
+from hirevion_core.access.errors import Invalid
+from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.governance.holds import Held, active
+from hirevion_core.models import (
+    Interview,
+    OrganizationSettings,
+    ProctorEvent,
+    ProctorEvidence,
+    Recording,
+    RecordingSegment,
+    ReportExport,
+)
+from hirevion_core.storage.paths import BlobPath
+
+CLASSES: dict[str, int] = {
+    "screen_recordings": 90,
+    "camera_recordings": 90,
+    "third_eye_recordings": 90,
+    "proctor_events": 90,
+    "interview_reports": 365,
+    "audit_logs": 365,
+}
+MIN_DAYS = 1
+MAX_DAYS = 3650
+AUDIT_MIN_DAYS = 365
+BATCH = 200
+
+_audit = AuditService()
+log = logging.getLogger(__name__)
+
+
+class Blobs(Protocol):
+    async def delete(self, path: BlobPath) -> None: ...
+
+
+def policy_of(stored: Mapping[str, Any] | None) -> dict[str, int]:
+    """The organisation's days per class, defaults where it set none."""
+    values = dict(CLASSES)
+    for key, days in (stored or {}).items():
+        if key in CLASSES and isinstance(days, int) and not isinstance(days, bool):
+            values[key] = days
+    return values
+
+
+async def _settings(session: AsyncSession, organization_id: UUID) -> OrganizationSettings | None:
+    return await session.get(OrganizationSettings, organization_id)
+
+
+async def get_policy(session: AsyncSession, organization_id: UUID) -> dict[str, int]:
+    row = await _settings(session, organization_id)
+    return policy_of(row.retention if row is not None else None)
+
+
+def validate(values: Mapping[str, Any]) -> dict[str, int]:
+    unknown = sorted(set(values) - set(CLASSES))
+    if unknown:
+        raise Invalid("unknown-class", f"Unknown retention class: {unknown[0]}", field=unknown[0])
+    checked: dict[str, int] = {}
+    for key, days in values.items():
+        if not isinstance(days, int) or isinstance(days, bool):
+            raise Invalid("days", "Give whole days", field=key)
+        low = AUDIT_MIN_DAYS if key == "audit_logs" else MIN_DAYS
+        if not low <= days <= MAX_DAYS:
+            raise Invalid("days", f"Keep it between {low} and {MAX_DAYS} days", field=key)
+        checked[key] = days
+    return checked
+
+
+async def set_policy(
+    session: AsyncSession, actor: Actor, values: Mapping[str, Any]
+) -> dict[str, int]:
+    """Stores the organisation's days per class (all classes, whole days); audited."""
+    checked = validate(values)
+    row = await _settings(session, actor.organization_id)
+    if row is None:
+        row = OrganizationSettings(organization_id=actor.organization_id)
+        session.add(row)
+    before = policy_of(row.retention)
+    after = {**before, **checked}
+    row.retention, row.updated_by = after, actor.user_id
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "retention.policy_changed",
+        "organization",
+        actor.organization_id,
+        details={"before": before, "after": after},
+    )
+    return after
+
+
+RECORDING_CLASSES: dict[str, Any] = {
+    "screen_recordings": Recording.track.like("screen-%"),
+    "camera_recordings": or_(
+        Recording.track.in_(("camera", "mic")), Recording.track.like("conversation-audio-%")
+    ),
+    "third_eye_recordings": Recording.track.like("third-eye-%"),
+}
+
+
+@dataclass
+class SweepReport:
+    """What one organisation's sweep deleted, per class: rows and files."""
+
+    rows: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    files: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    skipped_for_holds: int = 0
+
+    @property
+    def total(self) -> int:
+        return sum(self.rows.values())
+
+
+def _ended_before(cutoff: datetime) -> Any:
+    return func.coalesce(Interview.ended_at, Interview.completed_at) < cutoff
+
+
+async def _delete_files(blobs: Blobs, paths: list[BlobPath]) -> int:
+    for path in paths:
+        await blobs.delete(path)
+    return len(paths)
+
+
+def _path(organization_id: UUID, stored: str | None) -> BlobPath | None:
+    """A stored blob path (`{org}/...`) as a `BlobPath`."""
+    if not stored:
+        return None
+    prefix = f"{organization_id}/"
+    return BlobPath(organization_id, stored.removeprefix(prefix))
+
+
+async def _note(
+    session: AsyncSession, organization_id: UUID, kind: str, resource: UUID, details: dict[str, Any]
+) -> None:
+    await _audit.append(
+        session,
+        organization_id,
+        AuditEntry(
+            action="retention.deleted",
+            resource_type=kind,
+            resource_id=str(resource),
+            details=details,
+        ),
+    )
+
+
+async def _recordings(
+    session: AsyncSession,
+    organization_id: UUID,
+    klass: str,
+    cutoff: datetime,
+    held: Held,
+    blobs: Blobs,
+    report: SweepReport,
+) -> None:
+    rows = (
+        await session.execute(
+            select(Recording, Interview.candidate_id)
+            .join(Interview, Interview.id == Recording.interview_id)
+            .where(_ended_before(cutoff), RECORDING_CLASSES[klass])
+            .limit(BATCH)
+        )
+    ).all()
+    per_interview: dict[UUID, dict[str, int]] = defaultdict(lambda: {"recordings": 0, "files": 0})
+    for recording, candidate_id in rows:
+        if held.covers_interview(recording.interview_id, candidate_id):
+            report.skipped_for_holds += 1
+            continue
+        segments = (
+            await session.scalars(
+                select(RecordingSegment.blob_path).where(
+                    RecordingSegment.interview_id == recording.interview_id,
+                    RecordingSegment.track == recording.track,
+                )
+            )
+        ).all()
+        paths = [
+            p
+            for p in (
+                _path(organization_id, recording.blob_path),
+                _path(organization_id, recording.timeline_path),
+                *(_path(organization_id, s) for s in segments),
+            )
+            if p is not None
+        ]
+        files = await _delete_files(blobs, paths)
+        await session.execute(
+            delete(RecordingSegment).where(
+                RecordingSegment.interview_id == recording.interview_id,
+                RecordingSegment.track == recording.track,
+            )
+        )
+        await session.delete(recording)
+        tally = per_interview[recording.interview_id]
+        tally["recordings"] += 1
+        tally["files"] += files
+        report.rows[klass] += 1 + len(segments)
+        report.files[klass] += files
+    for interview_id, tally in per_interview.items():
+        await _note(session, organization_id, "interview", interview_id, {"class": klass, **tally})
+
+
+async def _events(
+    session: AsyncSession,
+    organization_id: UUID,
+    cutoff: datetime,
+    held: Held,
+    blobs: Blobs,
+    report: SweepReport,
+) -> None:
+    klass = "proctor_events"
+    rows = (
+        await session.execute(
+            select(ProctorEvent.id, ProctorEvent.interview_id, Interview.candidate_id)
+            .join(Interview, Interview.id == ProctorEvent.interview_id)
+            .where(ProctorEvent.started_at < cutoff)
+            .limit(BATCH * 5)
+        )
+    ).all()
+    doomed: dict[UUID, list[UUID]] = defaultdict(list)
+    for event_id, interview_id, candidate_id in rows:
+        if held.covers_interview(interview_id, candidate_id):
+            report.skipped_for_holds += 1
+            continue
+        doomed[interview_id].append(event_id)
+    for interview_id, event_ids in doomed.items():
+        evidence = (
+            await session.scalars(
+                select(ProctorEvidence.blob_path).where(
+                    ProctorEvidence.proctor_event_id.in_(event_ids)
+                )
+            )
+        ).all()
+        paths = [p for p in (_path(organization_id, e) for e in evidence) if p is not None]
+        files = await _delete_files(blobs, paths)
+        # Evidence and reviews go with their events (ON DELETE CASCADE).
+        await session.execute(delete(ProctorEvent).where(ProctorEvent.id.in_(event_ids)))
+        report.rows[klass] += len(event_ids)
+        report.files[klass] += files
+        await _note(
+            session,
+            organization_id,
+            "interview",
+            interview_id,
+            {"class": klass, "events": len(event_ids), "files": files},
+        )
+
+
+async def _reports(
+    session: AsyncSession,
+    organization_id: UUID,
+    cutoff: datetime,
+    held: Held,
+    blobs: Blobs,
+    report: SweepReport,
+) -> None:
+    klass = "interview_reports"
+    statement = (
+        select(ReportExport, Interview.candidate_id)
+        .outerjoin(Interview, Interview.id == ReportExport.interview_id)
+        .where(ReportExport.created_at < cutoff)
+        .limit(BATCH)
+    )
+    for export, interview_candidate in (await session.execute(statement)).all():
+        candidate_id = export.candidate_id or interview_candidate
+        interview_id = export.interview_id
+        if (interview_id is not None and interview_id in held.interviews) or (
+            candidate_id is not None and candidate_id in held.candidates
+        ):
+            report.skipped_for_holds += 1
+            continue
+        path = _path(organization_id, export.blob_path)
+        files = await _delete_files(blobs, [path] if path else [])
+        await session.delete(export)
+        report.rows[klass] += 1
+        report.files[klass] += files
+        await _note(
+            session,
+            organization_id,
+            "report_export",
+            export.id,
+            {"class": klass, "kind": export.kind, "files": files},
+        )
+
+
+async def sweep(
+    session: AsyncSession, organization_id: UUID, *, now: datetime, blobs: Blobs
+) -> SweepReport:
+    """Deletes what the organisation's policy says has expired, skipping held subjects; call it
+    inside `Database.tenant(organization_id)`. One batch per class: the next run takes more."""
+    policy = await get_policy(session, organization_id)
+    held = await active(session)
+    report = SweepReport()
+    for klass in RECORDING_CLASSES:
+        cutoff = now - timedelta(days=policy[klass])
+        await _recordings(session, organization_id, klass, cutoff, held, blobs, report)
+    await _events(
+        session,
+        organization_id,
+        now - timedelta(days=policy["proctor_events"]),
+        held,
+        blobs,
+        report,
+    )
+    await _reports(
+        session,
+        organization_id,
+        now - timedelta(days=policy["interview_reports"]),
+        held,
+        blobs,
+        report,
+    )
+    return report
+
+
+async def organizations(db: Any) -> list[UUID]:
+    """The active organisations (a cross-tenant function, like the scheduler's)."""
+    from sqlalchemy import text
+
+    async with db.unscoped() as session:
+        rows = await session.execute(text("SELECT organization_id FROM retention_organizations()"))
+        return [row.organization_id for row in rows]
+
+
+class RetentionWorker:
+    """Sweeps every active organisation every `interval` seconds (6 hours): the sweep is
+    idempotent and takes a batch per class, so a backlog drains over a few runs."""
+
+    def __init__(self, db: Any, blobs: Blobs, interval: float = 6 * 3600) -> None:
+        self._db, self._blobs, self._interval = db, blobs, interval
+
+    async def run_once(self, now: datetime) -> dict[UUID, SweepReport]:
+        reports: dict[UUID, SweepReport] = {}
+        for organization_id in await organizations(self._db):
+            try:
+                async with self._db.tenant(organization_id) as session:
+                    reports[organization_id] = await sweep(
+                        session, organization_id, now=now, blobs=self._blobs
+                    )
+            except Exception:
+                log.exception("Retention couldn't sweep organisation %s", organization_id)
+        return reports
+
+    async def run_forever(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            try:
+                reports = await self.run_once(datetime.now(UTC))
+                deleted = sum(report.total for report in reports.values())
+                if deleted:
+                    log.info("Retention deleted %d expired rows", deleted)
+            except Exception:
+                log.exception("The retention sweep failed; retrying")
+            with suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), self._interval)
