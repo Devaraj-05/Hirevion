@@ -1618,6 +1618,21 @@
         "title": "AuditEntry",
         "type": "object"
       },
+      "Body_put_logo": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "A PNG, JPEG or WebP of 256 KB at most.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_put_logo",
+        "type": "object"
+      },
       "Body_submit_job_description": {
         "properties": {
           "file": {
@@ -1662,6 +1677,92 @@
           "file"
         ],
         "title": "Body_upload_resume",
+        "type": "object"
+      },
+      "Branding": {
+        "properties": {
+          "accent_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`#rrggbb`; the product's own when null.",
+            "title": "Accent Color"
+          },
+          "default_accent_color": {
+            "title": "Default Accent Color",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name candidates see; the organisation's own when null.",
+            "title": "Display Name"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "accent_color",
+          "logo_url",
+          "organization_name",
+          "default_accent_color"
+        ],
+        "title": "Branding",
+        "type": "object"
+      },
+      "BrandingBody": {
+        "properties": {
+          "accent_color": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent Color"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "title": "BrandingBody",
         "type": "object"
       },
       "BriefingResponse": {
@@ -16813,10 +16914,29 @@
       },
       "SessionOrganization": {
         "properties": {
+          "accent_color": {
+            "title": "Accent Color",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
           },
           "name": {
             "title": "Name",
@@ -16825,7 +16945,10 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "display_name",
+          "accent_color",
+          "logo_url"
         ],
         "title": "SessionOrganization",
         "type": "object"
@@ -21566,6 +21689,52 @@
         "summary": "Step Up",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/branding/logos/{sha256}": {
+      "get": {
+        "description": "An organisation's current logo by its SHA-256 (public; it never changes at this URL).\nRead through a definer function that returns only a current logo of an active\norganisation, so the tenant the session runs in doesn't matter.",
+        "operationId": "get_logo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Logo",
+        "tags": [
+          "branding"
         ]
       }
     },
@@ -29319,6 +29488,188 @@
         ]
       }
     },
+    "/api/v1/organization/branding": {
+      "get": {
+        "operationId": "get_branding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Branding",
+        "tags": [
+          "branding"
+        ]
+      },
+      "put": {
+        "description": "The name candidates see and the accent (white text on it must reach 4.5:1); audited.",
+        "operationId": "put_branding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Branding",
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/v1/organization/branding/logo": {
+      "delete": {
+        "operationId": "delete_logo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Delete Logo",
+        "tags": [
+          "branding"
+        ]
+      },
+      "put": {
+        "description": "Replaces the logo; audited.",
+        "operationId": "put_logo",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_put_logo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Logo",
+        "tags": [
+          "branding"
+        ]
+      }
+    },
     "/api/v1/organization/candidate-access": {
       "get": {
         "description": "How candidates sign in to the desktop app: whether a new device needs an emailed code.",
@@ -30264,7 +30615,7 @@
     },
     "/api/v1/platform/audit-logs": {
       "get": {
-        "description": "The platform's log, or an organisation's; opening another organisation's is recorded.",
+        "description": "The platform's log, or an organisation's; every page of another organisation's is\nrecorded in the platform's chain.",
         "operationId": "list_platform_audit_logs",
         "parameters": [
           {
@@ -30628,6 +30979,7 @@
     },
     "/api/v1/platform/audit-logs/verify": {
       "get": {
+        "description": "Checks the platform's chain or an organisation's; a check of another organisation's is\nrecorded in the platform's chain.",
         "operationId": "verify_platform_audit_logs",
         "parameters": [
           {

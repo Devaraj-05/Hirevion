@@ -34,6 +34,10 @@ class SessionUser(BaseModel):
 class SessionOrganization(BaseModel):
     id: UUID
     name: str
+    # Branding (D5-4b, ADR-0060): the name candidates see, the accent, and the logo's path.
+    display_name: str
+    accent_color: str
+    logo_url: str | None
 
 
 class SessionResponse(BaseModel):

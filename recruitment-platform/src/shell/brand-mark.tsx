@@ -1,3 +1,41 @@
+import type { Session } from "@/auth/permissions";
+
+/**
+ * The shell's mark (D5-4b, ADR-0060): the organisation's logo and the name it chose when it has
+ * a logo, otherwise Hirevion's own mark and name.
+ */
+export function OrganizationMark({
+  session,
+  collapsed,
+  fallback,
+}: {
+  session: Session;
+  collapsed: boolean;
+  fallback: string;
+}) {
+  const organization = session.organization;
+  const name = organization?.displayName ?? organization?.name;
+  if (organization?.logoUrl && name) {
+    return (
+      <>
+        {/* biome-ignore lint/performance/noImgElement: the organisation's own logo from the API, content-addressed and cached; not an asset Next.js could optimise */}
+        <img
+          src={organization.logoUrl}
+          alt={collapsed ? name : ""}
+          className="h-8 max-w-[7.5rem] shrink-0 object-contain"
+        />
+        <span className={collapsed ? "sr-only" : "truncate"}>{name}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <BrandMark />
+      <span className={collapsed ? "sr-only" : undefined}>{fallback}</span>
+    </>
+  );
+}
+
 /**
  * Hirevion's mark: the candidate app's waveform emblem (five bars, the middle one dotted as the
  * "i" of AI) on a blue-to-violet tile, so both apps carry the same sign.

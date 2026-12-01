@@ -114,7 +114,13 @@ async def get_session(auth: Auth, context: CurrentSession) -> SessionResponse:
     view = await auth.session_view(context)
     return SessionResponse(
         user=SessionUser(id=view.user.id, name=view.user.name, email=view.user.email),
-        organization=SessionOrganization(id=view.organization.id, name=view.organization.name)
+        organization=SessionOrganization(
+            id=view.organization.id,
+            name=view.organization.name,
+            display_name=view.organization.brand.name,
+            accent_color=view.organization.brand.accent_color,
+            logo_url=view.organization.brand.logo_path,
+        )
         if view.organization is not None
         else None,
         roles=view.roles,

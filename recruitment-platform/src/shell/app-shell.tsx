@@ -16,7 +16,7 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { routeAt } from "@/auth/manifest";
 import { can, type Session } from "@/auth/permissions";
-import { BrandMark } from "./brand-mark";
+import { OrganizationMark } from "./brand-mark";
 import { CommandMenu } from "./command-menu";
 import { breadcrumbTrail } from "./nav";
 import { NotificationsButton } from "./notifications";
@@ -81,8 +81,7 @@ export function AppShell({ session, devTools, initialCollapsed, children }: AppS
             collapsed ? "justify-center" : "px-5",
           )}
         >
-          <BrandMark />
-          <span className={collapsed ? "sr-only" : undefined}>{app("name")}</span>
+          <OrganizationMark session={session} collapsed={collapsed} fallback={app("name")} />
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-2">
           <Sidebar session={session} collapsed={collapsed} />

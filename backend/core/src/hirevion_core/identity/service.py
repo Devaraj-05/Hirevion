@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.grants import load_grants
@@ -73,6 +74,8 @@ class UserView:
 class OrganizationView:
     id: UUID
     name: str
+    # The organisation's branding (D5-4b, ADR-0060): shown in the recruiter app's shell.
+    brand: Brand = DEFAULT_BRAND
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,11 +207,12 @@ class AuthService:
             user = await session.get_one(User, context.user_id)
             organization = await session.get_one(Organization, context.organization_id)
             grants = await load_grants(session, context.user_id)
+            look = await brand(session, organization.id)
         return SessionView(
             user=UserView(user.id, user.name, user.email),
             organization=None
             if organization.id == PLATFORM_ORGANIZATION_ID
-            else OrganizationView(organization.id, organization.name),
+            else OrganizationView(organization.id, organization.name, look),
             roles=grants.role_keys,
             custom_roles=grants.custom_roles,
             permissions=grants.permissions,

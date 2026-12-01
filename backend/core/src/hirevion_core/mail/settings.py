@@ -17,6 +17,8 @@ class MailSettings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     smtp_starttls: bool = False
     mail_from: str = "Hirevion <no-reply@hirevion.localhost>"
+    # Where the web app (and, behind its gateway, the API) is reached: logo URLs in emails.
+    web_origin: str = "https://app.hirevion.localhost"
 
 
 def load_mail_settings() -> MailSettings:

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AiPanel, UsagePanel } from "@/admin/ai/ai-panel";
 import { AuditLogPanel } from "@/admin/audit/audit-log-panel";
+import { BrandingPanel } from "@/admin/branding/branding-panel";
 import { AdminDevNotice } from "@/admin/dev-notice";
 import { InterviewDefaultsCard } from "@/interviews/defaults-card";
 import type { PageBodyProps } from "@/page/bodies";
@@ -25,6 +26,11 @@ import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
+
+/** The organisation's branding (D5-4b SP-22). */
+export async function BrandingBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <BrandingPanel />;
+}
 
 /** The organisation's audit log (D5-4a SP-22). */
 export async function AuditLogsBody({ session }: PageBodyProps) {

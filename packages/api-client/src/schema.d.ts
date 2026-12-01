@@ -453,6 +453,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/branding/logos/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logo
+         * @description An organisation's current logo by its SHA-256 (public; it never changes at this URL).
+         *     Read through a definer function that returns only a current logo of an active
+         *     organisation, so the tenant the session runs in doesn't matter.
+         */
+        get: operations["get_logo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/candidate-auth/interviews/{interview_id}/session-token": {
         parameters: {
             query?: never;
@@ -2544,6 +2566,48 @@ export interface paths {
         patch: operations["update_rule"];
         trace?: never;
     };
+    "/api/v1/organization/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Branding */
+        get: operations["get_branding"];
+        /**
+         * Put Branding
+         * @description The name candidates see and the accent (white text on it must reach 4.5:1); audited.
+         */
+        put: operations["put_branding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Logo
+         * @description Replaces the logo; audited.
+         */
+        put: operations["put_logo"];
+        post?: never;
+        /** Delete Logo */
+        delete: operations["delete_logo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/candidate-access": {
         parameters: {
             query?: never;
@@ -2800,7 +2864,8 @@ export interface paths {
         };
         /**
          * List Platform Audit Logs
-         * @description The platform's log, or an organisation's; opening another organisation's is recorded.
+         * @description The platform's log, or an organisation's; every page of another organisation's is
+         *     recorded in the platform's chain.
          */
         get: operations["list_platform_audit_logs"];
         put?: never;
@@ -2839,7 +2904,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Verify Platform Audit Logs */
+        /**
+         * Verify Platform Audit Logs
+         * @description Checks the platform's chain or an organisation's; a check of another organisation's is
+         *     recorded in the platform's chain.
+         */
         get: operations["verify_platform_audit_logs"];
         put?: never;
         post?: never;
@@ -4749,6 +4818,14 @@ export interface components {
             /** Via Platform */
             via_platform: boolean;
         };
+        /** Body_put_logo */
+        Body_put_logo: {
+            /**
+             * File
+             * @description A PNG, JPEG or WebP of 256 KB at most.
+             */
+            file: string;
+        };
         /** Body_submit_job_description */
         Body_submit_job_description: {
             /**
@@ -4769,6 +4846,32 @@ export interface components {
              * @description A PDF, DOCX, TXT, JPG, PNG or TIFF resume, or a ZIP.
              */
             file: string;
+        };
+        /** Branding */
+        Branding: {
+            /**
+             * Accent Color
+             * @description `#rrggbb`; the product's own when null.
+             */
+            accent_color: string | null;
+            /** Default Accent Color */
+            default_accent_color: string;
+            /**
+             * Display Name
+             * @description The name candidates see; the organisation's own when null.
+             */
+            display_name: string | null;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Organization Name */
+            organization_name: string;
+        };
+        /** BrandingBody */
+        BrandingBody: {
+            /** Accent Color */
+            accent_color?: string | null;
+            /** Display Name */
+            display_name?: string | null;
         };
         /** BriefingResponse */
         BriefingResponse: {
@@ -10138,11 +10241,17 @@ export interface components {
         };
         /** SessionOrganization */
         SessionOrganization: {
+            /** Accent Color */
+            accent_color: string;
+            /** Display Name */
+            display_name: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Logo Url */
+            logo_url: string | null;
             /** Name */
             name: string;
         };
@@ -12129,6 +12238,44 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17186,6 +17333,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rule"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_branding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_branding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandingBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_put_logo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

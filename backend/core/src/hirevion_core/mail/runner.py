@@ -81,10 +81,13 @@ async def run_workers(
     app_db = create_database(core, "app")
     redis = Redis.from_url(core.valkey_url())
     storage = load_optional_storage()
+    mail_settings = mail or load_mail_settings()
     try:
         workers = [
             OutboxRelay(relay_db, redis).run_forever(stop),
-            MailConsumer(redis, SmtpSender(mail or load_mail_settings())).run_forever(stop),
+            MailConsumer(
+                redis, SmtpSender(mail_settings), web_origin=mail_settings.web_origin
+            ).run_forever(stop),
             InterviewScheduler(app_db, load_identity_settings()).run_forever(stop),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).
             ProctorWatcher(ProctorEngine(app_db, redis)).run_forever(stop),

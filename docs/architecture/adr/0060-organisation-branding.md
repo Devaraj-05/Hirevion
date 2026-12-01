@@ -1,0 +1,39 @@
+# ADR-0060: Organisation branding
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Sub-project:** D5-4b (SP-22: administration and governance)
+- **Request:** the product owner, 2026-11-26: "implement D5".
+
+## Context
+
+- **What master plan §6.18 asks for:** branding for the web app, emails, the candidate portal, the desktop app and the third-eye page.
+- **What PRD §9 asks:** the organisation admin manages branding.
+- **What exists:** every surface showed Hirevion's own name and colours. Emails had a fixed indigo button and a "Hirevion" footer.
+
+## Decision
+
+- **What an organisation sets** (Administration → Branding, `admin.branding.manage`). These live in `organization_settings.branding`, and changes are audited (`branding.changed`, `branding.logo_changed`):
+  - **The name candidates see:** its own name when left empty; 80 characters at most.
+  - **An accent colour:** the colour of buttons in emails and on candidate pages. White text on it must reach WCAG AA (4.5:1). A lighter colour is refused, not adjusted, and the page shows the ratio as you type.
+  - **A logo:** PNG, JPEG or WebP, 256 KiB at most.
+    - The type is recognised from the bytes, never from the file name or the type the browser sent.
+    - SVG is refused, because it can carry script.
+    - Logos are kept in `brand_logos` by their SHA-256. Uploading a new logo removes the old one.
+- **The public logo URL** (`/api/v1/branding/logos/{sha256}`):
+  - **No sign-in**, so email clients and candidates' browsers can load it.
+  - **What it serves:** only a logo that is an active organisation's current one, read through the definer function `brand_logo(sha)`. A replaced logo, or a suspended organisation's, is a 404.
+  - **Headers:** cached as immutable, and sent with `nosniff` and a `default-src 'none'` policy.
+  - **Why this isn't a leak:** a logo isn't secret, and the hash can't be guessed.
+- **Emails** (this part):
+  - `queue_mail` puts the organisation's brand into the queued email. The consumer makes the logo URL absolute with `HV_WEB_ORIGIN`.
+  - **The layout shows:** the logo at the top, an accent rule, buttons in the accent, and "{name} · sent with Hirevion" at the foot.
+  - Mail queued before this change, or for an organisation the session can't see, keeps Hirevion's look.
+- **The recruiter app** (this part): the session (`/auth/session`) carries the display name, the accent and the logo path. With a logo, the sidebar shows it and the chosen name instead of Hirevion's mark. The app's own colours stay Hirevion's: its tokens are tuned for contrast in light and dark themes.
+- **Candidate surfaces** (part D5-4b-2): the candidate portal, the desktop interview app and the third-eye page take the same brand from the responses they already load. The desktop interview screen keeps its owner-designed palette (C8-12) and shows the logo and name only.
+
+## Consequences
+
+- An organisation's candidates see its name and logo from the first email onwards. Its buttons stay readable whatever colour it picks.
+- A logo change reaches mail queued afterwards. Mail already in the queue keeps the brand it was queued with.
+- The public logo route is the one unauthenticated read of organisation data. It is limited to that image, by its hash.

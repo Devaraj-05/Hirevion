@@ -261,7 +261,8 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] D5-2 (ADR-0057): the proctoring policy editor (presets shown, each event's weight over the defaults, escalation/gaze/nudges through the API, the accommodations candidates may ask for) and the app rules an organisation adds on top of the platform's, never by name alone; the platform's app category catalogue and inherited rules, written only in the platform tenant (row-level security). Done 2026-12-01.
   - [x] D5-3 (ADR-0058): AI configuration (profile and models per route by name, prompt versions used per purpose, the budget warning share, audited; screening thresholds already the organisation's own), usage against quotas, and quotas the platform sets per organisation (both audit chains); the platform's AI view. Quota enforcement in the AI router left for later. Done 2026-12-01.
   - [x] D5-4a (ADR-0059): the audit-log viewer for the organisation and the platform (filters, chain check, audited CSV export; opening or exporting another organisation's log recorded). Done 2026-12-01.
-  - [ ] D5-4b: branding (web, emails, portal, desktop, third eye).
+  - [x] D5-4b-1 (ADR-0060): branding settings (name, accent at 4.5:1, logo from its bytes), the public logo by hash, emails and the recruiter shell. Done 2026-12-01.
+  - [ ] D5-4b-2: branding on the candidate portal, the desktop interview app and the third-eye page.
   - [ ] D5-4c: platform health, and the platform's AI and security settings.
   - [ ] D5-4d: localisation packs (§102: UI strings, email templates, interview instructions, policy text; en-IN and en-US first).
   - Exit: retention respects holds; the DSR bundle is complete; every change is audited.

@@ -43,6 +43,9 @@ UNGUARDED: dict[str, str] = {
     "GET /api/v1/health/live": "public",
     "GET /api/v1/health/ready": "public",
     "GET /api/v1/time": "public",
+    # A logo by its hash, for emails and candidate pages (ADR-0060): only an active
+    # organisation's current logo, content-addressed.
+    "GET /api/v1/branding/logos/{sha256}": "public",
     "POST /api/v1/auth/login": "public",
     "POST /api/v1/auth/password/forgot": "public",
     "POST /api/v1/auth/password/reset": "public",

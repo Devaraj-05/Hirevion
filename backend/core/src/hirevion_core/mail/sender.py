@@ -10,6 +10,7 @@ from uuid import UUID
 import aiosmtplib
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.branding import brand
 from hirevion_core.mail.render import MailTemplate, RenderedMail
 from hirevion_core.mail.settings import MailSettings
 from hirevion_core.outbox import publish_event
@@ -31,12 +32,25 @@ async def queue_mail(
     context: Mapping[str, str],
 ) -> UUID:
     """Writes the email to the outbox in the caller's transaction: it goes out only if that
-    commits. The payload may hold a single-use link; the consumer deletes it once sent."""
+    commits. The payload may hold a single-use link; the consumer deletes it once sent. It
+    carries the organisation's brand as it is now (ADR-0060), the logo as a path the consumer
+    makes absolute."""
+    look = await brand(session, organization_id)
     return await publish_event(
         session,
         organization_id,
         MAIL_TOPIC,
-        {"template": template, "to": to, "locale": locale, "context": dict(context)},
+        {
+            "template": template,
+            "to": to,
+            "locale": locale,
+            "context": dict(context),
+            "brand": {
+                "name": look.name,
+                "accent": look.accent_color,
+                "logo_path": look.logo_path or "",
+            },
+        },
     )
 
 

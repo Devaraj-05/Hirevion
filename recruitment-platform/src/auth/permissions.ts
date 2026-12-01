@@ -76,8 +76,14 @@ export const permissionsMatchTheApi: Same<Permission, ApiPermission> = true;
 
 export interface Session {
   user: { id: string; name: string; email: string };
-  /** null for the super admin, who works across organisations. */
-  organization: { id: string; name: string } | null;
+  /** null for the super admin, who works across organisations. `displayName` and `logoUrl` are
+   * its branding (D5-4b, ADR-0060), absent for development fixtures. */
+  organization: {
+    id: string;
+    name: string;
+    displayName?: string;
+    logoUrl?: string | null;
+  } | null;
   /** System role keys: the five PRD §6 roles. */
   roles: readonly string[];
   /** The organisation's own roles the user holds, by name (ADR-0014). */

@@ -1298,6 +1298,33 @@
       "orderProblem": "The From day must be on or before the To day.",
       "exportTooLong": "Export at most a year at a time.",
       "findOrganization": "Find an organization"
+    },
+    "branding": {
+      "identityTitle": "Name and accent",
+      "identityLead": "What candidates see in emails, on the candidate portal, in the interview app and on the phone camera page.",
+      "displayName": "Name candidates see",
+      "displayNameHint": "Leave empty to use your organization's name. Up to 80 characters.",
+      "accent": "Accent color",
+      "accentPicker": "Pick the accent color",
+      "accentHint": "White text on it reaches {ratio}:1 (4.5:1 needed).",
+      "accentFormat": "Give a color like #1f6feb.",
+      "accentTooLight": "White text on it reaches only {ratio}:1; choose a darker one (4.5:1 needed).",
+      "save": "Save name and accent",
+      "saved": "Branding saved",
+      "logoTitle": "Logo",
+      "logoLead": "Shown at the top of emails and candidate pages, and in this app's sidebar.",
+      "logoFile": "Logo file",
+      "logoHint": "PNG, JPEG or WebP, 256 KB at most. A wide logo on a transparent background works best.",
+      "logoType": "Choose a PNG, JPEG or WebP image.",
+      "logoTooLarge": "That image is over 256 KB.",
+      "logoSaved": "Logo saved",
+      "logoRemoved": "Logo removed",
+      "removeLogo": "Remove logo",
+      "previewTitle": "Preview of an email",
+      "previewGreeting": "Hello Asha,",
+      "previewBody": "{name} has invited you to an interview.",
+      "previewButton": "See your interview",
+      "previewFooter": "{name} · sent with Hirevion"
     }
   },
   "platform": {

@@ -2,9 +2,10 @@
 <html lang="{{ lang }}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{ title }}</title></head>
 <body style="margin:0;padding:24px;background:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;line-height:1.5">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:24px">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid {{ brand.accent }};border-radius:8px;padding:24px">
+    {% if brand.logo_url %}<p style="margin:0 0 16px"><img src="{{ brand.logo_url }}" alt="{{ brand.name }}" style="max-height:40px;max-width:200px"></p>{% endif %}
     {% block body %}{% endblock %}
-    <p style="margin:24px 0 0;color:#475569;font-size:13px">Hirevion</p>
+    <p style="margin:24px 0 0;color:#475569;font-size:13px">{{ brand.name }}{% if brand.name != "Hirevion" %} · sent with Hirevion{% endif %}</p>
   </div>
 </body>
 </html>

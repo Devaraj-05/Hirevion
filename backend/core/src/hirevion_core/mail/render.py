@@ -55,12 +55,24 @@ _environment = Environment(
 )
 
 
-def render(template: MailTemplate, locale: str, context: Mapping[str, str]) -> RenderedMail:
+# The product's own look, for mail queued before branding (D5-4b) or with none set.
+DEFAULT_MAIL_BRAND: Mapping[str, str] = {"name": "Hirevion", "accent": "#4f46e5", "logo_url": ""}
+
+
+def render(
+    template: MailTemplate,
+    locale: str,
+    context: Mapping[str, str],
+    brand: Mapping[str, str] | None = None,
+) -> RenderedMail:
+    """`brand` is the organisation's name, accent and absolute logo URL (ADR-0060); the HTML part
+    shows them, and the button colour is the accent."""
     language = locale if locale in LOCALES else DEFAULT_LOCALE
+    look = {**DEFAULT_MAIL_BRAND, **(brand or {})}
     subject = _environment.get_template(f"{language}/{template}.subject.txt.j2").render(context)
     subject = " ".join(subject.split())
     text = _environment.get_template(f"{language}/{template}.txt.j2").render(context)
     html = _environment.get_template(f"{language}/{template}.html.j2").render(
-        {**context, "lang": language, "title": subject}
+        {**context, "lang": language, "title": subject, "brand": look}
     )
     return RenderedMail(subject=subject, text=text, html=html)

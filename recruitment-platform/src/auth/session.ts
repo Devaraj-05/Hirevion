@@ -20,7 +20,19 @@ type Env = Record<string, string | undefined>;
 const sessionSchema = z
   .object({
     user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
-    organization: z.object({ id: z.string(), name: z.string() }).nullable(),
+    organization: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        display_name: z.string().optional(),
+        logo_url: z.string().nullable().optional(),
+      })
+      .transform(({ display_name, logo_url, ...organization }) => ({
+        ...organization,
+        ...(display_name === undefined ? {} : { displayName: display_name }),
+        ...(logo_url === undefined ? {} : { logoUrl: logo_url }),
+      }))
+      .nullable(),
     roles: z.array(z.string()),
     custom_roles: z.array(z.string()).default([]),
     // A permission this build doesn't know grants nothing, so it is dropped rather than refused.

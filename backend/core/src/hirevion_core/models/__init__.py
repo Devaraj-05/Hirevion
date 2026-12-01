@@ -3,6 +3,7 @@
 from hirevion_core.models.ai_invocation import AiInvocation
 from hirevion_core.models.audit_log import AuditLog
 from hirevion_core.models.auth_token import AuthToken
+from hirevion_core.models.branding import BrandLogo
 from hirevion_core.models.candidate import Application, Candidate, CandidateSkill
 from hirevion_core.models.candidate_account import CandidateAccount, CandidateToken
 from hirevion_core.models.candidate_device import (
@@ -84,6 +85,7 @@ __all__ = [
     "ApplicationStatusHistory",
     "AuditLog",
     "AuthToken",
+    "BrandLogo",
     "Candidate",
     "CandidateAccount",
     "CandidateDevice",

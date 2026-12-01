@@ -46,8 +46,10 @@ class MailConsumer:
         consumer: str | None = None,
         retry_idle_ms: int = 60_000,
         max_deliveries: int = 5,
+        web_origin: str = "https://app.hirevion.localhost",
     ) -> None:
         self._redis = redis
+        self._web_origin = web_origin.rstrip("/")
         self._sender = sender
         self._group = group
         self._consumer = consumer or f"{socket.gethostname()}-{os.getpid()}"
@@ -112,7 +114,12 @@ class MailConsumer:
             return 0
         try:
             payload = json.loads(fields["payload"])
-            mail = render(payload["template"], payload["locale"], payload["context"])
+            mail = render(
+                payload["template"],
+                payload["locale"],
+                payload["context"],
+                self._brand(payload.get("brand")),
+            )
             await self._sender.send(payload["to"], mail)
         except Exception:
             # Never log the payload: it may hold a single-use link.
@@ -121,6 +128,17 @@ class MailConsumer:
         await self._redis.set(sent_key, "1", ex=_SENT_TTL_SECONDS)
         await self._finish(message_id)
         return 1
+
+    def _brand(self, raw: Any) -> dict[str, str] | None:
+        """The queued brand with the logo made absolute; None (the product's own) if absent."""
+        if not isinstance(raw, dict):
+            return None
+        logo = raw.get("logo_path")
+        return {
+            "name": str(raw.get("name") or "Hirevion"),
+            "accent": str(raw.get("accent") or "#4f46e5"),
+            "logo_url": f"{self._web_origin}{logo}" if isinstance(logo, str) and logo else "",
+        }
 
     async def _deliveries(self, message_id: str) -> int:
         pending = await self._redis.xpending_range(
