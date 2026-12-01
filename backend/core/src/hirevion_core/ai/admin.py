@@ -1,8 +1,9 @@
 """AI configuration, usage and quotas (D5-3 SP-22; PRD §9, §79; ADR-0058).
 
-- **What runs:** the profile and, per route (screening, interview), the provider and its fast,
-  strong, embedding and vision models, with speech; set per deployment (ADR-0034), shown to
-  administrators by name only (never a key).
+- **What runs:** the profile and, as `build_ai` routes it, each route's provider and its fast
+  and strong models (vision and page reading go with screening), the one embedding provider,
+  the screening fallback and speech; set per deployment (ADR-0034), shown to administrators by
+  name only (never a key).
 - **What was used:** per AI purpose over a window, the calls, failures, the 95th-percentile
   latency, tokens and cost, with the models and prompt versions actually used (every call is in
   `ai_invocations`, PRD §79).
@@ -27,11 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
+from hirevion_core.access.platform import target_organization
 from hirevion_core.ai.recorder import AI_COST_METER
 from hirevion_core.ai.settings import AiSettings
 from hirevion_core.db.session import switch_tenant
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
-from hirevion_core.models import AiInvocation, Quota, UsageEvent
+from hirevion_core.models import AiInvocation, OrganizationSettings, Quota, UsageEvent
 from hirevion_core.proctoring.admin import locked_settings
 
 DEFAULT_ALERT_PERCENT = 80
@@ -43,41 +45,72 @@ def month_start(now: datetime) -> datetime:
     return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def routes_view(settings: AiSettings) -> dict[str, Any]:
-    """The profile and what serves each route, by name. Keys are never read here."""
-
-    def provider(name: str) -> dict[str, str | None]:
-        if name == "openrouter":
-            return {
-                "provider": "openrouter",
-                "fast": settings.openrouter_model_fast,
-                "strong": settings.openrouter_model_strong,
-                "embedding": settings.openrouter_embedding_model,
-                "vision": settings.openrouter_vision_model,
-            }
-        if name == "nemotron":
-            return {
-                "provider": "nemotron",
-                "fast": settings.nemotron_model_fast,
-                "strong": settings.nemotron_model_strong,
-                "embedding": settings.nemotron_embedding_model,
-                "vision": settings.nemotron_vision_model,
-            }
+def _models(settings: AiSettings, provider: str) -> dict[str, str]:
+    """A provider's model names, as `openai_compat.endpoint` picks them (no key is touched)."""
+    if provider == "openrouter":
         return {
-            "provider": name,
-            "fast": settings.llm_model_fast,
-            "strong": settings.llm_model_strong,
-            "embedding": settings.embedding_model,
-            "vision": settings.vision_model,
+            "fast": settings.openrouter_model_fast,
+            "strong": settings.openrouter_model_strong,
+            "embedding": settings.openrouter_embedding_model,
+            "vision": settings.openrouter_vision_model,
         }
+    if provider == "nemotron":
+        return {
+            "fast": settings.nemotron_model_fast,
+            "strong": settings.nemotron_model_strong,
+            "embedding": settings.nemotron_embedding_model,
+            "vision": settings.nemotron_vision_model,
+        }
+    return {  # openai and gemini share the generic names
+        "fast": settings.llm_model_fast,
+        "strong": settings.llm_model_strong,
+        "embedding": settings.embedding_model,
+        "vision": settings.vision_model,
+    }
 
+
+def routes_view(settings: AiSettings) -> dict[str, Any]:
+    """What serves each route by name, mirroring `hirevion_core.ai.build_ai` for the profile:
+    `production` sends everything to OpenAI, `mock` calls nothing, `dev` (ADR-0034) sends
+    screening (with vision and page reading) and interviews to their own providers and every
+    vector to the one embedding provider. Keys are never read here."""
+    if settings.profile == "mock":
+        mock = {"provider": "mock", "fast": "mock", "strong": "mock"}
+        return {
+            "profile": "mock",
+            "routes": {"screening": {**mock, "vision": "mock"}, "interview": mock},
+            "embedding": {"provider": "mock", "model": "mock"},
+            "screening_fallback": "none",
+            "speech": {"stt": "mock", "tts": "mock"},
+            "default_monthly_budget_usd": float(settings.monthly_budget_usd),
+        }
+    if settings.profile == "production":
+        screening = interview = embedder = "openai"
+        fallback = "none"
+    else:
+        screening = str(settings.screening_provider)
+        interview = str(settings.interview_provider)
+        embedder = str(settings.embedding_provider)
+        choice = str(settings.screening_fallback)
+        fallback = "none" if choice == screening else choice
+    first, second = _models(settings, screening), _models(settings, interview)
     return {
         "profile": settings.profile,
         "routes": {
-            "screening": provider(str(settings.screening_provider)),
-            "interview": provider(str(settings.interview_provider)),
+            "screening": {
+                "provider": screening,
+                "fast": first["fast"],
+                "strong": first["strong"],
+                "vision": first["vision"],
+            },
+            "interview": {
+                "provider": interview,
+                "fast": second["fast"],
+                "strong": second["strong"],
+            },
         },
-        "screening_fallback": str(settings.screening_fallback),
+        "embedding": {"provider": embedder, "model": _models(settings, embedder)["embedding"]},
+        "screening_fallback": fallback,
         "speech": {"stt": settings.stt_model, "tts": settings.tts_voice},
         "default_monthly_budget_usd": float(settings.monthly_budget_usd),
     }
@@ -148,8 +181,6 @@ async def budget(
 
 
 async def alert_percent(session: AsyncSession, organization_id: UUID) -> int:
-    from hirevion_core.models import OrganizationSettings
-
     row = await session.get(OrganizationSettings, organization_id)
     value = (row.ai if row is not None else {}).get("budget_alert_percent")
     return (
@@ -220,24 +251,41 @@ async def usage_summary(
             {"meter": quota.meter, "unit": "", "this_month": 0.0, "last_month": 0.0},
         )
         entry["limit"] = float(quota.limit_value)
-    # The AI budget is spent per call (ai_invocations), whatever the usage meters say.
-    if AI_COST_METER in meters or quotas:
-        spent = await session.scalar(
-            select(func.coalesce(func.sum(AiInvocation.cost_usd), 0)).where(
-                AiInvocation.occurred_at >= this_month
-            )
+    # The AI spend is counted per call (ai_invocations), both months, as the AI page counts it.
+    spent_now, spent_before = (
+        await session.execute(
+            select(
+                func.coalesce(
+                    func.sum(AiInvocation.cost_usd).filter(AiInvocation.occurred_at >= this_month),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(AiInvocation.cost_usd).filter(AiInvocation.occurred_at < this_month),
+                    0,
+                ),
+            ).where(AiInvocation.occurred_at >= last_month)
         )
-        meters.setdefault(
-            AI_COST_METER,
-            {"meter": AI_COST_METER, "unit": "usd", "this_month": 0.0, "last_month": 0.0},
-        )["this_month"] = round(float(spent or 0), 4)
+    ).one()
+    if AI_COST_METER in meters or spent_now or spent_before:
+        entry = meters.setdefault(AI_COST_METER, {"meter": AI_COST_METER})
+        entry.update(
+            unit="usd",
+            this_month=round(float(spent_now or 0), 4),
+            last_month=round(float(spent_before or 0), 4),
+        )
     for entry in meters.values():
-        limit = entry.get("limit")
-        entry["used_percent"] = (
-            None if not limit else round(entry["this_month"] * 100 / float(limit), 1)
-        )
         entry.setdefault("limit", None)
+        entry["used_percent"] = used_percent(entry["this_month"], entry["limit"])
     return {"month": this_month.date().isoformat(), "meters": list(meters.values())}
+
+
+def used_percent(used: float, limit: float | None) -> float | None:
+    """The share of a limit used; a limit of zero is all used once anything is."""
+    if limit is None:
+        return None
+    if limit == 0:
+        return 100.0 if used > 0 else 0.0
+    return round(used * 100 / limit, 1)
 
 
 async def set_quotas(
@@ -254,7 +302,7 @@ async def set_quotas(
     for meter, limit in limits.items():
         if limit is not None and not Decimal(0) <= Decimal(limit) <= MAX_QUOTA:
             raise Invalid("limit", "A limit is zero or more", field=meter)
-    await switch_tenant(session, organization_id)
+    await target_organization(session, organization_id)  # refuses the platform, 404 if none
     for meter, limit in limits.items():
         if limit is None:
             existing = await session.get(Quota, (organization_id, meter, "month"))

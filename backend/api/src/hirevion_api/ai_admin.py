@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.routing import api_router
+from hirevion_core.access.platform import target_organization
 from hirevion_core.ai import admin
 from hirevion_core.ai.settings import load_ai_settings
 from hirevion_core.db.session import switch_tenant
@@ -57,7 +58,11 @@ class Budget(BaseModel):
 
 class AiConfiguration(BaseModel):
     profile: str
-    routes: dict[str, dict[str, str | None]]
+    # screening: provider, fast, strong, vision (vision and page reading go with screening);
+    # interview: provider, fast, strong.
+    routes: dict[str, dict[str, str]]
+    # Every stored vector comes from this one provider (ADR-0034): provider, model.
+    embedding: dict[str, str]
     screening_fallback: str
     speech: dict[str, str]
     default_monthly_budget_usd: float
@@ -140,7 +145,7 @@ async def get_quotas(
     organization_id: UUID, request: Request, principal: ManagesOrganizations
 ) -> Usage:
     async with own_tenant(request, principal) as session:
-        await switch_tenant(session, organization_id)
+        await target_organization(session, organization_id)  # refuses the platform, 404 if none
         summary = await admin.usage_summary(session, organization_id, datetime.now(UTC))
         await switch_tenant(session, PLATFORM_ORGANIZATION_ID)
     return Usage(month=summary["month"], meters=[Meter(**m) for m in summary["meters"]])

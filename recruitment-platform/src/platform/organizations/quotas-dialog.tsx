@@ -26,6 +26,11 @@ const EMPTY: Draft = {
   "storage.bytes": "",
 };
 
+/** A limit as typed: no grouping and no exponent (1e-7 reads as 0.0000001). */
+export function plain(value: number): string {
+  return value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });
+}
+
 /** Empty means no limit; otherwise a number of zero or more. */
 export function validLimit(value: string): boolean {
   const trimmed = value.trim();
@@ -57,7 +62,7 @@ export function QuotasDialog({
     const next = { ...EMPTY };
     for (const meter of usage.data.meters) {
       if ((QUOTA_METERS as readonly string[]).includes(meter.meter) && meter.limit != null) {
-        next[meter.meter as QuotaMeter] = String(meter.limit);
+        next[meter.meter as QuotaMeter] = plain(meter.limit);
       }
     }
     setDraft(next);

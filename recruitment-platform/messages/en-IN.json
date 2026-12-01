@@ -1227,8 +1227,7 @@
       "tiers": {
         "fast": "Fast model",
         "strong": "Strong model",
-        "embedding": "Embeddings",
-        "vision": "Vision"
+        "vision": "Vision and page reading"
       },
       "speech": "Speech: recognition {stt}, voice {tts}",
       "purposesTitle": "Use by purpose",
@@ -1242,7 +1241,8 @@
         "cost": "Cost",
         "versions": "Models and prompt versions"
       },
-      "ms": "{value} ms"
+      "ms": "{value} ms",
+      "embedding": "Embeddings (every stored vector): {provider}, {model}"
     },
     "usage": {
       "title": "Usage this month",

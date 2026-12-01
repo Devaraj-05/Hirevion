@@ -216,7 +216,7 @@ async def create_organization(
     return listing
 
 
-async def _target(session: AsyncSession, organization_id: UUID) -> Organization:
+async def target_organization(session: AsyncSession, organization_id: UUID) -> Organization:
     """Switches to `organization_id` and returns it; the Platform itself is refused."""
     if organization_id == PLATFORM_ORGANIZATION_ID:
         raise Conflict("platform-organization", "The platform organisation can't be changed here")
@@ -240,7 +240,7 @@ async def set_organization_status(
     reason = (reason or "").strip() or None
     if reason is not None and len(reason) > REASON_MAX:
         raise Invalid("invalid-reason", f"Use at most {REASON_MAX} characters", field="reason")
-    organization = await _target(session, organization_id)
+    organization = await target_organization(session, organization_id)
     wanted = "suspended" if suspended else "active"
     if organization.status != wanted:
         organization.status = wanted
@@ -272,7 +272,7 @@ async def invite_organization_admin(
 ) -> None:
     """Another organisation admin, for when the first invitation lapsed or its admin left."""
     inviter_name = await _actor_name(session, actor)
-    await _target(session, organization_id)
+    await target_organization(session, organization_id)
     await _invite_admin(
         session,
         actor,

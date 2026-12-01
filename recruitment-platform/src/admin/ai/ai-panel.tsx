@@ -19,7 +19,10 @@ import { useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { type AiConfiguration, aiKeys, getAiPage, getUsage, saveAlertPercent } from "./api";
 
-/** What the AI calls run on, by name: the profile, and per route the provider and models. */
+const TIERS = ["fast", "strong", "vision"] as const;
+
+/** What the AI calls run on, by name: the profile, each route's provider and models (vision and
+ * page reading go with screening), and the one provider every stored vector comes from. */
 export function RoutesCard({ configuration }: { configuration: AiConfiguration }) {
   const t = useTranslations("admin.ai");
   return (
@@ -36,14 +39,20 @@ export function RoutesCard({ configuration }: { configuration: AiConfiguration }
             <dt className="font-semibold">
               {t(`routes.${route as "screening"}`)} <Badge tone="neutral">{models.provider}</Badge>
             </dt>
-            {(["fast", "strong", "embedding", "vision"] as const).map((tier) => (
+            {TIERS.filter((tier) => models[tier] !== undefined).map((tier) => (
               <dd key={tier} className="flex justify-between gap-3">
                 <span className="text-muted-foreground">{t(`tiers.${tier}`)}</span>
-                <span className="truncate font-mono text-xs">{models[tier] ?? "—"}</span>
+                <span className="truncate font-mono text-xs">{models[tier]}</span>
               </dd>
             ))}
           </dl>
         ))}
+        <p className="text-muted-foreground text-xs sm:col-span-2">
+          {t("embedding", {
+            provider: configuration.embedding.provider ?? "",
+            model: configuration.embedding.model ?? "",
+          })}
+        </p>
         <p className="text-muted-foreground text-xs sm:col-span-2">
           {t("speech", {
             stt: configuration.speech.stt ?? "",
@@ -63,10 +72,11 @@ export function AiPanel() {
   const queryClient = useQueryClient();
   const id = useId();
   const page = useQuery({ queryKey: aiKeys.page, queryFn: getAiPage });
-  const [percent, setPercent] = useState("");
+  // Seeded once, so a refetch (the window regaining focus) never clears what is being typed.
+  const [percent, setPercent] = useState<string | null>(null);
   useEffect(() => {
-    if (page.data) setPercent(String(page.data.budget.alert_percent));
-  }, [page.data]);
+    if (page.data && percent === null) setPercent(String(page.data.budget.alert_percent));
+  }, [page.data, percent]);
   const save = useMutation({
     mutationFn: (value: number) => saveAlertPercent(value),
     onSuccess: () => {
@@ -123,7 +133,7 @@ export function AiPanel() {
                 id={`${id}-percent`}
                 type="text"
                 inputMode="numeric"
-                value={percent}
+                value={percent ?? ""}
                 aria-invalid={!valid}
                 onChange={(event) => setPercent(event.target.value)}
                 className="w-24"

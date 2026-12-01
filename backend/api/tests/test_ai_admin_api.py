@@ -150,6 +150,45 @@ async def test_an_unknown_meter_is_refused(platform: AsyncClient, org: UUID) -> 
     assert response.status_code == 422
 
 
+async def test_quotas_need_a_real_organisation_other_than_the_platform(
+    platform: AsyncClient,
+) -> None:
+    body = {"limits": {"ai.cost.usd": "10"}}
+    missing = f"/api/v1/platform/organizations/{uuid7()}/quotas"
+    assert (await platform.put(missing, json=body)).status_code == 404
+    assert (await platform.get(missing)).status_code == 404
+    own = f"/api/v1/platform/organizations/{PLATFORM_ORGANIZATION_ID}/quotas"
+    assert (await platform.put(own, json=body)).status_code == 409
+
+
+async def test_a_zero_limit_is_all_used_and_last_months_spend_is_counted_per_call(
+    platform: AsyncClient, admin: AsyncClient, admin_engine: AsyncEngine, org: UUID
+) -> None:
+    await seed(admin_engine, org)
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO ai_invocations (id, occurred_at, organization_id, service, "
+                "purpose, provider, model, prompt_version, input_refs, input_tokens, "
+                "output_tokens, audio_seconds, characters, latency_ms, cost_usd, status) "
+                "VALUES (:id, date_trunc('month', now()) - interval '1 day', :org, 'llm', "
+                "'screening.assess', 'openrouter', 'model-a', 'screening-v2', '{}'::jsonb, "
+                "1, 1, 0, 0, 10, 0.5, 'ok')"
+            ),
+            {"id": uuid7(), "org": org},
+        )
+    await platform.put(
+        f"/api/v1/platform/organizations/{org}/quotas", json={"limits": {"storage.bytes": "0"}}
+    )
+    meters = {
+        m["meter"]: m for m in (await admin.get("/api/v1/organization/usage")).json()["meters"]
+    }
+    assert meters["storage.bytes"]["used_percent"] == 100.0
+    assert meters["ai.cost.usd"]["unit"] == "usd"
+    assert meters["ai.cost.usd"]["this_month"] == pytest.approx(0.035)
+    assert meters["ai.cost.usd"]["last_month"] == pytest.approx(0.5)
+
+
 async def test_the_platform_sees_what_every_organisations_calls_run_on(
     platform: AsyncClient,
 ) -> None:

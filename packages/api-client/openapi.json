@@ -306,6 +306,13 @@
             "title": "Default Monthly Budget Usd",
             "type": "number"
           },
+          "embedding": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Embedding",
+            "type": "object"
+          },
           "profile": {
             "title": "Profile",
             "type": "string"
@@ -313,14 +320,7 @@
           "routes": {
             "additionalProperties": {
               "additionalProperties": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": "string"
               },
               "type": "object"
             },
@@ -342,6 +342,7 @@
         "required": [
           "profile",
           "routes",
+          "embedding",
           "screening_fallback",
           "speech",
           "default_monthly_budget_usd"

@@ -4184,12 +4184,16 @@ export interface components {
         AiConfiguration: {
             /** Default Monthly Budget Usd */
             default_monthly_budget_usd: number;
+            /** Embedding */
+            embedding: {
+                [key: string]: string;
+            };
             /** Profile */
             profile: string;
             /** Routes */
             routes: {
                 [key: string]: {
-                    [key: string]: string | null;
+                    [key: string]: string;
                 };
             };
             /** Screening Fallback */

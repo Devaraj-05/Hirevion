@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QuotasDialog, validLimit } from "@/platform/organizations/quotas-dialog";
+import { plain, QuotasDialog, validLimit } from "@/platform/organizations/quotas-dialog";
 import { renderAdmin } from "@/test/render";
 import { AiPanel, UsagePanel } from "./ai-panel";
 import { getAiPage, getQuotas, getUsage, saveAlertPercent, saveQuotas } from "./api";
@@ -16,24 +16,18 @@ vi.mock("./api", async (original) => ({
 }));
 
 const CONFIGURATION = {
-  profile: "development",
+  profile: "dev",
   routes: {
     screening: {
       provider: "openrouter",
       fast: "model-fast",
       strong: "model-strong",
-      embedding: "model-embed",
-      vision: null,
+      vision: "model-vision",
     },
-    interview: {
-      provider: "nemotron",
-      fast: "nemo-fast",
-      strong: "nemo-strong",
-      embedding: "nemo-embed",
-      vision: "nemo-vision",
-    },
+    interview: { provider: "nemotron", fast: "nemo-fast", strong: "nemo-strong" },
   },
-  screening_fallback: "deterministic",
+  embedding: { provider: "nemotron", model: "nemo-embed" },
+  screening_fallback: "nemotron",
   speech: { stt: "nova-3", tts: "aura-2" },
   default_monthly_budget_usd: 50,
 };
@@ -106,7 +100,11 @@ describe("AiPanel", () => {
     expect(await screen.findByText("Over the warning share")).toBeVisible();
     expect(screen.getByText("Set for your organisation by the platform.")).toBeVisible();
     expect(screen.getByRole("img", { name: "85% of this month's AI budget spent" })).toBeVisible();
-    expect(screen.getByText("nemo-vision")).toBeVisible();
+    expect(screen.getByText("model-vision")).toBeVisible();
+    expect(screen.getAllByText("Vision and page reading")).toHaveLength(1);
+    expect(
+      screen.getByText("Embeddings (every stored vector): nemotron, nemo-embed"),
+    ).toBeVisible();
     expect(screen.getByRole("rowheader", { name: "screening.assess" })).toBeVisible();
     expect(screen.getByText("model-strong, screening-v2")).toBeVisible();
     const percent = screen.getByLabelText("Warn administrators at (%)");
@@ -158,5 +156,8 @@ describe("QuotasDialog", () => {
     expect(validLimit("12.5")).toBe(true);
     expect(validLimit("-1")).toBe(false);
     expect(validLimit("1e3")).toBe(false);
+    expect(plain(1e-7)).toBe("0.0000001");
+    expect(validLimit(plain(1e-7))).toBe(true);
+    expect(plain(1000000)).toBe("1000000");
   });
 });
