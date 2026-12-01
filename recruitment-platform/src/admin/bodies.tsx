@@ -3,6 +3,7 @@ import { Building } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AiPanel, UsagePanel } from "@/admin/ai/ai-panel";
+import { ApiKeysPanel } from "@/admin/api-keys/api-keys-panel";
 import { AuditLogPanel } from "@/admin/audit/audit-log-panel";
 import { BrandingPanel } from "@/admin/branding/branding-panel";
 import { AdminDevNotice } from "@/admin/dev-notice";
@@ -27,6 +28,11 @@ import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
+
+/** The organisation's API keys (D6-1 SP-20). */
+export async function ApiKeysBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <ApiKeysPanel />;
+}
 
 /** The platform's health (D5-4c SP-22). */
 export async function PlatformHealthBody({ session }: PageBodyProps) {

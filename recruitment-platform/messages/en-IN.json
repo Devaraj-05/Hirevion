@@ -1325,6 +1325,36 @@
       "previewBody": "{name} has invited you to an interview.",
       "previewButton": "See your interview",
       "previewFooter": "{name} · sent with Hirevion"
+    },
+    "apiKeys": {
+      "lead": "Keys let your organisation's own systems (an ATS, a data warehouse) read from Hirevion's public API. Give each the fewest scopes it needs. See the API guide for the calls.",
+      "new": "New API key",
+      "newTitle": "New API key",
+      "newLead": "You'll see the key once, right after creating it.",
+      "name": "Name (what uses it)",
+      "scopes": "Scopes",
+      "scopeHints": {
+        "jobs_read": "List jobs.",
+        "candidates_read": "List a job's applications with each candidate's name and email.",
+        "interviews_read": "List interviews and their status.",
+        "results_read": "Read an interview's scores once it is evaluated."
+      },
+      "expires": "Expires after (optional)",
+      "create": "Create key",
+      "cancel": "Cancel",
+      "copyTitle": "Copy this key now",
+      "copyLead": "It won't be shown again; only a fingerprint of it is kept. Store it in your system's secret store.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "done": "I've stored it",
+      "empty": "No API keys yet.",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke {name}?",
+      "revokeLead": "Calls with this key stop working at once. This can't be undone.",
+      "revoked": "Key revoked",
+      "revokedOn": "Revoked {date}",
+      "never": "never",
+      "dates": "Created {created} · last used {used} · expires {expires}"
     }
   },
   "platform": {

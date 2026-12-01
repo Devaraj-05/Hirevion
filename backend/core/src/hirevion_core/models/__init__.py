@@ -1,6 +1,7 @@
 """ORM models. Importing this package registers every table on `Base.metadata`."""
 
 from hirevion_core.models.ai_invocation import AiInvocation
+from hirevion_core.models.api_key import ApiKey
 from hirevion_core.models.audit_log import AuditLog
 from hirevion_core.models.auth_token import AuthToken
 from hirevion_core.models.branding import BrandLogo
@@ -78,6 +79,7 @@ from hirevion_core.models.web_session import WebSession
 __all__ = [
     "Accommodation",
     "AiInvocation",
+    "ApiKey",
     "AppCategory",
     "AppRule",
     "Application",

@@ -43,6 +43,11 @@ UNGUARDED: dict[str, str] = {
     "GET /api/v1/health/live": "public",
     "GET /api/v1/health/ready": "public",
     "GET /api/v1/time": "public",
+    # The public API (ADR-0063): an organisation API key with a scope, not a session.
+    "GET /api/v1/public/jobs": "api-key",
+    "GET /api/v1/public/jobs/{job_id}/applications": "api-key",
+    "GET /api/v1/public/interviews": "api-key",
+    "GET /api/v1/public/interviews/{interview_id}/result": "api-key",
     # A logo by its hash, for emails and candidate pages (ADR-0060): only an active
     # organisation's current logo, content-addressed.
     "GET /api/v1/branding/logos/{sha256}": "public",
