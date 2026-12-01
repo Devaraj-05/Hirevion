@@ -1,0 +1,162 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QuotasDialog, validLimit } from "@/platform/organizations/quotas-dialog";
+import { renderAdmin } from "@/test/render";
+import { AiPanel, UsagePanel } from "./ai-panel";
+import { getAiPage, getQuotas, getUsage, saveAlertPercent, saveQuotas } from "./api";
+
+vi.mock("./api", async (original) => ({
+  ...(await original<typeof import("./api")>()),
+  getAiPage: vi.fn(),
+  saveAlertPercent: vi.fn(),
+  getUsage: vi.fn(),
+  getQuotas: vi.fn(),
+  saveQuotas: vi.fn(),
+}));
+
+const CONFIGURATION = {
+  profile: "development",
+  routes: {
+    screening: {
+      provider: "openrouter",
+      fast: "model-fast",
+      strong: "model-strong",
+      embedding: "model-embed",
+      vision: null,
+    },
+    interview: {
+      provider: "nemotron",
+      fast: "nemo-fast",
+      strong: "nemo-strong",
+      embedding: "nemo-embed",
+      vision: "nemo-vision",
+    },
+  },
+  screening_fallback: "deterministic",
+  speech: { stt: "nova-3", tts: "aura-2" },
+  default_monthly_budget_usd: 50,
+};
+const PAGE = {
+  configuration: CONFIGURATION,
+  budget: {
+    budget_usd: 10,
+    set_by_platform: true,
+    spent_usd: 8.5,
+    alert_percent: 80,
+    alert: true,
+  },
+  purposes: [
+    {
+      purpose: "screening.assess",
+      calls: 12,
+      failures: 1,
+      p95_latency_ms: 1400,
+      input_tokens: 1000,
+      output_tokens: 200,
+      cost_usd: 0.42,
+      models: ["model-strong"],
+      prompt_versions: ["screening-v2"],
+    },
+  ],
+  window_days: 30,
+};
+const USAGE = {
+  month: "2026-12-01",
+  meters: [
+    {
+      meter: "storage.bytes",
+      unit: "bytes",
+      this_month: 5000,
+      last_month: 1000,
+      limit: 10000,
+      used_percent: 50,
+    },
+    {
+      meter: "ai.cost.usd",
+      unit: "usd",
+      this_month: 8.5,
+      last_month: 0,
+      limit: null,
+      used_percent: null,
+    },
+  ],
+};
+const ORGANIZATION = {
+  id: "org-1",
+  name: "Acme",
+  slug: "acme",
+  status: "active" as const,
+  user_count: 3,
+  created_at: "2026-10-01T00:00:00Z",
+};
+
+beforeEach(() => {
+  vi.mocked(getAiPage).mockResolvedValue(PAGE);
+  vi.mocked(saveAlertPercent).mockResolvedValue({ budget_alert_percent: 60 });
+  vi.mocked(getUsage).mockResolvedValue(USAGE);
+  vi.mocked(getQuotas).mockResolvedValue(USAGE);
+  vi.mocked(saveQuotas).mockResolvedValue({ limits: {} });
+});
+
+describe("AiPanel", () => {
+  it("shows the budget, the routes by name and use by purpose, and saves the warning", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("Over the warning share")).toBeVisible();
+    expect(screen.getByText("Set for your organisation by the platform.")).toBeVisible();
+    expect(screen.getByRole("img", { name: "85% of this month's AI budget spent" })).toBeVisible();
+    expect(screen.getByText("nemo-vision")).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "screening.assess" })).toBeVisible();
+    expect(screen.getByText("model-strong, screening-v2")).toBeVisible();
+    const percent = screen.getByLabelText("Warn administrators at (%)");
+    await user.clear(percent);
+    await user.type(percent, "0");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.clear(percent);
+    await user.type(percent, "60");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAlertPercent).toHaveBeenCalledWith(60);
+  });
+});
+
+describe("UsagePanel", () => {
+  it("shows each meter against its limit, and one without a limit", async () => {
+    renderAdmin(<UsagePanel />);
+    expect(await screen.findByText("Storage (bytes)")).toBeVisible();
+    expect(screen.getByText("5,000 of 10,000")).toBeVisible();
+    expect(screen.getByText("8.5 · no limit")).toBeVisible();
+    expect(screen.getByRole("img", { name: "50% of the limit used" })).toBeVisible();
+  });
+});
+
+describe("QuotasDialog", () => {
+  it("fills the current limits and sends every meter, empty as no limit", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderAdmin(<QuotasDialog organization={ORGANIZATION} onClose={onClose} />);
+    const storage = await screen.findByLabelText("Storage (bytes)");
+    expect(storage).toHaveValue("10000");
+    const spend = screen.getByLabelText("AI spend (USD)");
+    await user.type(spend, "abc");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.clear(spend);
+    await user.type(spend, "25");
+    await user.clear(storage);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveQuotas).toHaveBeenCalledWith("org-1", {
+      "ai.cost.usd": "25",
+      "ai.llm.input_tokens": null,
+      "ai.llm.output_tokens": null,
+      "storage.bytes": null,
+    });
+  });
+
+  it("accepts empty or a number of zero or more", () => {
+    expect(validLimit("")).toBe(true);
+    expect(validLimit("0")).toBe(true);
+    expect(validLimit("12.5")).toBe(true);
+    expect(validLimit("-1")).toBe(false);
+    expect(validLimit("1e3")).toBe(false);
+  });
+});

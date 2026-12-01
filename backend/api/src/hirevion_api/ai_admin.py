@@ -1,0 +1,158 @@
+"""AI configuration, usage and quotas (D5-3 SP-22; ADR-0058).
+
+- The organisation's AI page: `admin.ai.manage` (what runs, what was used, the budget, the
+  warning share it sets).
+- The organisation's usage against its quotas: `admin.usage.view`.
+- The platform's AI view (what every organisation's calls run on): `platform.ai.manage`.
+- An organisation's quotas, set by the platform: `platform.organizations.manage`.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import Request
+from pydantic import BaseModel, Field
+
+from hirevion_api.access.deps import own_tenant
+from hirevion_api.authz import Principal, requires
+from hirevion_api.routing import api_router
+from hirevion_core.ai import admin
+from hirevion_core.ai.settings import load_ai_settings
+from hirevion_core.db.session import switch_tenant
+from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
+
+router = api_router(tags=["ai-admin"])
+
+ManagesAi = Annotated[Principal, requires("admin.ai.manage")]
+ViewsUsage = Annotated[Principal, requires("admin.usage.view")]
+ManagesPlatformAi = Annotated[Principal, requires("platform.ai.manage")]
+ManagesOrganizations = Annotated[Principal, requires("platform.organizations.manage")]
+
+WINDOW_DAYS = 30
+
+
+class Purpose(BaseModel):
+    purpose: str
+    calls: int
+    failures: int
+    p95_latency_ms: int | None
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    models: list[str]
+    prompt_versions: list[str]
+
+
+class Budget(BaseModel):
+    budget_usd: float
+    set_by_platform: bool
+    spent_usd: float
+    alert_percent: int
+    alert: bool
+
+
+class AiConfiguration(BaseModel):
+    profile: str
+    routes: dict[str, dict[str, str | None]]
+    screening_fallback: str
+    speech: dict[str, str]
+    default_monthly_budget_usd: float
+
+
+class AiPage(BaseModel):
+    configuration: AiConfiguration
+    budget: Budget
+    purposes: list[Purpose]
+    window_days: int
+
+
+class AiSettingsBody(BaseModel):
+    budget_alert_percent: int = Field(ge=1, le=100)
+
+
+class Meter(BaseModel):
+    meter: str
+    unit: str
+    this_month: float
+    last_month: float
+    limit: float | None
+    used_percent: float | None
+
+
+class Usage(BaseModel):
+    month: str
+    meters: list[Meter]
+
+
+class QuotaBody(BaseModel):
+    """Monthly limits by meter; null removes a limit."""
+
+    limits: dict[str, Decimal | None]
+
+
+@router.get("/organization/ai")
+async def get_ai(request: Request, principal: ManagesAi) -> AiPage:
+    """What the organisation's AI calls run on, what they used in the last 30 days (per
+    purpose, with the models and prompt versions), and this month's budget."""
+    settings = load_ai_settings()
+    now = datetime.now(UTC)
+    async with own_tenant(request, principal) as session:
+        purposes = await admin.usage_by_purpose(session, now - timedelta(days=WINDOW_DAYS))
+        budget = await admin.budget(session, principal.organization_id, settings, now)
+    return AiPage(
+        configuration=AiConfiguration(**admin.routes_view(settings)),
+        budget=Budget(**budget),
+        purposes=[Purpose(**p) for p in purposes],
+        window_days=WINDOW_DAYS,
+    )
+
+
+@router.put("/organization/ai")
+async def put_ai(body: AiSettingsBody, request: Request, principal: ManagesAi) -> AiSettingsBody:
+    """The share of the monthly AI budget at which administrators are warned; audited."""
+    async with own_tenant(request, principal) as session:
+        saved = await admin.set_ai_settings(
+            session, principal.actor(request), budget_alert_percent=body.budget_alert_percent
+        )
+    return AiSettingsBody(budget_alert_percent=saved["budget_alert_percent"])
+
+
+@router.get("/organization/usage")
+async def get_usage(request: Request, principal: ViewsUsage) -> Usage:
+    """Each meter this month and last, against the organisation's quotas."""
+    async with own_tenant(request, principal) as session:
+        summary = await admin.usage_summary(session, principal.organization_id, datetime.now(UTC))
+    return Usage(month=summary["month"], meters=[Meter(**m) for m in summary["meters"]])
+
+
+@router.get("/platform/ai")
+async def get_platform_ai(principal: ManagesPlatformAi) -> AiConfiguration:
+    """What every organisation's AI calls run on (set per deployment, ADR-0034)."""
+    return AiConfiguration(**admin.routes_view(load_ai_settings()))
+
+
+@router.get("/platform/organizations/{organization_id}/quotas")
+async def get_quotas(
+    organization_id: UUID, request: Request, principal: ManagesOrganizations
+) -> Usage:
+    async with own_tenant(request, principal) as session:
+        await switch_tenant(session, organization_id)
+        summary = await admin.usage_summary(session, organization_id, datetime.now(UTC))
+        await switch_tenant(session, PLATFORM_ORGANIZATION_ID)
+    return Usage(month=summary["month"], meters=[Meter(**m) for m in summary["meters"]])
+
+
+@router.put("/platform/organizations/{organization_id}/quotas")
+async def put_quotas(
+    organization_id: UUID, body: QuotaBody, request: Request, principal: ManagesOrganizations
+) -> dict[str, Any]:
+    """Sets the organisation's monthly limits; recorded in its audit chain and the platform's."""
+    async with own_tenant(request, principal) as session:
+        stored = await admin.set_quotas(
+            session, principal.actor(request), organization_id, body.limits
+        )
+    return {"limits": stored}

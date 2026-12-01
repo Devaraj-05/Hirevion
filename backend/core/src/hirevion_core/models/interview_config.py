@@ -215,5 +215,7 @@ class OrganizationSettings(Base):
     proctoring: Mapped[dict[str, Any]] = mapped_column(
         JSONB, server_default=sql_text("'{}'::jsonb")
     )
+    # AI settings the organisation keeps (D5-3): the budget share that warns administrators.
+    ai: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     updated_by: Mapped[UUID | None]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

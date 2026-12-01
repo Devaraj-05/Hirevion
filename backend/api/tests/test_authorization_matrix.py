@@ -204,6 +204,19 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/platform/app-rules": (("platform.app_catalog.manage",), False),
     "PATCH /api/v1/platform/app-rules/{rule_id}": (("platform.app_catalog.manage",), False),
     "DELETE /api/v1/platform/app-rules/{rule_id}": (("platform.app_catalog.manage",), False),
+    # D5-3 SP-22: AI configuration, usage and quotas.
+    "GET /api/v1/organization/ai": (("admin.ai.manage",), False),
+    "PUT /api/v1/organization/ai": (("admin.ai.manage",), False),
+    "GET /api/v1/organization/usage": (("admin.usage.view",), False),
+    "GET /api/v1/platform/ai": (("platform.ai.manage",), False),
+    "GET /api/v1/platform/organizations/{organization_id}/quotas": (
+        ("platform.organizations.manage",),
+        False,
+    ),
+    "PUT /api/v1/platform/organizations/{organization_id}/quotas": (
+        ("platform.organizations.manage",),
+        False,
+    ),
     "GET /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "PUT /api/v1/organization/candidate-access": (("admin.organization.manage",), False),
     "GET /api/v1/platform/desktop-releases": (("platform.desktop_releases.manage",), False),

@@ -2420,6 +2420,31 @@ export interface paths {
         patch: operations["update_organization"];
         trace?: never;
     };
+    "/api/v1/organization/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai
+         * @description What the organisation's AI calls run on, what they used in the last 30 days (per
+         *     purpose, with the models and prompt versions), and this month's budget.
+         */
+        get: operations["get_ai"];
+        /**
+         * Put Ai
+         * @description The share of the monthly AI budget at which administrators are warned; audited.
+         */
+        put: operations["put_ai"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/app-rules": {
         parameters: {
             query?: never;
@@ -2568,6 +2593,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description Each meter this month and last, against the organisation's quotas.
+         */
+        get: operations["get_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permissions": {
         parameters: {
             query?: never;
@@ -2601,6 +2646,26 @@ export interface paths {
          *     for each card the moves this reader may make.
          */
         get: operations["get_pipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Platform Ai
+         * @description What every organisation's AI calls run on (set per deployment, ADR-0034).
+         */
+        get: operations["get_platform_ai"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2769,6 +2834,27 @@ export interface paths {
          * @description Invites another organisation admin, for when the first invitation lapsed.
          */
         post: operations["invite_organization_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/organizations/{organization_id}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quotas */
+        get: operations["get_quotas"];
+        /**
+         * Put Quotas
+         * @description Sets the organisation's monthly limits; recorded in its audit chain and the platform's.
+         */
+        put: operations["put_quotas"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4094,6 +4180,39 @@ export interface components {
             /** Applications */
             applications: components["schemas"]["ApplicationState"][];
         };
+        /** AiConfiguration */
+        AiConfiguration: {
+            /** Default Monthly Budget Usd */
+            default_monthly_budget_usd: number;
+            /** Profile */
+            profile: string;
+            /** Routes */
+            routes: {
+                [key: string]: {
+                    [key: string]: string | null;
+                };
+            };
+            /** Screening Fallback */
+            screening_fallback: string;
+            /** Speech */
+            speech: {
+                [key: string]: string;
+            };
+        };
+        /** AiPage */
+        AiPage: {
+            budget: components["schemas"]["Budget"];
+            configuration: components["schemas"]["AiConfiguration"];
+            /** Purposes */
+            purposes: components["schemas"]["Purpose"][];
+            /** Window Days */
+            window_days: number;
+        };
+        /** AiSettingsBody */
+        AiSettingsBody: {
+            /** Budget Alert Percent */
+            budget_alert_percent: number;
+        };
         /** AnalyticsEvent */
         AnalyticsEvent: {
             /** Duration Ms */
@@ -4518,6 +4637,19 @@ export interface components {
              * @enum {string}
              */
             third_eye: "off" | "optional" | "required";
+        };
+        /** Budget */
+        Budget: {
+            /** Alert */
+            alert: boolean;
+            /** Alert Percent */
+            alert_percent: number;
+            /** Budget Usd */
+            budget_usd: number;
+            /** Set By Platform */
+            set_by_platform: boolean;
+            /** Spent Usd */
+            spent_usd: number;
         };
         /** BulkInterviewCreate */
         BulkInterviewCreate: {
@@ -7368,6 +7500,21 @@ export interface components {
              */
             status: "invited" | "active" | "disabled";
         };
+        /** Meter */
+        Meter: {
+            /** Last Month */
+            last_month: number;
+            /** Limit */
+            limit: number | null;
+            /** Meter */
+            meter: string;
+            /** This Month */
+            this_month: number;
+            /** Unit */
+            unit: string;
+            /** Used Percent */
+            used_percent: number | null;
+        };
         /** NoteBody */
         NoteBody: {
             /** At Ms */
@@ -8451,6 +8598,27 @@ export interface components {
             interviews: components["schemas"]["CandidateInterview"][];
             organization: components["schemas"]["OrganizationBody"];
         };
+        /** Purpose */
+        Purpose: {
+            /** Calls */
+            calls: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Failures */
+            failures: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Models */
+            models: string[];
+            /** Output Tokens */
+            output_tokens: number;
+            /** P95 Latency Ms */
+            p95_latency_ms: number | null;
+            /** Prompt Versions */
+            prompt_versions: string[];
+            /** Purpose */
+            purpose: string;
+        };
         /**
          * QuestionBody
          * @description A question's content (PRD §22); saving it writes a new version.
@@ -8737,6 +8905,16 @@ export interface components {
             type: "technical" | "conceptual" | "scenario" | "system_design" | "coding" | "resume_based" | "project_based" | "problem_solving";
             /** Version */
             version: number;
+        };
+        /**
+         * QuotaBody
+         * @description Monthly limits by meter; null removes a limit.
+         */
+        QuotaBody: {
+            /** Limits */
+            limits: {
+                [key: string]: number | string | null;
+            };
         };
         /** QuoteItem */
         QuoteItem: {
@@ -10740,6 +10918,13 @@ export interface components {
             segment_id: string;
             /** Upload Url */
             upload_url: string;
+        };
+        /** Usage */
+        Usage: {
+            /** Meters */
+            meters: components["schemas"]["Meter"][];
+            /** Month */
+            month: string;
         };
         /** UserInvite */
         UserInvite: {
@@ -16469,6 +16654,86 @@ export interface operations {
             };
         };
     };
+    get_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPage"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsBody"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_rules: {
         parameters: {
             query?: never;
@@ -17031,6 +17296,44 @@ export interface operations {
             };
         };
     };
+    get_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_permissions: {
         parameters: {
             query?: never;
@@ -17087,6 +17390,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_platform_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiConfiguration"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -17631,6 +17972,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_quotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotaBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

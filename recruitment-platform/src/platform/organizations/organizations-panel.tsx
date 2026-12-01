@@ -42,6 +42,7 @@ import { Pager } from "@/data/pager";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { useUrlTableState } from "@/data/use-url-table-state";
 import { useTableLabels } from "@/page/use-table-labels";
+import { QuotasDialog } from "./quotas-dialog";
 
 /** The reserved organisation that holds the super admins: it can't be suspended or changed. */
 export const PLATFORM_ORGANIZATION_ID = "00000000-0000-7000-8000-000000000001";
@@ -65,7 +66,8 @@ export function suggestSlug(name: string): string {
 type Dialogs =
   | { kind: "create" }
   | { kind: "suspend"; organization: OrganizationListing }
-  | { kind: "invite"; organization: OrganizationListing };
+  | { kind: "invite"; organization: OrganizationListing }
+  | { kind: "quotas"; organization: OrganizationListing };
 
 /** PRD §6 Super Admin: every organisation, and creating, suspending and reactivating them. */
 export function OrganizationsPanel() {
@@ -164,6 +166,9 @@ export function OrganizationsPanel() {
                 <DropdownMenuItem onSelect={() => setDialog({ kind: "invite", organization })}>
                   {t("inviteAdmin")}
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog({ kind: "quotas", organization })}>
+                  {t("quotas")}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ),
@@ -234,6 +239,9 @@ export function OrganizationsPanel() {
       ) : null}
       {dialog?.kind === "invite" ? (
         <InviteAdminDialog organization={dialog.organization} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "quotas" ? (
+        <QuotasDialog organization={dialog.organization} onClose={() => setDialog(null)} />
       ) : null}
     </div>
   );

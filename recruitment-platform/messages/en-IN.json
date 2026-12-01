@@ -1207,6 +1207,57 @@
         "matchValue": "{match}: {value}"
       },
       "invalidSeconds": "Give seconds as a number (or leave it empty for never) in the highlighted boxes."
+    },
+    "ai": {
+      "budgetTitle": "Monthly AI budget",
+      "budgetByPlatform": "Set for your organisation by the platform.",
+      "budgetDefault": "The platform's default; the platform can set your own.",
+      "spent": "{spent} of {budget} spent this month",
+      "alert": "Over the warning share",
+      "meterLabel": "{percent}% of this month's AI budget spent",
+      "alertAt": "Warn administrators at (%)",
+      "save": "Save",
+      "saved": "Budget warning saved",
+      "routesTitle": "What your AI calls run on",
+      "routesLead": "Profile: {profile}. Set per deployment; keys are never shown.",
+      "routes": {
+        "screening": "Screening",
+        "interview": "Interviews"
+      },
+      "tiers": {
+        "fast": "Fast model",
+        "strong": "Strong model",
+        "embedding": "Embeddings",
+        "vision": "Vision"
+      },
+      "speech": "Speech: recognition {stt}, voice {tts}",
+      "purposesTitle": "Use by purpose",
+      "purposesLead": "Every AI call in the last {days} days, with the models and prompt versions used.",
+      "noCalls": "No AI calls in this window.",
+      "columns": {
+        "purpose": "Purpose",
+        "calls": "Calls",
+        "failures": "Failures",
+        "p95": "95th percentile",
+        "cost": "Cost",
+        "versions": "Models and prompt versions"
+      },
+      "ms": "{value} ms"
+    },
+    "usage": {
+      "title": "Usage this month",
+      "lead": "Each meter this month and last, against the limits the platform set for your organisation.",
+      "empty": "Nothing has been used yet this month.",
+      "meters": {
+        "ai_cost_usd": "AI spend (USD)",
+        "ai_llm_input_tokens": "AI input tokens",
+        "ai_llm_output_tokens": "AI output tokens",
+        "storage_bytes": "Storage (bytes)"
+      },
+      "noLimit": "{used} · no limit",
+      "ofLimit": "{used} of {limit}",
+      "meterLabel": "{percent}% of the limit used",
+      "lastMonth": "Last month: {used}"
     }
   },
   "platform": {
@@ -1250,7 +1301,8 @@
       "platformRow": "The platform itself",
       "emptyTitle": "No organisations match",
       "emptyHint": "Change the filters, or create one.",
-      "actionsColumn": "Actions"
+      "actionsColumn": "Actions",
+      "quotas": "Quotas"
     },
     "releases": {
       "loadFailed": "The releases didn't load. Try again in a moment.",
@@ -1311,6 +1363,19 @@
       "remove": "Remove",
       "ruleAdded": "Rule added",
       "matchValue": "{match}: {value}"
+    },
+    "ai": {
+      "defaultsTitle": "Defaults",
+      "fallback": "Screening falls back to: {fallback}",
+      "budget": "Default monthly AI budget per organisation: {budget}",
+      "deployment": "These are set per deployment (ADR-0034). Set an organisation's own budget from its Quotas."
+    },
+    "quotas": {
+      "title": "Quotas for {name}",
+      "description": "Monthly limits. Leave a field empty for no limit. Recorded in both audit logs.",
+      "noLimit": "No limit",
+      "usedThisMonth": "Used this month: {used}",
+      "saved": "Quotas saved for {name}"
     }
   },
   "candidates": {

@@ -2,9 +2,11 @@ import { Button, EmptyState } from "@hirevion/ui";
 import { Building } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { AiPanel, UsagePanel } from "@/admin/ai/ai-panel";
 import { AdminDevNotice } from "@/admin/dev-notice";
 import { InterviewDefaultsCard } from "@/interviews/defaults-card";
 import type { PageBodyProps } from "@/page/bodies";
+import { PlatformAiPanel } from "@/platform/ai/platform-ai-panel";
 import { CatalogPanel } from "@/platform/app-catalog/catalog-panel";
 import { ReleasesPanel } from "@/platform/desktop-releases/releases-panel";
 import { OrganizationsPanel } from "@/platform/organizations/organizations-panel";
@@ -22,6 +24,21 @@ import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
+
+/** AI configuration, usage and budget (D5-3 SP-22). */
+export async function AiBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <AiPanel />;
+}
+
+/** The organisation's usage against its quotas (D5-3 SP-22). */
+export async function UsageBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <UsagePanel />;
+}
+
+/** What every organisation's AI calls run on (D5-3 SP-22). */
+export async function PlatformAiBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <PlatformAiPanel />;
+}
 
 /** The proctoring policy editor (D5-2 SP-22). */
 export async function ProctoringBody({ session }: PageBodyProps) {

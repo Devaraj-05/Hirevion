@@ -300,6 +300,99 @@
         "title": "ActionResult",
         "type": "object"
       },
+      "AiConfiguration": {
+        "properties": {
+          "default_monthly_budget_usd": {
+            "title": "Default Monthly Budget Usd",
+            "type": "number"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "routes": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Routes",
+            "type": "object"
+          },
+          "screening_fallback": {
+            "title": "Screening Fallback",
+            "type": "string"
+          },
+          "speech": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Speech",
+            "type": "object"
+          }
+        },
+        "required": [
+          "profile",
+          "routes",
+          "screening_fallback",
+          "speech",
+          "default_monthly_budget_usd"
+        ],
+        "title": "AiConfiguration",
+        "type": "object"
+      },
+      "AiPage": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/AiConfiguration"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/Purpose"
+            },
+            "title": "Purposes",
+            "type": "array"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "configuration",
+          "budget",
+          "purposes",
+          "window_days"
+        ],
+        "title": "AiPage",
+        "type": "object"
+      },
+      "AiSettingsBody": {
+        "properties": {
+          "budget_alert_percent": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Budget Alert Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "budget_alert_percent"
+        ],
+        "title": "AiSettingsBody",
+        "type": "object"
+      },
       "AnalyticsEvent": {
         "properties": {
           "duration_ms": {
@@ -1536,6 +1629,39 @@
           "duration_minutes"
         ],
         "title": "BriefingResponse",
+        "type": "object"
+      },
+      "Budget": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "alert_percent": {
+            "title": "Alert Percent",
+            "type": "integer"
+          },
+          "budget_usd": {
+            "title": "Budget Usd",
+            "type": "number"
+          },
+          "set_by_platform": {
+            "title": "Set By Platform",
+            "type": "boolean"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budget_usd",
+          "set_by_platform",
+          "spent_usd",
+          "alert_percent",
+          "alert"
+        ],
+        "title": "Budget",
         "type": "object"
       },
       "BulkInterviewCreate": {
@@ -9922,6 +10048,58 @@
         "title": "MemberResponse",
         "type": "object"
       },
+      "Meter": {
+        "properties": {
+          "last_month": {
+            "title": "Last Month",
+            "type": "number"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "meter": {
+            "title": "Meter",
+            "type": "string"
+          },
+          "this_month": {
+            "title": "This Month",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "used_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Percent"
+          }
+        },
+        "required": [
+          "meter",
+          "unit",
+          "this_month",
+          "last_month",
+          "limit",
+          "used_percent"
+        ],
+        "title": "Meter",
+        "type": "object"
+      },
       "NoteBody": {
         "properties": {
           "at_ms": {
@@ -12657,6 +12835,72 @@
         "title": "ProfileResponse",
         "type": "object"
       },
+      "Purpose": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "prompt_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Prompt Versions",
+            "type": "array"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "calls",
+          "failures",
+          "p95_latency_ms",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "models",
+          "prompt_versions"
+        ],
+        "title": "Purpose",
+        "type": "object"
+      },
       "QuestionBody": {
         "additionalProperties": false,
         "description": "A question's content (PRD §22); saving it writes a new version.",
@@ -13506,6 +13750,34 @@
           "created_at"
         ],
         "title": "QuestionVersionResponse",
+        "type": "object"
+      },
+      "QuotaBody": {
+        "description": "Monthly limits by meter; null removes a limit.",
+        "properties": {
+          "limits": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Limits",
+            "type": "object"
+          }
+        },
+        "required": [
+          "limits"
+        ],
+        "title": "QuotaBody",
         "type": "object"
       },
       "QuoteItem": {
@@ -19138,6 +19410,27 @@
           "headers"
         ],
         "title": "UploadResponse",
+        "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "meters": {
+            "items": {
+              "$ref": "#/components/schemas/Meter"
+            },
+            "title": "Meters",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "meters"
+        ],
+        "title": "Usage",
         "type": "object"
       },
       "UserInvite": {
@@ -28193,6 +28486,98 @@
         ]
       }
     },
+    "/api/v1/organization/ai": {
+      "get": {
+        "description": "What the organisation's AI calls run on, what they used in the last 30 days (per\npurpose, with the models and prompt versions), and this month's budget.",
+        "operationId": "get_ai",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Ai",
+        "tags": [
+          "ai-admin"
+        ]
+      },
+      "put": {
+        "description": "The share of the monthly AI budget at which administrators are warned; audited.",
+        "operationId": "put_ai",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Ai",
+        "tags": [
+          "ai-admin"
+        ]
+      }
+    },
     "/api/v1/organization/app-rules": {
       "get": {
         "description": "The platform's rules (read-only here) and the organisation's own.",
@@ -28851,6 +29236,48 @@
         ]
       }
     },
+    "/api/v1/organization/usage": {
+      "get": {
+        "description": "Each meter this month and last, against the organisation's quotas.",
+        "operationId": "get_usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Usage",
+        "tags": [
+          "ai-admin"
+        ]
+      }
+    },
     "/api/v1/permissions": {
       "get": {
         "description": "Every permission a custom role may hold, grouped by area.",
@@ -28955,6 +29382,48 @@
         "summary": "Get Pipeline",
         "tags": [
           "review"
+        ]
+      }
+    },
+    "/api/v1/platform/ai": {
+      "get": {
+        "description": "What every organisation's AI calls run on (set per deployment, ADR-0034).",
+        "operationId": "get_platform_ai",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConfiguration"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Platform Ai",
+        "tags": [
+          "ai-admin"
         ]
       }
     },
@@ -29717,6 +30186,123 @@
         "summary": "Invite Organization Admin",
         "tags": [
           "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/organizations/{organization_id}/quotas": {
+      "get": {
+        "operationId": "get_quotas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Quotas",
+        "tags": [
+          "ai-admin"
+        ]
+      },
+      "put": {
+        "description": "Sets the organisation's monthly limits; recorded in its audit chain and the platform's.",
+        "operationId": "put_quotas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Quotas",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Quotas",
+        "tags": [
+          "ai-admin"
         ]
       }
     },
