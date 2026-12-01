@@ -41,7 +41,7 @@ from hirevion_core.interview_session.media import (
     third_eye_identity,
 )
 from hirevion_core.interviews.lifecycle import By, record_event
-from hirevion_core.models import Interview, Job, ThirdEyePairing
+from hirevion_core.models import Interview, Job, Organization, ThirdEyePairing
 from hirevion_core.third_eye import egress
 from hirevion_core.third_eye.egress import EgressRecorder
 from hirevion_core.third_eye.pairing import (
@@ -457,8 +457,14 @@ class ThirdEye:
     async def _names(session: AsyncSession, interview: Interview) -> tuple[str, str, Brand]:
         """The company as candidates see it (its brand's name), the job and the brand."""
         look = await brand(session, interview.organization_id)
+        own = await session.scalar(
+            select(Organization.name).where(Organization.id == interview.organization_id)
+        )
         title = await session.scalar(select(Job.title).where(Job.id == interview.job_id))
-        return look.name, title or "", look
+        # Hirevion's own brand means the organisation couldn't be read: never name the product
+        # as the employer.
+        company = look.name if look is not DEFAULT_BRAND else (own or "")
+        return company, title or "", look
 
     # LiveKit's webhooks.
 

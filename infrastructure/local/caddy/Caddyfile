@@ -44,15 +44,22 @@ ws.hirevion.localhost {
 # The third-eye phone page (SP-13): LiveKit signalling and the phone's two API calls share its
 # origin, with the organisation's logo; no other API route is reachable from it.
 eye.hirevion.localhost {
-	# Path blocks, so Caddy orders them before the broader /api/* one.
+	# Path blocks, so Caddy orders them before the broader /api/* one. The API answers only its
+	# own host names, so Caddy sends the upstream's (as for the tunnel below).
 	handle /api/v1/third-eye/redeem {
-		reverse_proxy host.docker.internal:8000
+		reverse_proxy host.docker.internal:8000 {
+			header_up Host {upstream_hostport}
+		}
 	}
 	handle /api/v1/third-eye/rejoin {
-		reverse_proxy host.docker.internal:8000
+		reverse_proxy host.docker.internal:8000 {
+			header_up Host {upstream_hostport}
+		}
 	}
 	handle /api/v1/branding/logos/* {
-		reverse_proxy host.docker.internal:8000
+		reverse_proxy host.docker.internal:8000 {
+			header_up Host {upstream_hostport}
+		}
 	}
 	handle /api/* {
 		respond 404

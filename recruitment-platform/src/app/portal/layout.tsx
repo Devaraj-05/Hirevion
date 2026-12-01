@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { PortalBrand } from "@/portal/brand";
+import { brandLook, PortalBrand } from "@/portal/brand";
 import { getPortalSession } from "@/portal/server";
 import { SignOutButton } from "@/portal/sign-out-button";
 import { LanguageSwitcher } from "@/shell/language-switcher";
@@ -17,6 +17,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const portal = await getTranslations("portal");
   const nav = await getTranslations("portal.nav");
   const session = await getPortalSession();
+  const accent = brandLook(session?.organization.brand).accent;
   const links = session
     ? [
         { href: "/", label: nav("interviews") },
@@ -40,11 +41,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       </a>
       <header
         className="border-border border-b bg-surface"
-        style={
-          session
-            ? { borderTop: `3px solid ${session.organization.brand.accent_color}` }
-            : undefined
-        }
+        style={accent ? { borderTop: `3px solid ${accent}` } : undefined}
       >
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-2">
           <PortalBrand brand={session?.organization.brand ?? null} fallback={app("name")} />

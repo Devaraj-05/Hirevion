@@ -1,6 +1,8 @@
 //! The commands the webview calls instead of the API (master plan §6.4, ADR-0018). Each
 //! returns only what the screens show; tokens stay in Rust. Failures are `CommandError`s.
 
+use std::sync::{Mutex, PoisonError};
+
 use hv_api_client::ApiClient;
 use hv_api_client::auth::{self, AppInfo, DeviceInfo, LoginRequest, Organization, OtpVerify};
 use hv_event_queue::{AppRules, AppsToClose, PolicyMatcher};
@@ -128,6 +130,8 @@ pub async fn profile(state: State<'_, AppState>) -> CommandResult<ProfileView> {
 /// decoration, never a reason to fail sign-in.
 async fn attach_logo(api: &ApiClient, organization: &mut Organization) {
     use base64::Engine as _;
+    // The last logo fetched, by its path: the path names the content, so it never goes stale.
+    static LAST: Mutex<Option<(String, String)>> = Mutex::new(None);
     let Some(path) = organization
         .brand
         .as_ref()
@@ -135,9 +139,21 @@ async fn attach_logo(api: &ApiClient, organization: &mut Organization) {
     else {
         return;
     };
+    let cached = LAST
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|(known, _)| *known == path)
+        .map(|(_, data)| data.clone());
+    if let Some(data) = cached {
+        organization.logo_data = Some(data);
+        return;
+    }
     if let Ok(Some((kind, bytes))) = api.logo(&path).await {
         let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-        organization.logo_data = Some(format!("data:{kind};base64,{encoded}"));
+        let data = format!("data:{kind};base64,{encoded}");
+        *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some((path, data.clone()));
+        organization.logo_data = Some(data);
     }
 }
 

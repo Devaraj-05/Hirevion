@@ -46,6 +46,7 @@ impl std::fmt::Debug for ApiClient {
 const LOGO_PREFIX: &str = "/api/v1/branding/logos/";
 const LOGO_MAX_BYTES: u64 = 262_144;
 const LOGO_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+const LOGO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The SHA-256 in a logo path, if the path is exactly a logo's (64 lower-case hex digits).
 pub fn logo_hash(path: &str) -> Option<&str> {
@@ -201,7 +202,14 @@ impl ApiClient {
             return Ok(None);
         };
         let url = self.url(&format!("branding/logos/{sha}"))?;
-        let response = self.http.get(url).send().await.map_err(network)?;
+        // Decoration: never worth holding up sign-in for long.
+        let mut response = self
+            .http
+            .get(url)
+            .timeout(LOGO_TIMEOUT)
+            .send()
+            .await
+            .map_err(network)?;
         if !response.status().is_success()
             || response
                 .content_length()
@@ -218,11 +226,15 @@ impl ApiClient {
         if !LOGO_TYPES.contains(&kind.as_str()) {
             return Ok(None);
         }
-        let bytes = response.bytes().await.map_err(network)?;
-        if bytes.is_empty() || bytes.len() as u64 > LOGO_MAX_BYTES {
-            return Ok(None);
+        // Read in chunks and stop past the limit, whatever the length header said (or didn't).
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(network)? {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() as u64 > LOGO_MAX_BYTES {
+                return Ok(None);
+            }
         }
-        Ok(Some((kind, bytes.to_vec())))
+        Ok((!bytes.is_empty()).then_some((kind, bytes)))
     }
 
     /// Resolves `path` against the API root, refusing anything that would leave it.
