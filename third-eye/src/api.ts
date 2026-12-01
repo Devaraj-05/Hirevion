@@ -4,6 +4,8 @@
  * page's own origin, which proxies `/api/v1/third-eye/*` to the API.
  */
 
+import { type MessageKey, t } from "./i18n";
+
 export interface JoinResponse {
   pairing_id: string;
   livekit_url: string | null;
@@ -39,14 +41,15 @@ export function brandOf(joined: Pick<JoinResponse, "brand">): {
   };
 }
 
-const MESSAGES: Record<string, string> = {
-  "token-used": "This QR code was already used. Show a new one on the interview computer.",
-  "token-expired": "This QR code has expired. Show a new one on the interview computer.",
-  "pairing-revoked": "This pairing was cancelled. Scan the new QR code on the interview computer.",
-  "pairing-not-found": "This link isn't valid. Scan the QR code on the interview computer again.",
-  "interview-not-open": "This interview isn't open now.",
-};
-const UNAVAILABLE = "The camera service isn't reachable. Check the Wi-Fi and try again.";
+const KNOWN = new Set([
+  "token-used",
+  "token-expired",
+  "pairing-revoked",
+  "pairing-not-found",
+  "interview-not-open",
+]);
+const message = (code: string): string =>
+  KNOWN.has(code) ? t(`problem.${code}` as MessageKey) : t("problem.unavailable");
 /** Codes after which retrying can't help: the phone needs a new QR code. */
 const FINAL = new Set(["token-used", "token-expired", "pairing-revoked", "pairing-not-found"]);
 
@@ -72,14 +75,14 @@ async function post(path: string, body: unknown, fetcher: typeof fetch): Promise
       cache: "no-store",
     });
   } catch {
-    throw new PairingError("network", UNAVAILABLE, false);
+    throw new PairingError("network", t("problem.unavailable"), false);
   }
   if (answer.ok) {
     return (await answer.json()) as JoinResponse;
   }
   const problem = (await answer.json().catch(() => ({}))) as { code?: string };
   const code = problem.code ?? `http-${answer.status}`;
-  throw new PairingError(code, MESSAGES[code] ?? UNAVAILABLE, FINAL.has(code));
+  throw new PairingError(code, message(code), FINAL.has(code));
 }
 
 export function redeem(

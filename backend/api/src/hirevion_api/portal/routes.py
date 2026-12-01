@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, Query, Request, Response
 
 from hirevion_api.auth.schemas import ForgotPasswordRequest, LoginRequest, TokenPasswordRequest
 from hirevion_api.brand_schema import candidate_brand
@@ -396,13 +396,16 @@ async def download_portal_report(
 
 
 @router.get("/portal/notices")
-async def get_portal_notices() -> NoticesResponse:
-    """PRD §83: the ten kinds of data an interview may collect, and the six policies."""
+async def get_portal_notices(
+    locale: Annotated[str | None, Query(max_length=10, description="en-IN or en-US.")] = None,
+) -> NoticesResponse:
+    """PRD §83: the ten kinds of data an interview may collect, and the six policies, in the
+    asked language where it has its own text (PRD §102)."""
     return NoticesResponse(
         disclosures=list(notices.DISCLOSURES),
         policies=[
             PolicyItem(key=policy.key, title=policy.title, body=policy.body)
-            for policy in notices.current_policies()
+            for policy in notices.current_policies(locale or "en-IN")
         ],
     )
 

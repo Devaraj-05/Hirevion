@@ -144,7 +144,7 @@ async def record_consent(
                 "unknown-purpose", f"Unknown purpose: {answer.purpose[:40]}", field="items"
             )
         given[answer.purpose] = answer.accepted
-    notice = notice_items(interview.policy)
+    notice = notice_items(interview.policy, interview.locale)
     missing = [item.purpose for item in notice if item.required and not given.get(item.purpose)]
     row = Consent(
         organization_id=interview.organization_id,

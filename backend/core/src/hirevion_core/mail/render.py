@@ -8,6 +8,9 @@ from typing import Literal
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
+from hirevion_core.locales import DEFAULT_LOCALE as SHIPPED_DEFAULT
+from hirevion_core.locales import LOCALES as SHIPPED_LOCALES
+
 MailTemplate = Literal[
     "reset_password",
     "password_changed",
@@ -35,8 +38,8 @@ MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "candidate_request_received",
 )
 
-LOCALES = ("en-IN", "en-US")
-DEFAULT_LOCALE = "en-IN"
+LOCALES = SHIPPED_LOCALES
+DEFAULT_LOCALE = SHIPPED_DEFAULT
 
 
 @dataclass(frozen=True, slots=True)

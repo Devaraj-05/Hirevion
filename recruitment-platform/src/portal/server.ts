@@ -78,8 +78,9 @@ export async function getPortalRequests(): Promise<PortalRequest[] | null> {
   return portalGet<PortalRequest[]>("/portal/requests", await sessionCookie());
 }
 
-export async function getNotices(): Promise<Notices | null> {
-  return portalGet<Notices>("/portal/notices", undefined);
+export async function getNotices(locale?: string): Promise<Notices | null> {
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+  return portalGet<Notices>(`/portal/notices${query}`, undefined);
 }
 
 export async function getDownloads(): Promise<Downloads | null> {

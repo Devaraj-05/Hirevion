@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { captureOptions, type Facing, needsTurning, nextFacing } from "./camera";
 import { cameraHelp, detectBrowser } from "./guidance";
+import { type MessageKey, t } from "./i18n";
 import { browserDeps } from "./livekit";
 import { type LockResult, lockLandscape, turnAdvice } from "./orientation";
 import { EyeSession, type EyeState } from "./session";
@@ -29,14 +30,14 @@ import { readToken, recallDevice, rememberDevice, wantsAutoStart } from "./token
 type Phase = "pairing" | "ready" | "camera" | "streaming" | "denied" | "error";
 
 const STATS_INTERVAL_MS = 2_000;
-const STATE_TEXT: Record<EyeState, string> = {
-  idle: "Not started",
-  starting: "Starting the camera…",
-  live: "Live. The interview can see this camera.",
-  paused: "Paused. Unlock the phone and keep this page open.",
-  reconnecting: "Reconnecting…",
-  failed: "Stopped",
-  ended: "Ended: this pairing was cancelled",
+const STATE_TEXT: Record<EyeState, MessageKey> = {
+  idle: "state.idle",
+  starting: "state.starting",
+  live: "state.live",
+  paused: "state.paused",
+  reconnecting: "state.reconnecting",
+  failed: "state.failed",
+  ended: "state.ended",
 };
 
 // Read once, before the fragment is removed from the address bar (and the history).
@@ -84,13 +85,7 @@ export function App() {
       ? redeem(pairingToken, navigator.userAgent)
       : device
         ? rejoin(device)
-        : Promise.reject(
-            new PairingError(
-              "no-token",
-              "This link has no pairing code. Scan the QR code on the interview computer.",
-              true,
-            ),
-          );
+        : Promise.reject(new PairingError("no-token", t("pairing.noToken"), true));
     join
       .then((answer) => {
         rememberDevice(storage(), answer.device_token);
@@ -113,7 +108,7 @@ export function App() {
     const credentials = async () => {
       const device = recallDevice(storage());
       if (!device) {
-        throw new PairingError("no-device", "Scan the QR code again.", true);
+        throw new PairingError("no-device", t("pairing.noDevice"), true);
       }
       const answer = await rejoin(device);
       return {
@@ -226,25 +221,25 @@ export function App() {
       <header className="brand">
         <span className="mark">
           <ScanEye size={18} aria-hidden />
-          Hirevion
+          {t("brand.product")}
         </span>
-        <span>Second camera</span>
+        <span>{t("brand.page")}</span>
       </header>
 
       {phase === "pairing" && (
         <div className="waiting" role="status">
           <span className="spinner" aria-hidden />
-          Connecting to your interview…
+          {t("pairing.connecting")}
         </div>
       )}
 
       {phase === "error" && (
         <section className="message danger" role="alert">
-          <strong>This phone couldn't connect</strong>
+          <strong>{t("error.title")}</strong>
           {error}
           {joined && (
             <button type="button" className="button" onClick={() => void start()}>
-              Try again
+              {t("action.retry")}
             </button>
           )}
         </section>
@@ -257,57 +252,51 @@ export function App() {
             style={look.accent ? { borderTop: `3px solid ${look.accent}` } : undefined}
           >
             {look.logo ? <img className="brand-logo" src={look.logo} alt="" /> : null}
-            <h1>Set up your second camera</h1>
+            <h1>{t("placing.title")}</h1>
             <p className="context">
               {joined.interview.company} · {joined.interview.job_title}
             </p>
           </div>
           <section className="card" aria-labelledby="placement">
-            <h2 id="placement">Place this phone</h2>
+            <h2 id="placement">{t("placing.where")}</h2>
             <figure className="placement" aria-hidden="true">
               <div className="view" />
               <div className="desk" />
-              <div className="laptop">Laptop</div>
-              <div className="you">You</div>
-              <div className="phone">Phone</div>
-              <figcaption>Seen from above</figcaption>
+              <div className="laptop">{t("placing.laptop")}</div>
+              <div className="you">{t("placing.you")}</div>
+              <div className="phone">{t("placing.phone")}</div>
+              <figcaption>{t("placing.above")}</figcaption>
             </figure>
             <ol className="steps">
               <li>
                 <span className="icon">
                   <MonitorSmartphone size={18} aria-hidden />
                 </span>
-                <span>
-                  On your left or right, about {joined.placement.distance_m} m away and a little
-                  behind you.
-                </span>
+                <span>{t("placing.side", { distance: joined.placement.distance_m })}</span>
               </li>
               <li>
                 <span className="icon">
                   <RotateCw size={18} aria-hidden />
                 </span>
-                <span>Sideways (landscape), standing at about head height.</span>
+                <span>{t("placing.landscape")}</span>
               </li>
               <li>
                 <span className="icon">
                   <ScanEye size={18} aria-hidden />
                 </span>
-                <span>
-                  Seeing all of you and your whole laptop, keyboard included. The interview computer
-                  shows you the picture.
-                </span>
+                <span>{t("placing.view")}</span>
               </li>
               <li>
                 <span className="icon">
                   <Lightbulb size={18} aria-hidden />
                 </span>
-                <span>In a well-lit spot, with no bright window behind you.</span>
+                <span>{t("placing.light")}</span>
               </li>
               <li>
                 <span className="icon">
                   <BatteryCharging size={18} aria-hidden />
                 </span>
-                <span>Plugged in and steady, with this page open until the interview ends.</span>
+                <span>{t("placing.power")}</span>
               </li>
             </ol>
           </section>
@@ -316,12 +305,12 @@ export function App() {
 
       {phase === "denied" && (
         <section className="message danger" role="alert" aria-labelledby="denied">
-          <strong id="denied">The camera is blocked</strong>
+          <strong id="denied">{t("denied.title")}</strong>
           {cameraHelp(browser, "denied").map((line) => (
             <span key={line}>{line}</span>
           ))}
           <button type="button" className="button" onClick={() => void start()}>
-            Try again
+            {t("action.retry")}
           </button>
         </section>
       )}
@@ -342,36 +331,28 @@ export function App() {
             onClick={() => void start()}
           >
             <Camera size={18} aria-hidden />
-            {phase === "camera" ? "Starting the camera…" : "Start camera"}
+            {phase === "camera" ? t("camera.starting") : t("camera.start")}
           </button>
         </div>
       )}
 
       {phase === "streaming" && (
         <div className="hero">
-          <h1>{state === "live" ? "You're on camera" : "Second camera"}</h1>
-          <p>Leave this phone where it is, with this page open, until the interview ends.</p>
+          <h1>{state === "live" ? t("streaming.live") : t("streaming.title")}</h1>
+          <p>{t("streaming.leave")}</p>
         </div>
       )}
 
       {phase === "streaming" && upright && (
         <section className="message warning">
-          <strong role="alert">
-            Turn this phone sideways (landscape). Standing upright, it can't fit you and your whole
-            laptop in the picture.
-          </strong>
+          <strong role="alert">{t("turn.warning")}</strong>
           {advice.button && (
             <button type="button" className="button" onClick={() => void turnToLandscape()}>
               <RotateCw size={18} aria-hidden />
-              Turn to landscape
+              {t("turn.button")}
             </button>
           )}
-          {advice.rotationHint && (
-            <span>
-              If the picture stays upright with the phone sideways, switch rotation lock off
-              (auto-rotate on) in the phone's quick settings.
-            </span>
-          )}
+          {advice.rotationHint && <span>{t("turn.rotationLock")}</span>}
         </section>
       )}
 
@@ -399,7 +380,7 @@ export function App() {
       {phase === "streaming" && (
         <section className="card">
           <p className="status" role="status" data-state={state}>
-            {STATE_TEXT[state]}
+            {t(STATE_TEXT[state])}
           </p>
           <button
             type="button"
@@ -408,7 +389,7 @@ export function App() {
             onClick={() => void switchCamera()}
           >
             <SwitchCamera size={18} aria-hidden />
-            {facing === "environment" ? "Use the front camera" : "Use the back camera"}
+            {facing === "environment" ? t("camera.front") : t("camera.back")}
           </button>
           {error && (
             <p className="message danger" role="alert">
@@ -416,17 +397,19 @@ export function App() {
             </p>
           )}
           <details>
-            <summary>Connection details</summary>
+            <summary>{t("details.title")}</summary>
             <dl>
               {pairedIn !== null && (
                 <>
-                  <dt>Paired in</dt>
-                  <dd data-testid="paired-in">{pairedIn.toFixed(1)} s</dd>
+                  <dt>{t("details.paired")}</dt>
+                  <dd data-testid="paired-in">
+                    {t("details.seconds", { value: pairedIn.toFixed(1) })}
+                  </dd>
                 </>
               )}
               {video && (
                 <>
-                  <dt>Video</dt>
+                  <dt>{t("details.video")}</dt>
                   <dd>{video}</dd>
                 </>
               )}

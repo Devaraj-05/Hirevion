@@ -14,6 +14,8 @@ export interface Browser {
   supported: boolean;
 }
 
+import { t } from "./i18n";
+
 const IOS = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/;
 
 export function detectBrowser(userAgent: string): Browser {
@@ -37,40 +39,25 @@ export type PermissionState = "prompt" | "denied";
 export function cameraHelp(browser: Browser, state: PermissionState): string[] {
   const lines: string[] = [];
   if (!browser.supported) {
-    lines.push(
-      "This iPhone runs an iOS version before 16.4, which can't keep the camera running. Update iOS, or use another phone.",
-    );
+    lines.push(t("help.oldIos"));
   }
   if (state === "prompt") {
-    lines.push(
-      "Your phone will ask to use the camera. Tap Allow: the camera's picture goes only to this interview.",
-    );
+    lines.push(t("help.prompt"));
     if (browser.kind === "ios-other") {
-      lines.push("If nothing happens, open this link in Safari instead.");
+      lines.push(t("help.openInSafari"));
     }
     return lines;
   }
   switch (browser.kind) {
     case "ios-safari":
     case "ios-other":
-      lines.push(
-        "Tap the aA button in the address bar, then Website Settings, and set Camera to Allow.",
-        "If Camera isn't listed, open Settings > Safari > Camera and choose Ask or Allow.",
-        "Then reload this page.",
-      );
+      lines.push(t("help.iosSettings"), t("help.iosSafariSettings"), t("help.reload"));
       break;
     case "android-chrome":
-      lines.push(
-        "Tap the lock icon next to the address, then Permissions, and turn Camera on.",
-        "If it stays off, open Settings > Apps > Chrome > Permissions > Camera and allow it.",
-        "Then reload this page.",
-      );
+      lines.push(t("help.androidLock"), t("help.androidSettings"), t("help.reload"));
       break;
     default:
-      lines.push(
-        "Allow this page to use the camera in your browser's site settings, then reload it.",
-        "On iPhone, Safari works best; on Android, Chrome.",
-      );
+      lines.push(t("help.otherSettings"), t("help.otherBrowsers"));
   }
   return lines;
 }

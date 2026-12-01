@@ -13,6 +13,7 @@ from functools import cache
 from pathlib import Path
 
 from hirevion_core.interview_session.briefing import CONSENT_PURPOSES
+from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 
 log = logging.getLogger(__name__)
 
@@ -58,11 +59,11 @@ def _parse(key: str, text: str) -> Policy:
 
 
 @cache
-def current_policies() -> tuple[Policy, ...]:
-    """The policies this process serves: read once, as they only change with a deployment. A
-    missing folder is logged, since §83 then goes unmet."""
+def current_policies(locale: str = DEFAULT_LOCALE) -> tuple[Policy, ...]:
+    """The policies this process serves in `locale`: read once per language, as they only change
+    with a deployment. A missing folder is logged, since §83 then goes unmet."""
     directory = policies_dir()
-    policies = tuple(load_policies(directory))
+    policies = tuple(load_policies(directory, resolve_locale(locale)))
     if len(policies) < len(POLICY_KEYS):
         log.error(
             "The candidate portal serves %d of %d policies from %s; set HV_POLICIES_DIR",
@@ -73,13 +74,15 @@ def current_policies() -> tuple[Policy, ...]:
     return policies
 
 
-def load_policies(directory: Path | None) -> list[Policy]:
-    """The six policies that exist under `directory`, in §83's order."""
+def load_policies(directory: Path | None, locale: str | None = None) -> list[Policy]:
+    """The six policies that exist under `directory`, in §83's order. A language's own text
+    (`<locale>/<key>.md`, PRD §102) is used where it exists, else the shared one."""
     if directory is None or not directory.is_dir():
         return []
     policies: list[Policy] = []
     for key in POLICY_KEYS:
-        path = directory / f"{key}.md"
+        own = directory / locale / f"{key}.md" if locale in LOCALES else None
+        path = own if own is not None and own.is_file() else directory / f"{key}.md"
         if path.is_file():
             policies.append(_parse(key, path.read_text(encoding="utf-8")))
     return policies

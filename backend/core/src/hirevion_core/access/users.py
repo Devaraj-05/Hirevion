@@ -30,6 +30,7 @@ from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.identity.sessions import revoke_all_sessions
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.tokens import issue_token, revoke_tokens
+from hirevion_core.locales import LOCALES as SHIPPED_LOCALES
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.models import (
     Organization,
@@ -42,7 +43,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.models.user import ACCESS_SCOPES
 
-LOCALES = ("en-IN", "en-US")
+LOCALES = SHIPPED_LOCALES
 NAME_MAX = 200
 
 

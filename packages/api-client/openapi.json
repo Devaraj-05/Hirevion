@@ -32381,8 +32381,29 @@
     },
     "/api/v1/portal/notices": {
       "get": {
-        "description": "PRD §83: the ten kinds of data an interview may collect, and the six policies.",
+        "description": "PRD §83: the ten kinds of data an interview may collect, and the six policies, in the\nasked language where it has its own text (PRD §102).",
         "operationId": "get_portal_notices",
+        "parameters": [
+          {
+            "description": "en-IN or en-US.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "en-IN or en-US.",
+              "title": "Locale"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

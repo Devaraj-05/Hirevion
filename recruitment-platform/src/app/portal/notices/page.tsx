@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { isDisclosure } from "@/portal/disclosures";
 import { Markdown } from "@/portal/markdown";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
@@ -10,7 +10,8 @@ export const generateMetadata = portalMetadata("notices");
  * invitation links here before the candidate has a password. */
 export default async function PortalNoticesPage() {
   const t = await getTranslations("portal.noticesPage");
-  const [notices, session] = await Promise.all([getNotices(), getPortalSession()]);
+  // The policies in the reader's language where it has its own text (PRD §102).
+  const [notices, session] = await Promise.all([getNotices(await getLocale()), getPortalSession()]);
   return (
     <>
       <PortalHeading page="notices" intro={t("intro")} />

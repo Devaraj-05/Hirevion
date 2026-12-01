@@ -3298,7 +3298,8 @@ export interface paths {
         };
         /**
          * Get Portal Notices
-         * @description PRD §83: the ten kinds of data an interview may collect, and the six policies.
+         * @description PRD §83: the ten kinds of data an interview may collect, and the six policies, in the
+         *     asked language where it has its own text (PRD §102).
          */
         get: operations["get_portal_notices"];
         put?: never;
@@ -19435,7 +19436,10 @@ export interface operations {
     };
     get_portal_notices: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description en-IN or en-US. */
+                locale?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

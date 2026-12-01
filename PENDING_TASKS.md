@@ -256,7 +256,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - Exit: a reused token is refused; revoking kicks the old device; a locked phone is flagged within 10 s.
 - [ ] **D4 SP-19 Enterprise identity** (includes TOTP MFA, moved from SP-02). Depends on: SP-02. See MASTER §14 SP-19.
   - Exit: Keycloak logins work; SCIM compliance passes; SAML signature wrapping is refused.
-- [ ] **D5 SP-22 Administration and governance.** Depends on: A5, C5. See MASTER §14 SP-22.
+- [x] **D5 SP-22 Administration and governance.** Done 2026-12-01 (D5-1 to D5-4d, ADR-0056 to ADR-0062). Depends on: A5, C5. See MASTER §14 SP-22.
   - [x] D5-1 (owner, 2026-11-26; ADR-0056): retention per PRD §84 class (organisation-set, audited; audit logs kept at least a year and never pruned), the sweep every 6 hours (holds respected, each deletion audited), legal holds on a candidate or an interview, a data-subject export walked from the schema (secrets left out, files listed), and erasure under a step-up (refused under a hold); Administration → Retention and the request actions. Done 2026-12-01.
   - [x] D5-2 (ADR-0057): the proctoring policy editor (presets shown, each event's weight over the defaults, escalation/gaze/nudges through the API, the accommodations candidates may ask for) and the app rules an organisation adds on top of the platform's, never by name alone; the platform's app category catalogue and inherited rules, written only in the platform tenant (row-level security). Done 2026-12-01.
   - [x] D5-3 (ADR-0058): AI configuration (profile and models per route by name, prompt versions used per purpose, the budget warning share, audited; screening thresholds already the organisation's own), usage against quotas, and quotas the platform sets per organisation (both audit chains); the platform's AI view. Quota enforcement in the AI router left for later. Done 2026-12-01.
@@ -264,7 +264,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] D5-4b-1 (ADR-0060): branding settings (name, accent at 4.5:1, logo from its bytes), the public logo by hash, emails and the recruiter shell. Done 2026-12-01.
   - [x] D5-4b-2 (ADR-0060): branding on the candidate portal, the desktop interview app (logo fetched natively, shown as a `data:` image) and the third-eye page. Done 2026-12-01.
   - [x] D5-4c (ADR-0061): platform health (counts only) and the deployment's security settings (read-only, like Platform → AI). Done 2026-12-01.
-  - [ ] D5-4d: localisation packs (§102: UI strings, email templates, interview instructions, policy text; en-IN and en-US first).
+  - [x] D5-4d (ADR-0062): localisation packs (UI strings in every app, email templates, interview instructions and the notice, policy text per language; a completeness test). Done 2026-12-01.
   - Exit: retention respects holds; the DSR bundle is complete; every change is audited.
 - [ ] **D6 SP-20 ATS integrations and public API.** Depends on: A5 (the outbound webhook adapter was skipped with A4). See MASTER §14 SP-20.
   - Exit: as in MASTER §14 SP-20.

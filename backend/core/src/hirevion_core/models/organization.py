@@ -5,9 +5,10 @@ from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TimestampMixin
+from hirevion_core.locales import LOCALES
 
 ORGANIZATION_STATUSES = ("active", "suspended")
-ORGANIZATION_LOCALES = ("en-IN", "en-US")
+ORGANIZATION_LOCALES = LOCALES
 
 
 class Organization(IdMixin, TimestampMixin, Base):

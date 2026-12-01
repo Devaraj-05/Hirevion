@@ -8,7 +8,9 @@ consent given to older wording is refused (`notice-outdated`).
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from importlib import resources
 from typing import Any, Literal
 
 from sqlalchemy import select
@@ -17,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
+from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 from hirevion_core.models import (
     Accommodation,
     Interview,
@@ -66,33 +69,27 @@ ACCOMMODATION_KINDS = (
     "third_eye_waiver",
 )
 EXTENDED_TIME_FACTOR = 1.5
-# PRD §30's instructions, used until the organisation writes its own.
-DEFAULT_INSTRUCTIONS = (
-    "Find a quiet, well-lit room and close unnecessary applications.",
-    "Keep your camera and microphone on, and your face visible, throughout.",
-    "Keep the interview application in focus and in full screen.",
-    "Don't use other applications, devices, notes or other people's help.",
-    "If the interview uses a phone as a third camera, follow its placement guide.",
-    "Speak your answers aloud; you can ask the interviewer to repeat a question.",
-)
-NOTICE_TEXT = {
-    "camera": "Your camera is on throughout the interview, to confirm it's you and that you're "
-    "working alone.",
-    "microphone": "Your microphone is on throughout, so you can answer aloud and so background "
-    "voices can be noticed.",
-    "screen": "Your screen is captured while the interview runs.",
-    "audio": "The interview's audio is recorded.",
-    "video": "Your camera video is recorded.",
-    "third_eye": "A phone you pair shows your desk and screen from the side, and its video is "
-    "recorded.",
-    "transcript": "Everything said in the interview, by you and the AI, is transcribed and kept "
-    "with the interview.",
-    "coding_activity": "Your code, runs and submissions in the editor are recorded.",
-    "system_telemetry": "The app checks your system while it runs: focus, displays, and "
-    "applications that aren't allowed. It never records keystrokes.",
-    "proctoring_events": "Events that may break the interview's rules are recorded for the "
-    "recruiting team to review; none of them decides anything on its own.",
-}
+
+
+# PRD §30's instructions (used until the organisation writes its own) and the notice's wording,
+# one pack per language in `packs/` (PRD §102; ADR-0062), chosen by the interview's language.
+def _pack(locale: str) -> dict[str, Any]:
+    text = resources.files(__package__).joinpath("packs", f"{locale}.json").read_text("utf-8")
+    loaded: dict[str, Any] = json.loads(text)
+    return loaded
+
+
+PACKS: dict[str, dict[str, Any]] = {locale: _pack(locale) for locale in LOCALES}
+DEFAULT_INSTRUCTIONS: tuple[str, ...] = tuple(PACKS[DEFAULT_LOCALE]["instructions"])
+NOTICE_TEXT: dict[str, str] = dict(PACKS[DEFAULT_LOCALE]["notices"])
+
+
+def instructions_for(locale: str) -> list[str]:
+    return list(PACKS[resolve_locale(locale)]["instructions"])
+
+
+def notice_text(purpose: str, locale: str) -> str:
+    return str(PACKS[resolve_locale(locale)]["notices"][purpose])
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +178,7 @@ def duration_minutes(interview: Interview) -> float:
     return interview.duration_minutes * factor
 
 
-def notice_items(policy: dict[str, Any]) -> list[NoticeItem]:
+def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[NoticeItem]:
     """The purposes this interview's policy collects, each required when the policy needs it."""
     recording = policy.get("recording") or {}
     level = str(policy.get("proctoring_level") or "standard")
@@ -207,7 +204,7 @@ def notice_items(policy: dict[str, Any]) -> list[NoticeItem]:
     if proctored:
         wanted.append(("system_telemetry", True))
         wanted.append(("proctoring_events", True))
-    return [NoticeItem(p, NOTICE_TEXT[p], required) for p, required in wanted]
+    return [NoticeItem(p, notice_text(p, locale), required) for p, required in wanted]
 
 
 async def briefing(session: AsyncSession, interview: Interview) -> Briefing:
@@ -218,7 +215,7 @@ async def briefing(session: AsyncSession, interview: Interview) -> Briefing:
     )
     instructions = [
         str(line) for line in (settings or {}).get("instructions") or [] if str(line).strip()
-    ] or list(DEFAULT_INSTRUCTIONS)
+    ] or instructions_for(interview.locale)
     support = await session.scalar(
         select(Organization.support_email).where(Organization.id == interview.organization_id)
     )
@@ -234,7 +231,7 @@ async def briefing(session: AsyncSession, interview: Interview) -> Briefing:
         instructions=instructions,
         mandatory_checks=mandatory_checks(policy),
         notice_version=NOTICE_VERSION,
-        notice=notice_items(policy),
+        notice=notice_items(policy, interview.locale),
         requested=requested,
         approved=sorted(accommodations(policy)),
         answer_mode=answer_mode(policy),

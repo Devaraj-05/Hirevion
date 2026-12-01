@@ -1,0 +1,22 @@
+{
+  "instructions": [
+    "Find a quiet, well-lit room and close unnecessary applications.",
+    "Keep your camera and microphone on, and your face visible, throughout.",
+    "Keep the interview application in focus and in full screen.",
+    "Don't use other applications, devices, notes or other people's help.",
+    "If the interview uses a phone as a third camera, follow its placement guide.",
+    "Speak your answers aloud; you can ask the interviewer to repeat a question."
+  ],
+  "notices": {
+    "camera": "Your camera is on throughout the interview, to confirm it's you and that you're working alone.",
+    "microphone": "Your microphone is on throughout, so you can answer aloud and so background voices can be noticed.",
+    "screen": "Your screen is captured while the interview runs.",
+    "audio": "The interview's audio is recorded.",
+    "video": "Your camera video is recorded.",
+    "third_eye": "A phone you pair shows your desk and screen from the side, and its video is recorded.",
+    "transcript": "Everything said in the interview, by you and the AI, is transcribed and kept with the interview.",
+    "coding_activity": "Your code, runs and submissions in the editor are recorded.",
+    "system_telemetry": "The app checks your system while it runs: focus, displays, and applications that aren't allowed. It never records keystrokes.",
+    "proctoring_events": "Events that may break the interview's rules are recorded for the recruiting team to review; none of them decides anything on its own."
+  }
+}
