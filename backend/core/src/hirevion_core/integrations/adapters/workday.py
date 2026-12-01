@@ -27,7 +27,7 @@ from hirevion_core.integrations.adapters.common import (
     segment,
     text,
 )
-from hirevion_core.integrations.adapters.http import HttpClient
+from hirevion_core.integrations.adapters.http import AuthRefused, HttpClient
 from hirevion_core.integrations.model import (
     AdapterError,
     ExternalCandidate,
@@ -49,7 +49,12 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     base = required(config, "base_url", "the Workday host (https://…)")
     check_shape(base, allow_private=True)
     tenant = required(config, "tenant", "the Workday tenant name")
-    paths = {**DEFAULT_PATHS, **(config.get("paths") or {})}
+    renamed = config.get("paths") or {}
+    if not isinstance(renamed, dict):
+        raise AdapterError("paths is an object of resource names")
+    paths = {**DEFAULT_PATHS, **renamed}
+    if paths["application_filter"] in ("limit", "offset"):
+        raise AdapterError("application_filter can't be limit or offset")
     if (
         not NAME.fullmatch(tenant)
         or any(not isinstance(v, str) or not NAME.fullmatch(v) for v in paths.values())
@@ -96,14 +101,23 @@ class WorkdayAdapter:
             self._token = token
         return {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
 
-    async def _list(self, resource: str, **params: object) -> list[dict[str, Any]]:
+    async def _get(self, path: str) -> Any:
+        """A GET with the run's token; a refused token is renewed once (a long run outlives it)."""
+        try:
+            return await self._http.get_json(path, await self._headers())
+        except AuthRefused:
+            self._token = None
+            return await self._http.get_json(path, await self._headers())
+
+    async def _list(
+        self, resource: str, params: dict[str, object] | None = None
+    ) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         offset = 0
         for page in range(1_000_000):
             guard_pages(page, resource)
-            answer = await self._http.get_json(
-                query(f"{self._api}/{resource}", limit=PAGE, offset=offset, **params),
-                await self._headers(),
+            answer = await self._get(
+                query(f"{self._api}/{resource}", **(params or {}), limit=PAGE, offset=offset)
             )
             data = answer.get("data") if isinstance(answer, dict) else None
             if not isinstance(data, list):
@@ -123,13 +137,14 @@ class WorkdayAdapter:
             if not external_id or not title:
                 continue
             status = (_ref(item.get("status")) or "").lower()
+            ended = any(word in status for word in ("closed", "filled", "frozen", "cancel"))
             jobs.append(
                 ExternalJob(
                     external_id=external_id,
                     title=title,
                     location=_ref(item.get("primaryLocation")),
                     description=text(item.get("jobDescription")),
-                    state="closed" if status in ("closed", "filled", "frozen") else "open",
+                    state="closed" if ended else "open",
                 )
             )
         return jobs
@@ -138,7 +153,7 @@ class WorkdayAdapter:
         paths = self._config["paths"]
         found: list[ExternalCandidate] = []
         rows = await self._list(
-            paths["applications"], **{paths["application_filter"]: job.external_id}
+            paths["applications"], {paths["application_filter"]: job.external_id}
         )
         for item in rows:
             application = text(item.get("id"))

@@ -45,7 +45,11 @@ def workday(request: httpx.Request) -> httpx.Response:
                 "status": {"descriptor": "Open"},
             }
             return httpx.Response(200, json={"total": 2, "data": [open_one]})
-        frozen = {"id": "R-2", "descriptor": "Old role", "status": {"descriptor": "Frozen"}}
+        frozen = {
+            "id": "R-2",
+            "descriptor": "Old role",
+            "status": {"descriptor": "Closed - Filled"},
+        }
         return httpx.Response(200, json={"total": 2, "data": [frozen]})
     if path == f"{API}/jobApplications":
         assert q["jobRequisition"] == "R-1"
@@ -131,10 +135,18 @@ def icims(request: httpx.Request) -> httpx.Response:
         assert {"name": "applicantworkflow.job.id", "value": ["11"], "operator": "="} in body[
             "filters"
         ]
-        return httpx.Response(200, json={"searchResults": [{"id": 501}]})
+        return httpx.Response(200, json={"searchResults": [{"id": 501}, {"id": 502}]})
     if path == f"{prefix}/applicantworkflows/501":
         return httpx.Response(
             200, json={"associatedprofile": {"id": 7001}, "status": {"value": "New"}}
+        )
+    if path == f"{prefix}/applicantworkflows/502":
+        return httpx.Response(
+            200,
+            json={
+                "associatedprofile": {"id": 7002},
+                "status": {"value": "Rejected - Not Qualified"},
+            },
         )
     if path == f"{prefix}/people/7001":
         return httpx.Response(
@@ -182,3 +194,52 @@ async def test_icims_reads_a_jobs_applicant_workflows_and_people() -> None:
 def test_icims_customer_id_is_numeric() -> None:
     with pytest.raises(AdapterError):
         validate("icims", {"customer_id": "../admin"})
+
+
+async def test_icims_settings_survive_being_checked_again() -> None:
+    """The stored settings are checked again at every sync: nothing may change."""
+    once = validate("icims", ICIMS)
+    assert validate("icims", once) == once
+    mock = Mock(icims)
+    adapter = await build_adapter(
+        "icims",
+        once,
+        {"username": "integration", "password": "pw"},
+        allow_private=False,
+        transport=httpx.MockTransport(mock),
+    )
+    assert [j.external_id for j in await adapter.jobs()] == ["11", "12"]
+    assert mock.requests[0].url.path == "/customers/1234/search/jobs"
+
+
+async def test_icims_stops_when_a_search_brings_nothing_new() -> None:
+    def same(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"searchResults": [{"id": i} for i in range(1, 1001)]})
+
+    adapter = await ic(Mock(same))
+    ids = await adapter._search("jobs", [])
+    assert len(ids) == 1000
+
+
+async def test_workday_signs_in_again_when_its_token_expires() -> None:
+    tokens = iter(["old", "new"])
+    calls: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": next(tokens)})
+        calls.append(request.headers["authorization"])
+        if request.headers["authorization"] == "Bearer old":
+            return httpx.Response(401)
+        return httpx.Response(200, json={"total": 0, "data": []})
+
+    adapter = await wd(Mock(answer))
+    assert await adapter.jobs() == []
+    assert calls == ["Bearer old", "Bearer new"]
+
+
+def test_workday_paths_of_the_wrong_shape_are_refused() -> None:
+    with pytest.raises(AdapterError):
+        validate("workday", {**WORKDAY, "paths": ["x"]})
+    with pytest.raises(AdapterError):
+        validate("workday", {**WORKDAY, "paths": {"application_filter": "offset"}})

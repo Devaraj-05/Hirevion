@@ -40,16 +40,17 @@
   - **Renaming:** tenants rename and extend these, so every resource and field name can be renamed (letters, digits and `_` only).
   - **Results:** not written back until a write endpoint is certified.
 - **Workday** (REST API, `https://{host}/ccx/api/recruiting/v4/{tenant}`):
-  - **Auth:** an API client's refresh token is exchanged once per run at `/ccx/oauth2/{tenant}/token` (HTTP Basic with the client id and secret) for a bearer token.
+  - **Auth:** an API client's refresh token is exchanged at `/ccx/oauth2/{tenant}/token` (HTTP Basic with the client id and secret) for a bearer token. If the token is refused partway through (a long run outlives it), it is renewed once.
   - **Collections:** `{total, data}`, paged with `limit` and `offset`.
-  - **Jobs and candidates:** requisitions (title, primary location, a closed, filled or frozen status) and their applications with the candidate.
+  - **Jobs and candidates:** requisitions (title, primary location; a status mentioning closed, filled, frozen or cancelled marks it closed) and their applications with the candidate. The application filter's name can't be a paging parameter.
   - **Renaming:** the resource names depend on the tenant's REST directory, so they can be renamed (letters, digits and `_`).
   - **Results:** not written back until certified.
 - **iCIMS** (`https://api.icims.com/customers/{customerId}`):
   - **Auth:** HTTP Basic with an integration user.
-  - **Search API:** `POST /search/{profile}` with filters, at most 1,000 ids per call; each next page asks for ids greater than the last.
+  - **Search API:** `POST /search/{profile}` with filters, at most 1,000 ids per call. Each next page asks for ids greater than the last, keeps only new ids, stops when nothing new arrives, and stops at 20,000.
+  - **Settings:** the host and the customer id are kept apart, and the customer path is added per request, so checking the stored settings again at each sync changes nothing.
   - **Jobs:** each read with `fields=jobtitle,joblocation,folder`; a "Closed" folder means closed.
-  - **Candidates:** applicant workflows filtered by job, then each workflow's person. iCIMS has no bulk read, so they are read one by one, with 429s retried.
+  - **Candidates:** applicant workflows filtered by job, then each workflow's person. Rejected, withdrawn and declined workflows are skipped (renameable). iCIMS has no bulk read, so they are read one by one, with 429s retried.
   - **Results:** not written back until certified.
 - **A result an adapter didn't write** (no user named yet) isn't marked as pushed, so it goes out once a user is named.
 - **Rate limits:** an ATS answering 429 is retried after its `Retry-After` (at most 10 s, three times).

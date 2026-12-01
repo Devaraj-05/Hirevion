@@ -22,6 +22,10 @@ RATE_RETRIES = 3
 RATE_WAIT_MAX = 10.0
 
 
+class AuthRefused(AdapterError):
+    """The ATS answered 401 or 403."""
+
+
 class _RateLimited(Exception):
     def __init__(self, wait: float) -> None:
         self.wait = wait
@@ -106,7 +110,7 @@ class HttpClient:
                 if response.status_code == 429:
                     raise _RateLimited(_retry_after(response.headers.get("retry-after")))
                 if response.status_code in (401, 403):
-                    raise AdapterError(
+                    raise AuthRefused(
                         f"{method} {path}: the ATS refused the credentials ({response.status_code})"
                     )
                 if response.status_code >= 400:

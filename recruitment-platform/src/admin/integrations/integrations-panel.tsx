@@ -402,7 +402,12 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             <NativeSelect
               id={`${id}-provider`}
               value={provider}
-              onChange={(e) => setProvider(e.target.value)}
+              onChange={(e) => {
+                setProvider(e.target.value);
+                setExtra("");
+                setRefresh("");
+                setWriteAs("");
+              }}
               options={[
                 { value: "custom_rest", label: t("providers.custom_rest") },
                 { value: "greenhouse", label: t("providers.greenhouse") },
@@ -497,7 +502,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             vendor?.login === "oauth_refresh"
               ? t("clientId")
               : vendor?.login === "user_password"
-                ? t("username")
+                ? t(provider === "successfactors" ? "usernameSf" : "username")
                 : vendor
                   ? t("apiKey")
                   : t("token"),

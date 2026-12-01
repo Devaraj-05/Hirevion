@@ -9,7 +9,8 @@ Documented at https://developer-community.icims.com (Applicant Tracking):
 - `GET /jobs/{id}?fields=jobtitle,joblocation,folder`: the job's title, location and folder
   (a "Closed" folder means closed).
 - `POST /search/applicantworkflows` filtered by `applicantworkflow.job.id`, then
-  `GET /applicantworkflows/{id}` (`associatedprofile.id`, `status`) and
+  `GET /applicantworkflows/{id}` (`associatedprofile.id`, and `status`: rejected, withdrawn or
+  declined ones are skipped, renameable as `skip_statuses`) and
   `GET /people/{id}?fields=firstname,lastname,email,phones`.
 iCIMS has no bulk read for these, so a job's applicants are read one by one (429s are retried
 after their wait). Results aren't written back until certified.
@@ -43,6 +44,7 @@ PROVIDER = "icims"
 SECRETS = ("username", "password")
 DEFAULT_BASE = "https://api.icims.com"
 SEARCH_PAGE = 1000
+MAX_IDS = 20_000  # the same cap as other listings (ADR-0065)
 
 
 def validate_config(config: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +53,15 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
         raise AdapterError("customer_id is iCIMS's numeric customer id")
     base = text(config.get("base_url")) or DEFAULT_BASE
     check_shape(base, allow_private=True)
-    return {"base_url": f"{base.rstrip('/')}/customers/{customer}", "customer_id": customer}
+    skip = config.get("skip_statuses", ["rejected", "withdrawn", "declined"])
+    if not isinstance(skip, list) or not all(isinstance(v, str) for v in skip):
+        raise AdapterError("skip_statuses is a list of strings")
+    # The host only: the customer path is added per request, so checking again changes nothing.
+    return {
+        "base_url": base.rstrip("/"),
+        "customer_id": customer,
+        "skip_statuses": [v.lower() for v in skip],
+    }
 
 
 def _value(field: Any) -> str | None:
@@ -75,6 +85,7 @@ class IcimsAdapter:
             "Accept": "application/json",
         }
         self._http = http
+        self._prefix = f"/customers/{self._config['customer_id']}"
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -86,7 +97,7 @@ class IcimsAdapter:
         for page in range(1_000_000):
             guard_pages(page, profile)
             answer = await self._http.post_json(
-                f"/search/{profile}",
+                f"{self._prefix}/search/{profile}",
                 {
                     "filters": [
                         *filters,
@@ -104,21 +115,28 @@ class IcimsAdapter:
             if not isinstance(results, list):
                 raise AdapterError(f"POST /search/{profile}: expected searchResults")
             found = sorted(
-                int(r["id"])
-                for r in results
-                if isinstance(r, dict) and digits(str(r.get("id", "")))
+                {
+                    int(r["id"])
+                    for r in results
+                    if isinstance(r, dict) and digits(str(r.get("id", "")))
+                }
             )
-            ids.extend(str(i) for i in found)
-            if len(results) < SEARCH_PAGE or not found:
+            new = [i for i in found if i > last]
+            ids.extend(str(i) for i in new)
+            if len(ids) > MAX_IDS:
+                raise AdapterError(f"/search/{profile}: more than {MAX_IDS} results; stopping")
+            if len(results) < SEARCH_PAGE or not new:
                 return ids
-            last = found[-1]
+            last = new[-1]
         return ids
 
     async def jobs(self) -> list[ExternalJob]:
         jobs: list[ExternalJob] = []
         for job_id in await self._search("jobs", []):
             job = await self._http.get_json(
-                query(f"/jobs/{segment(job_id)}", fields="jobtitle,joblocation,folder"),
+                query(
+                    f"{self._prefix}/jobs/{segment(job_id)}", fields="jobtitle,joblocation,folder"
+                ),
                 self._headers,
             )
             if not isinstance(job, dict):
@@ -147,14 +165,22 @@ class IcimsAdapter:
         found: list[ExternalCandidate] = []
         for workflow_id in workflows:
             workflow = await self._http.get_json(
-                f"/applicantworkflows/{segment(workflow_id)}", self._headers
+                f"{self._prefix}/applicantworkflows/{segment(workflow_id)}", self._headers
             )
-            profile = workflow.get("associatedprofile") if isinstance(workflow, dict) else None
+            if not isinstance(workflow, dict):
+                continue
+            status = (_value(workflow.get("status")) or "").lower()
+            if any(word in status for word in self._config["skip_statuses"]):
+                continue
+            profile = workflow.get("associatedprofile")
             person_id = text(profile.get("id")) if isinstance(profile, dict) else None
             if not person_id:
                 continue
             person = await self._http.get_json(
-                query(f"/people/{segment(person_id)}", fields="firstname,lastname,email,phones"),
+                query(
+                    f"{self._prefix}/people/{segment(person_id)}",
+                    fields="firstname,lastname,email,phones",
+                ),
                 self._headers,
             )
             if not isinstance(person, dict):

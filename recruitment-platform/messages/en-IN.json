@@ -1404,7 +1404,7 @@
       "baseUrlOptional": "API base URL (leave empty for the vendor's own)",
       "writeAs": "Write results as (the ATS user id; leave empty not to write back)",
       "apiKey": "API key",
-      "username": "API user (SuccessFactors: user@companyId)",
+      "username": "Integration user name",
       "password": "Password",
       "writeBack": "Write results back as comments on the application",
       "clientId": "API client id",
@@ -1413,7 +1413,8 @@
       "extra": {
         "tenant": "Workday tenant name",
         "customer_id": "iCIMS customer id"
-      }
+      },
+      "usernameSf": "API user (user@companyId)"
     }
   },
   "platform": {
