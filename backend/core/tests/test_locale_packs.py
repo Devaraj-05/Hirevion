@@ -4,6 +4,7 @@ without a failing test."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 from hirevion_core.candidate_portal.notices import POLICY_KEYS, load_policies
 from hirevion_core.interview_session.briefing import (
     CONSENT_PURPOSES,
+    NOTICE_VERSION,
     PACKS,
     instructions_for,
     notice_text,
@@ -94,3 +96,14 @@ def test_shipped_policy_folders_are_shipped_languages() -> None:
     for folder in (p for p in policies.iterdir() if p.is_dir()):
         assert folder.name in LOCALES, folder
         assert {p.stem for p in folder.glob("*.md")} <= set(POLICY_KEYS), folder
+
+
+# The notices' text in every language, by the version consents are given to. Editing a notice
+# fails here until NOTICE_VERSION changes (so older consents are asked again) and the pin with it.
+NOTICE_PINS = {"2026-10-09": "d10ffdb3d570a8b3053a3c284a03c793c0caa256d6638958f955ab1003055481"}
+
+
+def test_a_notice_change_in_any_language_needs_a_new_notice_version() -> None:
+    notices = {locale: pack["notices"] for locale, pack in sorted(PACKS.items())}
+    digest = hashlib.sha256(json.dumps(notices, sort_keys=True).encode()).hexdigest()
+    assert NOTICE_PINS.get(NOTICE_VERSION) == digest

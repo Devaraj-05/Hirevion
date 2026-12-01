@@ -4,6 +4,8 @@
  * general advice.
  */
 
+import { t } from "./i18n";
+
 export type BrowserKind = "ios-safari" | "ios-other" | "android-chrome" | "android-other" | "other";
 
 export interface Browser {
@@ -13,8 +15,6 @@ export interface Browser {
   /** False for iOS before 16.4, whose Safari can't keep the screen on. */
   supported: boolean;
 }
-
-import { t } from "./i18n";
 
 const IOS = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/;
 

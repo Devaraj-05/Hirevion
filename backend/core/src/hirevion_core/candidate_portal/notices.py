@@ -58,12 +58,17 @@ def _parse(key: str, text: str) -> Policy:
     return Policy(key=key, title=title, body="\n".join(lines).strip())
 
 
+def current_policies(locale: str | None = DEFAULT_LOCALE) -> tuple[Policy, ...]:
+    """The policies this process serves in `locale` (any other value reads the default)."""
+    return _policies_in(resolve_locale(locale))
+
+
 @cache
-def current_policies(locale: str = DEFAULT_LOCALE) -> tuple[Policy, ...]:
-    """The policies this process serves in `locale`: read once per language, as they only change
-    with a deployment. A missing folder is logged, since §83 then goes unmet."""
+def _policies_in(locale: str) -> tuple[Policy, ...]:
+    """Read once per shipped language (so the cache holds at most one entry each), as policies
+    only change with a deployment. A missing folder is logged, since §83 then goes unmet."""
     directory = policies_dir()
-    policies = tuple(load_policies(directory, resolve_locale(locale)))
+    policies = tuple(load_policies(directory, locale))
     if len(policies) < len(POLICY_KEYS):
         log.error(
             "The candidate portal serves %d of %d policies from %s; set HV_POLICIES_DIR",

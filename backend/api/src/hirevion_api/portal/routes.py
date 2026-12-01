@@ -405,7 +405,7 @@ async def get_portal_notices(
         disclosures=list(notices.DISCLOSURES),
         policies=[
             PolicyItem(key=policy.key, title=policy.title, body=policy.body)
-            for policy in notices.current_policies(locale or "en-IN")
+            for policy in notices.current_policies(locale)
         ],
     )
 

@@ -2,8 +2,9 @@
 mandatory system checks, the itemised notice to consent to, the accommodations and the answer
 mode, all derived from the interview's pinned policy and the approved accommodations.
 
-`NOTICE_VERSION` names the notice's wording; change it whenever `NOTICE_TEXT` changes, so a
-consent given to older wording is refused (`notice-outdated`).
+`NOTICE_VERSION` names the notice's meaning; change it whenever a notice in any language pack
+(`packs/<locale>.json`) changes what it says, so a consent given to older wording is refused
+(`notice-outdated`). `test_locale_packs.py` pins the packs' notices to the version.
 """
 
 from __future__ import annotations

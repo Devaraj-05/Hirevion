@@ -12,7 +12,8 @@ export type MessageKey = keyof typeof enIN;
 const PACKS: Record<Locale, Record<MessageKey, string>> = { "en-IN": enIN, "en-US": enUS };
 const DEFAULT_LOCALE: Locale = "en-IN";
 
-/** The first of the phone's languages there is a pack for (`en-GB` reads `en-IN`). */
+/** The first of the phone's languages there is a pack for, matched exactly; en-IN when none
+ * is (so a phone set only to `en-GB` or `en` reads en-IN). */
 export function pickLocale(languages: readonly string[]): Locale {
   for (const language of languages) {
     const exact = LOCALES.find((locale) => locale.toLowerCase() === language.toLowerCase());
