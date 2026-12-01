@@ -22,10 +22,12 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
+from hirevion_core.access.errors import Invalid
 from hirevion_core.candidates.dedupe import match
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.hiring.scores import latest_evaluation, score_view
@@ -46,6 +48,9 @@ from hirevion_core.models import (
     Interview,
     Job,
 )
+
+EXTERNAL_ID_MAX = 200
+DESCRIPTION_MAX = 50_000
 
 
 class _Links:
@@ -91,7 +96,7 @@ async def _job(
             JobChanges(
                 title=external.title[:200],
                 location=external.location,
-                description=external.description or "",
+                description=(external.description or "")[:DESCRIPTION_MAX],
             ),
         )
         await links.put("job", external.external_id, job.id)
@@ -100,10 +105,11 @@ async def _job(
     changes: dict[str, Any] = {}
     if job.title != external.title[:200]:
         changes["title"] = external.title[:200]
-    if job.location != external.location:
+    if external.location is not None and job.location != external.location:
         changes["location"] = external.location
-    if external.description is not None and job.description != external.description:
-        changes["description"] = external.description
+    description = (external.description or "")[:DESCRIPTION_MAX]
+    if external.description is not None and job.description != description:
+        changes["description"] = description
     if changes:
         job = await update_job(session, actor, job.id, JobChanges(**changes))
         counts["jobs_updated"] += 1
@@ -147,7 +153,8 @@ async def _application(
     external: ExternalCandidate,
     counts: Counter[str],
 ) -> None:
-    if await links.find("application", external.application_external_id) is not None:
+    link = await links.find("application", external.application_external_id)
+    if link is not None and await session.get(Application, link.local_id) is not None:
         return
     application = await session.scalar(
         select(Application).where(
@@ -218,10 +225,51 @@ async def _push(
         counts["results_pushed"] += 1
 
 
+async def _isolated(session: AsyncSession, counts: Counter[str], kind: str, work: Any) -> Any:
+    """Runs one record's work in a savepoint: a record the database or a rule refuses is skipped
+    and counted, without undoing the others."""
+    try:
+        async with session.begin_nested():
+            return await work()
+    except (Invalid, IntegrityError, DataError):
+        counts[f"{kind}_skipped"] += 1
+        return None
+
+
+async def record_failure(
+    session: AsyncSession, actor: Actor, integration: Integration, message: str
+) -> IntegrationRun:
+    """A run that couldn't start (the ATS unreachable, the credentials unreadable), recorded like
+    any other so the page shows why."""
+    now = datetime.now(UTC)
+    run = IntegrationRun(
+        organization_id=integration.organization_id,
+        integration_id=integration.id,
+        status="failed",
+        error=message[:500],
+        started_by=actor.user_id,
+        finished_at=now,
+    )
+    session.add(run)
+    integration.last_error, integration.last_sync_at = run.error, now
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "integration.synced",
+        "integration",
+        integration.id,
+        details={"status": "failed", "counts": {}},
+    )
+    return run
+
+
 async def run_sync(
     session: AsyncSession, actor: Actor, integration: Integration, adapter: AtsAdapter
 ) -> IntegrationRun:
-    """Runs one sync in the caller's transaction, with `integration` locked by the caller."""
+    """Runs one sync in the caller's transaction, with `integration` locked by the caller. Each
+    record is isolated (a refused one is skipped and counted); an ATS failure ends the run as
+    failed, keeping what was imported before it."""
     run = IntegrationRun(
         organization_id=integration.organization_id,
         integration_id=integration.id,
@@ -234,12 +282,30 @@ async def run_sync(
     links = _Links(session, integration)
     try:
         for external_job in await adapter.jobs():
-            job = await _job(session, actor, links, external_job, counts)
-            if external_job.state != "open":
+            if not _fits(external_job.external_id):
+                counts["jobs_skipped"] += 1
+                continue
+            known = await links.find("job", external_job.external_id)
+            if external_job.state != "open" and known is None:
+                continue  # a closed job never seen before isn't imported
+            job = await _isolated(
+                session,
+                counts,
+                "jobs",
+                lambda e=external_job: _job(session, actor, links, e, counts),
+            )
+            if job is None or external_job.state != "open":
                 continue
             for external in await adapter.candidates(external_job):
-                candidate = await _candidate(session, actor, links, external, counts)
-                await _application(session, actor, links, job, candidate, external, counts)
+                if not (_fits(external.external_id) and _fits(external.application_external_id)):
+                    counts["candidates_skipped"] += 1
+                    continue
+
+                async def one(e: ExternalCandidate = external, j: Job = job) -> None:
+                    candidate = await _candidate(session, actor, links, e, counts)
+                    await _application(session, actor, links, j, candidate, e, counts)
+
+                await _isolated(session, counts, "candidates", one)
         await _push(session, adapter, links, counts)
     except AdapterError as error:
         run.status, run.error = "failed", str(error)[:500]
@@ -262,3 +328,7 @@ async def run_sync(
         details={"status": run.status, "counts": dict(counts)},
     )
     return run
+
+
+def _fits(external_id: str) -> bool:
+    return 1 <= len(external_id) <= EXTERNAL_ID_MAX

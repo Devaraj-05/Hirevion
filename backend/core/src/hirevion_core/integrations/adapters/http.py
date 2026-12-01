@@ -10,7 +10,11 @@ from typing import Any
 import httpx
 
 from hirevion_core.integrations.model import AdapterError
-from hirevion_core.integrations.net import check_reachable_publicly, check_shape
+from hirevion_core.integrations.net import (
+    check_reachable_publicly,
+    check_shape,
+    public_transport,
+)
 
 MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
@@ -33,7 +37,10 @@ class HttpClient:
         if transport is None:
             await check_reachable_publicly(base, allow_private=allow_private)
         client = httpx.AsyncClient(
-            timeout=TIMEOUT, follow_redirects=False, transport=transport, trust_env=False
+            timeout=TIMEOUT,
+            follow_redirects=False,
+            transport=transport or (None if allow_private else public_transport()),
+            trust_env=False,
         )
         return cls(base, client)
 

@@ -32,15 +32,18 @@
   - HTTPS only, with no credentials, query or fragment in the URL.
   - Every address the host resolves to must be public: loopback, private, link-local (cloud metadata) and reserved ranges are refused.
   - Redirects are not followed; there are 5 s and 20 s timeouts; answers are capped at 5 MiB.
+  - **Every connection is checked when it is made:** the transport's network backend resolves the host itself, refuses it unless every address is global (IPv4-mapped addresses unwrapped), and connects to the checked address. A name that answers publicly first and privately later (DNS rebinding) still can't reach inside.
   - `HV_INTEGRATIONS_ALLOW_PRIVATE` relaxes these checks for local mocks only.
 - **Credentials** are sealed with AES-256-GCM under `HV_INTEGRATIONS_KEY` (32 random bytes, base64):
   - the integration's id is the associated data, so a sealed value can't be moved to another integration;
   - they are never returned or audited;
-  - without the key, connecting is refused with 503 `integrations-key-missing`.
+  - without the key, connecting is refused with 503 `integrations-key-missing`. Credentials that can't be read (the key changed) end the sync as a recorded failed run that asks for them again;
+  - **they never follow the integration to another address:** changing its base URL or sign-in requires entering them again.
   - **Libraries:** `cryptography` and `httpx` are used from the lockfile, where `pyjwt[crypto]` and `openai` already bring them.
 - **The sync** (`integrations/sync.py`), one at a time per integration (its row is locked):
   - **Idempotent:** every external record is found again through `integration_links` (integration, kind, external id → local id) before anything is created.
-  - **Jobs** are created as drafts that a recruiter completes; later syncs keep their title, location and description in step. Hirevion's own status is left alone.
+  - **Jobs** are created as drafts that a recruiter completes. A job already closed in the ATS isn't imported. Later syncs keep the title, and the location and description when the ATS sends them, in step. Hirevion's own status is left alone.
+  - **Each record runs in a savepoint:** one the database or a rule refuses (an id over 200 characters, a field out of range) is skipped and counted, without undoing the others.
   - **Candidates** are matched by link, then by email or phone (the same rule as resumes), else created.
   - **Applications** are created with `source = 'ats'` at the `uploaded` stage, which screening skips until a resume arrives.
   - **Results:** for each linked application whose interview has a newer ready evaluation, the scores as the portal shows them (people's changes included) and the hiring status are pushed, once per evaluation.
@@ -53,6 +56,6 @@
 ## Consequences
 
 - An organisation on any JSON REST ATS can connect today without code. D6-3's vendors use the same interface and boundary.
-- **Syncs run in the request.** A scheduled sync, and a sync triggered when an evaluation is ready, belong with the worker (a later part).
-- **DNS can change between the check and the request (rebinding).** The redirect ban and the public-address check narrow this; pinning the resolved address in the transport would close it.
+- **Syncs run in the request**, holding the integration's row while they call the ATS. A scheduled sync, and a sync triggered when an evaluation is ready, belong with the worker (a later part).
+- **A push is an outside effect inside the transaction.** If the request failed after a push, the next sync would send that result again. ATS endpoints should treat a repeated evaluation id as the same result.
 - Outbound webhooks stay out of scope (product owner, 2026-10-25).

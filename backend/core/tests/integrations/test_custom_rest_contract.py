@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+import httpcore
 import httpx
 import pytest
 
@@ -15,7 +16,13 @@ from hirevion_core.integrations.adapters import build_adapter, validate
 from hirevion_core.integrations.adapters.custom_rest import pointer
 from hirevion_core.integrations.adapters.http import MAX_BYTES
 from hirevion_core.integrations.model import AdapterError, ExternalJob, OutboundResult
-from hirevion_core.integrations.net import check_reachable_publicly, check_shape
+from hirevion_core.integrations.net import (
+    PublicOnlyBackend,
+    _public,
+    check_reachable_publicly,
+    check_shape,
+    public_transport,
+)
 
 CONFIG: dict[str, Any] = {
     "base_url": "https://ats.example.test/api",
@@ -213,3 +220,36 @@ async def test_addresses_inside_the_network_are_refused() -> None:
         with pytest.raises(AdapterError, match="public"):
             await check_reachable_publicly(url, allow_private=False)
     await check_reachable_publicly("https://127.0.0.1", allow_private=True)
+
+
+async def test_each_connection_is_checked_when_it_is_made() -> None:
+    """A name that answers publicly first and privately later (DNS rebinding) still can't
+    connect inside: the backend checks the address it connects to."""
+    backend = PublicOnlyBackend()
+    for host in ("127.0.0.1", "169.254.169.254", "localhost"):
+        with pytest.raises(httpcore.ConnectError, match="public"):
+            await backend.connect_tcp(host, 443)
+    assert isinstance(public_transport(), httpx.AsyncHTTPTransport)
+
+
+@pytest.mark.parametrize(
+    ("address", "public"),
+    [("8.8.8.8", True), ("100.64.0.1", False), ("::ffff:127.0.0.1", False), ("fd00::1", False)],
+)
+def test_only_global_addresses_are_public(address: str, public: bool) -> None:
+    assert _public(address) is public
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"auth": "bearer"},
+        {"results": ["x"]},
+        {"jobs": {**CONFIG["jobs"], "closed_values": "closed"}},
+        {"jobs": {**CONFIG["jobs"], "fields": ["id"]}},
+        {"base_url": "ftp://ats.example.test"},
+    ],
+)
+def test_mappings_of_the_wrong_shape_are_refused(broken: dict[str, Any]) -> None:
+    with pytest.raises(AdapterError):
+        validate("custom_rest", {**CONFIG, **broken})

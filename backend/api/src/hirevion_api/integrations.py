@@ -17,11 +17,11 @@ from pydantic import BaseModel, Field
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.routing import api_router
-from hirevion_core.access.errors import Invalid
+from hirevion_core.access.errors import Invalid, Unavailable
 from hirevion_core.integrations import adapters, service
 from hirevion_core.integrations.crypto import IntegrationSettings, open_sealed
 from hirevion_core.integrations.model import AdapterError
-from hirevion_core.integrations.sync import run_sync
+from hirevion_core.integrations.sync import record_failure, run_sync
 
 router = api_router(tags=["integrations"])
 
@@ -121,7 +121,12 @@ async def create_integration(
 async def update_integration(
     integration_id: UUID, body: IntegrationChanges, request: Request, principal: ManagesStepped
 ) -> IntegrationView:
-    given = {name: getattr(body, name) for name in body.model_fields_set}
+    # A field left out, or sent as null, is kept as it is.
+    given = {
+        name: getattr(body, name)
+        for name in body.model_fields_set
+        if getattr(body, name) is not None
+    }
     async with own_tenant(request, principal) as session:
         row = await service.update_integration(
             session, principal.actor(request), _settings(request), integration_id, **given
@@ -145,8 +150,9 @@ async def sync_integration(integration_id: UUID, request: Request, principal: Ma
         integration = await service.get_integration(session, integration_id, lock=True)
         if not integration.enabled:
             raise Invalid("disabled", "Switch the integration on first", field="enabled")
-        secrets = open_sealed(settings, integration.id, integration.sealed_secrets)
+        actor = principal.actor(request)
         try:
+            secrets = open_sealed(settings, integration.id, integration.sealed_secrets)
             adapter = await adapters.build_adapter(
                 integration.provider,
                 integration.config,
@@ -155,9 +161,12 @@ async def sync_integration(integration_id: UUID, request: Request, principal: Ma
                 transport=request.app.state.integration_transport,
             )
         except AdapterError as error:
-            raise Invalid("config", str(error), field="config") from error
-        run = await run_sync(session, principal.actor(request), integration, adapter)
-        return _run(run)
+            return _run(await record_failure(session, actor, integration, str(error)))
+        except Unavailable as error:
+            if error.code != "integration-credentials-unreadable":
+                raise
+            return _run(await record_failure(session, actor, integration, error.title))
+        return _run(await run_sync(session, actor, integration, adapter))
 
 
 @router.get("/organization/integrations/{integration_id}/runs")

@@ -270,3 +270,105 @@ async def test_switching_off_stops_syncs_and_removing_keeps_imported_records(
         )
         == 0
     )
+
+
+async def test_the_token_never_follows_a_new_address(admin: AsyncClient, ats: MockAts) -> None:
+    integration = await connect(admin)
+    path = f"/api/v1/organization/integrations/{integration['id']}"
+    moved = {**CONFIG, "base_url": "https://elsewhere.example.test/api"}
+    refused = await admin.patch(path, json={"config": moved})
+    assert refused.status_code == 422 and refused.json()["code"] == "secrets-required"
+    accepted = await admin.patch(path, json={"config": moved, "secrets": {"token": "new"}})
+    assert accepted.status_code == 200
+    kept = await admin.patch(path, json={"name": None, "enabled": None})
+    assert kept.status_code == 200 and kept.json()["name"] == "Our ATS" and kept.json()["enabled"]
+
+
+async def test_unreadable_credentials_and_a_refused_host_are_recorded_runs(
+    admin: AsyncClient, api: FastAPI, ats: MockAts
+) -> None:
+    integration = await connect(admin)
+    sync = f"/api/v1/organization/integrations/{integration['id']}/sync"
+    api.state.integrations = IntegrationSettings(  # type: ignore[call-arg]
+        integrations_key=base64.b64encode(os.urandom(32)).decode()
+    )
+    unreadable = (await admin.post(sync)).json()
+    assert unreadable["status"] == "failed" and "enter them again" in unreadable["error"]
+    other = await connect(admin)
+    api.state.integration_transport = None  # the real network path: the host is checked
+    await admin.patch(
+        f"/api/v1/organization/integrations/{other['id']}",
+        json={
+            "config": {**CONFIG, "base_url": "https://localhost/api"},
+            "secrets": {"token": "tok"},
+        },
+    )
+    refused = (await admin.post(f"/api/v1/organization/integrations/{other['id']}/sync")).json()
+    assert refused["status"] == "failed" and "public address" in refused["error"]
+
+
+async def test_closed_jobs_odd_records_and_missing_fields_are_handled(
+    admin: AsyncClient, api: FastAPI, ats: MockAts, admin_engine: AsyncEngine, org: UUID
+) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/jobs":
+            return httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {"id": "J1", "title": "Data Engineer", "status": "open"},
+                        {"id": "J2", "title": "Archived role", "status": "closed"},
+                        {"id": "X" * 250, "title": "Id too long"},
+                    ]
+                },
+            )
+        person = {"id": "P1", "name": "Ravi Kumar", "email": "ravi@example.test"}
+        return httpx.Response(200, json={"apps": [{"id": "A1", "person": person}]})
+
+    api.state.integration_transport = httpx.MockTransport(answer)
+    config = {
+        **CONFIG,
+        "jobs": {
+            **CONFIG["jobs"],
+            "fields": {**CONFIG["jobs"]["fields"], "state": "/status"},
+            "closed_values": ["closed"],
+        },
+    }
+    created = await admin.post(
+        "/api/v1/organization/integrations",
+        json={
+            "provider": "custom_rest",
+            "name": "Our ATS",
+            "config": config,
+            "secrets": {"token": "tok"},
+        },
+    )
+    sync = f"/api/v1/organization/integrations/{created.json()['id']}/sync"
+    run = (await admin.post(sync)).json()
+    assert run["status"] == "succeeded"
+    assert run["counts"]["jobs_created"] == 1 and run["counts"]["jobs_skipped"] == 1
+    assert (
+        await count(
+            admin_engine,
+            "SELECT count(*) FROM jobs WHERE organization_id = :o AND title = 'Archived role'",
+            o=org,
+        )
+        == 0
+    )
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE jobs SET location = 'Bengaluru' "
+                "WHERE organization_id = :o AND title = 'Data Engineer'"
+            ),
+            {"o": org},
+        )
+    await admin.post(sync)
+    assert (
+        await count(
+            admin_engine,
+            "SELECT count(*) FROM jobs WHERE organization_id = :o AND location = 'Bengaluru'",
+            o=org,
+        )
+        == 1
+    )

@@ -34,6 +34,7 @@ from hirevion_core.integrations.model import (
     ExternalJob,
     OutboundResult,
 )
+from hirevion_core.integrations.net import check_shape
 
 PROVIDER = "custom_rest"
 JOB_FIELDS = ("external_id", "title", "location", "description", "state")
@@ -82,7 +83,10 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     """The mapping, checked: required parts present and every pointer well-formed."""
     if not isinstance(config.get("base_url"), str):
         raise AdapterError("Give the ATS's base URL")
+    check_shape(config["base_url"], allow_private=True)
     auth = config.get("auth") or {"scheme": "bearer"}
+    if not isinstance(auth, dict):
+        raise AdapterError('auth is an object, like {"scheme": "bearer"}')
     if auth.get("scheme") not in ("bearer", "header") or (
         auth.get("scheme") == "header" and not str(auth.get("header") or "").strip()
     ):
@@ -95,6 +99,11 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(section, dict) or not str(section.get("path") or "").startswith("/"):
             raise AdapterError(f"{part}.path must start with /")
         fields = section.get("fields") or {}
+        if not isinstance(fields, dict):
+            raise AdapterError(f"{part}.fields is an object")
+        closed = section.get("closed_values", [])
+        if not isinstance(closed, list) or not all(isinstance(v, str) for v in closed):
+            raise AdapterError(f"{part}.closed_values is a list of strings")
         missing = [name for name in required if not fields.get(name)]
         unknown = [name for name in fields if name not in names]
         if missing or unknown:
@@ -104,6 +113,8 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
                 raise AdapterError(f"{part}: {path!r} isn't a JSON pointer")
     results = config.get("results")
     if results is not None:
+        if not isinstance(results, dict) or not isinstance(results.get("fields") or {}, dict):
+            raise AdapterError("results is an object with a fields object")
         if results.get("method", "POST") not in ("POST", "PUT", "PATCH"):
             raise AdapterError("results.method is POST, PUT or PATCH")
         if not str(results.get("path") or "").startswith("/"):

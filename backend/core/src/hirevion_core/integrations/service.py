@@ -118,7 +118,16 @@ async def update_integration(
         row.name = _name(name)
         changed.append("name")
     if config is not UNSET:
-        row.config = _config(row.provider, config)
+        new = _config(row.provider, config)
+        moves = any(new.get(k) != row.config.get(k) for k in ("base_url", "auth"))
+        if moves and secrets is UNSET:
+            # The stored token must never follow the integration to another address.
+            raise Invalid(
+                "secrets-required",
+                "Enter the credentials again when the address or sign-in changes",
+                field="secrets",
+            )
+        row.config = new
         changed.append("config")
     if secrets is not UNSET:
         row.sealed_secrets = seal(settings, row.id, _secrets(row.provider, secrets))

@@ -10,6 +10,7 @@ import os
 from typing import Any
 from uuid import UUID
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +54,14 @@ def open_sealed(
 ) -> dict[str, Any]:
     if not sealed:
         return {}
-    plain = AESGCM(_key(settings)).decrypt(sealed[:_NONCE], sealed[_NONCE:], integration_id.bytes)
+    try:
+        plain = AESGCM(_key(settings)).decrypt(
+            sealed[:_NONCE], sealed[_NONCE:], integration_id.bytes
+        )
+    except InvalidTag as error:
+        raise Unavailable(
+            "integration-credentials-unreadable",
+            "The stored credentials can't be read (the key changed); enter them again",
+        ) from error
     loaded: dict[str, Any] = json.loads(plain)
     return loaded
