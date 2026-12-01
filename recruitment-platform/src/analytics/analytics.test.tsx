@@ -62,3 +62,21 @@ describe("the analytics page", () => {
     expect(within(table).getByRole("row", { name: /Ravi Kumar 6 1 1 2/ })).toBeInTheDocument();
   });
 });
+
+describe("what a reader may see", () => {
+  it("offers no CSV to a reader who may not export", () => {
+    renderAdmin(<AnalyticsView data={DATA} query={null} />);
+    expect(screen.queryByRole("link", { name: /as CSV/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves out the candidate and proctoring sections a role doesn't include, and says so", () => {
+    renderAdmin(
+      <AnalyticsView data={{ ...DATA, withheld: ["candidates", "proctoring"] }} query={{}} />,
+    );
+    expect(screen.getByRole("note")).toHaveTextContent(/your role doesn't include/);
+    expect(screen.queryByText("Candidate funnel")).not.toBeInTheDocument();
+    expect(screen.queryByText("Adverse impact")).not.toBeInTheDocument();
+    expect(screen.queryByText("Proctoring events")).not.toBeInTheDocument();
+    expect(screen.getByText("Product KPIs")).toBeInTheDocument();
+  });
+});

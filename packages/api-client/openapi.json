@@ -921,6 +921,17 @@
             "format": "date-time",
             "title": "Window To",
             "type": "string"
+          },
+          "withheld": {
+            "items": {
+              "enum": [
+                "candidates",
+                "proctoring"
+              ],
+              "type": "string"
+            },
+            "title": "Withheld",
+            "type": "array"
           }
         },
         "required": [
@@ -942,7 +953,8 @@
           "adverse_impact",
           "definitions",
           "funnel_definitions",
-          "adverse_impact_definition"
+          "adverse_impact_definition",
+          "withheld"
         ],
         "title": "AnalyticsSummary",
         "type": "object"

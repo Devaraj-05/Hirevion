@@ -13,7 +13,10 @@ export function AnalyticsBody({ session }: PageBodyProps) {
   return (
     <div className="flex flex-col gap-6">
       <DashboardFilters />
-      <AnalyticsFigures live={session.source !== "dev"} />
+      <AnalyticsFigures
+        live={session.source !== "dev"}
+        canExport={can(session, "reports.export")}
+      />
     </div>
   );
 }

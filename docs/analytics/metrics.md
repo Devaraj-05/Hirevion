@@ -6,13 +6,14 @@ Every figure on the analytics page (`/reports/analytics`, A6 SP-21; PRD §73, §
 
 - **Scope:** applications are those the dashboard counts (the reader's jobs, including ones they are hiring manager of), interviews those the Interviews page shows the reader.
 - **Filters:** the dashboard's seven (date, recruiter, team, job, department, candidate status, interview status). The date filter is when an application arrived or an interview's window opens.
-- **Window:** the AI-call and background-job KPIs and the daily roll-ups cover the organisation in the date range, or the last 30 days with no dates set.
+- **Window:** the AI-call and background-job KPIs and the daily roll-ups cover the organisation in the date range, or the last 30 days with no dates set; with only an end date, every figure covers the 30 days before it. A range longer than 366 days is refused (`422 window-too-long`).
+- **Read limits, as on the dashboard:** someone who only reviews interviews sees only theirs; without `candidates.view` the application figures, and without `reports.proctoring.view` the proctoring ones, are withheld (empty, and named in `withheld`).
 - **Medians, not means:** times are medians, so one interview left open over a weekend doesn't move them.
 - **Rates** are shares from 0 to 1; scores are 0 to 10.
 
 ## The candidate funnel (PRD §74)
 
-Each stage is a subset of the one before: an application "reaches" it.
+An application "reaches" each stage. Stages are mostly reached in order; a candidate added straight to an interview skips screening, so a later stage can now and then hold more than the one before (the page then shows no share for it).
 
 - `applications`: Every application in scope under the filters.
 - `parsed`: Applications whose resume was read (its document is `parsed`).
@@ -28,7 +29,7 @@ Each stage is a subset of the one before: an application "reaches" it.
 
 - `applications_per_job` (count): Applications per job in scope, most first (the twenty busiest jobs).
 - `screening_conversion` (rate): Screened applications over all applications.
-- `shortlist_rate` (rate): Applications that reached the shortlist over screened applications.
+- `shortlist_rate` (rate): Screened applications that reached the shortlist over screened applications.
 - `interview_completion` (rate): Finished interviews over interviews the candidate started.
 - `interview_duration` (minutes): Median minutes from start to end of finished interviews (the mean is shown beside it).
 - `average_skill_scores` (score): Per skill, the mean score in each finished interview's latest ready evaluation.
@@ -55,7 +56,7 @@ Each stage is a subset of the one before: an application "reaches" it.
 - `candidate_drop_off` (rate): Invited candidates who never started, over invited candidates; the desktop's steps (system check, consent, start, finish) are shown beside it.
 - `ai_response_latency` (ms): The 95th percentile of the interviewer's live AI calls (answer analysis and follow-ups), in milliseconds.
 - `interview_duration` (minutes): Median minutes from start to end of finished interviews.
-- `skill_coverage` (rate): Per finished interview, the share of the job's required skills that got a question; the mean over interviews.
+- `skill_coverage` (rate): Per finished interview, the share of the job's required skills that got a question; the mean over the 500 most recently finished interviews.
 
 ### Proctoring
 

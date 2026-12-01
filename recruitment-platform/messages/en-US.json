@@ -2865,6 +2865,7 @@
         "source": "Application source",
         "location": "Location"
       }
-    }
+    },
+    "withheld": "Some figures are left out: your role doesn't include candidates or proctoring."
   }
 }

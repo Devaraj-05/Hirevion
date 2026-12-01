@@ -115,4 +115,5 @@ export const SAMPLE_ANALYTICS: AnalyticsSummary = {
   })),
   funnel_definitions: {},
   adverse_impact_definition: "The four-fifths rule, explained.",
+  withheld: [],
 };

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# PRD §74's nine stages, each a subset of the one before (an application "reaches" a stage).
+# PRD §74's nine stages (an application "reaches" a stage).
+# Stages are mostly reached in order; a candidate added straight to an interview skips
+# screening, so a later stage can now and then hold more than the one before.
 FUNNEL: tuple[tuple[str, str], ...] = (
     ("applications", "Every application in scope under the filters."),
     ("parsed", "Applications whose resume was read (its document is `parsed`)."),
@@ -59,7 +61,7 @@ ANALYTICS: tuple[Metric, ...] = (
         "shortlist_rate",
         "analytics",
         "rate",
-        "Applications that reached the shortlist over screened applications.",
+        "Screened applications that reached the shortlist over screened applications.",
     ),
     Metric(
         "interview_completion",
@@ -188,7 +190,7 @@ KPIS: tuple[Metric, ...] = (
         "interview",
         "rate",
         "Per finished interview, the share of the job's required skills that got a question; "
-        "the mean over interviews.",
+        "the mean over the 500 most recently finished interviews.",
     ),
     # Proctoring.
     Metric(

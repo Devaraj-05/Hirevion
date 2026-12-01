@@ -15,7 +15,7 @@ import io
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -287,7 +287,8 @@ async def test_the_funnel_counts_each_stage_from_the_data(admin: AsyncClient) ->
 async def test_the_rates_jobs_and_interview_figures(admin: AsyncClient, world: World) -> None:
     data = await read(admin)
     assert data["rates"]["screening_conversion"] == round(12 / 14, 4)
-    assert data["rates"]["shortlist_rate"] == round(7 / 12, 4)
+    # Of the 12 screened, 6 reached the shortlist (K's candidate went to interview unscreened).
+    assert data["rates"]["shortlist_rate"] == 0.5
     assert data["rates"]["shortlist_conversion"] == 0.5
     assert data["rates"]["interview_completion"] == 1.0
     assert data["jobs"][0] == {
@@ -415,3 +416,65 @@ async def test_a_cell_that_looks_like_a_formula_is_defused(
     )
     response = await admin.get("/api/v1/analytics/export", params={"table": "jobs"})
     assert "'=HYPERLINK" in response.text
+
+
+async def test_a_period_longer_than_a_year_is_refused(admin: AsyncClient) -> None:
+    response = await admin.get(
+        "/api/v1/analytics",
+        params={"from": "2020-01-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "window-too-long"
+
+
+async def test_only_an_end_date_covers_the_30_days_before_it_for_every_figure(
+    admin: AsyncClient, admin_engine: AsyncEngine, world: World
+) -> None:
+    await run(
+        admin_engine,
+        "UPDATE applications SET created_at = now() - interval '60 days' "
+        "WHERE id = (SELECT id FROM applications WHERE job_id = :job ORDER BY id LIMIT 1)",
+        job=world.job_j,
+    )
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    tomorrow = (midnight + timedelta(days=1)).isoformat()
+    data = await read(admin, to=tomorrow)
+    assert {s["stage"]: s["count"] for s in data["funnel"]}["applications"] == 13
+    assert len(data["daily"]) == 30
+
+
+async def test_a_role_without_candidates_or_proctoring_sees_neither(
+    signed_in, make_user, admin_engine: AsyncEngine, world: World
+) -> None:
+    role = uuid7()
+    await run(
+        admin_engine,
+        "INSERT INTO roles (id, organization_id, name, system) VALUES (:i, :o, 'Analyst', false)",
+        i=role,
+        o=world.org,
+    )
+    await run(
+        admin_engine,
+        "INSERT INTO role_permissions (organization_id, role_id, permission) "
+        "VALUES (:o, :r, 'reports.analytics.view')",
+        o=world.org,
+        r=role,
+    )
+    user = await make_user(world.org, roles=[])
+    await run(
+        admin_engine,
+        "INSERT INTO user_roles (organization_id, user_id, role_id) VALUES (:o, :u, :r)",
+        o=world.org,
+        u=user,
+        r=role,
+    )
+    analyst = await signed_in(world.org, user)
+    data = await read(analyst)
+    assert data["withheld"] == ["candidates", "proctoring"]
+    assert all(stage["count"] == 0 for stage in data["funnel"])
+    assert data["adverse_impact"] == [] and data["recruiters"] == []
+    assert data["proctoring"] == {"by_severity": {}, "by_event": [], "reviews": {}}
+    assert kpi(data, "false_positive_rate")["value"] is None
+    # Without reports.export, no CSV either.
+    response = await analyst.get("/api/v1/analytics/export", params={"table": "funnel"})
+    assert response.status_code == 403

@@ -4069,6 +4069,8 @@ export interface components {
              * Format: date-time
              */
             window_to: string;
+            /** Withheld */
+            withheld: ("candidates" | "proctoring")[];
         };
         /** AnswerBody */
         AnswerBody: {

@@ -30,9 +30,19 @@
   - Each figure is a SQL aggregate. Times are medians (`percentile_cont`), so one interview left open over a weekend doesn't move them.
   - **Daily roll-ups:** applications, screened and completed interviews per day over the window. The window is the last 30 days unless dates are set.
   - No roll-up table yet: on read is exact and fast at this scale. A materialised daily table belongs with the cloud-scale work if reads ever get slow.
+- **Read limits, as on the dashboard:**
+  - Someone who only reviews interviews sees only theirs.
+  - Without `candidates.view` the application figures, and without `reports.proctoring.view` the proctoring ones, are withheld: left empty and named in `withheld`, and the page says so.
+  - The CSV links show only with `reports.export`.
+- **The period:**
+  - A range longer than 366 days is refused (`window-too-long`): one daily row per day would make an endless chart.
+  - With only an end date, every figure covers the 30 days before it, not just the daily chart.
+  - The end is exclusive, so a range to midnight doesn't end on an empty day.
 - **Funnel stages are "reached":**
   - shortlisted means shortlisted at some point, or further on (an interview, a selection);
-  - recruiter review and decided count finished interviews now with the hiring team.
+  - recruiter review and decided count finished interviews now with the hiring team;
+  - stages are mostly reached in order, but a candidate sent straight to an interview skips screening. A later stage can then hold more than the one before, and the page shows no share for it.
+  - The shortlist rate counts screened applications only, so it never passes 100%.
 - **KPIs the database can't measure** (API availability, desktop crash rate) have no number. They carry `measured_in` (`health-dashboards`, `crash-reporting`), and the page says where they are measured rather than showing a made-up value.
 - **Screening quality** is how often recruiters' shortlist and reject actions agree with the AI's ranking. It is the share that weren't overrides, as `application_history.override` already records them (SP-05), shown with the override rate and the shortlisted candidates' mean interview score.
 - **Recruiter time saved** is resumes screened × a baseline of minutes per resume. The baseline is 6 by default, and the request's `baselineMinutes` (1–60) changes it until administration (D5) stores an organisation default.

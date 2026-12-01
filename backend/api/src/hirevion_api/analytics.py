@@ -130,6 +130,8 @@ class AnalyticsSummary(BaseModel):
     definitions: list[Definition]
     funnel_definitions: dict[str, str]
     adverse_impact_definition: str
+    withheld: list[Literal["candidates", "proctoring"]]
+    """Sections the reader may not see; they come back empty."""
 
 
 def _filters(
@@ -152,6 +154,17 @@ def _filters(
         interview_status=interview_status,
         candidate_status=candidate_status,
     )
+
+
+def _limits(principal: Principal) -> dict[str, Any]:
+    """What the reader may see, as the dashboard decides it: someone who only reviews sees only
+    their interviews; candidates need `candidates.view`, proctoring `reports.proctoring.view`."""
+    can = principal.permissions
+    return {
+        "reviewer_only": principal.reviewer_only,
+        "candidates": "candidates.view" in can,
+        "proctoring": "reports.proctoring.view" in can,
+    }
 
 
 def _summary(result: Analytics) -> AnalyticsSummary:
@@ -178,6 +191,7 @@ def _summary(result: Analytics) -> AnalyticsSummary:
         ],
         funnel_definitions=dict(FUNNEL),
         adverse_impact_definition=ADVERSE_IMPACT,
+        withheld=result.withheld,  # type: ignore[arg-type]
     )
 
 
@@ -204,7 +218,12 @@ async def get_analytics(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         result = await analytics(
-            session, scope, filters, now=datetime.now(UTC), baseline_minutes=baseline_minutes
+            session,
+            scope,
+            filters,
+            now=datetime.now(UTC),
+            baseline_minutes=baseline_minutes,
+            **_limits(principal),
         )
     return _summary(result)
 
@@ -287,7 +306,12 @@ async def export_analytics(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         result = await analytics(
-            session, scope, filters, now=datetime.now(UTC), baseline_minutes=baseline_minutes
+            session,
+            scope,
+            filters,
+            now=datetime.now(UTC),
+            baseline_minutes=baseline_minutes,
+            **_limits(principal),
         )
         await record(
             session,

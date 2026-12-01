@@ -12,16 +12,17 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, TypeGuard
 from uuid import UUID
 
-from sqlalchemy import Select, and_, cast, exists, func, literal_column, or_, select
+from sqlalchemy import Select, and_, cast, exists, false, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import Date
 
+from hirevion_core.access.errors import Invalid
 from hirevion_core.access.scope import ResourceScope
 from hirevion_core.analytics.catalogue import ELSEWHERE, FUNNEL, KPIS
 from hirevion_core.dashboard import DashboardFilters, applications_in, interviews_in
@@ -62,12 +63,19 @@ OUTCOMES = ("selected", "rejected", "on_hold")
 LIVE_PURPOSES = ("interview.analyze", "interview.follow_up")
 DOCUMENT_JOBS_OK, DOCUMENT_JOBS_FAILED = ("parsed",), ("failed",)
 DEFAULT_WINDOW_DAYS = 30
+# One daily row per day: a longer range would make an endless chart and response (review).
+MAX_WINDOW_DAYS = 366
 DEFAULT_BASELINE_MINUTES = 6
 MIN_GROUP = 5
 FOUR_FIFTHS = 0.8
 TOP_JOBS = 20
 TOP_EVENTS = 10
 COVERAGE_LIMIT = 500
+
+
+def _number(value: Any) -> TypeGuard[int | float]:
+    """A real score: JSON's true and false are not numbers here (review)."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _rate(part: float, whole: float) -> float | None:
@@ -98,7 +106,9 @@ class Window:
         return cls(start, end)
 
     def days(self) -> list[date]:
-        first, last = self.start.astimezone(UTC).date(), self.end.astimezone(UTC).date()
+        # The end is exclusive: a range to midnight doesn't end on an empty day (review).
+        first = self.start.astimezone(UTC).date()
+        last = (self.end - timedelta(microseconds=1)).astimezone(UTC).date()
         return [first + timedelta(days=n) for n in range((last - first).days + 1)]
 
 
@@ -119,6 +129,8 @@ class Analytics:
     drop_off: list[dict[str, Any]] = field(default_factory=list)
     kpis: list[dict[str, Any]] = field(default_factory=list)
     adverse_impact: list[dict[str, Any]] = field(default_factory=list)
+    withheld: list[str] = field(default_factory=list)
+    """Sections the reader may not see (`candidates`, `proctoring`): left empty."""
 
 
 def _reached_shortlist(apps: Any) -> Any:
@@ -170,7 +182,11 @@ async def _funnel(session: AsyncSession, apps: Any, result: Analytics) -> None:
     result.outcomes = dict(zip(OUTCOMES, counts[len(FUNNEL) :], strict=True))
     total, _, screened_n, shortlisted_n = counts[0], counts[1], counts[2], counts[3]
     result.rates["screening_conversion"] = _rate(screened_n, total)
-    result.rates["shortlist_rate"] = _rate(shortlisted_n, screened_n)
+    # Of the screened only: a candidate sent straight to an interview isn't one of them (review).
+    screened_shortlisted = await session.scalar(
+        select(func.count().filter(screened, shortlisted)).select_from(apps)
+    )
+    result.rates["shortlist_rate"] = _rate(int(screened_shortlisted or 0), screened_n)
     result.rates["shortlist_conversion"] = _rate(shortlisted_n, total)
 
 
@@ -256,12 +272,20 @@ async def _screening_quality(session: AsyncSession, apps: Any) -> dict[str, floa
     ).one()
     actions, overrides = int(row[0]), int(row[1])
     agreement = _rate(actions - overrides, actions)
+    # Each interview's latest ready evaluation, once: a re-evaluated interview counts once.
+    latest = (
+        select(Evaluation.interview_id, Evaluation.overall_score)
+        .where(Evaluation.status == "ready")
+        .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
+        .distinct(Evaluation.interview_id)
+        .subquery()
+    )
     shortlisted_score = await session.scalar(
-        select(func.avg(Evaluation.overall_score))
+        select(func.avg(latest.c.overall_score))
         .select_from(apps)
         .join(Interview, Interview.application_id == apps.c.id)
-        .join(Evaluation, Evaluation.interview_id == Interview.id)
-        .where(Evaluation.status == "ready", _reached_shortlist(apps))
+        .join(latest, latest.c.interview_id == Interview.id)
+        .where(_reached_shortlist(apps))
     )
     return {
         "agreement": agreement,
@@ -309,14 +333,14 @@ async def _interviews(
     for evaluation in evaluations:
         for entry in evaluation.skills or []:
             skill, score = entry.get("skill"), entry.get("score")
-            if isinstance(skill, str) and isinstance(score, int | float):
+            if _number(score) and isinstance(skill, str):
                 key = skill.strip().lower()
                 names.setdefault(key, skill.strip())
                 by_skill[key].append(float(score))
         slot = (evaluation.summary or {}).get("coding") or {}
         if slot.get("status") not in (None, "not_asked"):
             asked += 1
-            if isinstance(slot.get("score"), int | float):
+            if _number(slot.get("score")):
                 coding.append(float(slot["score"]))
     result.skills = sorted(
         (
@@ -496,6 +520,7 @@ async def _skill_coverage(session: AsyncSession, ivs: Any) -> float | None:
             await session.execute(
                 select(ivs.c.id, ivs.c.job_id)
                 .where(ivs.c.status.in_(FINISHED))
+                .order_by(ivs.c.completed_at.desc().nulls_last(), ivs.c.id)
                 .limit(COVERAGE_LIMIT)
             )
         ).all()
@@ -696,15 +721,40 @@ async def analytics(
     *,
     now: datetime,
     baseline_minutes: int = DEFAULT_BASELINE_MINUTES,
+    reviewer_only: UUID | None = None,
+    candidates: bool = True,
+    proctoring: bool = True,
 ) -> Analytics:
-    result = Analytics(window=Window.of(filters, now))
-    apps = applications_in(scope, filters).subquery()
-    ivs = interviews_in(scope, filters, None).subquery()
+    """The figures, read as the dashboard reads them (review, 2026-12-01): someone who only
+    reviews sees only their interviews; without `candidates` the application figures, and
+    without `proctoring` the proctoring ones, are withheld (left empty and listed)."""
+    window = Window.of(filters, now)
+    if window.end - window.start > timedelta(days=MAX_WINDOW_DAYS):
+        raise Invalid(
+            "window-too-long",
+            f"Choose a period of at most {MAX_WINDOW_DAYS} days",
+            field="from",
+        )
+    if filters.date_to is not None and filters.date_from is None:
+        # Only an end date: every figure covers the same period as the daily chart.
+        filters = replace(filters, date_from=window.start)
+    result = Analytics(window=window)
+    applications = applications_in(scope, filters)
+    if not candidates:
+        applications = applications.where(false())
+        result.withheld.append("candidates")
+    if not proctoring:
+        result.withheld.append("proctoring")
+    apps = applications.subquery()
+    ivs = interviews_in(scope, filters, reviewer_only).subquery()
     await _funnel(session, apps, result)
     await _jobs(session, apps, result)
     await _times(session, apps, result)
     await _interviews(session, ivs, result)
-    await _proctoring(session, ivs, result)
+    if proctoring:
+        await _proctoring(session, ivs, result)
+    else:
+        result.proctoring = {"by_severity": {}, "by_event": [], "reviews": {}}
     await _recruiters(session, apps, ivs, result)
     await _daily(session, apps, ivs, result)
     drop_off = await _drop_off(session, ivs, result)
@@ -721,7 +771,7 @@ async def analytics(
         "ai_response_latency": await _ai_latency(session, result.window),
         "interview_duration": result.duration.get("median_minutes"),
         "skill_coverage": await _skill_coverage(session, ivs),
-        **await _proctoring_kpis(session, ivs),
+        **(await _proctoring_kpis(session, ivs) if proctoring else {}),
         **await _platform_kpis(session, ivs, result.window),
     }
     extras: dict[str, dict[str, Any]] = {

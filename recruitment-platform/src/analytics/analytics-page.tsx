@@ -30,7 +30,7 @@ import {
  * Every chart is a list of labelled bars whose words and numbers are the chart itself, or comes
  * with a table, so nothing is shown only as a shape or a colour (WCAG 1.1.1, 1.4.1).
  */
-export function AnalyticsFigures({ live }: { live: boolean }) {
+export function AnalyticsFigures({ live, canExport }: { live: boolean; canExport: boolean }) {
   const t = useTranslations("analytics");
   const params = useSearchParams();
   const query = dashboardQuery(new URLSearchParams(params.toString()));
@@ -47,31 +47,42 @@ export function AnalyticsFigures({ live }: { live: boolean }) {
       </p>
     );
   }
-  return <AnalyticsView data={result.data} query={query} />;
+  return <AnalyticsView data={result.data} query={canExport ? query : null} />;
 }
 
+/** `query` is the filters for the CSV links; null for a reader who may not export. */
 export function AnalyticsView({
   data,
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
+  const t = useTranslations("analytics");
+  const candidates = !data.withheld.includes("candidates");
+  const proctoring = !data.withheld.includes("proctoring");
   return (
     <div className="flex flex-col gap-6">
+      {data.withheld.length > 0 ? (
+        <p className="text-muted-foreground text-sm" role="note">
+          {t("withheld")}
+        </p>
+      ) : null}
       <Headline data={data} />
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Funnel data={data} query={query} />
-        <Daily data={data} query={query} />
-      </div>
+      {candidates ? (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Funnel data={data} query={query} />
+          <Daily data={data} query={query} />
+        </div>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-        <Jobs data={data} query={query} />
+        {candidates ? <Jobs data={data} query={query} /> : null}
         <Skills data={data} query={query} />
-        <Proctoring data={data} query={query} />
+        {proctoring ? <Proctoring data={data} query={query} /> : null}
       </div>
-      <Recruiters data={data} query={query} />
+      {candidates ? <Recruiters data={data} query={query} /> : null}
       <Kpis data={data} query={query} />
-      <Impact data={data} query={query} />
+      {candidates ? <Impact data={data} query={query} /> : null}
     </div>
   );
 }
@@ -108,7 +119,7 @@ function Section({
   title: string;
   lead?: ReactNode;
   table?: ExportTable;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
   children: ReactNode;
   className?: string;
 }) {
@@ -120,7 +131,7 @@ function Section({
           <CardTitle>{title}</CardTitle>
           {lead ? <p className="text-muted-foreground text-sm">{lead}</p> : null}
         </div>
-        {table ? (
+        {table && query ? (
           <a
             href={exportHref(table, query)}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-accent text-sm hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-ring"
@@ -212,7 +223,7 @@ function Funnel({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics");
   const format = useFormatter();
@@ -253,7 +264,7 @@ function Daily({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.daily");
   const format = useFormatter();
@@ -324,7 +335,7 @@ function Jobs({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.jobs");
   const format = useFormatter();
@@ -347,7 +358,7 @@ function Skills({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.skills");
   const value = useValue();
@@ -387,7 +398,7 @@ function Proctoring({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.proctoring");
   const events = useTranslations("interviews.proctoring.events");
@@ -426,7 +437,7 @@ function Recruiters({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.recruiters");
   return (
@@ -476,7 +487,7 @@ function Kpis({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.kpis");
   const value = useValue();
@@ -532,7 +543,7 @@ function Impact({
   query,
 }: {
   data: AnalyticsSummary;
-  query: Record<string, string | undefined>;
+  query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics.impact");
   const value = useValue();
