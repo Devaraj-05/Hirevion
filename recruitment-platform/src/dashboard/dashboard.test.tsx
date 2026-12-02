@@ -14,6 +14,7 @@ describe("KpiGrid", () => {
     expect(terms).toEqual([
       "Open jobs",
       "Active candidates",
+      "In the hiring pipeline",
       "Screened",
       "Shortlisted",
       "Interviews scheduled",
@@ -21,14 +22,57 @@ describe("KpiGrid", () => {
       "Completed interviews",
       "Pending reviews",
       "Proctoring alerts",
-      "In the hiring pipeline",
     ]);
     expect(screen.getByText("12,34,567")).toBeInTheDocument();
     expect(screen.getAllByText("no data yet")).toHaveLength(9);
   });
 });
 
+describe("KpiGrid stages", () => {
+  it("groups the figures by the stage of hiring they count", () => {
+    renderWithIntl(<KpiGrid values={{}} />);
+    const figures = screen.getByRole("region", { name: "Key figures" });
+    const groups = within(figures)
+      .getAllByRole("region")
+      .map((group) => ({
+        stage: within(group).getByRole("heading").textContent,
+        figures: within(group)
+          .getAllByRole("term")
+          .map((term) => term.textContent),
+      }));
+    expect(groups).toEqual([
+      {
+        stage: "Jobs and candidates",
+        figures: ["Open jobs", "Active candidates", "In the hiring pipeline"],
+      },
+      { stage: "Screening", figures: ["Screened", "Shortlisted"] },
+      {
+        stage: "Interviews",
+        figures: ["Interviews scheduled", "Live interviews", "Completed interviews"],
+      },
+      { stage: "Review", figures: ["Pending reviews", "Proctoring alerts"] },
+    ]);
+  });
+});
+
 describe("DashboardFilters", () => {
+  it("is one compact toolbar, each control still labelled", () => {
+    resetNavigation("/dashboard");
+    renderWithIntl(<DashboardFilters />);
+    // A <search> landmark (jsdom doesn't map the element to its role yet).
+    const toolbar = screen.getByLabelText("Filters");
+    expect(toolbar.tagName).toBe("SEARCH");
+    expect(within(toolbar).getByLabelText("Recruiter")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  });
+
+  it("counts the filters in use and offers to clear them", () => {
+    resetNavigation("/dashboard", "team=t1&from=2026-10-01");
+    renderWithIntl(<DashboardFilters />);
+    expect(screen.getByText("2 filters")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+  });
+
   it("keeps the filters in the URL", () => {
     resetNavigation("/dashboard", "team=t1");
     renderWithIntl(<DashboardFilters />);

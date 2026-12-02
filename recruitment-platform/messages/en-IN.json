@@ -315,7 +315,13 @@
       "completedInterviews": "Completed interviews",
       "pendingReviews": "Pending reviews",
       "proctoringAlerts": "Proctoring alerts",
-      "inPipeline": "In the hiring pipeline"
+      "inPipeline": "In the hiring pipeline",
+      "stages": {
+        "people": "Jobs and candidates",
+        "screening": "Screening",
+        "interviews": "Interviews",
+        "review": "Review"
+      }
     },
     "filters": {
       "title": "Filters",
@@ -328,7 +334,8 @@
       "job": "Job",
       "department": "Department",
       "candidateStatus": "Candidate status",
-      "interviewStatus": "Interview status"
+      "interviewStatus": "Interview status",
+      "active": "{count, plural, one {# filter} other {# filters}}"
     },
     "pipeline": {
       "title": "Hiring pipeline",
