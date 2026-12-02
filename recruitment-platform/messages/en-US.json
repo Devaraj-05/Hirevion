@@ -3309,5 +3309,34 @@
       }
     },
     "withheld": "Some figures are left out: your role doesn't include candidates or proctoring."
+  },
+  "routeHints": {
+    "adminOrganization": "Name, time zone and the details candidates see",
+    "adminUsers": "Invite people, change their roles, suspend access",
+    "adminRoles": "System and custom roles, permission by permission",
+    "adminTeams": "Recruiting teams and who belongs to each",
+    "adminDepartments": "Departments that own jobs and teams",
+    "adminAi": "Which AI routes run, and their budgets",
+    "adminIntegrations": "Your ATS: jobs and candidates in, results out",
+    "adminSecurity": "Sign-in rules, sessions and single sign-on",
+    "adminProctoring": "What proctoring watches, and how strictly",
+    "adminRetention": "How long data is kept, and candidates' requests",
+    "adminBranding": "Your logo and color in emails and candidate pages",
+    "adminWebhooks": "Events sent to your systems",
+    "adminApiKeys": "Keys for the public API, with their scopes",
+    "adminUsage": "AI use and cost against your quotas",
+    "adminAuditLogs": "Every audited action, with its hash chain",
+    "platformOrganizations": "Every organization: create, suspend, set quotas",
+    "platformAi": "The AI routes and models the platform runs",
+    "platformSecurity": "What the deployment enforces for everyone",
+    "platformAppCatalog": "Apps proctoring knows, by category",
+    "platformDesktopReleases": "Desktop builds, rollout and minimum version",
+    "platformAudit": "The platform's own audit trail",
+    "platformHealth": "Database, queues, AI and storage at a glance",
+    "reportsInterview": "Each interview's scores, answers and evidence",
+    "reportsProctoring": "Events, recordings and integrity findings",
+    "reportsCandidate": "A candidate's interviews side by side",
+    "reportsPending": "Interviews waiting for a decision",
+    "reportsAnalytics": "Funnel, speed, quality and fairness figures"
   }
 }

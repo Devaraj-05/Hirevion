@@ -1,9 +1,10 @@
 import { EmptyState } from "@hirevion/ui";
-import { BellOff, Construction } from "lucide-react";
+import { BellOff, Construction, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { type ManifestRoute, ROUTES } from "@/auth/manifest";
 import { can, type Session } from "@/auth/permissions";
+import { INDEX_ICONS, indexed } from "./section-index";
 
 /** What a guarded page renders below its header and tabs. */
 export interface PageBodyProps {
@@ -34,18 +35,31 @@ export async function SectionIndexBody({ session, route }: PageBodyProps) {
       !entry.detail &&
       can(session, entry.permission),
   );
+  const hints = await getTranslations("routeHints");
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {pages.map((page) => (
-        <li key={page.path}>
-          <Link
-            href={page.path}
-            className="block surface-card bg-surface p-4 font-medium hover:border-accent"
-          >
-            {titles(page.titleKey)}
-          </Link>
-        </li>
-      ))}
+      {pages.map((page) => {
+        const key = page.titleKey;
+        const Icon = indexed(key) ? INDEX_ICONS[key] : LayoutGrid;
+        return (
+          <li key={page.path}>
+            <Link
+              href={page.path}
+              className="surface-card group flex h-full items-start gap-3.5 p-4 transition-colors hover:border-accent/60"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+                <Icon className="size-[1.05rem]" aria-hidden />
+              </span>
+              <span className="grid gap-0.5">
+                <span className="font-medium">{titles(page.titleKey)}</span>
+                {indexed(key) ? (
+                  <span className="text-muted-foreground text-sm">{hints(key)}</span>
+                ) : null}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
