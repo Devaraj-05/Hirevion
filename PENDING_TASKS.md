@@ -275,6 +275,11 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] D6-3c (ADR-0065): the Workday (REST, OAuth refresh token) and iCIMS (Search and Workflows APIs) adapters with contract tests on mocks of their documented APIs. Done 2026-12-01.
 - [ ] **D7 SP-23 Automated hardening.** Depends on: everything above. See MASTER §14 SP-23.
   - Exit: the §107 golden-path test passes on the mock (with C's simulator); every CI gate is green; the §105 checklist status is recorded.
+  - [x] **D7-1 Security verification:** the PRD §97 audit-coverage test and seeded parser fuzzing; the bugs it found fixed (ADR-0066).
+  - [ ] **D7-2 Capacity:** a load test on the `mock` profile, with performance budgets.
+  - [ ] **D7-3 Recovery:** the local backup/restore drill script and its runbook.
+  - [ ] **D7-4 Observability:** the §96 dashboards and alerts.
+  - [ ] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded.
 
 ## 7. Checkpoints
 

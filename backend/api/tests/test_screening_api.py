@@ -144,10 +144,11 @@ async def test_a_recruiter_can_save_weights_while_blind_is_already_off(
 
 
 async def test_results_are_ranked_and_explained(
-    recruiter: AsyncClient, app_db: Database, acme: UUID
+    recruiter: AsyncClient, app_db: Database, acme: UUID, audit_count
 ) -> None:
     job_id = await job_with_candidates(recruiter, app_db, acme)
     await screen(recruiter, app_db, acme, job_id)
+    assert await audit_count(acme, "screening.requested") >= 1  # PRD §97
 
     summary = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-summary")).json()
     assert (summary["applications"], summary["screened"], summary["waiting"]) == (2, 2, 0)

@@ -192,3 +192,28 @@ def test_a_development_key_is_the_same_in_every_process_of_an_install() -> None:
     assert TokenSigner.from_settings(other).kid != TokenSigner.from_settings(settings).kid
     with pytest.raises(ValueError, match="production"):
         TokenSigner.from_settings(settings.model_copy(update={"environment": "production"}))
+
+
+@pytest.mark.parametrize("iat", [float("nan"), float("inf"), True, 10**400])
+async def test_an_iat_that_is_not_a_finite_time_is_refused(
+    key: ec.EllipticCurvePrivateKey, iat: Any
+) -> None:
+    """Found by fuzzing and review (ADR-0066): NaN passed the ±60 s check, so the proof never
+    went stale; an integer too large for a float raised OverflowError (a 500)."""
+    claims = {"jti": str(uuid.uuid4()), "htm": "POST", "htu": URL, "iat": iat}
+    token = jwt.encode(
+        claims, key, algorithm="ES256", headers={"typ": "dpop+jwt", "jwk": public_jwk(key)}
+    )
+    with pytest.raises(DpopError, match="iat"):
+        await check(token)
+
+
+@pytest.mark.parametrize(
+    "htu", ["https://api.hirevion.localhost:abc/api/v1/candidate-auth/login", "https://[/x"]
+)
+async def test_an_htu_that_cannot_be_read_is_refused(
+    key: ec.EllipticCurvePrivateKey, htu: str
+) -> None:
+    """Found by fuzzing (ADR-0066): it raised ValueError (a 500) instead of a refusal."""
+    with pytest.raises(DpopError, match="htu"):
+        await check(proof(key, url=htu))

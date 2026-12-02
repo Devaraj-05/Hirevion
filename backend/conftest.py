@@ -77,6 +77,21 @@ def migrated_database(core_settings: CoreSettings) -> str:
 
 
 @pytest.fixture
+def audit_count(admin_engine: AsyncEngine) -> Callable[[UUID, str], Awaitable[int]]:
+    """How many audit entries of an action an organisation has (the PRD §97 checks)."""
+
+    async def count(organization_id: UUID, action: str) -> int:
+        async with admin_engine.connect() as conn:
+            found = await conn.scalar(
+                text("SELECT count(*) FROM audit_logs WHERE organization_id = :o AND action = :a"),
+                {"o": organization_id, "a": action},
+            )
+        return int(found or 0)
+
+    return count
+
+
+@pytest.fixture
 async def admin_engine(
     core_settings: CoreSettings, migrated_database: str
 ) -> AsyncIterator[AsyncEngine]:

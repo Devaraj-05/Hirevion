@@ -172,13 +172,14 @@ async def test_another_organisations_job_does_not_exist(
 
 
 async def test_a_pasted_description_is_read_reviewed_and_applied(
-    recruiter: AsyncClient, services: DocumentServices, acme: UUID
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID, audit_count
 ) -> None:
     job = await new_job(recruiter)
     assert (await recruiter.get(f"/api/v1/jobs/{job['id']}/jd")).status_code == 404
 
     submitted = await recruiter.post(f"/api/v1/jobs/{job['id']}/jd", data={"text": JD})
     assert (submitted.status_code, submitted.json()["status"]) == (202, "uploaded")
+    assert await audit_count(acme, "job.jd_uploaded") == 1  # PRD §97 "JD uploaded"
     early = await recruiter.post(
         f"/api/v1/jobs/{job['id']}/jd/apply",
         json={"document_id": submitted.json()["id"]},
@@ -207,6 +208,7 @@ async def test_a_pasted_description_is_read_reviewed_and_applied(
     assert body["description"].startswith("Senior Python Engineer")
     versions = (await recruiter.get(f"/api/v1/jobs/{job['id']}/versions")).json()
     assert versions["items"][0]["reason"] == "jd-applied"
+    assert await audit_count(acme, "job.jd_applied") == 1
 
 
 async def test_an_uploaded_description_file(

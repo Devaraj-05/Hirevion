@@ -315,7 +315,7 @@ async def test_generation_needs_the_ai(api: FastAPI, recruiter: AsyncClient) -> 
 
 
 async def test_templates_version_on_every_edit_and_preview_the_matrix(
-    recruiter: AsyncClient,
+    recruiter: AsyncClient, acme: UUID, audit_count
 ) -> None:
     qid = (
         await recruiter.post(
@@ -343,6 +343,8 @@ async def test_templates_version_on_every_edit_and_preview_the_matrix(
     )
     assert edited.status_code == 200, edited.text
     assert (edited.json()["version"], edited.json()["duration_minutes"]) == (2, 60)
+    # PRD §97 "Interview configuration changed".
+    assert await audit_count(acme, "template.updated") == 1
     versions = (await recruiter.get(f"/api/v1/interview-templates/{tid}/versions")).json()
     assert [(v["version"], v["duration_minutes"]) for v in versions] == [(1, 45), (2, 60)]
     assert versions[1]["questions"] == [{"question_id": qid, "version": 1}]

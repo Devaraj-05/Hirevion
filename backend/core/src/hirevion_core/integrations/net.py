@@ -45,7 +45,16 @@ async def public_addresses(host: str, port: int | None = None) -> list[str]:
 
 def check_shape(url: str, *, allow_private: bool) -> str:
     """The URL without a trailing slash, if its form is acceptable; `AdapterError` otherwise."""
-    parts = urlsplit(url)
+    # urlsplit drops tabs and newlines silently: refuse them, and any other space or control.
+    if any(c.isspace() or ord(c) < 32 or c == "\x7f" for c in url):
+        raise AdapterError("The base URL can't hold spaces or control characters")
+    try:
+        parts = urlsplit(url)
+        port = parts.port  # a port that isn't a number in range raises
+    except ValueError as error:
+        raise AdapterError("The base URL isn't a valid address") from error
+    if port == 0:
+        raise AdapterError("The base URL isn't a valid address")
     if parts.scheme not in ("https", "http") or not parts.hostname:
         raise AdapterError("The base URL must be an https:// address")
     if parts.scheme == "http" and not allow_private:

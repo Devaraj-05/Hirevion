@@ -212,6 +212,18 @@ async def test_addresses_inside_the_network_are_refused() -> None:
         check_shape("http://ats.example.test", allow_private=False)
     with pytest.raises(AdapterError, match="credentials"):
         check_shape("https://user:pw@ats.example.test", allow_private=False)
+    # Found by fuzzing (ADR-0066): these raised ValueError (a 500) or passed with hidden characters.
+    for url in (
+        "https://[ats.example.test",
+        "https://ats.example.test:abc",
+        "https://ats.example.test:99999",
+        "https://ats.example.test:0",
+        "https://ats.example.test/\n",
+        "ht\ttps://ats.example.test",
+        "https://ats.example.test/a b",
+    ):
+        with pytest.raises(AdapterError):
+            check_shape(url, allow_private=False)
     for url in (
         "https://127.0.0.1",
         "https://169.254.169.254",

@@ -19,6 +19,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -100,13 +101,31 @@ def access_token_hash(token: str) -> str:
     return b64url(hashlib.sha256(token.encode("ascii")).digest())
 
 
-def _normalised(url: str) -> tuple[str, str, str]:
-    parts = urlsplit(url)
+def _normalised(url: str) -> tuple[str, str, str] | None:
+    """Scheme, host (with a non-default port) and path; None for a URL that can't be read."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:  # a bracketed host or a port that doesn't parse
+        return None
     host = (parts.hostname or "").lower()
     default = {"https": 443, "http": 80}.get(parts.scheme.lower())
-    if parts.port and parts.port != default:
-        host = f"{host}:{parts.port}"
+    if port and port != default:
+        host = f"{host}:{port}"
     return parts.scheme.lower(), host, parts.path or "/"
+
+
+def _finite_time(value: Any) -> float | None:
+    """`iat` as seconds, or None for anything that isn't a finite number: a boolean, NaN (it
+    compares false with everything, so a distance check would pass it forever), infinity, or an
+    integer too large for a float."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        seconds = float(value)
+    except OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) else None
 
 
 def _public_p256(jwk: Any) -> dict[str, str]:
@@ -159,10 +178,14 @@ async def check_proof(
     if claims.get("htm") != method.upper():
         raise DpopError("htm: another method")
     htu = claims.get("htu")
-    if not isinstance(htu, str) or _normalised(htu) != _normalised(url):
+    if (
+        not isinstance(htu, str)
+        or (wanted := _normalised(htu)) is None
+        or wanted != _normalised(url)
+    ):
         raise DpopError("htu: another URL")
-    iat = claims.get("iat")
-    if not isinstance(iat, int | float) or abs(moment - float(iat)) > MAX_SKEW_SECONDS:
+    stamp = _finite_time(claims.get("iat"))
+    if stamp is None or abs(moment - stamp) > MAX_SKEW_SECONDS:
         raise DpopError("iat: outside ±60 s")
 
     jkt = jwk_thumbprint(jwk)

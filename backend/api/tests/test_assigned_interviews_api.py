@@ -54,10 +54,17 @@ async def create(client: AsyncClient, hiring: Any, **extra: Any) -> dict[str, An
 
 
 async def test_assigning_one_candidate(
-    recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring
+    recruiter: AsyncClient,
+    acme: UUID,
+    recruiter_id: UUID,
+    make_hiring,
+    audit_count,
 ) -> None:
     hiring = await make_hiring(acme, recruiter_id=recruiter_id)
     body = await create(recruiter, hiring)
+    # PRD §97 "Interview created" and "Invitation sent", through the interview's own events.
+    assert await audit_count(acme, "interview.created") == 1
+    assert await audit_count(acme, "interview.invited") == 1
     assert body["reference"] == "IV-0001"
     assert body["status"] == "invited"
     assert body["candidate"]["name"] == "Asha Rao"
@@ -122,13 +129,18 @@ async def test_the_list_by_tab(
 
 
 async def test_reschedule_cancel_and_resend(
-    recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring
+    recruiter: AsyncClient,
+    acme: UUID,
+    recruiter_id: UUID,
+    make_hiring,
+    audit_count,
 ) -> None:
     hiring = await make_hiring(acme, recruiter_id=recruiter_id)
     body = await create(recruiter, hiring, invite=False)
     assert body["status"] == "scheduled"
     sent = await recruiter.post(f"/api/v1/interviews/{body['id']}/invitation")
     assert sent.status_code == 200 and sent.json()["status"] == "invited"
+    assert await audit_count(acme, "interview.invited") == 1  # PRD §97
     moved = await recruiter.post(
         f"/api/v1/interviews/{body['id']}/reschedule", json={**window(6), "reason": "Exams"}
     )

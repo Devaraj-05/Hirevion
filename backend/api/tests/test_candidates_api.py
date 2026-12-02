@@ -117,7 +117,7 @@ async def upload(client: AsyncClient, job_id: str, name: str, data: bytes) -> di
 
 
 async def test_uploaded_resumes_become_candidates_of_the_job(
-    recruiter: AsyncClient, services: DocumentServices, acme: UUID
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID, audit_count
 ) -> None:
     job_id = await new_job(recruiter)
     bundle = BytesIO()
@@ -126,6 +126,7 @@ async def test_uploaded_resumes_become_candidates_of_the_job(
         archive.writestr("ravi.txt", RAVI)
     zipped = await upload(recruiter, job_id, "batch.zip", bundle.getvalue())
     assert (zipped["kind"], zipped["status"]) == ("archive", "uploaded")
+    assert await audit_count(acme, "resume.uploaded") >= 1  # PRD §97
 
     await process_document(services, acme, UUID(zipped["id"]))
     entries = (
