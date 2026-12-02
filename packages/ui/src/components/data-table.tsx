@@ -224,10 +224,10 @@ export function DataTable<TData extends RowData>({
           ) : null}
         </div>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div className="overflow-x-auto rounded-2xl border border-border/70 bg-surface shadow-[var(--shadow-md)]">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-surface-muted text-left">
+          <thead className="text-left">
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 {group.headers.map((header) => {
@@ -246,7 +246,7 @@ export function DataTable<TData extends RowData>({
                       scope="col"
                       aria-sort={sortable ? ariaSort(direction) : undefined}
                       className={cn(
-                        "border-border border-b px-3 py-2 font-medium text-muted-foreground",
+                        "border-border/70 border-b px-4 py-3 font-medium text-[0.72rem] text-muted-foreground uppercase tracking-[0.06em]",
                         column.id === SELECT_COLUMN && "w-10",
                       )}
                     >
@@ -271,7 +271,7 @@ export function DataTable<TData extends RowData>({
           <tbody>
             {table.getRowModel().rows.length === 0 ? (
               <tr>
-                <td colSpan={table.getVisibleLeafColumns().length} className="p-4">
+                <td colSpan={table.getVisibleLeafColumns().length} className="p-6">
                   {emptyState}
                 </td>
               </tr>
@@ -280,10 +280,10 @@ export function DataTable<TData extends RowData>({
                 <tr
                   key={row.id}
                   data-state={row.getIsSelected() ? "selected" : undefined}
-                  className="border-border border-b last:border-b-0 data-[state=selected]:bg-accent-subtle"
+                  className="border-border/60 border-b transition-colors last:border-b-0 hover:bg-surface-muted/70 data-[state=selected]:bg-accent-subtle"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2">
+                    <td key={cell.id} className="px-4 py-3 align-middle">
                       <table.FlexRender cell={cell} />
                     </td>
                   ))}

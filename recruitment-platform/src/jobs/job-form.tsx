@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input, NativeSelect, Textarea, toast } from "@hirevion/ui";
+import { Button, cn, Form, FormField, Input, NativeSelect, Textarea, toast } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -252,9 +252,11 @@ export function JobForm({ job, readOnly = false }: { job?: Job; readOnly?: boole
   );
 
   return (
-    <Form form={form} onSubmit={submit} className="max-w-3xl">
-      {readOnly ? <p className="text-muted-foreground text-sm">{t("readOnly")}</p> : null}
-      <Section title={t("basics")}>
+    <Form form={form} onSubmit={submit} className="grid max-w-6xl items-start gap-5 xl:grid-cols-2">
+      {readOnly ? (
+        <p className="text-muted-foreground text-sm xl:col-span-2">{t("readOnly")}</p>
+      ) : null}
+      <Section title={t("basics")} wide>
         {text("title", t("title"))}
         <div className="grid gap-4 sm:grid-cols-2">
           {text("location", t("location"), t("optional"))}
@@ -348,7 +350,7 @@ export function JobForm({ job, readOnly = false }: { job?: Job; readOnly?: boole
         </div>
       </Section>
       {readOnly ? null : (
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 xl:col-span-2">
           {job ? null : (
             <Button type="button" variant="ghost" onClick={() => router.push("/jobs")}>
               {t("cancel")}
@@ -363,10 +365,24 @@ export function JobForm({ job, readOnly = false }: { job?: Job; readOnly?: boole
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** One card of the form; `wide` spans both columns on a wide screen. */
+function Section({
+  title,
+  children,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   return (
-    <section className="grid gap-4 rounded-lg border border-border p-4">
-      <h2 className="font-semibold text-base">{title}</h2>
+    <section
+      className={cn(
+        "grid gap-4 rounded-2xl border border-border/70 bg-surface p-5 shadow-[var(--shadow-md)]",
+        wide && "xl:col-span-2",
+      )}
+    >
+      <h2 className="font-semibold text-[0.95rem] tracking-tight">{title}</h2>
       {children}
     </section>
   );
