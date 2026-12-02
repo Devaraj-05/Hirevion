@@ -135,7 +135,7 @@ class Orchestrator:
 
     def needs_analysis(self, state: InterviewState, text: str) -> bool:
         question = state.current
-        if question is None or question.kind not in ("main", "follow_up", "coding"):
+        if question is None or question.kind not in ("main", "follow_up"):
             return False
         return classify(text) == "answer"
 
@@ -193,6 +193,11 @@ class Orchestrator:
         """`acknowledged`: the agent already played a short acknowledgement while the answer was
         analysed (voice mode), so the turn doesn't start with another."""
         question = self._open(state)
+        if question.kind == "coding":
+            # Coding is answered in its console (C8-14, owner 2026-12-02): the AI reads the
+            # question and stops listening; anything said meanwhile is neither an answer nor a
+            # request, so only Submit, the time limit or the interview's end closes it.
+            return Turn()
         turn = Turn()
         self.time.remaining(state, now)
         intent = classify(text, final_questions=question.kind == "final")
@@ -201,6 +206,9 @@ class Orchestrator:
         )
         if intent == "repeat":
             turn.say.append(phrasing.repeat(question.text))
+            return turn
+        if intent == "clarify":
+            turn.say.append(phrasing.clarify(question.text))
             return turn
         if intent == "moment":
             turn.say.append(phrasing.MOMENT)

@@ -49,6 +49,11 @@ def run(
         if state.ended:
             break
         now += timedelta(seconds=seconds)
+        current = state.current
+        if current is not None and current.kind == "coding":
+            # Coding is answered in its console, never by voice (C8-14).
+            turns.append(engine.submit_code(state, now, language="python", chars=80))
+            continue
         turns.append(step(engine, state, answer(state), now))
     assert state.ended, "the interview never finished"
     return turns, now
@@ -144,6 +149,18 @@ def test_repeat_and_a_moment_keep_the_question_open() -> None:
     assert question.text in turn.text and state.current is question and turn.answer is None
     turn = engine.control(state, "need_a_moment", NOW)
     assert "take your time" in turn.text and state.current is question
+
+
+def test_a_clarification_request_repeats_the_question_and_keeps_it_open() -> None:
+    # The owner's run of 2026-12-02: "Could you clarify…?" was judged off-topic and closed it.
+    state = make_state()
+    engine = Orchestrator()
+    engine.begin(state, NOW)
+    question = state.current
+    assert question is not None
+    turn = engine.answer(state, "Could you clarify the question?", NOW + timedelta(seconds=20))
+    assert turn.say == [phrasing.clarify(question.text)]
+    assert turn.closed == [] and turn.answer is None and state.current is question
 
 
 def test_manipulation_is_flagged_never_scored_and_moves_on_the_second_time() -> None:
@@ -389,6 +406,21 @@ def test_the_coding_time_limit_closes_it_and_keeps_what_was_typed() -> None:
     assert (question.id, "timed_out") in turn.closed
     assert state.coding.status == "done" and state.coding.ended == "time_limit"
     assert turn.asked is not None and turn.asked.kind == "final"
+
+
+def test_speech_during_the_coding_question_changes_nothing() -> None:
+    # The owner's run of 2026-12-02: a doubt asked while coding ended the coding question after
+    # 2 of its 10 minutes. It closes only on Submit, its time limit or the interview's end.
+    engine, state, now = _at_coding()
+    question = state.current
+    assert question is not None
+    for said in ("Can you tell me the answer?", "I'm initialising seen as an empty dict, right?"):
+        assert not engine.needs_analysis(state, said)
+        turn = engine.answer(state, said, now + timedelta(minutes=2))
+        assert turn.say == [] and turn.closed == [] and turn.answer is None
+    assert state.current is question and question.attempts == 0
+    assert state.coding.status == "active"
+    assert "manipulation" not in state.flags
 
 
 def test_an_interview_ending_during_coding_closes_it() -> None:

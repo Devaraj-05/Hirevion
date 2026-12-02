@@ -192,6 +192,11 @@ def repeat(question: str) -> str:
     return f"Of course. {question}"
 
 
+def clarify(question: str) -> str:
+    """A request to clarify the question gets it again, never a judgement (C8-14)."""
+    return f"Sure, here it is again. {question}"
+
+
 MOMENT = "Of course, take your time. Just start answering when you're ready."
 DONT_KNOW = "That's alright, let's move on."
 NO_ANSWER = "I didn't catch an answer there. Let's move on."
@@ -264,20 +269,54 @@ def closing(state: InterviewState, reason: str) -> str:
     )
 
 
+_COVERED = "Your camera appears to be covered. Please make sure your face is visible."
+_MISSING = "I can't see you on camera. Please stay in view of the camera."
+_SOMEONE = "It looks like someone else may be with you. Please continue on your own."
+_FOCUS = "Please keep the interview app in focus."
+_DISPLAY = "Please use a single display for this interview."
+_DEVICE = "Your camera or microphone seems to be disconnected. Please reconnect it."
+_OWN_DEVICES = "Please use your computer's own camera and microphone."
+
+# By nudge kind (the policy's names) and by the event's own lowercase name, which is the kind
+# when the policy has no nudge for it. Every event that can be critical has its words here; the
+# owner's run of 2026-12-02 heard the catch-all for CAPTURE_EXCLUDED_WINDOW (C8-14).
+_REMINDERS = {
+    "camera_covered": _COVERED,
+    "camera_obstructed": _COVERED,
+    "face_missing": _MISSING,
+    "face_absent": _MISSING,
+    "multiple_faces": _SOMEONE,
+    "unexpected_person_detected": _SOMEONE,
+    "focus_lost": _FOCUS,
+    "application_focus_change": _FOCUS,
+    "unexpected_window": _FOCUS,
+    "editor_focus_change": _FOCUS,
+    "window_minimized": "Please keep the interview window open.",
+    "phone_detected": "Please put any phones or other devices away.",
+    "blocked_application": "Please close the other application that is running.",
+    "blocked_process_detected": "Please close the other application that is running.",
+    "second_display": _DISPLAY,
+    "secondary_screen_detected": _DISPLAY,
+    "external_display_change": _DISPLAY,
+    "screen_share_stopped": "Your screen is no longer being shared. Please restore it.",
+    "screen_capture_stopped": "Your screen is no longer being shared. Please restore it.",
+    "device_disconnected": _DEVICE,
+    "camera_disconnected": _DEVICE,
+    "mic_disconnected": _DEVICE,
+    "device_change": _OWN_DEVICES,
+    "virtual_device_detected": _OWN_DEVICES,
+    "third_eye_disconnected": "Your phone camera has disconnected. Please reconnect it.",
+    "candidate_left_view": "Please stay at your desk, in view of your phone's camera.",
+    "face_too_far": "Please move a little closer to your camera.",
+    "face_too_close": "Please move a little further from your camera.",
+    "capture_excluded_window": "A window on your screen is hidden from the recording. Please "
+    "close it.",
+    "remote_session_detected": "This computer seems to be controlled remotely. Please end any "
+    "remote session.",
+    "client_integrity_warning": "The interview app reported a problem with this computer. "
+    "Please keep only the interview app open.",
+}
+
+
 def proctor_reminder(kind: str) -> str:
-    reminders = {
-        "camera_covered": "Your camera appears to be covered. Please make sure your face is "
-        "visible.",
-        "face_missing": "I can't see you on camera. Please stay in view of the camera.",
-        "multiple_faces": "It looks like someone else may be with you. Please continue on "
-        "your own.",
-        "focus_lost": "Please keep the interview app in focus.",
-        "phone_detected": "Please put any phones or other devices away.",
-        "blocked_application": "Please close the other application that is running.",
-        "second_display": "Please use a single display for this interview.",
-        "screen_share_stopped": "Your screen is no longer being shared. Please restore it.",
-        "device_disconnected": "Your camera or microphone seems to be disconnected. Please "
-        "reconnect it.",
-        "third_eye_disconnected": "Your phone camera has disconnected. Please reconnect it.",
-    }
-    return reminders.get(kind, "Please keep to the interview's rules.")
+    return _REMINDERS.get(kind, "Please keep to the interview's rules.")

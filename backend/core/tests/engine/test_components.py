@@ -548,6 +548,43 @@ def test_requests_and_manipulation_are_recognised(text: str, intent: str) -> Non
     assert classify(text) == intent
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Could you clarify me what is easy lemon? E z eleven?",  # the owner's run, 2026-12-02
+        "Can you clarify the question?",
+        "What do you mean?",
+        "Sorry, I don't understand the question.",
+        "Could you explain the question please?",
+        "Can you rephrase that?",
+    ],
+)
+def test_a_clarification_request_is_its_own_intent(said: str) -> None:
+    assert classify(said) == "clarify"
+
+
+def test_a_long_answer_that_mentions_clarifying_is_still_an_answer() -> None:
+    said = (
+        "To clarify the trade-off, a list is mutable and a tuple is immutable, so tuples can be "
+        "dictionary keys and are a little faster to create"
+    )
+    assert classify(said) == "answer"
+
+
+def test_every_event_that_can_be_critical_has_its_own_reminder() -> None:
+    # The owner's run of 2026-12-02: CAPTURE_EXCLUDED_WINDOW got "Please keep to the interview's
+    # rules." A reminder's kind is a nudge kind or the event's lowercase name.
+    from hirevion_core.proctoring import rules
+
+    critical = {event for event, level in rules.DEFAULT_FIXED.items() if level == "CRITICAL"}
+    critical |= {event for event, (_, top) in rules.DEFAULT_TIERS.items() if top is not None}
+    critical |= set(rules.DEFAULT_ESCALATION["events"])
+    critical |= {"BLOCKED_PROCESS_DETECTED", "SECONDARY_SCREEN_DETECTED"}
+    generic = phrasing.proctor_reminder("no-such-kind")
+    missing = sorted(e for e in critical if phrasing.proctor_reminder(e.lower()) == generic)
+    assert missing == []
+
+
 def test_no_more_questions_is_recognised_only_in_final_questions() -> None:
     assert classify("No, that's all, thanks", final_questions=True) == "no_more"
     assert classify("No, that's all, thanks") == "answer"

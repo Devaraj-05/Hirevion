@@ -13,7 +13,9 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-Intent = Literal["answer", "repeat", "moment", "dont_know", "silence", "manipulation", "no_more"]
+Intent = Literal[
+    "answer", "repeat", "clarify", "moment", "dont_know", "silence", "manipulation", "no_more"
+]
 
 SHORT_WORDS = 12
 QUESTION_MAX = 400
@@ -21,6 +23,14 @@ QUESTION_MAX = 400
 _REPEAT = re.compile(
     r"\b(repeat|say (that|it|the question) again|pardon|come again|"
     r"did ?n[o']?t (catch|hear|get) (that|it|the question)|what was the question)\b",
+    re.IGNORECASE,
+)
+# Asking what the question means (the owner's run of 2026-12-02: "Could you clarify…?" was
+# judged off-topic and closed the question). The question is said again; it stays open.
+_CLARIFY = re.compile(
+    r"\b(clarify|clarification|what do you mean|what does (that|it|this) mean|"
+    r"(do\s*n[o']?t|dont|did\s*n[o']?t) (understand|get) (the|your|this|that) question|"
+    r"(explain|rephrase) (the|that|this|your) question|rephrase (that|it))\b",
     re.IGNORECASE,
 )
 _MOMENT = re.compile(
@@ -87,6 +97,8 @@ def classify(text: str, *, final_questions: bool = False) -> Intent:
     short = len(words(stripped)) <= SHORT_WORDS
     if final_questions and short and _NO_MORE.match(stripped):
         return "no_more"
+    if short and _CLARIFY.search(stripped):
+        return "clarify"
     if short and _REPEAT.search(stripped):
         return "repeat"
     if short and _MOMENT.search(stripped):

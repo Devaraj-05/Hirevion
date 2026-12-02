@@ -73,6 +73,7 @@ from .bridge import (
     state_message,
 )
 from .latency import LatencyCollector, TurnLatency
+from .listening import listens
 from .load import session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
@@ -201,10 +202,19 @@ class Speaker:
         if spoken is None:
             return
         await self.publish(spoken.state)
+        listening = listens(spoken.state)
+        if listening:
+            self._session.input.set_audio_enabled(True)
         if spoken.text:
-            handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
-            if spoken.completed:
+            handle = self._session.say(
+                spoken.text, allow_interruptions=listening and not spoken.completed
+            )
+            if spoken.completed or not listening:
                 await handle.wait_for_playout()
+        if not listening:
+            # The coding question has been read (C8-14): nothing said until it closes can answer
+            # it, interrupt it or start a reply.
+            self._session.input.set_audio_enabled(False)
         if spoken.completed:
             await self.publish({**spoken.state, "voice": "ended"})
             self.completed.set()
