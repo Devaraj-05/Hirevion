@@ -25,15 +25,15 @@ stray `uvicorn` processes are connected to Postgres or Valkey.
 
 **Layout:**
 - Two columns by default: the AI (orb, state and subtitles) and the cameras.
-- When a coding (`workspace: "code"`) or design (`"whiteboard"`) question opens, the coding panel takes the AI column's place, and the cameras stay. The panel shows the question, its instructions, the language, the editor or notes pad, Submit, and the question's own countdown.
-- The top bar shows a quiet "The interviewer is waiting — press Submit when you're done" chip instead of the orb.
+- When a coding question (`workspace: "code"`) opens, the coding panel takes the AI column's place, and the cameras stay. The panel shows the question, its instructions, the language, the editor, Submit, and the question's own countdown. Its header says "The interviewer is waiting. Press Submit when you're done."
+- A design question (`"whiteboard"`) is answered by voice, so its notes pad sits beside the AI column and the AI keeps listening (amended while planning, 2026-12-02).
 - After Submit or time-up the AI column returns.
 - Every breakpoint keeps the top bar (timer and End Interview).
 
 **The AI during coding:**
 - It reads the coding intro and the question once, then stops listening until the question closes.
-- **Agent:** when the open question is a coding or whiteboard question, the agent turns its audio input off (`session.input.set_audio_enabled(False)`) after the question is spoken, and back on when the next question opens. Nothing said in between reaches the engine, and the agent never replies.
-- **Engine (the safety net):** `Orchestrator.answer` on an open coding or whiteboard question records nothing, closes nothing and returns an empty turn. Only `submit_code` or the clock closes it. A test proves speech can't close a coding question.
+- **Agent:** when the open question is a coding question, the agent turns its audio input off (`session.input.set_audio_enabled(False)`) after the question is spoken, and back on when the next question opens. Nothing said in between reaches the engine, and the agent never replies.
+- **Engine (the safety net):** `Orchestrator.answer` on an open coding question records nothing, closes nothing and returns an empty turn. Only `submit_code` or the clock closes it. A test proves speech can't close a coding question.
 - **Ending the question:**
   - Submit → `submit_code` → "Thanks, I've got your code" → the next stage.
   - Time-up → the tick closes it, and the latest draft is stored as today (`source = closed`).
@@ -54,7 +54,7 @@ stray `uvicorn` processes are connected to Postgres or Valkey.
 - Coding mode doesn't need this, because the AI isn't listening then.
 
 **Tests:**
-- **Engine (pytest):** speech can't close coding or whiteboard; `submit_code` and time-up do; the clarify intent and the manipulation boundary.
+- **Engine (pytest):** speech can't close a coding question; `submit_code` and time-up do; the clarify intent and the manipulation boundary.
 - **Agent:** audio input off and on around coding questions.
 - **Desktop (Vitest):** `subtitles()` rows (interim → final, roll-off, clearing on the AI's next turn); the layout mode from the open question's workspace.
 - **Desktop e2e (Rust stub):** the general question shows two columns and no coding panel; the coding question shows the panel without the orb column; Submit brings the AI back.
