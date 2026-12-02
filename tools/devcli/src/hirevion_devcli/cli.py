@@ -13,11 +13,13 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
 import segno
 import typer
+from azure.storage.blob import BlobServiceClient
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Column, Table
@@ -28,6 +30,20 @@ from hirevion_core.settings import load_core_settings
 from hirevion_core.storage.service import ensure_storage, load_storage_settings
 
 from . import doctor as doctor_checks
+from .backup import (
+    DEFAULT_FOLDER as BACKUP_FOLDER,
+)
+from .backup import (
+    AzureContainer,
+    BackupError,
+    RestoreResult,
+    Scratch,
+    audit_chains,
+    drill,
+    drill_container,
+    restore,
+    take_backup,
+)
 from .checks import CheckResult
 from .envfile import generate_local_secrets, init_env, parse_env, sync_env
 from .hosts import HOSTS_PATH, ensure_hosts
@@ -842,6 +858,155 @@ def load_command(
         console.print(f"[red]Over budget:[/red] {escape(line)}")
     if found:
         raise typer.Exit(code=1)
+
+
+def _blob_service() -> BlobServiceClient:
+    """The blob service the API uses (its own storage settings)."""
+    settings = load_storage_settings()
+    credential = {
+        "account_name": settings.azure_storage_account,
+        "account_key": settings.azure_storage_key.get_secret_value(),
+    }
+    return BlobServiceClient(account_url=settings.internal_endpoint, credential=credential)
+
+
+def _live_container() -> AzureContainer:
+    return AzureContainer(_blob_service(), load_storage_settings().azure_storage_container)
+
+
+def _megabytes(size: int) -> str:
+    return f"{size / 1_000_000:.1f} MB"
+
+
+@app.command("backup")
+def backup_command(
+    to: Annotated[
+        Path | None, typer.Option(help="The new backup folder (default: a dated one).")
+    ] = None,
+) -> None:
+    """Back up the database and the blobs into a folder with a manifest (ADR-0068)."""
+    root = repo_root()
+    values = _require_env(root)
+    folder = to or root / BACKUP_FOLDER / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    try:
+        manifest = take_backup(root, values["POSTGRES_DB"], folder, _live_container())
+    except BackupError as error:
+        console.print(f"Backup failed: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    rows = sum(manifest.inventory.tables.values())
+    blob_bytes = sum(b.size for b in manifest.blobs)
+    console.print(f"Backed up to {escape(str(folder))}")
+    console.print(
+        f"Database {manifest.database} at migration {manifest.inventory.migration}: "
+        f"{len(manifest.inventory.tables)} tables, {rows} rows,"
+        f" dump {_megabytes(manifest.dump_bytes)}"
+    )
+    console.print(f"Blobs: {len(manifest.blobs)}, {_megabytes(blob_bytes)}")
+    console.print(
+        "Keep .env apart (a password manager): it isn't in the backup, and holds the keys."
+    )
+
+
+def restore_backup(
+    root: Path, folder: Path, values: dict[str, str], other_database: bool
+) -> RestoreResult:
+    return restore(
+        root,
+        values["POSTGRES_DB"],
+        folder,
+        _live_container(),
+        chains=audit_chains,
+        other_database=other_database,
+    )
+
+
+@app.command("restore")
+def restore_command(
+    folder: Annotated[Path, typer.Argument(help="A folder made by `hv backup`.")],
+    yes: Annotated[bool, typer.Option("--yes", help="Replace the data: no going back.")] = False,
+    other_database: Annotated[
+        bool, typer.Option("--other-database", help="Allow a backup of another database.")
+    ] = False,
+) -> None:
+    """Replace the local database and blobs with a backup (stop the API and workers first)."""
+    root = repo_root()
+    values = _require_env(root)
+    environment = os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT", "development")
+    if environment == "production":
+        console.print("Refusing to restore over a production environment from this tool.")
+        raise typer.Exit(code=1)
+    if not yes:
+        console.print(
+            "This replaces the local database and blobs with the backup. The backup is restored"
+            " into a database of its own and checked first; the live one is swapped out only"
+            " if it matches. Stop the API and workers, then run it again with --yes."
+        )
+        raise typer.Exit(code=1)
+    try:
+        result = restore_backup(root, folder, values, other_database)
+    except BackupError as error:
+        console.print(f"Restore refused: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    for line in result.problems:
+        console.print(f"[red]Mismatch:[/red] {escape(line)}")
+    if result.previous:
+        console.print(f"The database before the restore is kept as {result.previous}.")
+    if result.extra:
+        listing = folder / "extra-blobs.txt"
+        listing.write_text("\n".join(result.extra) + "\n", encoding="utf-8")
+        console.print(
+            f"{len(result.extra)} blob(s) in storage aren't in the backup (added after it);"
+            f" they were left in place and are listed in {escape(str(listing))}."
+        )
+    if result.problems:
+        raise typer.Exit(code=1)
+    console.print(
+        "Restored: the migration, policies, row counts, audit chains and every backed-up blob"
+        " match the backup."
+    )
+
+
+@app.command("dr-drill")
+def dr_drill_command(
+    keep: Annotated[bool, typer.Option("--keep", help="Keep the drill's backup.")] = False,
+) -> None:
+    """Back up, restore into scratch copies, check everything, then delete the copies."""
+    root = repo_root()
+    values = _require_env(root)
+    scratch = AzureContainer(_blob_service(), drill_container())
+    try:
+        result = drill(
+            root,
+            values["POSTGRES_DB"],
+            root / BACKUP_FOLDER,
+            live=_live_container(),
+            scratch=Scratch(store=scratch, create=scratch.create, delete=scratch.delete),
+            chains=audit_chains,
+            keep=keep,
+        )
+    except BackupError as error:
+        console.print(f"Drill failed: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    table = Table("Step", "Seconds", title="Recovery drill")
+    for step, seconds in result.timings.items():
+        table.add_row(step, f"{seconds:.1f}")
+    console.print(table)
+    if result.manifest is not None:
+        inventory_ = result.manifest.inventory
+        console.print(
+            f"{len(inventory_.tables)} tables, {sum(inventory_.tables.values())} rows,"
+            f" {inventory_.policies} policies, {len(result.manifest.blobs)} blobs"
+            f" ({_megabytes(sum(b.size for b in result.manifest.blobs))})"
+        )
+    for line in result.problems:
+        console.print(f"[red]Mismatch:[/red] {escape(line)}")
+    where = escape(str(result.folder))
+    console.print(f"The backup is kept in {where}." if result.kept else "The backup was removed.")
+    if result.problems:
+        raise typer.Exit(code=1)
+    console.print(
+        "Restored copy matches: migration, RLS policies, row counts, audit chains and blobs."
+    )
 
 
 def _copy_to_clipboard(text: str) -> None:

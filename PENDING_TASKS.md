@@ -277,7 +277,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - Exit: the §107 golden-path test passes on the mock (with C's simulator); every CI gate is green; the §105 checklist status is recorded.
   - [x] **D7-1 Security verification:** the PRD §97 audit-coverage test and seeded parser fuzzing; the bugs it found fixed (ADR-0066).
   - [x] **D7-2 Capacity:** a load test on the `mock` profile, with performance budgets (ADR-0067, `docs/runbooks/load-testing.md`).
-  - [ ] **D7-3 Recovery:** the local backup/restore drill script and its runbook.
+  - [x] **D7-3 Recovery:** the local backup/restore drill script and its runbook (ADR-0068, `docs/runbooks/backup-and-restore.md`).
   - [ ] **D7-4 Observability:** the §96 dashboards and alerts.
   - [ ] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded.
 
