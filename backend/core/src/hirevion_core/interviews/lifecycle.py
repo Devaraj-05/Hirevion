@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,7 @@ from hirevion_core.access.errors import Conflict
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.hiring.workflow import sync_interview
 from hirevion_core.models import Interview, InterviewEvent
+from hirevion_core.observability import ENDED_FROM, after_commit, signals
 from hirevion_core.outbox import publish_event
 
 TRANSITIONS: dict[str, frozenset[str]] = {
@@ -60,6 +62,8 @@ WEBHOOK_TOPICS = {
 # SP-10: the internal stream its evaluator consumes. A completed interview queues an event here
 # (rather than sharing `interview.completed`'s stream, whose consumers delete what they finish).
 EVALUATION_TOPIC = "evaluation"
+# How an interview that ran ends, for the PRD §96 completion signal.
+ENDED = frozenset({"completed", "abandoned"})
 
 ActorType = Literal["user", "candidate", "system", "agent"]
 _audit = AuditService()
@@ -174,6 +178,11 @@ async def transition(
     await record_event(
         session, interview, action, by, from_status=source, reason=reason, details=details
     )
+    # PRD section 96: counted once committed; an end only of an interview that ran.
+    if target == "in_progress" and source == "invited":
+        after_commit(session, signals().interview_started)
+    elif target in ENDED and source in ENDED_FROM:
+        after_commit(session, partial(signals().interview_ended, target))
     if target in ("in_progress", "completed", "abandoned"):
         await sync_interview(session, interview)  # the application's hiring status (PRD §72)
     topic = WEBHOOK_TOPICS.get(target)

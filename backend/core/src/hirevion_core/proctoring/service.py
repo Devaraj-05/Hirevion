@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.db.session import Database
 from hirevion_core.models import Interview, ProctorEvent, ProctorEvidence, ProctorSession
+from hirevion_core.observability import signals
 from hirevion_core.proctoring import evidence, observed
 from hirevion_core.proctoring.aggregator import SeqTracker, merge_episode, subtract_windows
 from hirevion_core.proctoring.catalogue import RANK
@@ -246,6 +247,7 @@ class ProctorEngine:
                 await realtime.publish(self._redis, interview_id, "PROCTOR_STATUS", body)
         except Exception:
             log.exception("Couldn't publish the proctor status of interview %s", interview_id)
+            signals().proctoring_error("publish_status")
 
     @staticmethod
     def _gate(

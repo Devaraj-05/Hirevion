@@ -202,6 +202,10 @@ services:
       - "127.0.0.1:4318:4318"
     volumes:
       - lgtm-data:/data
+      # The PRD section 96 dashboard and its alert rules (ADR-0069).
+      - ./grafana/hirevion-signals.json:/otel-lgtm/hirevion/hirevion-signals.json:ro
+      - ./grafana/provisioning/dashboards/hirevion.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/hirevion.yaml:ro
+      - ./grafana/provisioning/alerting/hirevion-alerts.json:/otel-lgtm/grafana/conf/provisioning/alerting/hirevion-alerts.json:ro
     restart: unless-stopped
 
   glitchtip:

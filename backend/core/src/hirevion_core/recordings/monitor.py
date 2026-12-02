@@ -23,6 +23,7 @@ from sqlalchemy import text
 from hirevion_core.db.session import Database
 from hirevion_core.interview_session import realtime
 from hirevion_core.models import Interview
+from hirevion_core.observability import signals
 from hirevion_core.outbox import publish_event
 from hirevion_core.recordings.continuity import (
     Stall,
@@ -128,6 +129,7 @@ class ContinuityMonitor:
                     continue
                 stall = found[0]
                 recording.stalled_since = now
+                signals().recording_gap(track)
                 await publish_event(
                     session,
                     item.organization_id,

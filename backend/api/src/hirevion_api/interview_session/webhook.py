@@ -22,6 +22,7 @@ from hirevion_api.third_eye.routes import third_eye
 from hirevion_core.access.errors import AccessError
 from hirevion_core.interview_session.media import MediaControl, MediaError, MediaEvent
 from hirevion_core.interviews.lifecycle import By
+from hirevion_core.observability import signals
 from hirevion_core.proctoring.service import ProctorEngine
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ async def livekit_webhook(request: Request) -> None:
         )
     except MediaError as error:
         raise ProblemError(401, "webhook-invalid", "Request refused") from error
+    signals().webrtc(event.kind)
     redis = get_redis(request)
     if event.interview_id is not None and event.organization_id is not None:
         await redis.set(

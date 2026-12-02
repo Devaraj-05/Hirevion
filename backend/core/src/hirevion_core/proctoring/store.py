@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.errors import NotFound
 from hirevion_core.interview_session import realtime
 from hirevion_core.models import Interview, InterviewSession, ProctorEvent, ProctorSession
+from hirevion_core.observability import signals
 from hirevion_core.outbox import publish_event
 from hirevion_core.proctoring import evidence, nudges, observed
 from hirevion_core.proctoring.catalogue import EVENTS, RANK
@@ -342,6 +343,9 @@ async def finish(
     """After the commit: the alerts first (the dashboard's latency), then the interview's side.
     Nothing here may fail the request that caused it: the events are already stored."""
     for change in pending.changes:
+        if change.kind == "created":
+            signals().proctoring_event(change.row.origin)
+    for change in pending.changes:
         try:
             await realtime.publish(
                 redis,
@@ -355,11 +359,13 @@ async def finish(
             )
         except Exception:
             log.exception("Couldn't publish proctor event %s", change.row.id)
+            signals().proctoring_error("publish_event")
     if pending.status and proctor_status is not None:
         try:
             await realtime.publish(redis, interview_id, "PROCTOR_STATUS", proctor_status)
         except Exception:
             log.exception("Couldn't publish the proctor status of interview %s", interview_id)
+            signals().proctoring_error("publish_status")
     for change in pending.changes:
         if change.notice is not None:
             try:

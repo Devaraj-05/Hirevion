@@ -41,6 +41,7 @@ from hirevion_core.interviews.scheduler import InterviewScheduler
 from hirevion_core.mail.consumer import MailConsumer
 from hirevion_core.mail.sender import SmtpSender
 from hirevion_core.mail.settings import MailSettings, load_mail_settings
+from hirevion_core.observability import health_sampler
 from hirevion_core.outbox import OutboxRelay
 from hirevion_core.proctoring.service import ProctorEngine
 from hirevion_core.proctoring.store import NOTED_TOPIC
@@ -85,6 +86,8 @@ async def run_workers(
     try:
         workers = [
             OutboxRelay(relay_db, redis).run_forever(stop),
+            # The PRD section 96 gauges: probes, queues, the outbox (ADR-0069).
+            health_sampler(app_db, redis, storage).run_forever(stop),
             MailConsumer(
                 redis, SmtpSender(mail_settings), web_origin=mail_settings.web_origin
             ).run_forever(stop),

@@ -58,6 +58,13 @@ class Telemetry:
     logger_provider: LoggerProvider | None = None
     _shutdowns: list[Callable[[], object]] = field(default_factory=list)
 
+    def flush(self) -> None:
+        """Exports what is buffered now (a job ending before the next 60-second export)."""
+        for provider in (self.meter_provider, self.tracer_provider):
+            force_flush = getattr(provider, "force_flush", None)
+            if force_flush is not None:
+                force_flush()
+
     def shutdown(self) -> None:
         """Flush and stop the exporters (once, at process exit)."""
         for shutdown in reversed(self._shutdowns):

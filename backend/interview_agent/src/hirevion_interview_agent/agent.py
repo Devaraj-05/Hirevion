@@ -58,6 +58,7 @@ from hirevion_core.db.session import create_database
 from hirevion_core.engine.phrasing import keyterms, pronounce
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import candidate_identity
+from hirevion_core.observability import signals
 from hirevion_core.proctoring.service import ProctorEngine
 from hirevion_core.settings import load_core_settings
 
@@ -78,7 +79,7 @@ from .priority import favour_live_audio
 from .settings import AgentSettings
 from .turns import SpeechWindow
 from .voices import Heard, VoiceWatch
-from .warm import IDLE_RUNNERS, INITIALIZE_TIMEOUT_SECONDS, prewarm
+from .warm import IDLE_RUNNERS, INITIALIZE_TIMEOUT_SECONDS, prewarm, start_telemetry
 
 logger = logging.getLogger("hirevion.interview_agent")
 
@@ -287,6 +288,8 @@ async def entrypoint(ctx: JobContext) -> None:
         await db.dispose()
 
     ctx.add_shutdown_callback(cleanup)
+    # The interview's last voice latencies, before the job's process may stop (ADR-0069).
+    ctx.add_shutdown_callback(lambda: asyncio.to_thread(start_telemetry().flush))
     if not await lock.acquire():
         ctx.shutdown(reason="another agent holds this interview")
         return
@@ -329,10 +332,14 @@ async def entrypoint(ctx: JobContext) -> None:
         metric = event.metrics
         if isinstance(metric, EOUMetrics) and metric.speech_id:
             collector.record(metric.speech_id, "eou", metric.end_of_utterance_delay)
+            signals().voice("eou", metric.end_of_utterance_delay)
+            signals().voice("stt", metric.transcription_delay)  # the transcript's lag (PRD §96)
         elif isinstance(metric, LLMMetrics) and metric.speech_id:
             collector.record(metric.speech_id, "llm_ttft", metric.ttft)
+            signals().voice("llm_ttft", metric.ttft)
         elif isinstance(metric, TTSMetrics) and metric.speech_id:
             collector.record(metric.speech_id, "tts_ttfb", metric.ttfb)
+            signals().voice("tts_ttfb", metric.ttfb)
         for turn in collector.completed():
             if turn.speech_id not in written:
                 written.add(turn.speech_id)
@@ -445,6 +452,7 @@ async def entrypoint(ctx: JobContext) -> None:
 def main() -> None:
     # The worker runs jobs in threads in development: live audio runs before background work.
     favour_live_audio()
+    start_telemetry()
     settings = load_settings()
     if settings.hv_turn_detection == "multilingual":
         # The model runs in an inference process that the worker only starts for plugins

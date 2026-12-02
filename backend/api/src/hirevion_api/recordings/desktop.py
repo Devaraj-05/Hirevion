@@ -31,6 +31,7 @@ from hirevion_api.recordings.schemas import (
 from hirevion_api.routing import api_router
 from hirevion_core.interview_session import realtime
 from hirevion_core.models import Interview
+from hirevion_core.observability import signals
 from hirevion_core.ratelimit import RateRule
 from hirevion_core.recordings import segments
 from hirevion_core.recordings.segments import Refused, SegmentDeclaration, SegmentStore
@@ -55,6 +56,7 @@ def token_interview(principal: CandidatePrincipal) -> UUID:
 
 
 def _problem(error: Refused) -> ProblemError:
+    signals().upload_failed("recording", error.code)
     return ProblemError(error.status, error.code, error.title, **error.extra)
 
 

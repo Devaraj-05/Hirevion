@@ -78,6 +78,7 @@ from hirevion_core.models import (
     Transcript,
     WorkspaceSnapshot,
 )
+from hirevion_core.observability import signals
 from hirevion_core.screening.engine import record_stage
 
 log = logging.getLogger(__name__)
@@ -634,6 +635,8 @@ class Conductor:
             voice=hot.get("voice"),
             message=turn.text if turn and turn.text else hot.get("message") or None,
         )
+        if resumed:  # committed: the desktop rejoined (PRD section 96, the crash rate)
+            signals().interview_resumed()
         return StartResult(view, token, resumed)
 
     def _check_startable(

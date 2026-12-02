@@ -158,6 +158,10 @@ class StorageService:
         download = await self._container.download_blob(str(path))
         return await download.readall()
 
+    async def ping(self) -> None:
+        """A round trip to the container (the health sampler's probe, ADR-0069)."""
+        await self._container.get_container_properties()
+
     async def exists(self, path: BlobPath) -> bool:
         return bool(await self._container.get_blob_client(str(path)).exists())
 

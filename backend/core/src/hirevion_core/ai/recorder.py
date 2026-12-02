@@ -25,6 +25,7 @@ from hirevion_core.ai.types import AiBudgetExceeded, AiContext, AiError, Service
 from hirevion_core.db.session import Database
 from hirevion_core.metering import record_usage
 from hirevion_core.models import AiInvocation, Quota
+from hirevion_core.observability import signals
 
 log = logging.getLogger(__name__)
 
@@ -127,6 +128,8 @@ class Recorder:
             on=now.date(),
         )
         attributes: dict[str, Any] = {"model": model, "provider": provider}
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        signals().ai_call(ctx.purpose, provider, ok=error_code is None, latency_ms=latency_ms)
         if usage.estimated:
             attributes["estimated"] = True
         try:
@@ -149,7 +152,7 @@ class Recorder:
                         output_tokens=usage.output_tokens,
                         audio_seconds=usage.audio_seconds,
                         characters=usage.characters,
-                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        latency_ms=latency_ms,
                         cost_usd=cost,
                         status="ok" if error_code is None else "error",
                         error_code=error_code,

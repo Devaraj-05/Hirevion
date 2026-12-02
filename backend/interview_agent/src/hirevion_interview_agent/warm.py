@@ -12,11 +12,15 @@ from __future__ import annotations
 import importlib
 import math
 import sys
+from functools import cache
+from importlib.metadata import PackageNotFoundError, version
 
 from livekit.agents import JobProcess
 from livekit.agents.utils.hw import get_cpu_monitor
 from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import silero
+
+from hirevion_core.telemetry import Telemetry, setup_telemetry
 
 from .priority import favour_live_audio
 
@@ -42,8 +46,21 @@ def warm_up() -> None:
         importlib.import_module("huggingface_hub.file_download")
 
 
+@cache
+def start_telemetry() -> Telemetry:
+    """The agent's OpenTelemetry, once per process: `main()` and each job runner call it, and
+    on Windows the runners are threads of the same process. The voice stages' latencies are
+    PRD section 96 signals (ADR-0069)."""
+    try:
+        release = version("hirevion-interview-agent")
+    except PackageNotFoundError:
+        release = "unknown"
+    return setup_telemetry("hirevion-interview-agent", service_version=release)
+
+
 def prewarm(process: JobProcess) -> None:
     # A job process in production: live audio runs before background work (perf, 2026-11-24).
     favour_live_audio()
+    start_telemetry()
     process.userdata["vad"] = silero.VAD.load()
     warm_up()

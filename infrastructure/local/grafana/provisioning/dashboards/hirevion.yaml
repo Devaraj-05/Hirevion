@@ -1,0 +1,10 @@
+# The PRD section 96 dashboard (ADR-0069), mounted into otel-lgtm by compose.yaml.
+apiVersion: 1
+
+providers:
+  - name: Hirevion
+    folder: Hirevion
+    type: file
+    disableDeletion: true
+    options:
+      path: /otel-lgtm/hirevion

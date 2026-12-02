@@ -44,6 +44,7 @@ from hirevion_core.documents.text import ExtractedText, extract, needs_ocr
 from hirevion_core.ids import uuid7
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Candidate, Document, Job, JobSkill
+from hirevion_core.observability import signals
 from hirevion_core.storage.paths import BlobPath
 
 # How much of a document's text is embedded (the start says the most).
@@ -176,6 +177,7 @@ async def process_document(
             extracted, ocr_confidence = await _read(services, organization_id, claimed, data)
         except DocumentRejected as error:
             await _fail(services, organization_id, claimed.id, error.code)
+            signals().upload_failed("document", error.code)  # the file itself was refused
             return
         except (AiOutputInvalid, AiRequestError):
             await _fail(services, organization_id, claimed.id, "ocr-failed")
@@ -428,6 +430,7 @@ async def _expand(
         contents = await asyncio.to_thread(archive.entries, data)
     except DocumentRejected as error:
         await _fail(services, organization_id, claimed.id, error.code)
+        signals().upload_failed("document", error.code)  # the file itself was refused
         return
     async with services.db.tenant(organization_id) as session:
         done = await session.scalar(
