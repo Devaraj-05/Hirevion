@@ -304,19 +304,18 @@
       "resting": "Waiting…"
     },
     "transcript": {
-      "title": "Transcript",
+      "title": "Subtitles",
       "interviewer": "AI Interviewer",
-      "you": "Candidate",
-      "empty": "The conversation appears here: what's said, and what you type.",
-      "latest": "Jump to latest"
+      "you": "You",
+      "empty": "The interviewer's words appear here as they're spoken."
     },
     "workspace": {
       "label": "Coding question",
       "title": "Coding Question",
-      "waiting": "Waiting for question…",
       "inProgress": "In progress",
-      "emptyTitle": "Coding question will appear here",
-      "emptyBody": "Only when the AI asks a coding question."
+      "waitingForCode": "The interviewer is waiting. Press Submit when you're done.",
+      "notesLabel": "Design question",
+      "notesTitle": "Design Question"
     },
     "cameras": {
       "title": "Cameras",

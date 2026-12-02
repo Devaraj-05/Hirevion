@@ -1,54 +1,38 @@
-import { CodeXml } from "lucide-react";
+import { CodeXml, NotebookPen } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
 /**
- * The left column (C8-12, owner's reference 2026-11-24): the coding question's card. Until the AI
- * asks a coding (or design) question it says the question will appear here; then it holds the
- * question and its console or notes pad, sliding in from the left edge.
+ * The question's workspace card (C8-12; C8-14, owner 2026-12-02: shown only while a coding or
+ * design question is open). For a coding question it takes the interviewer's place: the AI has
+ * read the question and waits for Submit. For a design question it sits beside the interviewer,
+ * who keeps listening to the spoken answer.
  */
-export function WorkspaceColumn({ children }: { children: ReactNode | null }) {
+export function WorkspaceColumn({
+  kind,
+  children,
+}: {
+  kind: "code" | "notes";
+  children: ReactNode;
+}) {
   const t = useTranslations("interview.workspace");
-  const open = children !== null;
+  const Icon = kind === "code" ? CodeXml : NotebookPen;
   return (
     <section
-      className={`card workspace-pane ${open ? "workspace-open" : "workspace-idle"}`}
-      aria-label={t("label")}
+      className="card workspace-pane workspace-open"
+      aria-label={kind === "code" ? t("label") : t("notesLabel")}
+      data-kind={kind}
     >
       <header className="card-header">
-        <CodeXml aria-hidden className="size-5 text-foreground" strokeWidth={2} />
-        <h2 className="card-title">{t("title")}</h2>
-        <span className="card-pill">{open ? t("inProgress") : t("waiting")}</span>
+        <Icon aria-hidden className="size-5 text-foreground" strokeWidth={2} />
+        <h2 className="card-title">{kind === "code" ? t("title") : t("notesTitle")}</h2>
+        <span className="card-pill" role="status">
+          {kind === "code" ? t("waitingForCode") : t("inProgress")}
+        </span>
       </header>
-      {open ? (
-        <div className="workspace-scroll">{children}</div>
-      ) : (
-        <div className="workspace-empty">
-          <CodingIllustration />
-          <p className="workspace-empty-title">{t("emptyTitle")}</p>
-          <p className="workspace-empty-body">{t("emptyBody")}</p>
-        </div>
-      )}
+      <div className="workspace-scroll">{children}</div>
       <Waves />
     </section>
-  );
-}
-
-/** An open laptop with a code mark and a few sparkles: drawn for this screen. */
-function CodingIllustration() {
-  return (
-    <svg viewBox="0 0 240 150" aria-hidden className="coding-illustration">
-      <rect x="62" y="34" width="116" height="78" rx="9" className="ill-screen" />
-      <rect x="70" y="42" width="100" height="62" rx="5" className="ill-glass" />
-      <path d="M44 114h152a4 4 0 0 1-4 6H48a4 4 0 0 1-4-6z" className="ill-base" />
-      <rect x="104" y="114" width="32" height="3" rx="1.5" className="ill-notch" />
-      <path d="M106 63l-10 10 10 10M134 63l10 10-10 10M126 59l-12 28" className="ill-code" />
-      <path d="M40 34l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" className="ill-spark" />
-      <path d="M196 20l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z" className="ill-spark" />
-      <path d="M205 52l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" className="ill-spark" />
-      <circle cx="30" cy="58" r="2" className="ill-spark" />
-      <circle cx="186" cy="56" r="1.6" className="ill-spark" />
-    </svg>
   );
 }
 

@@ -472,6 +472,7 @@ export function InterviewScreen({
         remaining={remaining}
         voice={state.voice}
         lines={lines}
+        workspaceKind={workspace}
         workspace={work}
         answerBox={answerBox}
         camera={camera}

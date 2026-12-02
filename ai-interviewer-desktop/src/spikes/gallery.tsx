@@ -324,6 +324,7 @@ export function Gallery() {
         remaining={look.remaining}
         voice={look.voice}
         lines={lines}
+        workspaceKind={look.workspace ?? null}
         workspace={look.workspace ? <Workspace kind={look.workspace} /> : null}
         answerBox={
           look.typed ? (

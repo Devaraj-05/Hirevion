@@ -61,9 +61,49 @@ export function speakerOf(
   return "interviewer";
 }
 
-/** The line being spoken now (the newest), the only one that carries its speaker's colour. */
-export function activeLine(lines: readonly Line[]): string | null {
-  return lines.at(-1)?.id ?? null;
+/** The most each subtitle row holds (C8-14): about three lines for the AI, two for the candidate. */
+export const SUBTITLE_MAX = { interviewer: 260, candidate: 180 } as const;
+
+export interface Subtitle {
+  text: string;
+  /** False while any of its words may still change. */
+  final: boolean;
+}
+
+/** The end of `text`, at most `max` characters, cut at a word: older words roll off the front. */
+export function tail(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(text.length - max);
+  const space = cut.indexOf(" ");
+  return `…${space >= 0 ? cut.slice(space + 1) : cut}`;
+}
+
+function row(run: readonly Line[], max: number): Subtitle | null {
+  if (run.length === 0) return null;
+  return {
+    text: tail(run.map((line) => line.text).join(" "), max),
+    final: run.every((line) => line.final),
+  };
+}
+
+/**
+ * The two subtitle rows (C8-14, owner 2026-12-02: "like subtitles, no more scrolling"): the AI's
+ * latest turn, kept while the candidate answers so the question can be read again, and the
+ * candidate's words since, cleared when the AI speaks next.
+ */
+export function subtitles(lines: readonly Line[]): {
+  interviewer: Subtitle | null;
+  candidate: Subtitle | null;
+} {
+  const lastAi = lines.findLastIndex((line) => line.speaker === "interviewer");
+  const candidate = lines.slice(lastAi + 1).filter((line) => line.speaker === "candidate");
+  let start = lastAi;
+  while (start > 0 && lines[start - 1]?.speaker === "interviewer") start -= 1;
+  const interviewer = lastAi >= 0 ? lines.slice(start, lastAi + 1) : [];
+  return {
+    interviewer: row(interviewer, SUBTITLE_MAX.interviewer),
+    candidate: row(candidate, SUBTITLE_MAX.candidate),
+  };
 }
 
 export function isFinalSegment(attributes: Record<string, string> | undefined): boolean {

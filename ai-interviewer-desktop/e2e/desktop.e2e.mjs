@@ -161,10 +161,10 @@ test("the coding console and the design notes pad keep the candidate's work", as
       2,
     );
 
-    // A spoken-style question leaves the coding card waiting (owner's reference, 2026-11-24).
-    await session.waitFor(
-      `//section[@aria-label="Coding question"][contains(@class, "workspace-idle")]`,
-    );
+    // A spoken-style question shows the interviewer and the cameras only: the coding panel
+    // appears only for the coding question (C8-14, owner 2026-12-02).
+    await session.waitFor(`//main[@data-layout="talk"]`);
+    assert.equal((await session.findAll(`//section[@aria-label="Coding question"]`)).length, 0);
 
     // Question 1 is spoken-style: answer it in the text box.
     await (await session.waitFor(field("Your answer"))).type(
@@ -172,8 +172,10 @@ test("the coding console and the design notes pad keep the candidate's work", as
     );
     await session.click(button("Send answer"));
 
-    // Question 2 is the coding question: the console opens on the starter code.
+    // Question 2 is the coding question: the console opens on the starter code, in the
+    // interviewer's place (the AI has read the question and waits for Submit).
     await session.waitFor(`//h2[normalize-space()="Your code"]`);
+    await session.waitFor(`//main[@data-layout="code"]`);
     const code = await session.waitFor(field("Code"));
     assert.match(await code.property("value"), /def two_sum/);
     await code.type("    seen = {}\n");
@@ -186,12 +188,15 @@ test("the coding console and the design notes pad keep the candidate's work", as
     await session.click(button("Submit now"));
     await session.waitFor(field("Your answer"), 20_000);
     assert.equal((await session.findAll(`//h2[normalize-space()="Your code"]`)).length, 0);
+    await session.waitFor(`//main[@data-layout="talk"]`);
 
     // Question 3 is answered in the text box; question 4 is a design question with the notes
     // pad (ADR-0041).
     await (await session.waitFor(field("Your answer"))).type("I would read traces and slow logs.");
     await session.click(button("Send answer"));
     await session.waitFor(`//h2[normalize-space()="Design notes"]`, 20_000);
+    // A design question is answered by voice: its notes pad sits beside the interviewer.
+    await session.waitFor(`//main[@data-layout="notes"]`);
     await (await session.waitFor(field("Your design notes"))).type(
       "Client -> API -> idempotency keys table -> payment provider",
     );

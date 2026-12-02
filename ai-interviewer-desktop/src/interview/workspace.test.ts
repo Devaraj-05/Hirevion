@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { typedAnswers, workspaceOf } from "./workspace";
+import { layoutOf, typedAnswers, workspaceOf } from "./workspace";
 
 describe("the coding column (C8-12)", () => {
   it("opens only for a coding or a design question", () => {
@@ -15,5 +15,13 @@ describe("the coding column (C8-12)", () => {
     expect(typedAnswers("text", "connected", null)).toBe(true);
     expect(typedAnswers("voice", "off", "notes")).toBe(true);
     expect(typedAnswers("text", "off", "code")).toBe(false);
+  });
+});
+
+describe("layoutOf (C8-14, owner 2026-12-02)", () => {
+  it("shows the coding panel only for a question that needs it", () => {
+    expect(layoutOf(null)).toBe("talk");
+    expect(layoutOf("notes")).toBe("notes");
+    expect(layoutOf("code")).toBe("code");
   });
 });

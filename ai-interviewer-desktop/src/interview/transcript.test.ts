@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  activeLine,
   isFinalSegment,
   type Line,
+  SUBTITLE_MAX,
   speakerOf,
+  subtitles,
   TRANSCRIPT_MAX,
+  tail,
   upsert,
 } from "./transcript";
 
@@ -65,14 +67,57 @@ describe("the live transcript (C8-12)", () => {
     expect(isFinalSegment({ "lk.transcription_final": "false" })).toBe(false);
     expect(isFinalSegment(undefined)).toBe(false);
   });
+});
 
-  it("marks only the newest line as the one being spoken", () => {
-    // Colour belongs to the voice talking now (owner, 2026-11-24): earlier lines stay neutral.
-    const lines = [
-      line("a", "Tell me about Redis."),
-      line("b", "Sure, we used it", false, "candidate"),
-    ];
-    expect(activeLine(lines)).toBe("b");
-    expect(activeLine([])).toBeNull();
+describe("subtitles (C8-14, owner 2026-12-02: no scrolling, only the latest words)", () => {
+  const ai = (id: string, text: string, final = true): Line => ({
+    id,
+    speaker: "interviewer",
+    text,
+    final,
+  });
+  const you = (id: string, text: string, final = true): Line => ({
+    id,
+    speaker: "candidate",
+    text,
+    final,
+  });
+
+  it("shows the AI's latest turn and nothing for the candidate before they speak", () => {
+    const rows = subtitles([
+      you("c0", "Hello."),
+      ai("a1", "Thanks."),
+      ai("a2", "What is a tuple?"),
+    ]);
+    expect(rows.interviewer).toEqual({ text: "Thanks. What is a tuple?", final: true });
+    expect(rows.candidate).toBeNull();
+  });
+
+  it("keeps the AI's question while the candidate answers, interim words included", () => {
+    const rows = subtitles([ai("a1", "What is a tuple?"), you("c1", "A tuple is", false)]);
+    expect(rows.interviewer?.text).toBe("What is a tuple?");
+    expect(rows.candidate).toEqual({ text: "A tuple is", final: false });
+  });
+
+  it("clears the candidate's row when the AI starts its next turn", () => {
+    const rows = subtitles([ai("a1", "Q1?"), you("c1", "Answer."), ai("a2", "Next,", false)]);
+    expect(rows.interviewer).toEqual({ text: "Next,", final: false });
+    expect(rows.candidate).toBeNull();
+  });
+
+  it("rolls older words off the front", () => {
+    const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+    const row = subtitles([you("c1", long)]).candidate;
+    expect(row?.text.startsWith("…")).toBe(true);
+    expect(row?.text.endsWith("word79")).toBe(true);
+    expect(row?.text.length ?? 0).toBeLessThanOrEqual(SUBTITLE_MAX.candidate + 1);
+  });
+
+  it("leaves short text alone", () => {
+    expect(tail("Short answer.", 50)).toBe("Short answer.");
+  });
+
+  it("is empty before anyone speaks", () => {
+    expect(subtitles([])).toEqual({ interviewer: null, candidate: null });
   });
 });

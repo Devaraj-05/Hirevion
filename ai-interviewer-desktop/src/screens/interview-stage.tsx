@@ -3,11 +3,12 @@ import { useTranslations } from "use-intl";
 import type { Health, Indicators } from "../interview/health";
 import { type Connection, orbState } from "../interview/orb-state";
 import type { Line } from "../interview/transcript";
+import { layoutOf, type Workspace } from "../interview/workspace";
 import type { VoiceState } from "../native/commands";
 import { Notice } from "../ui/kit";
 import { CameraTile, type TileStatus, type VideoSource } from "./interview/camera-tile";
+import { Subtitles } from "./interview/subtitles";
 import { type StatusItem, TopBar } from "./interview/top-bar";
-import { TranscriptPanel } from "./interview/transcript-panel";
 import { VoiceOrb, VoiceStrip } from "./interview/voice-orb";
 import { Waves, WorkspaceColumn } from "./interview/workspace-column";
 
@@ -22,11 +23,11 @@ const SESSION: Record<Connection, Health> = {
 
 /**
  * What the candidate sees during the interview (C8-12; product owner 2026-11-22, reference image
- * 2026-11-24): a floating bar with the interview's name, the microphone, screen and session, the
- * time left and End Interview; then three cards. The left one is the coding question, waiting
- * until the AI asks one. The centre is the interviewer, a glowing sphere that moves with the
- * voice, its state, the live transcript of both speakers and a waveform. The right one holds the
- * main camera and the phone's camera.
+ * 2026-11-24; C8-14, owner 2026-12-02): a floating bar with the interview's name, the microphone,
+ * screen and session, the time left and End Interview; then the cards. The interviewer is a
+ * glowing sphere that moves with the voice, its state, subtitles of both speakers and a waveform;
+ * the cameras are on the right. A design question adds its notes pad on the left; a coding
+ * question's console takes the interviewer's place, which the AI leaves once it has read it.
  */
 export function InterviewStage({
   title,
@@ -37,6 +38,7 @@ export function InterviewStage({
   remaining,
   voice,
   lines,
+  workspaceKind,
   workspace,
   answerBox,
   camera,
@@ -57,7 +59,8 @@ export function InterviewStage({
   remaining: number;
   voice: VoiceState;
   lines: Line[];
-  /** The open question's workspace, or null for the empty coding area. */
+  /** The open question's workspace kind (`workspaceOf`), and its content. */
+  workspaceKind: Workspace;
   workspace: ReactNode | null;
   /** Typed answers, where speech can't be used. */
   answerBox: ReactNode | null;
@@ -80,7 +83,7 @@ export function InterviewStage({
   const [candidateSpeaking, setCandidateSpeaking] = useState(false);
   const onVoiced = useCallback((speaking: boolean) => setCandidateSpeaking(speaking), []);
   const orb = orbState(voice, connection, shownSpeaking ?? candidateSpeaking);
-  const open = workspace !== null;
+  const layout = layoutOf(workspace === null ? null : workspaceKind);
   const cameraStatus: TileStatus = indicators.camera;
   const phoneStatus: TileStatus = indicators.phone ?? "off";
 
@@ -119,14 +122,15 @@ export function InterviewStage({
         onEnd={onEnd}
       />
 
-      <main
-        aria-labelledby={`${id}-title`}
-        className="stage-grid"
-        data-workspace={open ? "open" : "closed"}
-      >
-        <WorkspaceColumn>{workspace}</WorkspaceColumn>
+      <main aria-labelledby={`${id}-title`} className="stage-grid" data-layout={layout}>
+        {layout !== "talk" ? <WorkspaceColumn kind={layout}>{workspace}</WorkspaceColumn> : null}
 
-        <section className="card centre-column" aria-label={t("interviewer")}>
+        {/* Hidden, not removed, during coding: the interviewer's audio keeps its meter. */}
+        <section
+          className="card centre-column"
+          aria-label={t("interviewer")}
+          hidden={layout === "code"}
+        >
           <div className="orb-stage">
             <VoiceOrb
               state={orb}
@@ -147,7 +151,7 @@ export function InterviewStage({
               {notices}
             </div>
           </div>
-          <TranscriptPanel lines={lines} />
+          <Subtitles lines={lines} />
           {answerBox ? <div className="answer-pane">{answerBox}</div> : null}
           <VoiceStrip ref={strip} />
           <Waves />

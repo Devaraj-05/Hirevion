@@ -458,20 +458,26 @@
     outline-offset: 3px;
   }
 
-  /* Three cards: the coding question, the interviewer, the cameras. The coding card widens when
-     a question opens it, and the grid moves to it rather than jumping. */
+  /* The cards (C8-14, owner 2026-12-02): the interviewer and the cameras while talking; a design
+     question's notes pad on the left of both; a coding question's console in the interviewer's
+     place, which the AI leaves once it has read the question. */
   .stage-grid {
     display: grid;
     min-height: 0;
     gap: 1.1rem;
     padding: 1.1rem 1.25rem 1.25rem;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) minmax(0, 0.9fr);
-    transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
     --orb-size: clamp(8rem, 22vh, 12.5rem);
   }
-  .stage-grid[data-workspace="open"] {
+  .stage-grid[data-layout="notes"] {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
     --orb-size: clamp(6.5rem, 16vh, 9.5rem);
+  }
+  .stage-grid[data-layout="code"] {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.8fr);
+  }
+  .centre-column[hidden] {
+    display: none;
   }
 
   /* The coding question's card. */
@@ -499,57 +505,6 @@
     max-width: 70ch;
     color: var(--heading-ink);
   }
-  .workspace-empty {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 0.5rem;
-    padding: 2rem 1.5rem 5rem;
-    text-align: center;
-  }
-  .coding-illustration {
-    width: min(13rem, 70%);
-    margin-bottom: 1rem;
-  }
-  .ill-screen {
-    fill: var(--pill-bg);
-    stroke: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
-    stroke-width: 2.5;
-  }
-  .ill-glass {
-    fill: var(--surface);
-  }
-  .ill-base {
-    fill: color-mix(in oklab, var(--muted-foreground) 28%, var(--pill-bg));
-  }
-  .ill-notch {
-    fill: color-mix(in oklab, var(--muted-foreground) 40%, var(--pill-bg));
-  }
-  .ill-code {
-    fill: none;
-    stroke: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
-    stroke-width: 3.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .ill-spark {
-    fill: color-mix(in oklab, var(--brand-to) 45%, var(--muted-foreground));
-    opacity: 0.7;
-  }
-  .workspace-empty-title {
-    font-size: 1.3rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--heading-ink);
-    text-wrap: balance;
-  }
-  .workspace-empty-body {
-    font-size: 1rem;
-    color: var(--muted-foreground);
-  }
-
   /* Soft waves along the bottom of a card. */
   .card-waves {
     position: absolute;
@@ -725,109 +680,57 @@
     opacity: 0.8;
   }
 
-  /* The transcript: one card per turn. */
-  .transcript-pane {
+  /* Subtitles (C8-14, owner 2026-12-02): only the latest words of each voice, no scrolling. */
+  .subtitles {
     position: relative;
     z-index: 1;
     display: grid;
+    align-content: end;
+    justify-items: center;
+    gap: 0.7rem;
     min-height: 0;
-  }
-  .transcript-scroll {
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0.25rem 1.4rem 0.75rem;
-    scroll-padding-top: 0.5rem;
-    mask: linear-gradient(transparent, black 1.75rem);
-  }
-  .transcript-empty {
-    padding: 1rem 0.25rem;
+    overflow: hidden;
+    padding: 0.5rem 1.6rem 1rem;
     text-align: center;
-    color: var(--muted-foreground);
-    font-size: 0.95rem;
   }
-  .transcript-lines {
-    display: grid;
-    gap: 0.85rem;
-    padding-top: 0.5rem;
-  }
-  .turn {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-    padding: 1rem 1.15rem;
-    border: 1px solid var(--ai-edge);
-    border-radius: 16px;
-    background: var(--ai-tint);
-    animation: line-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .turn[data-speaker="candidate"] {
-    border-color: var(--you-edge);
-    background: var(--you-tint);
-  }
-  .turn-avatar {
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 9999px;
-    background: linear-gradient(135deg, var(--brand-from), #3a5bff);
-    color: #fff;
-    box-shadow: 0 6px 14px -8px rgb(40 80 220 / 0.6);
-  }
-  .turn-avatar .emblem-light {
-    color: #fff;
-    filter: none;
-  }
-  .turn[data-speaker="candidate"] .turn-avatar {
-    background: color-mix(in oklab, var(--you-ink) 16%, var(--surface));
-    color: var(--you-ink);
-    box-shadow: none;
-  }
-  .turn-body {
+  .subtitle {
     display: grid;
     gap: 0.2rem;
-    max-width: 62ch;
+    max-width: 60ch;
   }
-  .turn-who {
-    font-size: 0.95rem;
+  .subtitle-who {
+    font-size: 0.72rem;
     font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--ai-ink);
   }
-  .turn[data-speaker="candidate"] .turn-who {
+  .subtitle-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: 1.2rem;
+    line-height: 1.4;
+    letter-spacing: -0.005em;
+    color: var(--heading-ink);
+    text-wrap: pretty;
+  }
+  .subtitle[data-speaker="candidate"] .subtitle-who {
     color: var(--you-ink);
   }
-  .turn-body p {
+  .subtitle[data-speaker="candidate"] .subtitle-text {
+    -webkit-line-clamp: 2;
     font-size: 1.05rem;
-    line-height: 1.45;
-    color: var(--heading-ink);
+    color: var(--you-ink);
   }
   /* Words still being heard are lighter until they're final. */
-  .turn-body p[data-final="false"] {
+  .subtitle[data-final="false"] .subtitle-text {
     color: var(--muted-foreground);
   }
-  .jump-latest {
-    position: absolute;
-    bottom: 0.75rem;
-    left: 50%;
-    translate: -50% 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 2rem;
-    padding: 0 0.85rem;
-    border-radius: 9999px;
-    background: var(--heading-ink);
-    color: var(--background);
-    font-size: 0.8rem;
-    font-weight: 600;
-    box-shadow: var(--shadow-md);
-    cursor: pointer;
-    animation: fade-in 200ms ease-out;
-  }
-  .jump-latest:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  .subtitle-empty {
+    font-size: 0.95rem;
+    color: var(--muted-foreground);
   }
 
   .answer-pane {
@@ -990,14 +893,15 @@
       font-size: 0.95rem;
     }
     .stage-grid,
-    .stage-grid[data-workspace="open"] {
+    .stage-grid[data-layout="notes"],
+    .stage-grid[data-layout="code"] {
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
       grid-auto-rows: auto;
       align-content: start;
       overflow-y: auto;
     }
-    .stage-grid[data-workspace="closed"] .workspace-pane {
-      display: none;
+    .stage-grid[data-layout="code"] .workspace-pane {
+      min-height: max(26rem, calc(100dvh - 8rem));
     }
     .centre-column {
       min-height: max(26rem, calc(100dvh - 8rem));
@@ -1011,7 +915,7 @@
     }
     /* A question open: the workspace on the left at full height; the orb (small, beside its
        state) and both cameras on the right; the transcript below. */
-    .stage-grid[data-workspace="open"] {
+    .stage-grid[data-layout="notes"] {
       grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
       grid-template-areas:
         "work orb"
@@ -1021,44 +925,45 @@
       grid-template-rows: auto calc(100dvh - 14rem) auto auto;
       --orb-size: 3.5rem;
     }
-    .stage-grid[data-workspace="open"] .centre-column {
+    .stage-grid[data-layout="notes"] .centre-column {
       display: contents;
     }
-    .stage-grid[data-workspace="open"] :is(.voice-strip, .centre-column > .card-waves) {
+    .stage-grid[data-layout="notes"] :is(.voice-strip, .centre-column > .card-waves) {
       display: none;
     }
-    .stage-grid[data-workspace="open"] .workspace-pane {
+    .stage-grid[data-layout="notes"] .workspace-pane {
       grid-area: work;
     }
-    .stage-grid[data-workspace="open"] .orb-stage {
+    .stage-grid[data-layout="notes"] .orb-stage {
       grid-area: orb;
       grid-template-columns: auto 1fr;
       justify-items: start;
       align-items: center;
       padding: 1.1rem 0.5rem 0.5rem 1.6rem;
     }
-    .stage-grid[data-workspace="open"] .notices {
+    .stage-grid[data-layout="notes"] .notices {
       grid-column: 1 / -1;
     }
-    .stage-grid[data-workspace="open"] .camera-column {
+    .stage-grid[data-layout="notes"] .camera-column {
       grid-area: cameras;
       overflow-y: auto;
     }
-    .stage-grid[data-workspace="open"] .transcript-pane {
+    .stage-grid[data-layout="notes"] .subtitles {
       grid-area: transcript;
       height: 24rem;
       border: 1px solid var(--card-border);
       border-radius: 22px;
       background: var(--card-bg);
     }
-    .stage-grid[data-workspace="open"] .answer-pane {
+    .stage-grid[data-layout="notes"] .answer-pane {
       grid-area: answer;
       margin: 0;
     }
   }
   @media (max-width: 767px) {
     .stage-grid,
-    .stage-grid[data-workspace="open"] {
+    .stage-grid[data-layout="notes"],
+    .stage-grid[data-layout="code"] {
       grid-template-columns: minmax(0, 1fr);
     }
     .camera-column {
@@ -1080,13 +985,6 @@
   }
 }
 
-@keyframes line-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 @keyframes tile-wait {
   50% {
     opacity: 0.7;
@@ -1104,7 +1002,6 @@
   .orb .orb-ring-1::after,
   .camera-tile[data-status="starting"] .camera-empty,
   .workspace-pane.workspace-open,
-  .transcript-lines .turn,
   .notices > * {
     animation: none;
   }
@@ -1115,11 +1012,11 @@
 
 @media (prefers-contrast: more) {
   .card,
-  .top-bar,
-  .turn {
+  .top-bar {
     border-color: var(--foreground);
   }
-  .turn-body p[data-final="false"] {
+  .subtitle-text,
+  .subtitle[data-final="false"] .subtitle-text {
     color: var(--foreground);
   }
   .camera-watermark {
