@@ -87,13 +87,23 @@ test("launch → ready", async (t) => {
     assert.ok(!shown.some((row) => row.trim().startsWith("Processor")), "a passing check shows");
     await session.click(button("Yes, I heard it"));
 
-    // Then the running apps (ADR-0046; the stub finds ChatGPT on the first look): a blocked app
-    // keeps the step open until it is closed; other open apps are advice.
-    await session.waitFor(`//p[normalize-space()="Close these apps to continue"]`, 30_000);
-    await session.find(`//li[contains(normalize-space(), "ChatGPT")]`);
-    await session.click(button("Check again"));
-    await session.waitFor(`//p[normalize-space()="Close your other apps"]`, 30_000);
-    await session.click(button("Continue"));
+    // Then the running apps (C8-17, owner 2026-12-02): one warning and no app names, and no way
+    // on while any app runs. The stub's candidate closes them over the next two looks.
+    const appsTitle = "Close all background apps before you start";
+    await session.waitFor(`//p[normalize-space()="${appsTitle}"]`, 30_000);
+    assert.equal((await session.findAll(`//*[contains(normalize-space(), "ChatGPT")]`)).length, 0);
+    assert.equal(
+      (await session.findAll(`//section[@aria-label="${appsTitle}"]//button`)).length,
+      1,
+      "only Check again: no Continue past open apps",
+    );
+    const agreed = `//label[starts-with(normalize-space(), "I have read and agree")]`;
+    for (let look = 0; look < 4; look += 1) {
+      if ((await session.findAll(agreed)).length > 0) break;
+      const again = await session.findAll(button("Check again"));
+      if (again.length > 0) await again[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
 
     // 3. One Terms and Conditions checkbox accepts every item (owner, 2026-11-15).
     await session.waitFor(

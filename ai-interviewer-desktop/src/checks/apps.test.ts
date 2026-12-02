@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppsToClose } from "../native/commands";
-import { appsVerdict } from "./apps";
+import { appsVerdict, continueAnyway } from "./apps";
 
 const app = (name: string) => ({ name, window_title: null, category: null });
 
@@ -14,8 +14,8 @@ describe("appsVerdict", () => {
     expect(appsVerdict(apps)).toBe("close");
   });
 
-  it("advises closing other open apps", () => {
-    expect(appsVerdict({ blocked: [], background: [], open: [app("chrome.exe")] })).toBe("advise");
+  it("asks for every other open app to be closed too (owner, 2026-12-02)", () => {
+    expect(appsVerdict({ blocked: [], background: [], open: [app("chrome.exe")] })).toBe("close");
   });
 
   it("is clear with nothing open, or when the interview doesn't check apps", () => {
@@ -23,11 +23,20 @@ describe("appsVerdict", () => {
     expect(appsVerdict(null)).toBe("clear");
   });
 
-  it("never holds Start back for a blocked app without a window, which may be a service", () => {
-    expect(appsVerdict({ blocked: [], background: [app("AnyDesk.exe")], open: [] })).toBe("advise");
+  it("holds Start back for a blocked app running in the background too (owner, 2026-12-02)", () => {
+    expect(appsVerdict({ blocked: [], background: [app("AnyDesk.exe")], open: [] })).toBe("close");
   });
 
   it("asks the candidate to close apps themselves when the look failed", () => {
     expect(appsVerdict("failed")).toBe("advise");
+  });
+});
+
+describe("the test build's way past the apps check (C8-17)", () => {
+  it("is offered only with the switch, and only while apps hold Start back", () => {
+    expect(continueAnyway("close", true)).toBe(true);
+    expect(continueAnyway("close", false)).toBe(false);
+    expect(continueAnyway("advise", true)).toBe(false);
+    expect(continueAnyway("clear", true)).toBe(false);
   });
 });

@@ -1,9 +1,9 @@
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { appsVerdict } from "../checks/apps";
 import { formatRejoin, rejoinSecondsLeft } from "../interview/attempt";
 import {
-  type AppsToClose,
   commands,
   type InterviewSummary,
   isCommandError,
@@ -20,6 +20,7 @@ const REJOIN_ERRORS = [
   "interview-expired",
   "media-unavailable",
   "third-eye-required",
+  "apps-open",
 ] as const;
 type RejoinError = (typeof REJOIN_ERRORS)[number] | "unknown";
 /** Refusals that end the interview for good; the others (a connection still closing, the phone,
@@ -56,7 +57,8 @@ export function ReconnectScreen({
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("reconnect");
-  const [blocked, setBlocked] = useState<AppsToClose["blocked"]>([]);
+  // Apps still running hold the rejoin back too (C8-17); their names aren't shown.
+  const [appsOpen, setAppsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RejoinError | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -76,8 +78,9 @@ export function ReconnectScreen({
       const briefing = await commands.briefing(interviewId);
       if (briefing.app_rules) {
         const apps = await commands.appsToClose(briefing.app_rules);
-        setBlocked(apps.blocked);
-        if (apps.blocked.length > 0) return; // the candidate closes them, then tries again
+        const closeFirst = appsVerdict(apps) === "close";
+        setAppsOpen(closeFirst);
+        if (closeFirst) return; // the candidate closes them, then tries again
       }
       onStarted(await commands.start(interviewId));
     } catch (error) {
@@ -111,14 +114,9 @@ export function ReconnectScreen({
             {t("timeLeft", { time: formatRejoin(left) })}
           </p>
         ) : null}
-        {blocked.length > 0 && !over ? (
+        {appsOpen && !over ? (
           <Notice tone="warning" className="w-full text-left">
             <p className="font-medium">{t("closeApps")}</p>
-            <ul className="mt-1 list-disc pl-5">
-              {blocked.map((app) => (
-                <li key={app.name}>{app.name}</li>
-              ))}
-            </ul>
           </Notice>
         ) : null}
         {failure ? (

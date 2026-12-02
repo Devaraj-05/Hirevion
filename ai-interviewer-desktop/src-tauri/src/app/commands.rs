@@ -183,12 +183,18 @@ pub async fn apps_to_close(
     state: State<'_, AppState>,
     rules: AppRules,
 ) -> CommandResult<AppsToClose> {
+    scan_apps(&state, &rules).await
+}
+
+/// The running apps `rules` block and the other apps with a window: the check before Start and
+/// the start command's own look (C8-17).
+pub async fn scan_apps(state: &AppState, rules: &AppRules) -> CommandResult<AppsToClose> {
     if let Backend::Stub(stub) = &state.backend
         && let Some(canned) = stub.apps_to_close()
     {
         return Ok(canned);
     }
-    let matcher = PolicyMatcher::new(&rules);
+    let matcher = PolicyMatcher::new(rules);
     // Hashing every executable is the slow part: only when a rule compares hashes.
     let with_hash = rules.uses_hash();
     tauri::async_runtime::spawn_blocking(move || {

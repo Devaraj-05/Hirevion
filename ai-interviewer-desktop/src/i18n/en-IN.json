@@ -442,15 +442,13 @@
       "saving": "Saving the results…",
       "mustFix": "These need attention: {items}. Fix them, then check again.",
       "appsChecking": "Checking the apps running on your computer…",
-      "appsCloseTitle": "Close these apps to continue",
-      "appsCloseLead": "They aren't allowed during the interview. Close them completely, not just minimised, then check again.",
-      "appsAlso": "Close these too:",
+      "appsCloseTitle": "Close all background apps before you start",
+      "appsCloseLead": "Close every other app, including the ones running in the background, then press Check again. The interview can't start while they're running.",
       "appsAdviseTitle": "Close your other apps",
-      "appsAdviseLead": "Only this app should be open during the interview. Anything left open is recorded and can be reported to the hiring team.",
       "appsAgain": "Check again",
       "appsContinue": "Continue",
-      "appsBackground": "Running in the background (quit them from the system tray if you can; if they still run, they're reported):",
-      "appsFailed": "We couldn't check the apps on your computer. Close every other app before you start: anything left open is recorded and can be reported to the hiring team."
+      "appsFailed": "We couldn't check the apps on your computer. Close every other app before you start: anything left open is recorded and can be reported to the hiring team.",
+      "appsContinueTest": "Continue anyway (test build)"
     },
     "terms": {
       "title": "Terms and Conditions",
@@ -487,7 +485,8 @@
       "resume-limit-reached": "This interview can't be rejoined again. What you answered has been submitted.",
       "unknown": "The interview couldn't start. Try again.",
       "interview-already-taken": "You've already taken this interview.",
-      "interview-other-device": "This interview was started on another device."
+      "interview-other-device": "This interview was started on another device.",
+      "apps-open": "Close all background apps first. The interview can't start while other apps are running."
     },
     "eyes": {
       "title": "Eye check",
@@ -508,7 +507,7 @@
     "timeLeft": "About {time} left to rejoin",
     "rejoin": "Rejoin now",
     "rejoining": "Rejoining…",
-    "closeApps": "Close these apps first, then rejoin:",
+    "closeApps": "Close all background apps, then rejoin.",
     "back": "Back to your interviews",
     "overTitle": "Your interview has ended",
     "overBody": "It can't be rejoined now. What you answered has been submitted, and the company will be in touch.",
@@ -520,7 +519,8 @@
       "interview-expired": "The window for this interview has closed.",
       "media-unavailable": "The interview service is busy. Try again in a moment.",
       "third-eye-required": "Your phone's camera isn't connected. Open its page again, then rejoin.",
-      "unknown": "We couldn't rejoin the interview. Try again."
+      "unknown": "We couldn't rejoin the interview. Try again.",
+      "apps-open": "Close all background apps, then rejoin."
     }
   }
 }

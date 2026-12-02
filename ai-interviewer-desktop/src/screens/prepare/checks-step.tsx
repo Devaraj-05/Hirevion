@@ -1,7 +1,7 @@
-import { AppWindow, Volume2 } from "lucide-react";
+import { Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import { appsVerdict } from "../../checks/apps";
+import { appsVerdict, continueAnyway } from "../../checks/apps";
 import { checkCamera } from "../../checks/camera";
 import { checkMicrophone } from "../../checks/microphone";
 import { networkResult } from "../../checks/network";
@@ -90,6 +90,8 @@ export function ChecksStep({
   const passed = useRef<{ id: string; payload: SystemCheckPayload; phone: boolean } | null>(null);
   const [apps, setApps] = useState<AppsLook>(null);
   const [checkingApps, setCheckingApps] = useState(false);
+  // The test build's way past open apps (C8-17, debug-only HV_DESKTOP_ALLOW_OPEN_APPS).
+  const [allowOpenApps, setAllowOpenApps] = useState(false);
   // The sound question and the apps to close appear under the results: bring them into view.
   useEffect(() => {
     if (phase === "speaker") showAboveBar(question.current);
@@ -115,6 +117,7 @@ export function ChecksStep({
     looking.current = { at: Date.now(), look: lookAtApps(appRules) };
     const info = await commands.appInfo().catch(() => null);
     appVersion.current = info?.version ?? "unknown";
+    setAllowOpenApps(info?.allow_open_apps === true);
     const native = nativeResults();
     const web: CheckResult[] = [webview2Result(navigator.userAgent), await network()];
     setResults([...web]);
@@ -167,7 +170,11 @@ export function ChecksStep({
     setCheckingApps(true);
     const early = looking.current;
     const fresh = early && Date.now() - early.at < APPS_FRESH_MS;
-    showApps(await (fresh ? early.look : lookAtApps(appRules)));
+    let found = await (fresh ? early.look : lookAtApps(appRules));
+    // A look that didn't work is tried once more before the candidate is asked to close apps
+    // themselves (C8-17).
+    if (found === "failed") found = await lookAtApps(appRules);
+    showApps(found);
   }
 
   function showApps(found: AppsLook) {
@@ -257,30 +264,16 @@ export function ChecksStep({
                   : p("appsAdviseLead")}
             </p>
           </div>
-          {apps && apps !== "failed" ? (
-            <>
-              {verdict === "close" ? <AppList apps={apps.blocked} /> : null}
-              {apps.background.length > 0 ? (
-                <div className="grid gap-2">
-                  <p className="font-medium text-[0.9rem]">{p("appsBackground")}</p>
-                  <AppList apps={apps.background} />
-                </div>
-              ) : null}
-              {apps.open.length > 0 ? (
-                <div className="grid gap-2">
-                  {verdict === "close" || apps.background.length > 0 ? (
-                    <p className="font-medium text-[0.9rem]">{p("appsAlso")}</p>
-                  ) : null}
-                  <AppList apps={apps.open} />
-                </div>
-              ) : null}
-            </>
-          ) : null}
           <div className="flex flex-wrap gap-2">
             <PillButton onClick={() => void checkAppsAgain()}>{p("appsAgain")}</PillButton>
             {verdict === "advise" ? (
               <PillButton variant="secondary" onClick={done}>
                 {p("appsContinue")}
+              </PillButton>
+            ) : null}
+            {continueAnyway(verdict, allowOpenApps) ? (
+              <PillButton variant="quiet" onClick={done}>
+                {p("appsContinueTest")}
               </PillButton>
             ) : null}
           </div>
@@ -303,27 +296,4 @@ export function ChecksStep({
       ) : null}
     </div>
   );
-}
-
-/** Running apps, each by its name and its first window's title; long names wrap. */
-function AppList({ apps }: { apps: AppsToClose["open"] }) {
-  return (
-    <ul className="grid gap-2">
-      {apps.map((app) => (
-        <li key={app.name} className="flex min-w-0 items-start gap-2.5">
-          <AppWindow className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 break-words text-[0.92rem]">
-            <span className="font-medium">{appName(app.name)}</span>
-            {app.window_title ? (
-              <span className="text-muted-foreground"> · {app.window_title}</span>
-            ) : null}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function appName(file: string): string {
-  return file.toLowerCase().endsWith(".exe") ? file.slice(0, -4) : file;
 }

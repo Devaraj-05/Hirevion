@@ -1,7 +1,9 @@
 //! The apps to close before Start (owner, 2026-11-21: "ask the candidate to close all the
 //! background and other applications"; ADR-0046).
 
-use hv_event_queue::{AppRules, PolicyMatcher, apps_to_close};
+use hv_event_queue::{
+    AppRules, AppToClose, AppsToClose, PolicyMatcher, apps_to_close, holds_start,
+};
 use hv_monitor::{ProcessInfo, SignatureInfo};
 use serde_json::json;
 
@@ -118,4 +120,32 @@ fn file_facts_are_needed_where_a_rules_cheap_conditions_already_hold() {
     assert!(!matcher.needs_file_facts(&process(2, "anything.exe", &[], false)));
     // A publisher-only rule has no cheap condition to narrow it down.
     assert!(!matcher.needs_file_facts(&process(3, "svchost.exe", &[], false)));
+}
+
+#[test]
+fn any_app_found_holds_start_back() {
+    // Owner, 2026-12-02 (C8-17): "if he wants to start with background apps dont start the
+    // interview at all". Blocked, background (a service) and open apps all count.
+    let app = |name: &str| AppToClose {
+        name: name.to_owned(),
+        window_title: None,
+        category: None,
+    };
+    assert!(!holds_start(&AppsToClose::default()));
+    for apps in [
+        AppsToClose {
+            blocked: vec![app("ChatGPT.exe")],
+            ..AppsToClose::default()
+        },
+        AppsToClose {
+            background: vec![app("AnyDesk.exe")],
+            ..AppsToClose::default()
+        },
+        AppsToClose {
+            open: vec![app("chrome.exe")],
+            ..AppsToClose::default()
+        },
+    ] {
+        assert!(holds_start(&apps));
+    }
 }

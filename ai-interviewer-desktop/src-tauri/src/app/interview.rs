@@ -10,6 +10,9 @@ use hv_api_client::{ApiError, Method, SessionManager};
 use serde::Deserialize;
 use tauri::State;
 
+use hv_event_queue::{AppRules, holds_start};
+
+use super::commands::scan_apps;
 use super::error::{CommandError, CommandResult};
 use super::state::{AppState, Backend};
 
@@ -167,6 +170,9 @@ pub async fn interview_request(
     action: InterviewAction,
     body: Option<serde_json::Value>,
 ) -> CommandResult<serde_json::Value> {
+    if matches!(action, InterviewAction::Start) {
+        apps_closed(&state, &interview_id).await?;
+    }
     let answer = match &state.backend {
         Backend::Stub(stub) => stub.interview(&interview_id, action, body.as_ref()),
         Backend::Live(session) => {
@@ -182,13 +188,55 @@ pub async fn interview_request(
     }?;
     // The server's word on the third eye (a waiver already applied), for the heartbeat.
     match action {
-        InterviewAction::Briefing => state.third_eye.note_mode(&interview_id, &answer),
+        InterviewAction::Briefing => {
+            state.third_eye.note_mode(&interview_id, &answer);
+            note_app_rules(&state, &interview_id, &answer);
+        }
         InterviewAction::Start | InterviewAction::Session => {
             state.third_eye.note_mode(&interview_id, &answer["state"]);
         }
         _ => {}
     }
     Ok(answer)
+}
+
+/// The interview's app rules from its briefing; none when it doesn't check apps.
+fn note_app_rules(state: &AppState, interview_id: &str, briefing: &serde_json::Value) {
+    let rules = serde_json::from_value::<AppRules>(briefing["app_rules"].clone()).ok();
+    if let Ok(mut known) = state.app_rules.lock() {
+        match rules {
+            Some(rules) if !briefing["app_rules"].is_null() => {
+                known.insert(interview_id.to_owned(), rules);
+            }
+            _ => {
+                known.remove(interview_id);
+            }
+        }
+    }
+}
+
+/// Start refuses while any app still runs (owner, 2026-12-02; C8-17, ADR-0074), so the rule
+/// holds whatever the page shows. A look that fails twice lets Start go on: a failed look isn't
+/// an open app, and the monitor reports what runs during the interview.
+async fn apps_closed(state: &AppState, interview_id: &str) -> CommandResult<()> {
+    let rules = state
+        .app_rules
+        .lock()
+        .ok()
+        .and_then(|known| known.get(interview_id).cloned());
+    let Some(rules) = rules else {
+        return Ok(());
+    };
+    for _ in 0..2 {
+        if let Ok(apps) = scan_apps(state, &rules).await {
+            if holds_start(&apps) && !state.info.allow_open_apps {
+                return Err(CommandError::new("apps-open", None));
+            }
+            return Ok(());
+        }
+    }
+    eprintln!("start: the running apps couldn't be checked twice; the interview starts");
+    Ok(())
 }
 
 /// A question's last saved workspace (`{ "draft": … | null }`), for the notes pad to restore

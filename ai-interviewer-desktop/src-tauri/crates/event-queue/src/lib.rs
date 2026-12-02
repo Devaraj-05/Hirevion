@@ -20,7 +20,7 @@ mod rules;
 mod snapshot;
 mod uploader;
 
-pub use close::{AppToClose, AppsToClose, apps_to_close};
+pub use close::{AppToClose, AppsToClose, apps_to_close, holds_start};
 pub use event::{
     EventDraft, EventName, Evidence, ProctorEvent, Source, parse_rfc3339_ms, rfc3339_ms,
 };

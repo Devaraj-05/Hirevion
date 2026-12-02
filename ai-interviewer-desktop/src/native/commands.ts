@@ -28,6 +28,8 @@ export interface AppInfo {
   debug: boolean;
   /** The debug-only stub backend: the eye check reads canned looks (C8-16). */
   stub: boolean;
+  /** The test build's switch past open apps (C8-17, debug-only `HV_DESKTOP_ALLOW_OPEN_APPS`). */
+  allow_open_apps: boolean;
 }
 
 export interface ReleaseState {

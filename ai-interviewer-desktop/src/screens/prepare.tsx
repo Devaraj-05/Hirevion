@@ -21,6 +21,7 @@ import { Step } from "./prepare/step";
 import { TermsStep } from "./prepare/terms-step";
 
 const START_ERRORS = [
+  "apps-open",
   "third-eye-required",
   "media-unavailable",
   "checks-incomplete",

@@ -39,6 +39,16 @@ pub struct AppState {
     pub debugger_present: bool,
     /// Each interview's third-eye pairing (its id only), kept across restarts.
     pub third_eye: Pairings,
+    /// Each interview's app rules, from its briefing: Start looks at the running apps again
+    /// with them (C8-17).
+    pub app_rules: std::sync::Mutex<std::collections::HashMap<String, hv_event_queue::AppRules>>,
+}
+
+/// The test build's switch for the apps check (owner, 2026-12-02: closing VS Code and Docker to
+/// test is a headache): `HV_DESKTOP_ALLOW_OPEN_APPS=1` in a debug build lets Start go on with apps
+/// open. A release build never reads it.
+pub fn allow_open_apps(debug: bool, value: Option<&str>) -> bool {
+    debug && value == Some("1")
 }
 
 /// The API root: the build-time default, which debug builds may override at run time.
@@ -94,6 +104,10 @@ impl AppState {
             os: os.clone(),
             debug: cfg!(debug_assertions),
             stub,
+            allow_open_apps: allow_open_apps(
+                cfg!(debug_assertions),
+                std::env::var("HV_DESKTOP_ALLOW_OPEN_APPS").ok().as_deref(),
+            ),
         };
         let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".to_owned());
         let session_tokens = Arc::new(SessionTokens::default());
@@ -128,6 +142,7 @@ impl AppState {
             } else {
                 Pairings::load(data_dir.join("third-eye.json"))
             },
+            app_rules: std::sync::Mutex::default(),
         })
     }
 }
@@ -139,5 +154,19 @@ mod tests {
     #[test]
     fn the_api_root_ends_with_a_slash() {
         assert!(api_url().expect("a URL").as_str().ends_with('/'));
+    }
+}
+
+#[cfg(test)]
+mod open_apps_switch {
+    use super::allow_open_apps;
+
+    #[test]
+    fn the_test_builds_switch_is_on_only_when_set_and_never_in_release() {
+        // C8-17: the owner keeps testing with VS Code and Docker open until the end of the build.
+        assert!(allow_open_apps(true, Some("1")));
+        assert!(!allow_open_apps(true, None));
+        assert!(!allow_open_apps(true, Some("0")));
+        assert!(!allow_open_apps(false, Some("1")));
     }
 }

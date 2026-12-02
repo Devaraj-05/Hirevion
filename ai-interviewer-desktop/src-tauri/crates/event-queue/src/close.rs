@@ -47,6 +47,12 @@ pub struct AppsToClose {
     pub open: Vec<AppToClose>,
 }
 
+/// Whether the apps found keep the interview from starting (owner, 2026-12-02; C8-17,
+/// ADR-0074): any of them, blocked, in the background or simply open.
+pub fn holds_start(apps: &AppsToClose) -> bool {
+    !(apps.blocked.is_empty() && apps.background.is_empty() && apps.open.is_empty())
+}
+
 pub fn apps_to_close(processes: &[ProcessInfo], matcher: &PolicyMatcher) -> AppsToClose {
     let mut apps = AppsToClose::default();
     // Each blocked app once, whatever its processes: with a window if any of them has one.

@@ -258,19 +258,29 @@ impl Stub {
             window_title: Some(title.to_owned()),
             category: category.map(str::to_owned),
         };
+        // A candidate closing their apps (C8-17): every app holds Start back, so the first look
+        // finds a blocked app, a background one and an open one, the second the last two, and
+        // from the third on everything is closed.
         Some(AppsToClose {
             blocked: if checks == 1 {
                 vec![app("ChatGPT.exe", "ChatGPT", Some("ai_assistant"))]
             } else {
                 Vec::new()
             },
-            // A blocked service: reported, never a gate (the candidate may not stop it).
-            background: vec![AppToClose {
-                name: "AnyDesk.exe".to_owned(),
-                window_title: None,
-                category: Some("remote_access".to_owned()),
-            }],
-            open: vec![app("chrome.exe", "Inbox - Mail", None)],
+            background: if checks <= 2 {
+                vec![AppToClose {
+                    name: "AnyDesk.exe".to_owned(),
+                    window_title: None,
+                    category: Some("remote_access".to_owned()),
+                }]
+            } else {
+                Vec::new()
+            },
+            open: if checks <= 2 {
+                vec![app("chrome.exe", "Inbox - Mail", None)]
+            } else {
+                Vec::new()
+            },
         })
     }
 
@@ -653,7 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn the_canned_app_check_finds_a_blocked_app_then_finds_it_closed() {
+    fn the_canned_app_check_finds_apps_then_finds_them_all_closed() {
         assert!(Stub::default().apps_to_close().is_none());
         let stub = Stub {
             canned_native: true,
@@ -665,11 +675,10 @@ mod tests {
         assert_eq!(first.open.len(), 1);
         let second = stub.apps_to_close().expect("canned");
         assert!(second.blocked.is_empty() && second.open.len() == 1);
-        assert_eq!(
-            second.background.len(),
-            1,
-            "a service is reported every time"
-        );
+        assert_eq!(second.background.len(), 1, "the service still runs");
+        // C8-17: every app holds Start back, so the stub's candidate closes them all.
+        let third = stub.apps_to_close().expect("canned");
+        assert!(!hv_event_queue::holds_start(&third));
         stub.sign_in("asha@x.test", PASSWORD).expect("signed in");
         let briefing = stub
             .interview("iv", InterviewAction::Briefing, None)
