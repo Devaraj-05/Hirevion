@@ -488,6 +488,18 @@
       "unknown": "The interview couldn't start. Try again.",
       "interview-already-taken": "You've already taken this interview.",
       "interview-other-device": "This interview was started on another device."
+    },
+    "eyes": {
+      "title": "Eye check",
+      "lead": "Look at five points on your screen, so the interview knows where your screen is.",
+      "summary": "Eye check done.",
+      "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the centre. Look at each number and click it. It takes about half a minute and can be done once.",
+      "begin": "Start the eye check",
+      "instruction": "Look at the number and click it.",
+      "progress": "{n} of 5",
+      "target": "Point {n}",
+      "missed": "We couldn't see your face clearly. Keep your face in view and click {n}.",
+      "starting": "Starting your camera…"
     }
   },
   "reconnect": {

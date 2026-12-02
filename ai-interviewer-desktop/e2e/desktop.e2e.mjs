@@ -122,6 +122,15 @@ test("launch → ready", async (t) => {
     await confirm.click();
     await session.click(button("Confirm placement"));
 
+    // 5. The eye check (C8-16, owner 2026-12-02): five points one at a time, top-left,
+    // top-right, bottom-right, bottom-left, then the centre (the stub's camera "looks" at each).
+    await session.click(button("Start the eye check"));
+    for (let n = 1; n <= 5; n += 1) {
+      const point = await session.waitFor(`//button[@aria-label="Point ${n}"]`, 20_000);
+      await point.click();
+    }
+    await session.waitFor(`//*[normalize-space()="Eye check done."]`, 20_000);
+
     // Every step done: Start opens.
     await session.waitFor(`//*[normalize-space()="You're all set."]`);
     assert.equal(await (await session.find(button("Start interview"))).property("disabled"), false);

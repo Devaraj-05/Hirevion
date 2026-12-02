@@ -15,6 +15,7 @@ import { Notice, Panel, PillButton } from "../ui/kit";
 import { type ErrorKey, errorKey } from "./errors";
 import { ChecksStep } from "./prepare/checks-step";
 import { DevicesStep } from "./prepare/devices-step";
+import { EyeStep } from "./prepare/eye-step";
 import { PhoneStep } from "./prepare/phone-step";
 import { Step } from "./prepare/step";
 import { TermsStep } from "./prepare/terms-step";
@@ -56,6 +57,7 @@ export function PrepareScreen({
     checks: false,
     terms: false,
     phone: false,
+    eyes: false,
   });
   const [phoneMode, setPhoneMode] = useState<PhoneMode>("off");
   const [checkId, setCheckId] = useState("");
@@ -201,6 +203,15 @@ export function PrepareScreen({
                   />
                 </Step>
               ) : null}
+              <Step
+                number={phoneMode !== "off" ? 5 : 4}
+                state={state("eyes")}
+                title={t("eyes.title")}
+                lead={t("eyes.lead")}
+                summary={t("eyes.summary")}
+              >
+                <EyeStep interviewId={interviewId} onDone={() => finished("eyes")} />
+              </Step>
             </>
           ) : loadError ? null : (
             <>

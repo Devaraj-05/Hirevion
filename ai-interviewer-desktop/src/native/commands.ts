@@ -26,6 +26,8 @@ export interface AppInfo {
   arch: string;
   os: string;
   debug: boolean;
+  /** The debug-only stub backend: the eye check reads canned looks (C8-16). */
+  stub: boolean;
 }
 
 export interface ReleaseState {

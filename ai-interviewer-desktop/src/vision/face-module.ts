@@ -1,3 +1,4 @@
+import { type Calibration, calibratedDirection } from "./calibration";
 import { DEFAULT_VISION_CONFIG, type VisionConfig } from "./config";
 import { type ServerClock, SignalEngine } from "./engine";
 import { FrameHealth, SILENT_MS } from "./frame-health";
@@ -8,7 +9,7 @@ import {
   initialFrameRate,
   nextFrameRate,
 } from "./frame-rate";
-import { GazeBaseline, type GazeDirection, gazeDirection } from "./gaze";
+import { GazeBaseline, type GazeDirection, type GazeReading, gazeDirection } from "./gaze";
 import { FpsMeter, type Summary, summarize } from "./metrics";
 import { createObjectWorker, type ObjectWorkerLike, PhoneWatch } from "./phone-watch";
 import type { Delegate, FromWorker, ToWorker } from "./protocol";
@@ -81,6 +82,15 @@ export interface FaceModuleOptions {
    * not a problem with the camera's monitoring.
    */
   onWarning?: (message: string) => void;
+  /** Run the face landmarker even when the policy doesn't check gaze (C8-16): the eye check and
+   * the candidate's look-away warning need it. Its direction then reaches `onObservation` only,
+   * never the signal engine, so no event the policy didn't ask for is raised. */
+  trackGaze?: boolean;
+  /** Every gaze reading, with the faces in the frame (the eye check takes its clicks from it). */
+  onGazeReading?: (t: number, reading: GazeReading | null, faces: number) => void;
+  /** A passed eye check: "looking at the screen" is inside its corners, not the first seconds'
+   * resting pose. */
+  calibration?: Calibration | null;
   /** Monotonic time → server-time ISO for `started_at`; the local clock otherwise. */
   toServerIso?: ServerClock;
   createWorker?: () => WorkerLike;
@@ -196,7 +206,7 @@ export class FaceModule {
       minDetectionConfidence: MIN_DETECTION_CONFIDENCE,
       statsWidth: 32,
       statsHeight: 24,
-      gaze: this.config.watch.gaze,
+      gaze: this.config.watch.gaze || this.options.trackGaze === true,
     });
   }
 
@@ -293,22 +303,32 @@ export class FaceModule {
       gaze: this.gazeOf(message, now),
       phone: this.phones?.score() ?? null,
     };
-    this.engine.push(observation);
+    // Gaze tracked only for the candidate's warning stays out of the events (C8-16).
+    this.engine.push(this.config.watch.gaze ? observation : { ...observation, gaze: null });
     this.options.onObservation?.(observation);
   }
 
-  /** The frame's gaze against the candidate's resting pose, or the latest fresh one. */
+  /** The frame's gaze against the eye check (or, without one, the candidate's resting pose), or
+   * the latest fresh one. */
   private gazeOf(message: Extract<FromWorker, { type: "result" }>, now: number) {
     const reading = message.gaze;
+    if (message.gaze !== undefined) {
+      this.options.onGazeReading?.(message.t, reading ?? null, message.faces.length);
+    }
     if (reading && message.faces.length === 1) {
-      this.baseline.add(reading);
-      const rest = this.baseline.value();
-      if (rest) {
-        const away = this.gaze !== null && this.gaze.direction !== "center";
-        this.gaze = {
-          direction: gazeDirection(reading, rest, this.config.gaze, away),
-          at: now,
-        };
+      const away = this.gaze !== null && this.gaze.direction !== "center";
+      const calibration = this.options.calibration;
+      if (calibration) {
+        this.gaze = { direction: calibratedDirection(reading, calibration, away), at: now };
+      } else {
+        this.baseline.add(reading);
+        const rest = this.baseline.value();
+        if (rest) {
+          this.gaze = {
+            direction: gazeDirection(reading, rest, this.config.gaze, away),
+            at: now,
+          };
+        }
       }
     }
     if (!this.gaze || now - this.gaze.at > GAZE_FRESH_MS) return null;

@@ -8,12 +8,14 @@ import { useTranslations } from "use-intl";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
+import { eyeChecks } from "../interview/eye-check-store";
 import {
   indicators,
   phoneNote,
   type ServicePart,
   noticeKey as servicesNoticeKey,
 } from "../interview/health";
+import { LookAway, type LookNudge, lookOf } from "../interview/look-away";
 import {
   livekitTracks,
   nativeDeps,
@@ -102,6 +104,9 @@ export function InterviewScreen({
   const room = useRef<Room | null>(null);
   const speaker = useRef<HTMLDivElement>(null);
   const services = useRef<InterviewServices | null>(null);
+  // The candidate's look-away warning (C8-16): from the face module's frames, after 3 s.
+  const nudges = useTranslations("vision.nudges");
+  const [lookNudge, setLookNudge] = useState<LookNudge | null>(null);
   const ended = useRef(false);
   // The workspaces' unsaved text, saved before the interview ends (a save after `complete` is
   // refused).
@@ -223,8 +228,22 @@ export function InterviewScreen({
   // The interview services (SP-08b): Rust's monitor, proctoring queue and recording, and the
   // webview's face module and camera/microphone recording that feed them.
   useEffect(() => {
+    const lookAway = new LookAway();
+    let shown: LookNudge | null = null;
     const created = new InterviewServices(interviewId, nativeDeps, {
       ...nativeOptions,
+      eyeCheck: eyeChecks.load(interviewId),
+      onEyeCheckSent: () => eyeChecks.markSent(interviewId),
+      onObservation: (observation) => {
+        const nudge = lookAway.update(
+          observation.t,
+          lookOf(observation.faces.length, observation.gaze),
+        );
+        if (nudge !== shown) {
+          shown = nudge;
+          setLookNudge(nudge);
+        }
+      },
       onProblem: (part) => setProblems((now) => new Set(now ?? []).add(part)),
       onRecovered: (part) =>
         setProblems((now) => {
@@ -506,6 +525,7 @@ export function InterviewScreen({
             ) : null}
             {phoneView?.alert ? <Notice role="alert">{t("phoneLost")}</Notice> : null}
             {servicesNotice ? <Notice>{t(servicesNotice)}</Notice> : null}
+            {lookNudge ? <Notice role="status">{nudges(lookNudge)}</Notice> : null}
             {notice && noticeShown ? (
               <Notice role="alert">{notice.text ?? t("noticeFallback")}</Notice>
             ) : null}

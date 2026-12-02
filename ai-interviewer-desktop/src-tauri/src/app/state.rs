@@ -85,16 +85,17 @@ impl AppState {
         debugger_present: bool,
     ) -> Result<Self, String> {
         let os = hv_system_check::os_description();
+        let stub = cfg!(debug_assertions)
+            && std::env::var("HV_DESKTOP_STUB").is_ok_and(|value| value == "1");
         let info = AppInfoView {
             version: version.to_owned(),
             channel: CHANNEL.to_owned(),
             arch: arch().to_owned(),
             os: os.clone(),
             debug: cfg!(debug_assertions),
+            stub,
         };
         let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".to_owned());
-        let stub = cfg!(debug_assertions)
-            && std::env::var("HV_DESKTOP_STUB").is_ok_and(|value| value == "1");
         let session_tokens = Arc::new(SessionTokens::default());
         let (backend, services) = if stub {
             (Backend::Stub(Stub::from_env()), Services::disabled())

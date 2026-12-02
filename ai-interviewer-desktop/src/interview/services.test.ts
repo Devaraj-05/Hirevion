@@ -3,12 +3,14 @@ import type { ServicesStarted } from "../native/commands";
 import type { MediaRecording } from "../recording/recorder";
 import { DEFAULT_VISION_CONFIG } from "../vision/config";
 import type { CameraEvent } from "../vision/types";
+import type { StoredEyeCheck } from "./eye-check-store";
 import {
   type FaceStartOptions,
   InterviewServices,
   type LocalTracks,
   liveLabel,
   type ServicesDeps,
+  type ServicesOptions,
   serverIso,
 } from "./services";
 
@@ -65,7 +67,10 @@ function event(): CameraEvent {
   };
 }
 
-function harness(started: ServicesStarted | ServicesStarted[] = ALL_UP) {
+function harness(
+  started: ServicesStarted | ServicesStarted[] = ALL_UP,
+  extra: Partial<ServicesOptions> = {},
+) {
   const log: string[] = [];
   const answers = Array.isArray(started) ? [...started] : [started];
   const recording = {
@@ -132,6 +137,7 @@ function harness(started: ServicesStarted | ServicesStarted[] = ALL_UP) {
     onProblem: (part) => problems.push(part),
     onRecovered: (part) => recovered.push(part),
     onReady: ready,
+    ...extra,
   });
   return {
     services,
@@ -399,6 +405,52 @@ describe("honest checks (C8-15, the owner's run of 2026-12-02)", () => {
     // The first start, then five restarts.
     expect(h.deps.startFace).toHaveBeenCalledTimes(6);
     expect(h.recovered).toEqual([]);
+  });
+});
+
+describe("the eye check in the interview (C8-16)", () => {
+  const at = (yaw: number, pitch: number) => ({ yaw, pitch, eyeX: 0, eyeY: 0 });
+  const CHECK: StoredEyeCheck = {
+    verdict: "passed",
+    corners: {
+      topLeft: at(0.1, 0.3),
+      topRight: at(-0.1, 0.3),
+      bottomRight: at(-0.1, 0.5),
+      bottomLeft: at(0.1, 0.5),
+    },
+    centre: at(0, 0.4),
+    at: "2026-12-02T16:00:00.000Z",
+    sent: false,
+  };
+
+  it("sends it once with the face module, which judges gaze against it", async () => {
+    const sent = vi.fn();
+    const h = harness(ALL_UP, { eyeCheck: CHECK, onEyeCheckSent: sent });
+    await h.services.start(async () => tracks());
+    const options = h.faceOptions();
+    expect(options?.calibration).toEqual({ corners: CHECK.corners, centre: CHECK.centre });
+    expect(options?.trackGaze).toBe(true);
+    const events = vi.mocked(h.deps.enqueue).mock.calls.map(([event]) => event.event);
+    expect(events).toEqual(["GAZE_CALIBRATED"]);
+    expect(sent).toHaveBeenCalledOnce();
+
+    // A face restart doesn't send it again.
+    options?.onError("the face worker crashed");
+    h.scheduled[0]?.();
+    await vi.waitFor(() => expect(h.recovered).toEqual(["vision"]));
+    const again = vi
+      .mocked(h.deps.enqueue)
+      .mock.calls.filter(([e]) => e.event === "GAZE_CALIBRATED");
+    expect(again).toHaveLength(1);
+  });
+
+  it("doesn't send one already sent (a reconnect), and judges gaze without a failed one", async () => {
+    const h = harness(ALL_UP, {
+      eyeCheck: { ...CHECK, verdict: "failed", reason: "not_centred", sent: true },
+    });
+    await h.services.start(async () => tracks());
+    expect(h.enqueue).not.toHaveBeenCalled();
+    expect(h.faceOptions()?.calibration).toBeNull();
   });
 });
 

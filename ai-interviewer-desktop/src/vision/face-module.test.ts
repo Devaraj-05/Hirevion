@@ -277,6 +277,56 @@ describe("SP-15b's gaze and phone checks", () => {
     expect(started?.details).toMatchObject({ phase: "started", direction: "down" });
   });
 
+  it("hands out every gaze reading, with the faces in view (the eye check, C8-16)", async () => {
+    const readings: Array<[number, number]> = [];
+    module = await start({
+      trackGaze: true,
+      onGazeReading: (_t, reading, faces) => readings.push([reading?.pitch ?? -1, faces]),
+    });
+    expect(worker.sent[0]).toMatchObject({ type: "init", gaze: true });
+    await runGaze(300, DOWN);
+    expect(readings.length).toBeGreaterThan(0);
+    expect(readings[0]).toEqual([DOWN.pitch, 1]);
+  });
+
+  it("tracks gaze for the candidate's warning without raising events the policy didn't ask for", async () => {
+    const events: CameraEvent[] = [];
+    const seen: Array<string | null | undefined> = [];
+    module = await start({
+      trackGaze: true,
+      onEvent: (event) => events.push(event),
+      onObservation: (observation) => seen.push(observation.gaze),
+    });
+    await runGaze(5_000, AHEAD);
+    await runGaze(11_000, DOWN);
+    expect(seen.at(-1)).toBe("down");
+    expect(events.some((event) => event.event === "GAZE_DEVIATION")).toBe(false);
+  });
+
+  it("judges gaze against a passed eye check rather than the first seconds", async () => {
+    const seen: Array<string | null | undefined> = [];
+    // An eye check whose screen spans pitch 0.3 to 0.5: DOWN (0.6 with the eyes down) is
+    // well below it; AHEAD (0.4) is inside.
+    const at = (yaw: number, pitch: number) => ({ yaw, pitch, eyeX: 0, eyeY: 0 });
+    module = await start({
+      config: config({ gaze: true, phone: false }),
+      calibration: {
+        corners: {
+          topLeft: at(0.1, 0.3),
+          topRight: at(-0.1, 0.3),
+          bottomRight: at(-0.1, 0.5),
+          bottomLeft: at(0.1, 0.5),
+        },
+        centre: at(0, 0.4),
+      },
+      onObservation: (observation) => seen.push(observation.gaze),
+    });
+    await runGaze(300, AHEAD);
+    expect(seen.at(-1)).toBe("center");
+    await runGaze(300, DOWN);
+    expect(seen.at(-1)).toBe("down");
+  });
+
   it("starts the phone check beside the face module when the policy checks phones", async () => {
     const objectWorker = {
       posted: [] as unknown[],

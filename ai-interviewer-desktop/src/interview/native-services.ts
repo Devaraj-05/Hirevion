@@ -5,14 +5,9 @@ import { commands, SERVICES_EVENTS } from "../native/commands";
 import { recordingCommands } from "../recording/native";
 import { startMediaRecording } from "../recording/recorder";
 import { startFaceModule, videoFrameSource, visionConfigFromPolicy } from "../vision";
+import type { FaceModuleOptions } from "../vision/face-module";
 import { grabJpeg } from "./frame";
-import type {
-  FaceHandle,
-  FaceStartOptions,
-  LocalTracks,
-  ServicesDeps,
-  ServicesOptions,
-} from "./services";
+import type { FaceHandle, LocalTracks, ServicesDeps, ServicesOptions } from "./services";
 
 /** The real thing: Rust's commands, the recorder and the face module. */
 export const nativeDeps: ServicesDeps = {
@@ -22,7 +17,7 @@ export const nativeDeps: ServicesDeps = {
   enqueue: commands.proctoringEnqueue,
   clockOffsetMs: async () => (await recordingCommands.clock()).server_offset_ms,
   startRecording: startMediaRecording,
-  startFace: startFaceOnTrack,
+  startFace: startFaceOnCamera,
   visionConfig: (policy) => visionConfigFromPolicy(policy ?? {}),
   listen: async (event, handler) => listen(event, (message) => handler(message.payload)),
   cameraFrame: grabJpeg,
@@ -42,10 +37,11 @@ export const nativeOptions: Pick<ServicesOptions, "events"> = {
   },
 };
 
-/** The face module reads frames from a `<video>`; this one is invisible and plays the camera. */
-async function startFaceOnTrack(
+/** The face module reads frames from a `<video>`; this one is invisible and plays the camera.
+ * The interview's services and the eye check before Start (C8-16) both use it. */
+export async function startFaceOnCamera(
   camera: MediaStreamTrack,
-  options: FaceStartOptions,
+  options: Omit<FaceModuleOptions, "source">,
 ): Promise<FaceHandle> {
   const video = document.createElement("video");
   video.muted = true;

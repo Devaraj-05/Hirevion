@@ -13,6 +13,8 @@ pub struct AppInfoView {
     pub arch: String,
     pub os: String,
     pub debug: bool,
+    /// The debug-only stub backend (`HV_DESKTOP_STUB=1`): the eye check reads canned looks.
+    pub stub: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

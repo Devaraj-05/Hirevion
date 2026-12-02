@@ -1,8 +1,10 @@
 import type { ServicesStarted } from "../native/commands";
 import type { WebviewTrack } from "../recording/formats";
 import type { MediaRecording, RecordingOptions } from "../recording/recorder";
+import type { Calibration } from "../vision/calibration";
 import type { VisionConfig } from "../vision/config";
-import type { CameraEvent, ProctoringEventDraft } from "../vision/types";
+import type { CameraEvent, FaceObservation, ProctoringEventDraft } from "../vision/types";
+import { calibrationOf, eyeCheckEvent, type StoredEyeCheck } from "./eye-check-store";
 import type { ServicePart } from "./health";
 
 /** The camera and microphone the interview uses. */
@@ -25,6 +27,12 @@ export interface FaceStartOptions {
   onError: (message: string) => void;
   /** It analyses frames again. */
   onRecovered: () => void;
+  /** A passed eye check, against which gaze is judged (C8-16); null for the resting pose. */
+  calibration: Calibration | null;
+  /** Gaze is tracked for the candidate's look-away warning whatever the policy checks. */
+  trackGaze: boolean;
+  /** Each analysed frame (the look-away warning). */
+  onObservation?: (observation: FaceObservation) => void;
 }
 
 /** What the controller needs from the outside, so a test can stand in for all of it. */
@@ -60,6 +68,12 @@ export interface ServicesOptions {
   onRecovered?: (part: ServicePart) => void;
   /** Every part started (a retry may have fixed what `onProblem` reported). */
   onReady?: () => void;
+  /** The eye check taken before Start (C8-16): sent once as a proctoring event, and the
+   * calibration the face module judges gaze against when it passed. */
+  eyeCheck?: StoredEyeCheck | null;
+  onEyeCheckSent?: () => void;
+  /** Each frame the face module analysed (the look-away warning). */
+  onObservation?: (observation: FaceObservation) => void;
   events: { trackRefused: string; stopMedia: string; snapshotRequest: string };
 }
 
@@ -93,6 +107,7 @@ export class InterviewServices {
   private attempts = 0;
   private faceAttempts = 0;
   private started: ServicesStarted | null = null;
+  private eyeCheckSent = false;
   private failed = false;
   private reported = false;
   private disposed = false;
@@ -169,7 +184,7 @@ export class InterviewServices {
     if (tracks) {
       if (started.recording && !this.recording) await this.startRecording(tracks);
       if (started.proctoring && !this.face && tracks.camera) {
-        await this.startFace(tracks.camera, started);
+        if (await this.startFace(tracks.camera, started)) await this.sendEyeCheck();
       }
       if (started.proctoring) this.reportDevices(tracks);
     }
@@ -211,11 +226,28 @@ export class InterviewServices {
         onEvent: (event) => this.forward(event),
         onError: (message) => this.faceFailed(message),
         onRecovered: () => this.faceRecovered(),
+        calibration: calibrationOf(this.options.eyeCheck ?? null),
+        trackGaze: true,
+        ...(this.options.onObservation ? { onObservation: this.options.onObservation } : {}),
       });
       return true;
     } catch (error) {
       this.problem("vision", `the face module didn't start: ${describe(error)}`);
       return false;
+    }
+  }
+
+  /** The eye check goes to the proctoring queue once, when the interview's session is open. */
+  private async sendEyeCheck(): Promise<void> {
+    const check = this.options.eyeCheck;
+    if (!check || check.sent || this.eyeCheckSent) return;
+    this.eyeCheckSent = true;
+    try {
+      const now = serverIso(await this.deps.clockOffsetMs())(performance.now());
+      await this.deps.enqueue(eyeCheckEvent(check, now));
+      this.options.onEyeCheckSent?.();
+    } catch {
+      this.eyeCheckSent = false;
     }
   }
 
