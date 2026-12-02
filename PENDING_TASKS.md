@@ -279,7 +279,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] **D7-2 Capacity:** a load test on the `mock` profile, with performance budgets (ADR-0067, `docs/runbooks/load-testing.md`).
   - [x] **D7-3 Recovery:** the local backup/restore drill script and its runbook (ADR-0068, `docs/runbooks/backup-and-restore.md`).
   - [x] **D7-4 Observability:** the §96 dashboards and alerts (ADR-0069, `docs/runbooks/observability.md`).
-  - [ ] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded.
+  - [x] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded (ADR-0070, `backend/api/tests/test_golden_path.py`, `docs/acceptance/prd-105.md`). D7 itself closes with the whole-build CI gate (`scripts/ci-local.sh --all`), run once at the end of the build.
 
 ## 7. Checkpoints
 

@@ -20,7 +20,12 @@ AUDITED: dict[str, tuple[str, ...]] = {
     "JD uploaded/changed": ("job.jd_uploaded", "job.jd_applied"),
     "Resume uploaded": ("resume.uploaded",),
     "Screening executed": ("screening.requested",),
-    "Candidate shortlisted/rejected": ("hiring.status_changed",),
+    "Candidate shortlisted/rejected": (
+        "application.shortlisted",
+        "application.rejected",
+        "hiring.status_changed",
+        "hiring.decided",
+    ),
     # The interview's own events append to the audit chain as `interview.<action>`
     # (`lifecycle.record_event`), so these two are written through `transition`/`record_event`.
     "Interview created": ("interview.created",),
@@ -39,6 +44,11 @@ AUDITED: dict[str, tuple[str, ...]] = {
 # `lifecycle.record_event(session, interview, action, by)` and
 # `lifecycle.transition(session, interview, target, action, by)`. `AuditEntry(action=...)` too.
 AUDIT_WRITERS = {"record": 2, "_record": 3}
+# Actions passed to a writer through a table, not as a literal: each is checked to be in its module.
+THROUGH_A_TABLE = {
+    "application.shortlisted": "core/src/hirevion_core/screening/workflow.py",
+    "application.rejected": "core/src/hirevion_core/screening/workflow.py",
+}
 EVENT_WRITERS = {"record_event": 2, "transition": 3}
 
 
@@ -89,6 +99,11 @@ def test_the_map_follows_the_prd_list() -> None:
 def test_every_audited_action_is_written_by_the_code() -> None:
     sources = parsed("src")
     written = set().union(*(written_actions(t, AUDIT_WRITERS, True) for t in sources.values()))
+    written |= {
+        action
+        for action, module in THROUGH_A_TABLE.items()
+        if action in constants(sources[BACKEND / module])
+    }
     events = {
         f"interview.{action}"
         for tree in sources.values()

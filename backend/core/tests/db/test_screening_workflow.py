@@ -184,7 +184,7 @@ async def test_shortlisting_against_the_ranking_needs_a_reason_and_is_recorded(
 
 
 async def test_rejecting_needs_a_reason_and_assignment_needs_a_member(
-    app_db: Database, ai: AiServices, acme: Actor, make_user
+    app_db: Database, ai: AiServices, acme: Actor, make_user, audit_count
 ) -> None:
     job = await job_with_candidates(app_db, acme)
     await screen_all(app_db, ai, acme, job)
@@ -194,6 +194,10 @@ async def test_rejecting_needs_a_reason_and_assignment_needs_a_member(
         with pytest.raises(Invalid) as refusal:
             await workflow.act(session, acme, job.id, [first.id], "reject")
         assert refusal.value.code == "reason-required"
+    async with app_db.tenant(acme.organization_id) as session:
+        last = (await runner.ranking(session, job.id))[-1][0]
+        await workflow.act(session, acme, job.id, [last.id], "reject", reason="Not a fit")
+    assert await audit_count(acme.organization_id, "application.rejected") == 1  # PRD §97
     async with app_db.tenant(acme.organization_id) as session:
         [assigned] = await workflow.act(
             session, acme, job.id, [first.id], "assign_hiring_manager", user_id=manager
