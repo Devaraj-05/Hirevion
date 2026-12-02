@@ -12,7 +12,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
         <LanguageSwitcher />
       </header>
       <main id="main" className="flex flex-1 items-start justify-center px-4 pt-[8vh] pb-16">
-        <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-6 shadow-sm">
+        <div className="flex w-full max-w-sm flex-col gap-6 surface-card bg-surface p-6 shadow-sm">
           {children}
         </div>
       </main>

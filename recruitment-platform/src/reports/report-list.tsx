@@ -36,7 +36,7 @@ function InterviewRows({ kind }: { kind: "interview" | "proctoring" }) {
   }
   return (
     <div className="grid gap-3">
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto surface-card">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">{t(`caption.${kind}`)}</caption>
           <thead className="bg-surface-muted">
@@ -110,7 +110,7 @@ function CandidateRows() {
   }
   return (
     <div className="grid gap-3">
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto surface-card">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">{t("caption.candidate")}</caption>
           <thead className="bg-surface-muted">

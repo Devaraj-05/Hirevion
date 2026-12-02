@@ -25,7 +25,7 @@ export async function PortalHeading({ page, intro }: { page: PortalPageKey; intr
 /** The sign-in and emailed-link pages: one narrow card. */
 export function PortalCard({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-6 shadow-sm">
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-6 surface-card bg-surface p-6 shadow-sm">
       {children}
     </div>
   );

@@ -40,7 +40,7 @@ export async function SectionIndexBody({ session, route }: PageBodyProps) {
         <li key={page.path}>
           <Link
             href={page.path}
-            className="block rounded-lg border border-border bg-surface p-4 font-medium hover:border-accent"
+            className="block surface-card bg-surface p-4 font-medium hover:border-accent"
           >
             {titles(page.titleKey)}
           </Link>

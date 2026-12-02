@@ -26,7 +26,7 @@ export function ApplicationsPanel({ jobId }: { jobId: string }) {
   if (page.rows.length === 0) return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
   return (
     <div className="grid gap-2">
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto surface-card">
         <table className="w-full text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-surface-muted">

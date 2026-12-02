@@ -24,7 +24,7 @@ export function PendingQueue() {
   return (
     <div className="grid gap-3">
       <p className="text-muted-foreground text-sm">{t("count", { count: queue.data.total })}</p>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto surface-card">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-surface-muted">

@@ -87,7 +87,7 @@ export function TeamsPanel() {
       ) : rows.length === 0 ? (
         <EmptyState icon={<UsersRound />} title={t("emptyTitle")} description={t("emptyHint")} />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto surface-card">
           <table className="w-full text-sm">
             <caption className="sr-only">{t("caption")}</caption>
             <thead className="bg-surface-muted">

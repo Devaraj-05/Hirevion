@@ -156,14 +156,14 @@ export function MediaPlayer({
 
   if (tracks.length === 0) {
     return (
-      <section aria-label={t("title")} className="rounded-lg border border-border p-4">
+      <section aria-label={t("title")} className="surface-card p-4">
         <h2 className="mb-2 font-semibold text-base">{t("title")}</h2>
         <p className="text-muted-foreground text-sm">{t("none")}</p>
       </section>
     );
   }
   return (
-    <section aria-label={t("title")} className="grid gap-3 rounded-lg border border-border p-4">
+    <section aria-label={t("title")} className="grid gap-3 surface-card p-4">
       <h2 className="font-semibold text-base">{t("title")}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {tracks.map((track) => {

@@ -58,6 +58,16 @@
 }
 
 @layer components {
+  /* The product's card (C8-13): a white surface floating on the ground with a hairline
+   * edge and a long soft shadow. Utilities on the same element (a muted background, a
+   * different padding) still win: they sit in a later layer. */
+  .surface-card {
+    border-radius: 1rem;
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
   /* Chrome that content scrolls under: translucent, never a hard bar. */
   .chrome {
     background: var(--chrome);

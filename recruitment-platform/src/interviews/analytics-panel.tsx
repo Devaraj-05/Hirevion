@@ -56,7 +56,7 @@ export function InterviewAnalyticsPanel({ interviewId }: { interviewId: string }
   return (
     <div className="grid gap-4">
       {banner ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 surface-card bg-surface-muted p-4 text-sm">
           <p>{t("hidden", { saved: gate.progress.saved, total: gate.progress.total })}</p>
           <Button size="sm" variant="secondary" onClick={gate.waive}>
             {t("showWithoutScoring")}
@@ -806,10 +806,7 @@ function EvidencePictures({
             const when = offset ? t("at", { ...offset }) : "—";
             const problem = expired.has(url) ? "expired" : failed.has(url) ? "notLoaded" : null;
             return (
-              <li
-                key={item.id}
-                className="grid content-start gap-2 rounded-lg border border-border p-2"
-              >
+              <li key={item.id} className="grid content-start gap-2 surface-card p-2">
                 {problem ? (
                   <div className="grid aspect-video place-items-center rounded-md bg-surface-muted px-3 text-center text-muted-foreground text-sm">
                     {t(problem)}
@@ -876,10 +873,7 @@ function Inventory({ inventory }: { inventory: AnalyticsInventory | null }) {
       ) : null}
       <details className="text-sm">
         <summary className="cursor-pointer text-accent hover:underline">{t("showAll")}</summary>
-        <TableScroll
-          label={t("tableLabel")}
-          className="mt-2 max-h-80 rounded-lg border border-border"
-        >
+        <TableScroll label={t("tableLabel")} className="mt-2 max-h-80 surface-card">
           <table className="w-full text-left text-xs">
             <caption className="sr-only">{t("tableLabel")}</caption>
             <thead className="sticky top-0 bg-surface-muted">
@@ -952,7 +946,7 @@ function NumbersTable({
   const seconds = useSeconds();
   const score = useScore();
   return (
-    <details className="rounded-lg border border-border p-4 text-sm">
+    <details className="surface-card p-4 text-sm">
       <summary className="cursor-pointer font-medium">{t("show")}</summary>
       <TableScroll label={t("caption")} className="mt-3">
         <table className="w-full text-left text-sm">

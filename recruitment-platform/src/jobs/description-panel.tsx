@@ -392,7 +392,7 @@ function ReviewForm({ job, document }: { job: Job; document: JobDescription }) {
   return (
     <form
       noValidate
-      className="grid gap-4 rounded-lg border border-border p-4"
+      className="grid gap-4 surface-card p-4"
       onSubmit={(event) => {
         event.preventDefault();
         apply.mutate();

@@ -240,7 +240,7 @@ export function ScreeningDefaults() {
     onError: problems.show,
   });
   return (
-    <section className="grid gap-3 rounded-lg border border-border p-4">
+    <section className="grid gap-3 surface-card p-4">
       <h2 className="font-semibold text-base">{t("defaultsTitle")}</h2>
       <p className="text-muted-foreground text-sm">{t("defaultsIntro")}</p>
       {settings.data ? (

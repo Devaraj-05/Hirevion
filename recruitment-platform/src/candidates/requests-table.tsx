@@ -237,7 +237,7 @@ export function CandidateRequestsTable({
       ) : rows.length === 0 ? (
         <EmptyState icon={<Inbox />} title={t("empty")} description={t("emptyHint")} />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto surface-card">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{t("caption")}</caption>
             <thead className="bg-surface-muted">

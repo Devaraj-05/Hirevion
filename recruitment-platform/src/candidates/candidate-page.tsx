@@ -128,7 +128,7 @@ export function CandidatePage({ id, canManage = false }: { id: string; canManage
       </div>
       <FlagWarnings flags={current.flags} label={t("page.warnings")} />
       <Tabs defaultValue="profile">
-        <TabsList label={current.name} className="flex-wrap">
+        <TabsList label={current.name}>
           <TabsTrigger value="profile">{t("page.tabs.profile")}</TabsTrigger>
           <TabsTrigger value="resumes">{t("page.tabs.resumes")}</TabsTrigger>
           <TabsTrigger value="applications">{t("page.tabs.applications")}</TabsTrigger>
@@ -224,7 +224,7 @@ function Quote({ evidence }: { evidence: Evidence }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-2 rounded-lg border border-border p-4">
+    <section className="grid gap-2 surface-card p-4">
       <h2 className="font-semibold text-base">{title}</h2>
       {children}
     </section>
@@ -266,7 +266,7 @@ function ProfileView({ candidate }: { candidate: Candidate }) {
     [start, current ? t("current") : end].filter(Boolean).join(" – ");
 
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4">
       {contact.length > 0 ? (
         <Section title={t("contact")}>
           <dl className="grid gap-2">
@@ -377,7 +377,7 @@ function Documents({ candidate }: { candidate: Candidate }) {
   const statuses = useTranslations("jobs.resumes.statuses");
   const format = useFormatter();
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto surface-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t("caption")}</caption>
         <thead className="bg-surface-muted">
@@ -435,7 +435,7 @@ function Applications({ candidate, canManage }: { candidate: Candidate; canManag
     return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto surface-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t("caption")}</caption>
         <thead className="bg-surface-muted">

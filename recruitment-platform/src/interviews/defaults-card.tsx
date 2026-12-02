@@ -16,7 +16,7 @@ export function InterviewDefaultsCard() {
   const t = useTranslations("interviews.defaults");
   const defaults = useQuery({ queryKey: keys.defaults, queryFn: getInterviewDefaults });
   return (
-    <section className="grid gap-3 rounded-lg border border-border p-4">
+    <section className="grid gap-3 surface-card p-4">
       <h2 className="font-semibold text-base">{t("title")}</h2>
       <p className="text-muted-foreground text-sm">{t("intro")}</p>
       {defaults.data ? (

@@ -238,7 +238,7 @@ function Preview({
         {t("previewTitle")}
       </h2>
       <div
-        className="rounded-lg border border-border bg-surface p-5 text-sm shadow-[var(--shadow-sm)]"
+        className="surface-card bg-surface p-5 text-sm shadow-[var(--shadow-sm)]"
         style={{ borderTop: `4px solid ${accent}` }}
       >
         {logoUrl ? (

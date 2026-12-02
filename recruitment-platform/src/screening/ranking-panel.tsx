@@ -284,7 +284,7 @@ export function RankingPanel({
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("ranking.empty")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto surface-card">
           <table className="w-full text-sm">
             <caption className="sr-only">{t("ranking.caption")}</caption>
             <thead className="bg-surface-muted">

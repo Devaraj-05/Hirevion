@@ -25,7 +25,7 @@ export function HistoryPanel({ jobId }: { jobId: string }) {
   if (rows.length === 0) return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
   return (
     <div className="grid gap-2">
-      <TableScroll label={t("caption")} className="rounded-lg border border-border">
+      <TableScroll label={t("caption")} className="surface-card">
         <table className="w-full text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-surface-muted">

@@ -209,7 +209,7 @@ function BothThemes({ children }: { children: ReactNode }) {
         <div
           key={theme}
           data-theme={theme}
-          className="rounded-lg border border-border bg-background p-4 text-foreground"
+          className="surface-card bg-background p-4 text-foreground"
         >
           <p className="mb-3 font-medium text-muted-foreground text-xs">{T.themes[theme]}</p>
           <div className="flex flex-wrap items-center gap-3">{children}</div>

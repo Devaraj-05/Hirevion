@@ -23,7 +23,7 @@ export function PermissionMatrix({
   const grouped = byArea(catalogue);
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto surface-card">
       <table className="w-full text-sm">
         <caption className="sr-only">{t("matrixCaption")}</caption>
         <thead className="bg-surface-muted">

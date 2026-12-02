@@ -45,7 +45,7 @@ function Table({
   children: ReactNode;
 }) {
   return (
-    <TableScroll label={caption} className="rounded-lg border border-border">
+    <TableScroll label={caption} className="surface-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-surface-muted">
@@ -94,12 +94,12 @@ export function ScreeningTab({ data }: { data: Candidate360 }) {
   const format = useFormatter();
   if (data.screening.length === 0) return <Empty>{t("none")}</Empty>;
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4">
       {data.screening.map((item) => (
         <section
           key={item.application_id}
           aria-label={item.job_title}
-          className="grid gap-2 rounded-lg border border-border p-4 text-sm"
+          className="grid gap-2 surface-card p-4 text-sm"
         >
           <h3 className="font-semibold text-base">{item.job_title}</h3>
           <p>
@@ -206,7 +206,7 @@ export function SkillsTab({ data }: { data: Candidate360 }) {
 export function CodingTab({ data }: { data: Candidate360 }) {
   const t = useTranslations("candidate360.coding");
   return (
-    <div className="grid max-w-3xl gap-3 text-sm">
+    <div className="grid max-w-5xl gap-3 text-sm">
       <p role="note" className="rounded-md border border-border bg-surface-muted px-3 py-2">
         {t("method")}
       </p>
@@ -258,12 +258,12 @@ export function AiInterviewTab({ data }: { data: Candidate360 }) {
   const t = useTranslations("candidate360.ai");
   if (data.interviews.length === 0) return <Empty>{t("none")}</Empty>;
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4">
       {data.interviews.map((item) => (
         <section
           key={item.interview_id}
           aria-label={item.reference}
-          className="grid gap-2 rounded-lg border border-border p-4 text-sm"
+          className="grid gap-2 surface-card p-4 text-sm"
         >
           <h3 className="font-semibold text-base">
             {t("heading", { reference: item.reference, job: item.job_title })}
@@ -374,7 +374,7 @@ export function RecordingsTab({ data }: { data: Candidate360 }) {
   const t = useTranslations("candidate360.recordings");
   if (data.interviews.length === 0) return <Empty>{t("none")}</Empty>;
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4">
       <p className="text-muted-foreground text-sm">{t("audited")}</p>
       {data.interviews.map((item) => (
         <section key={item.interview_id} aria-label={item.reference} className="grid gap-2 text-sm">
@@ -421,7 +421,7 @@ export function ReportsTab({ data }: { data: Candidate360 }) {
   const t = useTranslations("candidate360.reports");
   const format = useFormatter();
   return (
-    <div className="grid max-w-3xl gap-4 text-sm">
+    <div className="grid max-w-5xl gap-4 text-sm">
       <p>
         <Link href={`/reports/candidate/${data.candidate_id}`} className="font-medium underline">
           {t("candidate")}
@@ -488,7 +488,7 @@ export function NotesTab({ data }: { data: Candidate360 }) {
   });
   const references = new Map(data.interviews.map((item) => [item.interview_id, item.reference]));
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4">
       <form
         noValidate
         className="grid gap-2"

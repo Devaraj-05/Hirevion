@@ -59,10 +59,7 @@ export default async function PortalReportPage() {
                 </header>
                 <dl className="grid gap-3">
                   {report.items.map((item) => (
-                    <div
-                      key={item.key}
-                      className="grid gap-0.5 rounded-lg border border-border p-4"
-                    >
+                    <div key={item.key} className="grid gap-0.5 surface-card p-4">
                       <dt className="font-medium text-sm">{item.title}</dt>
                       <dd className="whitespace-pre-wrap break-words text-sm">{item.text}</dd>
                     </div>

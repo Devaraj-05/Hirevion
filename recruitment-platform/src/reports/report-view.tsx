@@ -110,7 +110,7 @@ function Block({ block }: { block: ReportBlock }) {
       );
     case "table":
       return (
-        <TableScroll label={block.caption} className="rounded-lg border border-border">
+        <TableScroll label={block.caption} className="surface-card">
           <table className="w-full text-left text-sm">
             <caption className="px-3 py-2 text-left font-medium">{block.caption}</caption>
             <thead className="bg-surface-muted">

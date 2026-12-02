@@ -56,10 +56,7 @@ export default async function PortalRequestsPage({ searchParams }: RequestsPageP
           ) : (
             <ul className="grid gap-3">
               {requests.map((request) => (
-                <li
-                  key={request.id}
-                  className="grid gap-2 rounded-lg border border-border bg-surface p-4 text-sm"
-                >
+                <li key={request.id} className="grid gap-2 surface-card bg-surface p-4 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-medium">{t(`kinds.${request.kind}`)}</h3>
                     <Badge tone={TONES[request.status] ?? "neutral"}>
