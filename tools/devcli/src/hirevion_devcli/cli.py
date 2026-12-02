@@ -3,22 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import segno
 import typer
 from rich.console import Console
 from rich.markup import escape
-from rich.table import Table
+from rich.table import Column, Table
 
 from hirevion_core.db.migrate import migrate as migrate_database
 from hirevion_core.identity.bootstrap import AccountExists, ProductionRefused, seed_emails
@@ -38,6 +40,18 @@ from .livekit import (
     parse_tunnel_url,
     phone_link,
     route_probe,
+)
+from .load import (
+    DEFAULT_EMAIL,
+    DEFAULT_ORIGIN,
+    RECRUITER_READS,
+    Budget,
+    LoadError,
+    Report,
+    breaches,
+    limited,
+    load_test,
+    route_budgets,
 )
 from .smoke import run_smoke
 from .stack import ALL_PROFILES, compose_command, select_profiles
@@ -723,6 +737,110 @@ def smoke(
     results = run_smoke(root, values, obs)
     _print_results("Hirevion smoke checks", results)
     if any(result.status == "fail" for result in results):
+        raise typer.Exit(code=1)
+
+
+def run_load_test(**options: Any) -> Report:
+    return asyncio.run(load_test(**options))
+
+
+@app.command("load")
+def load_command(
+    users: Annotated[int, typer.Option(min=1, max=500, help="Concurrent virtual users.")] = 3,
+    duration: Annotated[
+        float, typer.Option(min=1, help="Seconds measured, after a 1-second warm-up.")
+    ] = 30.0,
+    base_url: Annotated[
+        str, typer.Option(help="The API instance under test (see docs/runbooks/load-testing.md).")
+    ] = "http://127.0.0.1:8010",
+    email: Annotated[str, typer.Option(help="A seeded user (`hv seed-identity`).")] = (
+        DEFAULT_EMAIL
+    ),
+    origin: Annotated[str, typer.Option(help="An origin the API allows sign-in from.")] = (
+        DEFAULT_ORIGIN
+    ),
+    p95_ms: Annotated[
+        float,
+        typer.Option("--budget-p95-ms", min=1, help="UI reads' p95 (reports keep their own)."),
+    ] = 200.0,
+    max_error_rate: Annotated[
+        float,
+        typer.Option(
+            "--max-error-rate", min=0, max=1, help="The share of requests that may fail (0-1)."
+        ),
+    ] = 0.01,
+    seed_value: Annotated[int, typer.Option("--seed", help="The request order's seed.")] = 1,
+    json_out: Annotated[Path | None, typer.Option("--json", help="Write the report here.")] = None,
+) -> None:
+    """Load-test one API instance on the mock profile: recruiter reads, p95 per route (ADR-0067)."""
+    root = repo_root()
+    values = _require_env(root)
+    password = os.environ.get("HV_SEED_PASSWORD") or values.get("HV_SEED_PASSWORD", "")
+    if not password:
+        console.print("Set HV_SEED_PASSWORD in .env and run `uv run hv seed-identity` first.")
+        raise typer.Exit(code=1)
+    if json_out is not None and not json_out.parent.is_dir():
+        console.print(f"There is no folder {escape(str(json_out.parent))} for the report.")
+        raise typer.Exit(code=1)
+    ca = root / LOCAL_CA_PATH
+    verify: bool | ssl.SSLContext = True
+    if base_url.startswith("https://") and ca.exists():
+        verify = ssl.create_default_context(cafile=str(ca))
+    try:
+        report = run_load_test(
+            base_url=base_url,
+            email=email,
+            password=password,
+            origin=origin,
+            users=users,
+            duration=duration,
+            seed=seed_value,
+            verify=verify,
+        )
+    except LoadError as error:
+        console.print(escape(str(error)))
+        raise typer.Exit(code=1) from None
+    table = Table(
+        Column("Route", no_wrap=True, min_width=10),
+        "Requests",
+        "Errors",
+        "p50 ms",
+        "p95 ms",
+        "p99 ms",
+        "Max ms",
+        "Statuses",
+        title=f"{users} users, {report.elapsed:.0f} s",
+    )
+    for name, stats in sorted(report.routes.items()):
+        table.add_row(
+            name,
+            str(stats.count),
+            str(stats.errors),
+            f"{stats.p50:.1f}",
+            f"{stats.p95:.1f}",
+            f"{stats.p99:.1f}",
+            f"{stats.max:.1f}",
+            " ".join(f"{code}x{n}" for code, n in sorted(stats.statuses.items())),
+        )
+    console.print(table)
+    console.print(
+        f"{report.total} requests, {report.throughput:.1f}/s, errors {report.error_rate:.2%}"
+    )
+    budget = Budget(p95_ms, max_error_rate, per_route=route_budgets(RECRUITER_READS))
+    found = breaches(report, budget)
+    if json_out is not None:
+        try:
+            json_out.write_text(json.dumps(report.as_dict(), indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            found.append(f"the report couldn't be written ({error.strerror})")
+    if limited(report):
+        console.print(
+            f"{limited(report)} answers were 429: the rate limiter was measured. Start the instance"
+            " under test with HV_API_IP_RATE_LIMIT raised (docs/runbooks/load-testing.md)."
+        )
+    for line in found:
+        console.print(f"[red]Over budget:[/red] {escape(line)}")
+    if found:
         raise typer.Exit(code=1)
 
 

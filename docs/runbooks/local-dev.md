@@ -780,6 +780,7 @@ required), and Bandit, `pytest-cov` and `pip-licenses` come with `uv sync`.
 - **Semgrep's file list** is `.semgrepignore` (dependencies, build output, tests, generated code). The gate mounts the source directories one by one, not the repository: a git worktree's `.git` points outside the container, and Semgrep then walked `node_modules` for 39 minutes.
 - **Updating a scanner.** The versions are at the top of `scripts/gates.sh` (`SEMGREP_IMAGE`, `OSV_IMAGE`, `TRIVY_IMAGE`, `SYFT_IMAGE`). Bump one, run its gate, and fix or accept what it finds. Trivy keeps its vulnerability database in the `hirevion-trivy-cache` Docker volume.
 - **Dependencies of the licence check:** `pip-licenses` (a dev dependency) and `license-checker-rseidelsohn`, fetched by `pnpm dlx` at the version pinned in `licenses.py`. The Rust crates are checked by `cargo deny` (the `rust-licenses` job).
+- **Performance budgets** need a running API, so they aren't a CI job: `uv run hv load` checks them against one instance. How to run it, the budget gate and the measured capacity are in [load-testing.md](load-testing.md).
 
 ## Troubleshooting
 
