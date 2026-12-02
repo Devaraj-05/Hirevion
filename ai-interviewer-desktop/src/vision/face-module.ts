@@ -1,5 +1,6 @@
 import { DEFAULT_VISION_CONFIG, type VisionConfig } from "./config";
 import { type ServerClock, SignalEngine } from "./engine";
+import { FrameHealth, SILENT_MS } from "./frame-health";
 import {
   DEFAULT_FRAME_RATE,
   type FrameRateConfig,
@@ -70,7 +71,11 @@ export interface FaceModuleOptions {
   onObservation?: (observation: FaceObservation) => void;
   /** Once a second. */
   onStats?: (stats: VisionStats) => void;
+  /** The module has failed: frames went unanswered or ungrabbed too long (C8-15), or the worker
+   * crashed. One slow frame isn't a failure. */
   onError?: (message: string) => void;
+  /** Frames are analysed again after `onError`. */
+  onRecovered?: () => void;
   /**
    * An optional look stopped (gaze, the phone check): the face signals still run, so this is
    * not a problem with the camera's monitoring.
@@ -130,6 +135,7 @@ export class FaceModule {
   private readonly phones: PhoneWatch | null;
   private readonly baseline = new GazeBaseline();
   private gaze: { direction: GazeDirection; at: number } | null = null;
+  private health: FrameHealth | null = null;
 
   constructor(private readonly options: FaceModuleOptions) {
     this.now = options.now ?? (() => performance.now());
@@ -167,7 +173,7 @@ export class FaceModule {
             this.stop();
             reject(new Error(message.message));
           } else {
-            this.options.onError?.(message.message);
+            this.trouble(message.message);
           }
         } else {
           this.onResult(message);
@@ -225,6 +231,7 @@ export class FaceModule {
 
   private begin(): void {
     if (this.stopped) return;
+    this.health = new FrameHealth(this.now());
     this.schedule();
     this.phones?.start();
     this.statsTimer = setInterval(() => this.options.onStats?.(this.stats()), STATS_INTERVAL_MS);
@@ -238,20 +245,23 @@ export class FaceModule {
   private async tick(): Promise<void> {
     this.schedule();
     const now = this.now();
+    if (this.health?.check(now)) {
+      this.options.onError?.(`no frame was analysed for ${SILENT_MS / 1_000} s`);
+    }
     if (this.busySince !== null) {
       if (now - this.busySince < BUSY_TIMEOUT_MS) {
         this.framesSkipped += 1;
         return;
       }
       this.busySince = null;
-      this.options.onError?.(`the face worker didn't answer within ${BUSY_TIMEOUT_MS} ms`);
+      this.trouble(`the face worker didn't answer within ${BUSY_TIMEOUT_MS} ms`);
     }
     this.busySince = now;
     let bitmap: ImageBitmap | null = null;
     try {
       bitmap = await this.options.source.grab();
     } catch (error) {
-      this.options.onError?.(`couldn't grab a frame: ${String(error)}`);
+      this.trouble(`couldn't grab a frame: ${String(error)}`);
     }
     if (!bitmap || this.stopped) {
       bitmap?.close();
@@ -262,9 +272,15 @@ export class FaceModule {
     this.post({ type: "frame", bitmap, t: this.now() }, [bitmap]);
   }
 
+  /** A frame that failed: a failure only when they keep failing (`FrameHealth`). */
+  private trouble(reason: string): void {
+    if (this.health?.failed(this.now())) this.options.onError?.(reason);
+  }
+
   private onResult(message: Extract<FromWorker, { type: "result" }>): void {
     this.busySince = null;
     const now = this.now();
+    if (this.health?.ok(now)) this.options.onRecovered?.();
     this.framesAnalysed += 1;
     this.meter.tick(now);
     this.inference.push(message.inferenceMs);

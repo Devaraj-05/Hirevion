@@ -27,6 +27,7 @@ export const nativeDeps: ServicesDeps = {
   listen: async (event, handler) => listen(event, (message) => handler(message.payload)),
   cameraFrame: grabJpeg,
   sendSnapshot: (requestId, jpeg) => commands.proctoringSnapshot(requestId, jpeg),
+  logProblem: (part, reason) => commands.serviceProblem(part, reason),
   schedule: (run, ms) => {
     const timer = window.setTimeout(run, ms);
     return () => window.clearTimeout(timer);

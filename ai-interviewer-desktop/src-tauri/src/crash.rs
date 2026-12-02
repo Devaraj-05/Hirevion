@@ -284,6 +284,36 @@ pub fn crash_report(error: WebviewError) {
     capture_webview_error(&error);
 }
 
+/// The longest line a service problem writes to the log.
+const PROBLEM_LINE_MAX: usize = 300;
+const SERVICE_PARTS: &[&str] = &["recording", "vision", "proctoring"];
+
+/// One log line for a part of the interview's protection that failed (C8-15): the part (one of
+/// the known three) and the reason, scrubbed like every crash report and cut to a bounded length.
+fn problem_line(part: &str, reason: &str) -> String {
+    let part = SERVICE_PARTS
+        .iter()
+        .find(|known| **known == part)
+        .copied()
+        .unwrap_or("other");
+    let line = format!("services: {part}: {}", scrub_text(reason));
+    line.chars().take(PROBLEM_LINE_MAX).collect()
+}
+
+/// The webview says why a part failed (the face module, its recording, Rust's services): the
+/// line goes to the app's log and, when crash reporting is on, rides along as a breadcrumb.
+#[tauri::command]
+pub fn service_problem(part: String, reason: String) {
+    let line = problem_line(&part, &reason);
+    eprintln!("{line}");
+    sentry::add_breadcrumb(sentry::Breadcrumb {
+        category: Some("services".into()),
+        message: Some(line),
+        level: Level::Warning,
+        ..sentry::Breadcrumb::default()
+    });
+}
+
 fn options(version: &str) -> ClientOptions {
     // ClientOptions is non-exhaustive, so it is filled in field by field.
     let mut options = ClientOptions::default();
@@ -556,6 +586,17 @@ mod tests {
         })
         .expect("an event");
         assert!(scrubbed.server_name.is_none());
+    }
+
+    #[test]
+    fn a_service_problem_is_one_scrubbed_line_of_bounded_length() {
+        // C8-15: the run of 2026-12-02 never said why face tracking was flagged.
+        let line = problem_line("vision", &format!("worker failed for {EMAIL}"));
+        assert!(line.starts_with("services: vision: worker failed for "));
+        assert!(!line.contains(EMAIL));
+        let long = problem_line("recording", &"x".repeat(2_000));
+        assert!(long.chars().count() <= PROBLEM_LINE_MAX);
+        assert_eq!(problem_line("unknown part", "y"), "services: other: y");
     }
 
     #[test]

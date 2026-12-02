@@ -115,16 +115,22 @@ function harness(started: ServicesStarted | ServicesStarted[] = ALL_UP) {
     }),
     schedule: vi.fn((run) => {
       scheduled.push(run);
-      return () => undefined;
+      return () => {
+        const at = scheduled.indexOf(run);
+        if (at >= 0) scheduled.splice(at, 1);
+      };
     }),
     cameraFrame: vi.fn(async () => JPEG),
     sendSnapshot: vi.fn(async () => null),
+    logProblem: vi.fn(async () => null),
   };
   const problems: string[] = [];
+  const recovered: string[] = [];
   const ready = vi.fn();
   const services = new InterviewServices("iv-1", deps, {
     events: EVENTS,
     onProblem: (part) => problems.push(part),
+    onRecovered: (part) => recovered.push(part),
     onReady: ready,
   });
   return {
@@ -135,6 +141,7 @@ function harness(started: ServicesStarted | ServicesStarted[] = ALL_UP) {
     handlers,
     scheduled,
     problems,
+    recovered,
     ready,
     enqueue,
     faceOptions: () => faceOptions,
@@ -331,6 +338,67 @@ describe("the webview's part of the interview services", () => {
 
     expect(h.problems).toEqual(["proctoring"]);
     expect(h.scheduled).toHaveLength(1);
+  });
+});
+
+describe("honest checks (C8-15, the owner's run of 2026-12-02)", () => {
+  it("logs why each part failed, Rust's parts with their code", async () => {
+    const h = harness({
+      ...ALL_UP,
+      proctoring: false,
+      monitoring: false,
+      policy: null,
+      problems: [{ part: "proctoring", code: "network" }],
+    });
+    await h.services.start(async () => tracks());
+    expect(h.deps.logProblem).toHaveBeenCalledWith("proctoring", "network");
+  });
+
+  it("restarts only the face module when it fails mid-interview, and says when it's back", async () => {
+    const h = harness();
+    await h.services.start(async () => tracks());
+    h.log.length = 0;
+
+    h.faceOptions()?.onError("the face worker didn't answer within 2000 ms");
+    expect(h.problems).toEqual(["vision"]);
+    expect(h.deps.logProblem).toHaveBeenCalledWith(
+      "vision",
+      "the face worker didn't answer within 2000 ms",
+    );
+    expect(h.scheduled).toHaveLength(1);
+
+    h.scheduled[0]?.();
+    await vi.waitFor(() => expect(h.recovered).toEqual(["vision"]));
+    expect(h.deps.startFace).toHaveBeenCalledTimes(2);
+    expect(h.log).toContain("face.stop");
+    expect(h.deps.servicesStart).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the restart when the face module comes back by itself", async () => {
+    const h = harness();
+    await h.services.start(async () => tracks());
+    const options = h.faceOptions();
+    options?.onError("no frame was analysed for 15 s");
+    expect(h.scheduled).toHaveLength(1);
+
+    options?.onRecovered();
+    expect(h.recovered).toEqual(["vision"]);
+    expect(h.scheduled).toHaveLength(0);
+    expect(h.deps.startFace).toHaveBeenCalledOnce();
+  });
+
+  it("gives up restarting the face module after a few attempts", async () => {
+    const h = harness();
+    await h.services.start(async () => tracks());
+    vi.mocked(h.deps.startFace).mockRejectedValue(new Error("MediaPipe didn't load"));
+    h.faceOptions()?.onError("the face worker crashed");
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      h.scheduled.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    // The first start, then five restarts.
+    expect(h.deps.startFace).toHaveBeenCalledTimes(6);
+    expect(h.recovered).toEqual([]);
   });
 });
 

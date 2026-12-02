@@ -68,7 +68,7 @@ interface Look {
   interim?: Line;
   workspace?: "code" | "notes";
   phone?: "live" | "missing" | "none";
-  services?: Partial<Record<"camera" | "microphone" | "screen", Health>>;
+  services?: Partial<Record<"camera" | "face" | "microphone" | "screen", Health>>;
   notice?: string;
   typed?: boolean;
   dialog?: boolean;
@@ -317,6 +317,7 @@ export function Gallery() {
         connection={look.connection}
         indicators={{
           camera: look.services?.camera ?? "ok",
+          face: look.services?.face ?? "ok",
           microphone: look.services?.microphone ?? "ok",
           screen: look.services?.screen ?? "ok",
           phone: look.phone === "none" ? null : phoneHealth,

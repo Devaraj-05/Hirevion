@@ -1,5 +1,5 @@
 import { cn } from "@hirevion/ui";
-import { Clock3, Lock, Mic, MonitorUp, Square } from "lucide-react";
+import { Clock3, Lock, Mic, MonitorUp, ScanFace, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { announcement, clockTone } from "../../interview/countdown";
@@ -14,7 +14,7 @@ const TONES = {
 } as const;
 
 export interface StatusItem {
-  key: "microphone" | "screen" | "session";
+  key: "microphone" | "screen" | "face" | "session";
   health: Health;
   /** What the item says, e.g. "Microphone: working": its tooltip and screen-reader text. */
   label: string;
@@ -39,7 +39,7 @@ function StatusBadge({ health }: { health: Health }) {
   );
 }
 
-const ICONS = { microphone: Mic, screen: MonitorUp, session: Lock } as const;
+const ICONS = { microphone: Mic, screen: MonitorUp, face: ScanFace, session: Lock } as const;
 
 /**
  * The bar across the top (C8-12, owner's reference 2026-11-24): a floating card with the mark and

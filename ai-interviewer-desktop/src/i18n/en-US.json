@@ -286,7 +286,8 @@
       "ok": "working",
       "problem": "needs attention",
       "session": "Secure session",
-      "voiceUnavailable": "Voice unavailable"
+      "voiceUnavailable": "Voice unavailable",
+      "face": "Face tracking"
     },
     "barTitle": "{name} – {job} – Interview",
     "wordmark": "AI Interview",
@@ -330,8 +331,9 @@
         "label": "Side Camera - Third-Eye",
         "video": "Your phone's camera",
         "connecting": "Connecting to your phone",
-        "lost": "Your phone isn't connected. Keep its page open.",
-        "noPicture": "Your phone's camera is recording."
+        "lost": "Your phone isn't connected. Open the interview page on your phone again.",
+        "noPicture": "Your phone's camera is recording.",
+        "notPaired": "No phone is connected for this interview."
       },
       "status": {
         "starting": "Starting",
@@ -348,7 +350,8 @@
       "ending": "Ending…"
     },
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
-    "barTitleRich": "<b>{name}</b> – {job} – Interview"
+    "barTitleRich": "<b>{name}</b> – {job} – Interview",
+    "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it."
   },
   "coding": {
     "title": "Your code",

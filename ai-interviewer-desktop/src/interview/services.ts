@@ -3,6 +3,7 @@ import type { WebviewTrack } from "../recording/formats";
 import type { MediaRecording, RecordingOptions } from "../recording/recorder";
 import type { VisionConfig } from "../vision/config";
 import type { CameraEvent, ProctoringEventDraft } from "../vision/types";
+import type { ServicePart } from "./health";
 
 /** The camera and microphone the interview uses. */
 export interface LocalTracks {
@@ -20,7 +21,10 @@ export interface FaceStartOptions {
   config: VisionConfig;
   toServerIso: (monotonicMs: number) => string;
   onEvent: (event: CameraEvent) => void;
+  /** The module has failed (C8-15: repeated failures, not one slow frame). */
   onError: (message: string) => void;
+  /** It analyses frames again. */
+  onRecovered: () => void;
 }
 
 /** What the controller needs from the outside, so a test can stand in for all of it. */
@@ -42,14 +46,18 @@ export interface ServicesDeps {
   cameraFrame(camera: MediaStreamTrack): Promise<Uint8Array>;
   /** Hands Rust the frame for its snapshot request; Rust sends it. */
   sendSnapshot(requestId: string, jpeg: Uint8Array): Promise<unknown>;
+  /** Writes why a part failed to the app's log (C8-15): the run of 2026-12-02 never said. */
+  logProblem(part: ServicePart, reason: string): Promise<unknown>;
 }
 
 export interface ServicesOptions {
   /** Retry delay for parts that failed to start. */
   retryMs?: number;
   maxRetries?: number;
-  /** A part that couldn't start or has stopped for good. */
-  onProblem?: (part: "recording" | "vision" | "proctoring") => void;
+  /** A part that couldn't start or has stopped, and why. */
+  onProblem?: (part: ServicePart, reason: string) => void;
+  /** A part that failed works again (the face module restarted or came back by itself). */
+  onRecovered?: (part: ServicePart) => void;
   /** Every part started (a retry may have fixed what `onProblem` reported). */
   onReady?: () => void;
   events: { trackRefused: string; stopMedia: string; snapshotRequest: string };
@@ -81,7 +89,10 @@ export class InterviewServices {
   private readonly pending = new Set<Promise<unknown>>();
   private readonly unlisten: (() => void)[] = [];
   private cancelRetry: (() => void) | null = null;
+  private cancelFaceRestart: (() => void) | null = null;
   private attempts = 0;
+  private faceAttempts = 0;
+  private started: ServicesStarted | null = null;
   private failed = false;
   private reported = false;
   private disposed = false;
@@ -139,18 +150,19 @@ export class InterviewServices {
     let started: ServicesStarted;
     try {
       started = await this.deps.servicesStart(this.interviewId);
-    } catch {
-      this.problem("proctoring");
+    } catch (error) {
+      this.problem("proctoring", `the services couldn't be started: ${describe(error)}`);
       this.retryLater(getTracks);
       return;
     }
     if (this.disposed) return;
+    this.started = started;
     await this.listen();
     if (started.recording || started.proctoring) {
       try {
         this.tracks ??= await getTracks();
-      } catch {
-        this.problem("recording");
+      } catch (error) {
+        this.problem("recording", `the camera and microphone didn't open: ${describe(error)}`);
       }
     }
     const tracks = this.tracks;
@@ -161,8 +173,7 @@ export class InterviewServices {
       }
       if (started.proctoring) this.reportDevices(tracks);
     }
-    const rustProblem = started.problems[0];
-    if (rustProblem) this.problem(rustProblem.part);
+    for (const failed of started.problems) this.problem(failed.part, failed.code);
     if (this.failed) {
       this.retryLater(getTracks);
     } else {
@@ -170,9 +181,10 @@ export class InterviewServices {
     }
   }
 
-  private problem(part: "recording" | "vision" | "proctoring"): void {
+  private problem(part: ServicePart, reason: string): void {
     this.failed = true;
-    this.options.onProblem?.(part);
+    void this.deps.logProblem(part, reason).catch(() => undefined);
+    this.options.onProblem?.(part, reason);
   }
 
   private async startRecording(tracks: LocalTracks): Promise<void> {
@@ -182,24 +194,66 @@ export class InterviewServices {
     if (live.length === 0) return;
     try {
       this.recording = await this.deps.startRecording(new MediaStream(live), {
-        onError: () => this.problem("recording"),
+        onError: (track, message) => this.problem("recording", `${track}: ${message}`),
       });
-    } catch {
-      this.problem("recording");
+    } catch (error) {
+      this.problem("recording", `the recording didn't start: ${describe(error)}`);
     }
   }
 
-  private async startFace(camera: MediaStreamTrack, started: ServicesStarted): Promise<void> {
+  /** Starts the face module; false (and the problem reported) when it couldn't. */
+  private async startFace(camera: MediaStreamTrack, started: ServicesStarted): Promise<boolean> {
     try {
       const offset = await this.deps.clockOffsetMs();
       this.face = await this.deps.startFace(camera, {
         config: this.deps.visionConfig(started.policy),
         toServerIso: serverIso(offset),
         onEvent: (event) => this.forward(event),
-        onError: () => this.problem("vision"),
+        onError: (message) => this.faceFailed(message),
+        onRecovered: () => this.faceRecovered(),
       });
-    } catch {
-      this.problem("vision");
+      return true;
+    } catch (error) {
+      this.problem("vision", `the face module didn't start: ${describe(error)}`);
+      return false;
+    }
+  }
+
+  /** Mid-interview, only the face module restarts (C8-15); the rest keeps running. */
+  private faceFailed(reason: string): void {
+    this.problem("vision", reason);
+    this.scheduleFaceRestart();
+  }
+
+  private faceRecovered(): void {
+    this.cancelFaceRestart?.();
+    this.cancelFaceRestart = null;
+    this.faceAttempts = 0;
+    this.options.onRecovered?.("vision");
+  }
+
+  private scheduleFaceRestart(): void {
+    const max = this.options.maxRetries ?? 5;
+    if (this.disposed || this.cancelFaceRestart || this.faceAttempts >= max) return;
+    this.faceAttempts += 1;
+    this.cancelFaceRestart = this.deps.schedule(() => {
+      this.cancelFaceRestart = null;
+      void this.enqueueTask(() => this.restartFace());
+    }, this.options.retryMs ?? 10_000);
+  }
+
+  private async restartFace(): Promise<void> {
+    const camera = this.tracks?.camera;
+    const started = this.started;
+    if (this.disposed || !camera || !started) return;
+    const old = this.face;
+    this.face = null;
+    old?.stop();
+    if (await this.startFace(camera, started)) {
+      this.faceAttempts = 0;
+      this.options.onRecovered?.("vision");
+    } else {
+      this.scheduleFaceRestart();
     }
   }
 
@@ -277,6 +331,8 @@ export class InterviewServices {
   private cancelPendingRetry(): void {
     this.cancelRetry?.();
     this.cancelRetry = null;
+    this.cancelFaceRestart?.();
+    this.cancelFaceRestart = null;
   }
 
   private async stopWebview(): Promise<void> {
@@ -288,8 +344,8 @@ export class InterviewServices {
     this.recording = null;
     try {
       await recording?.stop();
-    } catch {
-      this.problem("recording");
+    } catch (error) {
+      this.problem("recording", `the recording didn't stop cleanly: ${describe(error)}`);
     }
   }
 
@@ -301,4 +357,13 @@ export class InterviewServices {
       for (const track of [tracks.camera, tracks.mic]) track?.stop();
     }
   }
+}
+
+/** An error's message for the log, never its stack. */
+function describe(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return String((error as { code: unknown }).code);
+  }
+  return String(error);
 }

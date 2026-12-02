@@ -104,6 +104,11 @@ export function InterviewStage({
       label: `${t("health.screen")}: ${t(`health.${indicators.screen}`)}`,
     },
     {
+      key: "face",
+      health: indicators.face,
+      label: `${t("health.face")}: ${t(`health.${indicators.face}`)}`,
+    },
+    {
       key: "session",
       health: sessionHealth,
       label: `${t("health.session")}: ${sessionWord}`,

@@ -212,6 +212,9 @@ export const commands = {
     invoke<ServicesStarted>("services_start", { interviewId }),
   /** Ends monitoring and screen recording; the rest of the recording uploads in the background. */
   servicesStop: () => invoke<null>("services_stop"),
+  /** Writes why a part of the interview's protection failed to the app's log (C8-15). */
+  serviceProblem: (part: string, reason: string) =>
+    invoke<null>("service_problem", { part, reason }),
   /** The camera and microphone in use, by label; `null` for one that isn't capturing. */
   proctoringSetDevices: (camera: string | null, mic: string | null) =>
     invoke<null>("proctoring_set_devices", { camera, mic }),

@@ -8,7 +8,12 @@ import { useTranslations } from "use-intl";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
-import { indicators, type ServicePart } from "../interview/health";
+import {
+  indicators,
+  phoneNote,
+  type ServicePart,
+  noticeKey as servicesNoticeKey,
+} from "../interview/health";
 import {
   livekitTracks,
   nativeDeps,
@@ -221,6 +226,12 @@ export function InterviewScreen({
     const created = new InterviewServices(interviewId, nativeDeps, {
       ...nativeOptions,
       onProblem: (part) => setProblems((now) => new Set(now ?? []).add(part)),
+      onRecovered: (part) =>
+        setProblems((now) => {
+          const next = new Set(now ?? []);
+          next.delete(part);
+          return next;
+        }),
       onReady: () => setProblems(new Set()),
     });
     services.current = created;
@@ -407,13 +418,8 @@ export function InterviewScreen({
   const title =
     candidateName && jobTitle ? t("barTitle", { name: candidateName, job: jobTitle }) : t("title");
   const phoneView = phone ? liveView(phone) : null;
-  const phoneNote = !phone
-    ? t("cameras.side.connecting")
-    : phoneView?.alert
-      ? t("cameras.side.lost")
-      : phone === "connected"
-        ? t("cameras.side.noPicture")
-        : t("cameras.side.connecting");
+  const sideNote = t(`cameras.side.${phoneNote(phone)}`);
+  const servicesNotice = servicesNoticeKey(problems);
 
   const work =
     question && workspace ? (
@@ -477,7 +483,7 @@ export function InterviewScreen({
         answerBox={answerBox}
         camera={camera}
         phone={usesPhone ? phoneVideo : undefined}
-        phoneNote={phoneNote}
+        phoneNote={sideNote}
         interviewerAudio={interviewerAudio}
         microphone={microphone}
         onEnd={() => setConfirmEnd(true)}
@@ -499,7 +505,7 @@ export function InterviewScreen({
               </Notice>
             ) : null}
             {phoneView?.alert ? <Notice role="alert">{t("phoneLost")}</Notice> : null}
-            {problems && problems.size > 0 ? <Notice>{t("servicesProblem")}</Notice> : null}
+            {servicesNotice ? <Notice>{t(servicesNotice)}</Notice> : null}
             {notice && noticeShown ? (
               <Notice role="alert">{notice.text ?? t("noticeFallback")}</Notice>
             ) : null}

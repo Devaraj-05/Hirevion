@@ -167,12 +167,33 @@ describe("the face module", () => {
     expect(module.stats().inferenceMs?.p50).toBe(9);
   });
 
-  it("frees a frame the worker never answers", async () => {
+  it("frees a frame the worker never answers, and one such frame isn't a failure", async () => {
+    // The owner's run of 2026-12-02: one slow frame flagged the camera for the whole interview.
     const errors: string[] = [];
     module = await start({ onError: (message) => errors.push(message) });
     await vi.advanceTimersByTimeAsync(2_500);
     expect(worker.frames().length).toBeGreaterThan(1);
-    expect(errors.some((message) => message.includes("didn't answer"))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  it("fails after five unanswered frames in a row, once, and says when it's back", async () => {
+    const errors: string[] = [];
+    let recovered = 0;
+    module = await start({
+      onError: (message) => errors.push(message),
+      onRecovered: () => {
+        recovered += 1;
+      },
+    });
+    await vi.advanceTimersByTimeAsync(11_500);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("didn't answer");
+    await vi.advanceTimersByTimeAsync(2_200);
+    worker.answer(ONE);
+    expect(recovered).toBe(1);
+    await runAnswering(1_000, ONE);
+    expect(errors).toHaveLength(1);
+    expect(recovered).toBe(1);
   });
 
   it("ends open episodes, stops sending and terminates the worker on stop", async () => {
