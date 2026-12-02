@@ -14,6 +14,9 @@ pub enum EventName {
     FaceTooFar,
     FaceTooClose,
     GazeDeviation,
+    /// The eye check before Start (C8-16).
+    GazeCalibrated,
+    GazeCalibrationFailed,
     CameraObstructed,
     PhoneDetected,
     UnexpectedPersonDetected,
@@ -55,6 +58,8 @@ impl EventName {
             Self::FaceTooFar => "FACE_TOO_FAR",
             Self::FaceTooClose => "FACE_TOO_CLOSE",
             Self::GazeDeviation => "GAZE_DEVIATION",
+            Self::GazeCalibrated => "GAZE_CALIBRATED",
+            Self::GazeCalibrationFailed => "GAZE_CALIBRATION_FAILED",
             Self::CameraObstructed => "CAMERA_OBSTRUCTED",
             Self::PhoneDetected => "PHONE_DETECTED",
             Self::UnexpectedPersonDetected => "UNEXPECTED_PERSON_DETECTED",

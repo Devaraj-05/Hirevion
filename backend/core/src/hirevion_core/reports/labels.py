@@ -10,6 +10,8 @@ EVENT_LABELS: dict[str, str] = {
     "FACE_TOO_FAR": "Face too far from the camera",
     "FACE_TOO_CLOSE": "Face too close to the camera",
     "GAZE_DEVIATION": "Looked away from the screen",
+    "GAZE_CALIBRATED": "Eye check passed before the interview",
+    "GAZE_CALIBRATION_FAILED": "Eye check failed: not looking at the centre of the screen",
     "CAMERA_OBSTRUCTED": "Camera covered or obstructed",
     "PHONE_DETECTED": "Phone seen in the camera",
     "UNEXPECTED_PERSON_DETECTED": "Another person in view",
@@ -83,7 +85,7 @@ EVENT_SECTIONS: dict[str, tuple[str, ...]] = {
         "UNEXPECTED_PERSON_DETECTED",
         "CANDIDATE_LEFT_VIEW",
     ),
-    "gaze_events": ("GAZE_DEVIATION",),
+    "gaze_events": ("GAZE_DEVIATION", "GAZE_CALIBRATED", "GAZE_CALIBRATION_FAILED"),
     "object_events": ("PHONE_DETECTED", "SECONDARY_SCREEN_DETECTED"),
     "session_summary": ("SESSION_INTERRUPTED", "SESSION_RESUMED", "TELEMETRY_GAP"),
 }

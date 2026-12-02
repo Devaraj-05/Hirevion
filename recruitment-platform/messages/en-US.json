@@ -2019,6 +2019,8 @@
         "FACE_TOO_FAR": "Too far from the camera",
         "FACE_TOO_CLOSE": "Too close to the camera",
         "GAZE_DEVIATION": "Looking away",
+        "GAZE_CALIBRATED": "Eye check passed",
+        "GAZE_CALIBRATION_FAILED": "Eye check failed: not looking at the center",
         "CAMERA_OBSTRUCTED": "Camera covered",
         "PHONE_DETECTED": "Phone detected",
         "UNEXPECTED_PERSON_DETECTED": "Another person detected",

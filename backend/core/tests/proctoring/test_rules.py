@@ -169,3 +169,12 @@ def test_relaxed_gaze_keeps_gaze_at_information() -> None:
 
 def test_unknown_events_are_information() -> None:
     assert verdict("SOMETHING_NEW", 100) == "INFO"
+
+
+@pytest.mark.parametrize("level", ["basic", "standard", "strict"])
+def test_the_eye_check_is_information_when_passed_and_a_warning_when_failed(level: str) -> None:
+    # C8-16 (owner, 2026-12-02): five targets before Start; the centre judged once. It runs
+    # whatever the level checks, because it protects the interview itself.
+    policy = base_policy(level, single_display=False)
+    assert verdict("GAZE_CALIBRATED", policy=policy) == "INFO"
+    assert verdict("GAZE_CALIBRATION_FAILED", policy=policy) == "WARNING"

@@ -56,6 +56,10 @@ EVENTS: dict[str, EventKind] = _kinds(
     EventKind("CAMERA_OBSTRUCTED", "camera", "face"),
     EventKind("PHONE_DETECTED", "camera", "phone"),
     EventKind("UNEXPECTED_PERSON_DETECTED", "camera", "face"),
+    # The eye check before Start (C8-16, owner 2026-12-02): whatever the level checks, since it
+    # sets how the interview judges where the candidate looks.
+    EventKind("GAZE_CALIBRATED", "camera"),
+    EventKind("GAZE_CALIBRATION_FAILED", "camera"),
     # Devices.
     EventKind("CAMERA_DISCONNECTED", "camera"),
     EventKind("MIC_DISCONNECTED", "audio"),

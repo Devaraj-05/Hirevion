@@ -59,6 +59,9 @@ DEFAULT_FIXED: dict[str, str] = {
     "ADDITIONAL_SPEAKER_DETECTED": "WARNING",
     "TELEMETRY_GAP": "WARNING",
     "VM_DETECTED": "INFO",
+    # The eye check (C8-16): flagged for the recruiter when the centre wasn't looked at.
+    "GAZE_CALIBRATED": "INFO",
+    "GAZE_CALIBRATION_FAILED": "WARNING",
     "CAMERA_RECONNECTED": "INFO",
     "MIC_RECONNECTED": "INFO",
     "THIRD_EYE_RECONNECTED": "INFO",
