@@ -198,6 +198,36 @@ async def _coding_question(conn: Any, organization_id: UUID) -> None:
     )
 
 
+async def _candidate(conn: Any, organization_id: UUID, email: str | None) -> tuple[UUID, str]:
+    """The candidate to interview: the one already holding `email` (a fixed test login, the same
+    for every run; owner, 2026-12-03), or a new synthetic one."""
+    if email is not None:
+        found = await conn.scalar(
+            text(
+                "SELECT id FROM candidates WHERE organization_id = :org "
+                "AND lower(email) = lower(:email)"
+            ),
+            {"org": organization_id, "email": email},
+        )
+        if found is not None:
+            return found, email
+    candidate_id = uuid7()
+    email = email or f"sim-{candidate_id.hex[-10:]}@example.test"
+    await conn.execute(
+        text(
+            "INSERT INTO candidates (id, organization_id, name, email, profile) "
+            "VALUES (:id, :org, 'Sim Candidate', :email, :profile)"
+        ),
+        {
+            "id": candidate_id,
+            "org": organization_id,
+            "email": email,
+            "profile": json.dumps(PROFILE),
+        },
+    )
+    return candidate_id, email
+
+
 async def seed_interview(
     admin: AsyncEngine,
     app_db: Database,
@@ -209,10 +239,12 @@ async def seed_interview(
     text_answers: bool = True,
     duration_minutes: int = 30,
     coding: bool = False,
+    email: str | None = None,
 ) -> Seeded:
-    """`coding`: the template has coding on and the library a coding question (SP-16)."""
-    job_id, candidate_id, application_id, template_id = uuid7(), uuid7(), uuid7(), uuid7()
-    email = f"sim-{candidate_id.hex[-10:]}@example.test"
+    """`coding`: the template has coding on and the library a coding question (SP-16).
+    `email`: interview the candidate with this email (made the first time), so a test login
+    stays the same from run to run."""
+    job_id, application_id, template_id = uuid7(), uuid7(), uuid7()
     async with admin.begin() as conn:
         number = await conn.scalar(
             text("SELECT coalesce(max(number), 0) + 1 FROM jobs WHERE organization_id = :o"),
@@ -239,18 +271,7 @@ async def seed_interview(
                     "importance": importance,
                 },
             )
-        await conn.execute(
-            text(
-                "INSERT INTO candidates (id, organization_id, name, email, profile) "
-                "VALUES (:id, :org, 'Sim Candidate', :email, :profile)"
-            ),
-            {
-                "id": candidate_id,
-                "org": organization_id,
-                "email": email,
-                "profile": json.dumps(PROFILE),
-            },
-        )
+        candidate_id, email = await _candidate(conn, organization_id, email)
         await conn.execute(
             text(
                 "INSERT INTO applications (id, organization_id, candidate_id, job_id, stage) "
@@ -380,10 +401,10 @@ class NotSeeded(Exception):
 
 
 async def seed_development_interview(
-    *, text_answers: bool, password: str, coding: bool = False
+    *, text_answers: bool, password: str, coding: bool = False, email: str | None = None
 ) -> Seeded:
     """A synthetic interview in the development organisation, for its seeded recruiter
-    (with a coding question when `coding`, SP-16)."""
+    (with a coding question when `coding`, SP-16; for the candidate with `email` when given)."""
     from hirevion_core.db.session import create_database
     from hirevion_core.identity.bootstrap import SEED_ORGANIZATION_SLUG, seed_email
     from hirevion_core.identity.settings import load_identity_settings
@@ -412,6 +433,7 @@ async def seed_development_interview(
             text_answers=text_answers,
             coding=coding,
             duration_minutes=45 if coding else 30,
+            email=email,
         )
     finally:
         await app_db.dispose()

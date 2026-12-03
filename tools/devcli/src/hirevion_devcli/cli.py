@@ -418,6 +418,52 @@ def licenses_command(
         raise typer.Exit(code=1)
 
 
+# The owner's fixed test login (2026-12-03: "one default username and password for me to login
+# each time for testing"): a synthetic candidate in the development organisation only.
+TEST_CANDIDATE_EMAIL = "test.candidate@example.test"
+TEST_CANDIDATE_PASSWORD = "hirevion test interview 2026"  # noqa: S105 - a synthetic local login
+
+
+async def seed_test_interview(*, coding: bool, text_answers: bool) -> str:
+    """A new interview for the fixed test candidate (made the first time); its id."""
+    from hirevion_interview_simulator.seed import seed_development_interview
+
+    seeded = await seed_development_interview(
+        text_answers=text_answers,
+        password=TEST_CANDIDATE_PASSWORD,
+        coding=coding,
+        email=TEST_CANDIDATE_EMAIL,
+    )
+    return str(seeded.interview_id)
+
+
+@app.command("test-interview")
+def test_interview_command(
+    coding: Annotated[
+        bool, typer.Option("--coding/--no-coding", help="Include a coding question.")
+    ] = True,
+    text_answers: Annotated[
+        bool, typer.Option("--text", help="Typed answers instead of the voice interview.")
+    ] = False,
+) -> None:
+    """A fresh interview for the test candidate: sign in to the desktop app with the same login
+    every time (an interview can be taken once, so each run makes a new one)."""
+    from hirevion_interview_simulator.seed import NotSeeded
+
+    values = _require_env(repo_root())
+    if (os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT")) == "production":
+        console.print("Refusing to seed a test interview with HV_ENVIRONMENT=production.")
+        raise typer.Exit(code=1)
+    try:
+        interview_id = asyncio.run(seed_test_interview(coding=coding, text_answers=text_answers))
+    except NotSeeded:
+        console.print("The development organisation isn't seeded: run `uv run hv seed-identity`.")
+        raise typer.Exit(code=1) from None
+    console.print(f"Email:     {TEST_CANDIDATE_EMAIL}")
+    console.print(f"Password:  {TEST_CANDIDATE_PASSWORD}")
+    console.print(f"Interview: {interview_id}")
+
+
 @app.command("interview-sim")
 def interview_sim_command(
     persona_name: Annotated[

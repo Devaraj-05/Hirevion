@@ -123,3 +123,36 @@ def test_reset_limits_says_how_many_it_cleared(
     result = runner.invoke(app, ["reset-limits"])
     assert result.exit_code == 0
     assert "3" in result.output
+
+
+def test_test_interview_gives_the_same_login_with_a_new_interview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The owner, 2026-12-03: one username and password for every test run.
+    identity_repo(tmp_path, "HV_ENVIRONMENT=development\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    seeded: list[dict[str, object]] = []
+
+    async def seed(**options: object) -> str:
+        seeded.append(options)
+        return f"01a23c61-0000-7000-8000-00000000000{len(seeded)}"
+
+    monkeypatch.setattr(cli, "seed_test_interview", seed)
+    first = runner.invoke(app, ["test-interview"])
+    second = runner.invoke(app, ["test-interview", "--no-coding"])
+    assert first.exit_code == 0 and second.exit_code == 0
+    for result in (first, second):
+        assert cli.TEST_CANDIDATE_EMAIL in result.output
+        assert cli.TEST_CANDIDATE_PASSWORD in result.output
+    assert "00000000001" in first.output and "00000000002" in second.output
+    assert [options["coding"] for options in seeded] == [True, False]
+
+
+def test_test_interview_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    identity_repo(tmp_path, "HV_ENVIRONMENT=production\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    result = runner.invoke(app, ["test-interview"])
+    assert result.exit_code == 1
+    assert "production" in result.output

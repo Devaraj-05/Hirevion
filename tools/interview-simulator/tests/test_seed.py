@@ -44,3 +44,23 @@ def test_the_coding_question_is_seeded_once() -> None:
     again = Conn(existing=True)
     asyncio.run(_coding_question(again, uuid4()))
     assert again.inserts == []
+
+
+def test_a_fixed_test_login_reuses_its_candidate() -> None:
+    # The owner, 2026-12-03: "create one default username and password for me to login each
+    # time for testing". Each run gives the same candidate a new interview.
+    from hirevion_interview_simulator.seed import _candidate
+
+    existing = Conn(existing=True)
+    found, email = asyncio.run(_candidate(existing, uuid4(), "test.candidate@example.test"))
+    assert email == "test.candidate@example.test" and found is not None
+    assert existing.inserts == []
+
+    fresh = Conn(existing=False)
+    _, email = asyncio.run(_candidate(fresh, uuid4(), "test.candidate@example.test"))
+    assert email == "test.candidate@example.test" and len(fresh.inserts) == 1
+
+    throwaway = Conn(existing=False)
+    _, email = asyncio.run(_candidate(throwaway, uuid4(), None))
+    assert email.startswith("sim-") and email.endswith("@example.test")
+    assert len(throwaway.inserts) == 1
