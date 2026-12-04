@@ -62,7 +62,23 @@ describe("the most serious events", () => {
       ],
       3,
     );
-    expect(top.map((item) => item.id)).toEqual(["e", "b", "f"]);
+    expect(top.map((item) => item.event.id)).toEqual(["e", "b", "f"]);
+  });
+
+  it("names each kind of event once, with how many times it happened", () => {
+    const top = topEvents(
+      [
+        event("a", "BLOCKED_PROCESS_DETECTED", "CRITICAL", 5_000),
+        event("b", "BLOCKED_PROCESS_DETECTED", "CRITICAL", 5_000),
+        event("c", "BLOCKED_PROCESS_DETECTED", "CRITICAL", 9_000),
+        event("d", "GAZE_DEVIATION", "WARNING", 60_000),
+      ],
+      3,
+    );
+    expect(top.map((item) => [item.event.event, item.count])).toEqual([
+      ["BLOCKED_PROCESS_DETECTED", 3],
+      ["GAZE_DEVIATION", 1],
+    ]);
   });
 });
 

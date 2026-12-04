@@ -8,6 +8,8 @@ import {
   CardHeader,
   CardTitle,
   cn,
+  Dialog,
+  DialogContent,
   KpiTile,
   SeverityBadge,
   Skeleton,
@@ -27,6 +29,7 @@ import {
 } from "./analytics-api";
 import { answerBars, splitDuration, timelinePercent, withAnswers } from "./analytics-model";
 import { type EvidenceItem, getEvidence, proctoringKeys } from "./proctoring-api";
+import { type PictureFilter, pictureMatches } from "./report-model";
 import { useEvaluationGate } from "./use-evaluation-gate";
 
 const SCORE_MAX = 10;
@@ -38,7 +41,17 @@ const SCORE_MAX = 10;
  * process list at the start. The AI's numbers stay hidden until the reviewer has scored every
  * question or chosen not to (ADR-0031), like every other panel that shows them.
  */
-export function InterviewAnalyticsPanel({ interviewId }: { interviewId: string }) {
+/** Which part of the analytics a tab shows (C8-19): the headline figures and skills, the answers
+ * one by one, or the integrity part; `all` keeps everything together. */
+export type AnalyticsPart = "all" | "overview" | "answers" | "integrity";
+
+export function InterviewAnalyticsPanel({
+  interviewId,
+  part = "all",
+}: {
+  interviewId: string;
+  part?: AnalyticsPart;
+}) {
   const t = useTranslations("interviews.analytics");
   const query = useQuery({
     queryKey: analyticsKeys.detail(interviewId),
@@ -54,30 +67,53 @@ export function InterviewAnalyticsPanel({ interviewId }: { interviewId: string }
   const showScores = scored && gate.loaded && gate.revealed;
   return (
     <div className="grid gap-4">
-      <Overview data={data} showScores={showScores} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <SkillsCard skills={data.skills} showScores={showScores} />
+      {part === "all" || part === "overview" ? (
+        <Overview data={data} showScores={showScores} />
+      ) : null}
+      {part === "overview" ? <SkillsCard skills={data.skills} showScores={showScores} /> : null}
+      {part === "all" ? (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <SkillsCard skills={data.skills} showScores={showScores} />
+          <QuestionScoresCard
+            questions={withAnswers(data.questions)}
+            showScores={showScores}
+            scored={scored}
+            loading={scored && !gate.loaded}
+          />
+        </div>
+      ) : null}
+      {part === "answers" ? (
         <QuestionScoresCard
           questions={withAnswers(data.questions)}
           showScores={showScores}
           scored={scored}
           loading={scored && !gate.loaded}
         />
-      </div>
-      <AnswerTimingCard
-        questions={withAnswers(data.questions)}
-        unreliable={data.speech.pace_unreliable}
-      />
-      <SpeechCard speech={data.speech} />
-      {data.integrity ? (
+      ) : null}
+      {part === "all" || part === "answers" ? (
+        <>
+          <AnswerTimingCard
+            questions={withAnswers(data.questions)}
+            unreliable={data.speech.pace_unreliable}
+          />
+          <SpeechCard speech={data.speech} />
+        </>
+      ) : null}
+      {(part === "all" || part === "integrity") && data.integrity ? (
         <IntegrityCard
           interviewId={interviewId}
           integrity={data.integrity}
           durationMs={data.duration_ms}
           plannedMinutes={data.planned_minutes}
+          picturesAtOnce={part === "integrity"}
         />
       ) : null}
-      <NumbersTable questions={data.questions} showScores={showScores} />
+      {part === "integrity" && !data.integrity ? (
+        <p className="text-muted-foreground text-sm">{t("integrityHidden")}</p>
+      ) : null}
+      {part === "all" || part === "answers" ? (
+        <NumbersTable questions={data.questions} showScores={showScores} />
+      ) : null}
     </div>
   );
 }
@@ -591,11 +627,14 @@ function IntegrityCard({
   integrity,
   durationMs: ended,
   plannedMinutes,
+  picturesAtOnce = false,
 }: {
   interviewId: string;
   integrity: NonNullable<InterviewAnalytics["integrity"]>;
   durationMs: number | null;
   plannedMinutes: number;
+  /** The Integrity tab (C8-19): opening it is the audited look, so the pictures load at once. */
+  picturesAtOnce?: boolean;
 }) {
   // An interview without an end yet (interrupted, still running): its planned length, or the
   // last event if that came later.
@@ -683,7 +722,11 @@ function IntegrityCard({
             ))}
           </ul>
         ) : null}
-        <EvidencePictures interviewId={interviewId} events={integrity.events} />
+        <EvidencePictures
+          interviewId={interviewId}
+          events={integrity.events}
+          atOnce={picturesAtOnce}
+        />
         <Inventory inventory={integrity.inventory} />
       </div>
     </ChartCard>
@@ -712,13 +755,18 @@ function pictureSource(item: EvidenceItem, event: AnalyticsEvent | undefined) {
 function EvidencePictures({
   interviewId,
   events,
+  atOnce = false,
 }: {
   interviewId: string;
   events: AnalyticsEvent[];
+  atOnce?: boolean;
 }) {
   const t = useTranslations("interviews.analytics.evidence");
   const labels = useTranslations("interviews.proctoring.events");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(atOnce);
+  // C8-19: the pictures can be narrowed to one kind of event and one severity, and enlarged.
+  const [filter, setFilter] = useState<PictureFilter>({ kind: "all", severity: "all" });
+  const [enlarged, setEnlarged] = useState<number | null>(null);
   // Pictures that failed, by link: fresh links from a reload are tried again.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const [expired, setExpired] = useState<ReadonlySet<string>>(new Set());
@@ -752,10 +800,15 @@ function EvidencePictures({
   const byId = new Map(events.map((event) => [event.id, event]));
   // Untimed pictures (no interview anchor, or an event not listed) go last.
   const at = (offset: number | null | undefined) => offset ?? Number.MAX_SAFE_INTEGER;
-  const pictures = query.data.items
+  const every = query.data.items
     .filter((item) => item.url && item.event_id && item.content_type?.startsWith("image/"))
     .map((item) => ({ item, url: item.url ?? "", event: byId.get(item.event_id ?? "") }))
     .sort((a, b) => at(a.event?.offset_ms) - at(b.event?.offset_ms));
+  const kinds = [...new Set(every.flatMap(({ event }) => (event ? [event.event] : [])))].sort(
+    (a, b) => label(a).localeCompare(label(b)),
+  );
+  const pictures = every.filter(({ event }) => pictureMatches(event, filter));
+  const shown = enlarged === null ? null : (pictures[enlarged] ?? null);
   // A server request the desktop never answered has no picture to link to.
   const untaken = query.data.items.filter(
     (item) => item.origin === "server" && !item.url && item.ref?.status === "requested",
@@ -783,6 +836,40 @@ function EvidencePictures({
           </Button>
         </div>
       ) : null}
+      {every.length > 0 ? (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-sm">
+            <span className="text-muted-foreground text-xs">{t("filterKind")}</span>
+            <select
+              value={filter.kind}
+              onChange={(change) => setFilter({ ...filter, kind: change.target.value })}
+              className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
+            >
+              <option value="all">{t("allKinds")}</option>
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {label(kind)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="text-muted-foreground text-xs">{t("filterSeverity")}</span>
+            <select
+              value={filter.severity}
+              onChange={(change) => setFilter({ ...filter, severity: change.target.value })}
+              className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
+            >
+              <option value="all">{t("allSeverities")}</option>
+              <option value="CRITICAL">{t("critical")}</option>
+              <option value="WARNING">{t("warning")}</option>
+            </select>
+          </label>
+          <p className="text-muted-foreground text-xs" aria-live="polite">
+            {t("showing", { shown: pictures.length, total: every.length })}
+          </p>
+        </div>
+      ) : null}
       {pictures.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("none")}</p>
       ) : (
@@ -790,7 +877,7 @@ function EvidencePictures({
           aria-label={t("listLabel")}
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
         >
-          {pictures.map(({ item, url, event }) => {
+          {pictures.map(({ item, url, event }, index) => {
             const source = t(`source.${pictureSource(item, event)}`);
             const name = event ? label(event.event) : t("unknownEvent");
             const offset = splitDuration(event?.offset_ms ?? null);
@@ -803,12 +890,11 @@ function EvidencePictures({
                     {t(problem)}
                   </div>
                 ) : (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={t("open", { source, event: name })}
-                    className="block rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                  <button
+                    type="button"
+                    onClick={() => setEnlarged(index)}
+                    aria-label={t("enlarge", { source, event: name })}
+                    className="block w-full cursor-zoom-in rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     {/* biome-ignore lint/performance/noImgElement: a five-minute signed link to private storage, not an asset Next.js could optimise */}
                     <img
@@ -819,7 +905,7 @@ function EvidencePictures({
                       onError={() => onError(url)}
                       className="aspect-video w-full rounded-md bg-surface-muted object-contain"
                     />
-                  </a>
+                  </button>
                 )}
                 <div className="grid gap-0.5 px-1 text-sm">
                   <p className="flex items-center gap-2 font-medium">
@@ -844,6 +930,60 @@ function EvidencePictures({
           })}
         </ul>
       )}
+      {shown && enlarged !== null ? (
+        <Dialog open onOpenChange={(next) => (next ? undefined : setEnlarged(null))}>
+          <DialogContent
+            title={shown.event ? label(shown.event.event) : t("unknownEvent")}
+            description={t("caption", {
+              source: t(`source.${pictureSource(shown.item, shown.event)}`),
+              when: (() => {
+                const offset = splitDuration(shown.event?.offset_ms ?? null);
+                return offset ? t("at", { ...offset }) : "—";
+              })(),
+            })}
+            closeLabel={t("close")}
+            className="w-[min(64rem,calc(100vw-2rem))]"
+            footer={
+              <>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={shown.url} target="_blank" rel="noreferrer">
+                    {t("openNewTab")}
+                  </a>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={enlarged === 0}
+                  onClick={() => setEnlarged(enlarged - 1)}
+                >
+                  {t("previous")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={enlarged >= pictures.length - 1}
+                  onClick={() => setEnlarged(enlarged + 1)}
+                >
+                  {t("next")}
+                </Button>
+              </>
+            }
+          >
+            {/* biome-ignore lint/performance/noImgElement: a five-minute signed link to private storage, not an asset Next.js could optimise */}
+            <img
+              src={shown.url}
+              alt={t("alt", {
+                source: t(`source.${pictureSource(shown.item, shown.event)}`),
+                event: shown.event ? label(shown.event.event) : t("unknownEvent"),
+              })}
+              className="max-h-[70vh] w-full rounded-md bg-surface-muted object-contain"
+            />
+            <p className="text-muted-foreground text-xs tabular-nums">
+              {t("position", { index: enlarged + 1, total: pictures.length })}
+            </p>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

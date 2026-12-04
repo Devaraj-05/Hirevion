@@ -16,6 +16,8 @@ import { ArrowLeft, Download, FileX } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAdminProblem } from "@/admin/problems";
+import { InterviewSummary } from "@/interviews/interview-summary";
+import { Scorecard } from "@/interviews/scorecard";
 import { PageHeader } from "@/page/page-header";
 import {
   createExport,
@@ -115,6 +117,13 @@ export function ReportPage({
         </nav>
       ) : null}
       <div className="grid gap-6">
+        {kind === "interview" ? (
+          // C8-19: the same one-glance summary as the interview page, above the full report.
+          <div className="grid gap-4">
+            <InterviewSummary interviewId={id} reportHref={null} />
+            <Scorecard interviewId={id} />
+          </div>
+        ) : null}
         <ReportView document={document} />
         {canExport ? <Exports kind={kind} id={id} /> : null}
       </div>

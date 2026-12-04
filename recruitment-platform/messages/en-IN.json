@@ -2340,6 +2340,14 @@
         "easy": "Easy",
         "medium": "Medium",
         "hard": "Hard"
+      },
+      "tabs": {
+        "label": "Interview sections",
+        "overview": "Overview",
+        "answers": "Questions & answers",
+        "integrity": "Integrity",
+        "transcript": "Transcript",
+        "details": "Details"
       }
     },
     "assign": {
@@ -2738,8 +2746,74 @@
         "expired": "The link has expired",
         "expiredLead": "The links last five minutes. Load them again to see the pictures (this look is recorded too).",
         "reload": "Load the pictures again",
-        "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}"
-      }
+        "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}",
+        "filterKind": "Event",
+        "filterSeverity": "Severity",
+        "allKinds": "Every event",
+        "allSeverities": "Every severity",
+        "critical": "Critical",
+        "warning": "Warning",
+        "showing": "{shown} of {total} pictures",
+        "enlarge": "Enlarge the {source} picture of {event}",
+        "close": "Close",
+        "openNewTab": "Open in a new tab",
+        "previous": "Previous",
+        "next": "Next",
+        "position": "Picture {index} of {total}"
+      },
+      "integrityHidden": "Proctoring isn't shown to you."
+    },
+    "summary": {
+      "label": "Interview summary",
+      "ai": "AI evaluation",
+      "outOfTen": "out of 10",
+      "aiNote": "The AI's assessment, not a hiring decision.",
+      "bands": {
+        "strong": "Strong",
+        "good": "Good",
+        "mixed": "Mixed",
+        "weak": "Weak"
+      },
+      "state": {
+        "none": "Not evaluated yet.",
+        "evaluating": "The evaluation is running.",
+        "ready": "No overall score.",
+        "failed": "The evaluation didn't finish."
+      },
+      "integrity": "Integrity",
+      "levels": {
+        "clean": "Clean",
+        "concerns": "Some concerns",
+        "serious": "Serious concerns"
+      },
+      "counts": "{critical, plural, one {# critical} other {# critical}} · {warning, plural, one {# warning} other {# warnings}}",
+      "integrityHidden": "Proctoring isn't shown to you.",
+      "interview": "Interview",
+      "length": "{minutes} min {seconds} s of {planned} min",
+      "plannedOnly": "{planned} min planned",
+      "answered": "{answered} of {total} questions answered",
+      "report": "Report and PDF"
+    },
+    "scorecard": {
+      "criteria": "Score per criterion",
+      "criterionBar": "{criterion}: {score} out of 10",
+      "noCriteria": "No answer was scored on the criteria.",
+      "findings": "Strengths and concerns",
+      "strengths": "Strengths",
+      "concerns": "Concerns",
+      "noStrengths": "The evaluation named no strengths.",
+      "noConcerns": "The evaluation named no concerns.",
+      "integrity": "Integrity at a glance",
+      "countsLabel": "Proctoring events by severity",
+      "severity": {
+        "CRITICAL": "Critical",
+        "WARNING": "Warning"
+      },
+      "noEvents": "No warning or critical event.",
+      "seePictures": "See the pictures",
+      "integrityHidden": "Proctoring isn't shown to you.",
+      "times": "×{count}",
+      "first": "first at {minutes} min {seconds} s"
     }
   },
   "candidateRequests": {

@@ -166,6 +166,9 @@ describe("InterviewPage", () => {
       }),
     );
     renderAdmin(<InterviewPage id="iv-1" canManage />);
+    // The policy and the history are under Details (C8-19's tabs); a finished interview opens on
+    // what happened in it.
+    await userEvent.click(await screen.findByRole("tab", { name: "Details" }));
     expect(
       await screen.findByText("One attempt · one reconnect within 2 min, from the same laptop"),
     ).toBeInTheDocument();

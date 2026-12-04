@@ -431,10 +431,14 @@ export function EvaluationCard({
   id,
   canRerun,
   canMeasure,
+  part = "all",
 }: {
   id: string;
   canRerun: boolean;
   canMeasure: boolean;
+  /** C8-19's tabs: the scores and findings (Overview), or each question with its scoring
+   * (Questions & answers); `all` keeps both. */
+  part?: "all" | "summary" | "questions";
 }) {
   const t = useTranslations("interviews.evaluation");
   const problems = useAdminProblem();
@@ -486,31 +490,35 @@ export function EvaluationCard({
   const canAct = canRerun && (state === "ready" || state === "failed" || state === "none");
   const revealed = gate.revealed;
 
+  const summary = part !== "questions";
+  const questions = part !== "summary";
   return (
     <>
-      <Card className="lg:col-span-2">
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <CardTitle>{t("title")}</CardTitle>
-          {canAct ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={rerun.isPending || queued}
-              onClick={() => rerun.mutate()}
-            >
-              {state === "ready" ? t("rerun") : t("retryEvaluation")}
-            </Button>
-          ) : null}
-        </CardHeader>
-        <CardContent>
-          {state === "ready" && body && revealed ? (
-            <Summary evaluation={body} />
-          ) : (
-            <p className="text-muted-foreground text-sm">{t(`states.${state}`)}</p>
-          )}
-        </CardContent>
-      </Card>
-      {state === "ready" && body && mine.isSuccess ? (
+      {summary ? (
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle>{t("title")}</CardTitle>
+            {canAct ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={rerun.isPending || queued}
+                onClick={() => rerun.mutate()}
+              >
+                {state === "ready" ? t("rerun") : t("retryEvaluation")}
+              </Button>
+            ) : null}
+          </CardHeader>
+          <CardContent>
+            {state === "ready" && body && revealed ? (
+              <Summary evaluation={body} />
+            ) : (
+              <p className="text-muted-foreground text-sm">{t(`states.${state}`)}</p>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+      {questions && state === "ready" && body && mine.isSuccess ? (
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>{t("questions")}</CardTitle>
@@ -528,7 +536,7 @@ export function EvaluationCard({
           </CardContent>
         </Card>
       ) : null}
-      {canMeasure ? (
+      {questions && canMeasure ? (
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>{t("agreement.title")}</CardTitle>

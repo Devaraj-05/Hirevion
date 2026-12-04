@@ -15,6 +15,10 @@ import {
   Input,
   Label,
   Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   Textarea,
   toast,
 } from "@hirevion/ui";
@@ -44,8 +48,10 @@ import {
   setInterviewReviewers,
 } from "./assigned-api";
 import { EvaluationCard } from "./evaluation-card";
+import { InterviewSummary } from "./interview-summary";
 import { MonitoringPanel } from "./monitoring-panel";
 import { PreparedQuestionsCard } from "./prepared-questions-card";
+import { Scorecard } from "./scorecard";
 import { TranscriptCard } from "./transcript-card";
 
 type Asking = "reschedule" | "cancel" | "reviewers" | null;
@@ -95,10 +101,11 @@ export function InterviewPage({
   const t = useTranslations("interviews.assigned");
   const statuses = useTranslations("interviews.assigned.statuses");
   const format = useFormatter();
-  const analyticsId = useId();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<Asking>(null);
+  // The tab shown (C8-19); null until the reader picks one, so the default follows the status.
+  const [tab, setTab] = useState<string | null>(null);
   const interview = useQuery({
     queryKey: interviewKeys.detail(id),
     queryFn: () => getInterview(id),
@@ -151,6 +158,13 @@ export function InterviewPage({
     level === "easy" || level === "medium" || level === "hard" ? t(`codingLevels.${level}`) : null;
   const reconnectMinutes = Math.max(1, Math.round((policy.resume?.grace_seconds ?? 300) / 60));
   const reason = (value: string) => (isEndReason(value) ? t(`endReasons.${value}`) : value);
+  const happened = HAPPENED.has(data.status);
+  const results = canReview && EVALUATED.has(data.status);
+  const integrity = canMonitor && happened;
+  const live = data.status === "in_progress" || data.status === "interrupted";
+  const current =
+    tab ??
+    (results ? "overview" : live && integrity ? "integrity" : happened ? "transcript" : "details");
 
   return (
     <>
@@ -187,206 +201,233 @@ export function InterviewPage({
           </Button>
         ) : null}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("overview")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">{t("candidate")}</dt>
-              <dd>
-                <Link href={`/candidates/${data.candidate.id}`} className="hover:underline">
-                  {data.candidate.name}
-                </Link>
-                {data.candidate_email ? (
-                  <span className="text-muted-foreground">
-                    {t("emailAfterName", { email: data.candidate_email })}
-                  </span>
-                ) : null}
-              </dd>
-              <dt className="text-muted-foreground">{t("job")}</dt>
-              <dd>
-                <Link href={`/jobs/${data.job_id}`} className="hover:underline">
-                  {data.job_title}
-                </Link>
-              </dd>
-              <dt className="text-muted-foreground">{t("template")}</dt>
-              <dd>
-                <Link
-                  href={`/interviews/templates/${data.template_id}`}
-                  className="hover:underline"
-                >
-                  {t("templateVersion", {
-                    name: data.template_name,
-                    version: data.template_version,
-                  })}
-                </Link>
-              </dd>
-              <dt className="text-muted-foreground">{t("window")}</dt>
-              <dd>
-                {t("windowValue", {
-                  start: when(data.starts_at),
-                  end: when(data.expires_at),
-                  zone: data.timezone,
-                })}
-              </dd>
-              <dt className="text-muted-foreground">{t("duration")}</dt>
-              <dd>{t("minutes", { minutes: data.duration_minutes })}</dd>
-              {data.reschedule_count > 0 ? (
-                <>
-                  <dt className="text-muted-foreground">{t("rescheduled")}</dt>
-                  <dd>{t("rescheduledCount", { count: data.reschedule_count })}</dd>
-                </>
-              ) : null}
-              {data.cancel_reason ? (
-                <>
-                  <dt className="text-muted-foreground">{t("cancelReason")}</dt>
-                  <dd>{data.cancel_reason}</dd>
-                </>
-              ) : null}
-            </dl>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("policy")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">{t("proctoring")}</dt>
-              <dd>
-                {policy.proctoring_level}
-                {policy.checks?.length ? ` (${policy.checks.join(", ")})` : ""}
-              </dd>
-              <dt className="text-muted-foreground">{t("thirdEye")}</dt>
-              <dd>{policy.third_eye}</dd>
-              <dt className="text-muted-foreground">{t("recording")}</dt>
-              <dd>
-                {Object.entries(policy.recording ?? {})
-                  .filter(([, on]) => on)
-                  .map(([what]) => what)
-                  .join(", ") || "—"}
-              </dd>
-              <dt className="text-muted-foreground">{t("codingRow")}</dt>
-              <dd>
-                {coding?.enabled
-                  ? [
-                      (coding.languages ?? []).map(languageName).join(", "),
-                      t("codingMinutes", { minutes: coding.minutes ?? 20 }),
-                      codingLevel(coding.difficulty),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : t("codingNone")}
-              </dd>
-              <dt className="text-muted-foreground">{t("attempts")}</dt>
-              <dd>
-                {policy.resume?.same_device
-                  ? t("attemptsOne", { minutes: reconnectMinutes })
-                  : t("attemptsResume", {
-                      count: policy.resume?.max_interruptions ?? 3,
-                      minutes: reconnectMinutes,
-                    })}
-              </dd>
-            </dl>
-            <p className="mt-3 text-muted-foreground text-xs">{t("policyPinned")}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>{t("reviewers")}</CardTitle>
-            {canManage ? (
-              <Button size="sm" variant="ghost" onClick={() => setAsking("reviewers")}>
-                {t("editReviewers")}
-              </Button>
+      {results ? (
+        <InterviewSummary interviewId={id} reportHref={`/reports/interview/${id}`} />
+      ) : null}
+      <Tabs value={current} onValueChange={setTab} className="mt-4 grid gap-4">
+        <TabsList label={t("tabs.label")}>
+          {results ? <TabsTrigger value="overview">{t("tabs.overview")}</TabsTrigger> : null}
+          {results ? <TabsTrigger value="answers">{t("tabs.answers")}</TabsTrigger> : null}
+          {integrity ? <TabsTrigger value="integrity">{t("tabs.integrity")}</TabsTrigger> : null}
+          {happened ? <TabsTrigger value="transcript">{t("tabs.transcript")}</TabsTrigger> : null}
+          <TabsTrigger value="details">{t("tabs.details")}</TabsTrigger>
+        </TabsList>
+        {results ? (
+          <TabsContent value="overview" className="grid gap-4">
+            <InterviewAnalyticsPanel interviewId={id} part="overview" />
+            <Scorecard
+              interviewId={id}
+              onShowIntegrity={integrity ? () => setTab("integrity") : undefined}
+            />
+          </TabsContent>
+        ) : null}
+        {results ? (
+          <TabsContent value="answers" className="grid gap-4 lg:grid-cols-2">
+            <div className="lg:col-span-2">
+              <InterviewAnalyticsPanel interviewId={id} part="answers" />
+            </div>
+            <EvaluationCard id={id} canRerun={canRerun} canMeasure={canMeasure} />
+          </TabsContent>
+        ) : null}
+        {integrity ? (
+          <TabsContent value="integrity" className="grid gap-4 lg:grid-cols-2">
+            {results ? (
+              <div className="lg:col-span-2">
+                <InterviewAnalyticsPanel interviewId={id} part="integrity" />
+              </div>
             ) : null}
-          </CardHeader>
-          <CardContent>
-            {data.reviewers.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("noReviewers")}</p>
-            ) : (
-              <ul className="grid gap-1 text-sm">
-                {data.reviewers.map((person) => (
-                  <li key={person.id}>{person.name}</li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("emails")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {data.invitations.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("noEmails")}</p>
-            ) : (
-              <ul className="grid gap-1 text-sm">
-                {data.invitations.map((item) => (
-                  <li key={item.id}>
-                    {t("emailLine", {
-                      kind: t(`emailKinds.${item.kind}`),
-                      to: item.sent_to,
-                      when: when(item.created_at),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <AccommodationsCard
-          id={id}
-          canDecide={canManage && (data.status === "scheduled" || data.status === "invited")}
-        />
-        {canReview && EVALUATED.has(data.status) ? (
-          <section className="grid gap-3 lg:col-span-2" aria-labelledby={`${analyticsId}-title`}>
-            <h2 id={`${analyticsId}-title`} className="font-semibold text-lg">
-              {t("analytics")}
-            </h2>
-            <InterviewAnalyticsPanel interviewId={id} />
-          </section>
+            <MonitoringPanel
+              id={id}
+              live={data.status === "in_progress" || data.status === "interrupted"}
+              canReview={canReviewEvents}
+            />
+          </TabsContent>
         ) : null}
-        {canMonitor && HAPPENED.has(data.status) ? (
-          <MonitoringPanel
-            id={id}
-            live={data.status === "in_progress" || data.status === "interrupted"}
-            canReview={canReviewEvents}
-          />
+        {happened ? (
+          <TabsContent value="transcript" className="grid gap-4 lg:grid-cols-2">
+            <TranscriptCard
+              id={id}
+              live={data.status === "in_progress" || data.status === "interrupted"}
+            />
+          </TabsContent>
         ) : null}
-        {HAPPENED.has(data.status) ? (
-          <TranscriptCard
-            id={id}
-            live={data.status === "in_progress" || data.status === "interrupted"}
-          />
-        ) : null}
-        {canReview && EVALUATED.has(data.status) ? (
-          <EvaluationCard id={id} canRerun={canRerun} canMeasure={canMeasure} />
-        ) : null}
-        <PreparedQuestionsCard id={id} />
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>{t("history")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ol className="grid gap-2 text-sm">
-              {data.events.map((event) => (
-                <li key={event.id} className="flex flex-wrap gap-x-2">
-                  <span className="text-muted-foreground">{when(event.created_at)}</span>
-                  <span className="font-medium">{statuses(event.to_status)}</span>
-                  <span>{event.action}</span>
-                  {event.reason ? (
+        <TabsContent value="details" className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("overview")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">{t("candidate")}</dt>
+                <dd>
+                  <Link href={`/candidates/${data.candidate.id}`} className="hover:underline">
+                    {data.candidate.name}
+                  </Link>
+                  {data.candidate_email ? (
                     <span className="text-muted-foreground">
-                      {t("eventReason", { reason: reason(event.reason) })}
+                      {t("emailAfterName", { email: data.candidate_email })}
                     </span>
                   ) : null}
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-      </div>
+                </dd>
+                <dt className="text-muted-foreground">{t("job")}</dt>
+                <dd>
+                  <Link href={`/jobs/${data.job_id}`} className="hover:underline">
+                    {data.job_title}
+                  </Link>
+                </dd>
+                <dt className="text-muted-foreground">{t("template")}</dt>
+                <dd>
+                  <Link
+                    href={`/interviews/templates/${data.template_id}`}
+                    className="hover:underline"
+                  >
+                    {t("templateVersion", {
+                      name: data.template_name,
+                      version: data.template_version,
+                    })}
+                  </Link>
+                </dd>
+                <dt className="text-muted-foreground">{t("window")}</dt>
+                <dd>
+                  {t("windowValue", {
+                    start: when(data.starts_at),
+                    end: when(data.expires_at),
+                    zone: data.timezone,
+                  })}
+                </dd>
+                <dt className="text-muted-foreground">{t("duration")}</dt>
+                <dd>{t("minutes", { minutes: data.duration_minutes })}</dd>
+                {data.reschedule_count > 0 ? (
+                  <>
+                    <dt className="text-muted-foreground">{t("rescheduled")}</dt>
+                    <dd>{t("rescheduledCount", { count: data.reschedule_count })}</dd>
+                  </>
+                ) : null}
+                {data.cancel_reason ? (
+                  <>
+                    <dt className="text-muted-foreground">{t("cancelReason")}</dt>
+                    <dd>{data.cancel_reason}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("policy")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">{t("proctoring")}</dt>
+                <dd>
+                  {policy.proctoring_level}
+                  {policy.checks?.length ? ` (${policy.checks.join(", ")})` : ""}
+                </dd>
+                <dt className="text-muted-foreground">{t("thirdEye")}</dt>
+                <dd>{policy.third_eye}</dd>
+                <dt className="text-muted-foreground">{t("recording")}</dt>
+                <dd>
+                  {Object.entries(policy.recording ?? {})
+                    .filter(([, on]) => on)
+                    .map(([what]) => what)
+                    .join(", ") || "—"}
+                </dd>
+                <dt className="text-muted-foreground">{t("codingRow")}</dt>
+                <dd>
+                  {coding?.enabled
+                    ? [
+                        (coding.languages ?? []).map(languageName).join(", "),
+                        t("codingMinutes", { minutes: coding.minutes ?? 20 }),
+                        codingLevel(coding.difficulty),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : t("codingNone")}
+                </dd>
+                <dt className="text-muted-foreground">{t("attempts")}</dt>
+                <dd>
+                  {policy.resume?.same_device
+                    ? t("attemptsOne", { minutes: reconnectMinutes })
+                    : t("attemptsResume", {
+                        count: policy.resume?.max_interruptions ?? 3,
+                        minutes: reconnectMinutes,
+                      })}
+                </dd>
+              </dl>
+              <p className="mt-3 text-muted-foreground text-xs">{t("policyPinned")}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>{t("reviewers")}</CardTitle>
+              {canManage ? (
+                <Button size="sm" variant="ghost" onClick={() => setAsking("reviewers")}>
+                  {t("editReviewers")}
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              {data.reviewers.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{t("noReviewers")}</p>
+              ) : (
+                <ul className="grid gap-1 text-sm">
+                  {data.reviewers.map((person) => (
+                    <li key={person.id}>{person.name}</li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("emails")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {data.invitations.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{t("noEmails")}</p>
+              ) : (
+                <ul className="grid gap-1 text-sm">
+                  {data.invitations.map((item) => (
+                    <li key={item.id}>
+                      {t("emailLine", {
+                        kind: t(`emailKinds.${item.kind}`),
+                        to: item.sent_to,
+                        when: when(item.created_at),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+          <AccommodationsCard
+            id={id}
+            canDecide={canManage && (data.status === "scheduled" || data.status === "invited")}
+          />
+          <PreparedQuestionsCard id={id} />
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>{t("history")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ol className="grid gap-2 text-sm">
+                {data.events.map((event) => (
+                  <li key={event.id} className="flex flex-wrap gap-x-2">
+                    <span className="text-muted-foreground">{when(event.created_at)}</span>
+                    <span className="font-medium">{statuses(event.to_status)}</span>
+                    <span>{event.action}</span>
+                    {event.reason ? (
+                      <span className="text-muted-foreground">
+                        {t("eventReason", { reason: reason(event.reason) })}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
       {asking === "reschedule" ? (
         <RescheduleDialog
           interview={data}

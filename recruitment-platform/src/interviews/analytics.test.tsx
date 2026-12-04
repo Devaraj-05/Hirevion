@@ -275,8 +275,30 @@ describe("InterviewAnalyticsPanel", () => {
     expect(within(first).getByText("Screen · 0 min 10 s")).toBeInTheDocument();
     expect(within(second).getByText("Phone camera · 5 min 0 s")).toBeInTheDocument();
     expect(within(second).getByText("Confirmed by a reviewer")).toBeInTheDocument();
-    const link = within(second).getByRole("link", { name: /Open the picture/ });
-    expect(link).toHaveAttribute("href", "https://storage.example/p-1.jpg?sp=r");
+    // C8-19: a click enlarges it, with its event, and a way to the next one and to a new tab.
+    await userEvent.click(within(second).getByRole("button", { name: /^Enlarge the/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Picture 2 of 2")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open in a new tab" })).toHaveAttribute(
+      "href",
+      "https://storage.example/p-1.jpg?sp=r",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Previous" }));
+    expect(within(dialog).getByText("Picture 1 of 2")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    // The filter keeps one kind of event.
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Event" }), [
+      "PHONE_DETECTED",
+    ]);
+    expect(within(gallery).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("1 of 2 pictures")).toBeInTheDocument();
+  });
+
+  it("loads the pictures at once in the Integrity tab, where opening it is the audited look", async () => {
+    renderAdmin(<InterviewAnalyticsPanel interviewId="iv-1" part="integrity" />);
+    expect(await screen.findByRole("list", { name: "Evidence pictures" })).toBeInTheDocument();
+    expect(proctoring.getEvidence).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Score per skill")).not.toBeInTheDocument();
   });
 
   it("says when a picture can't be loaded instead of showing a broken image", async () => {

@@ -61,16 +61,32 @@ interface RankedEvent {
 
 const RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1 };
 
-/** The most serious events first, then the earliest; information and the app list left out. */
-export function topEvents<T extends RankedEvent>(events: readonly T[], count: number): T[] {
-  return events
+/** One kind of event in the summary: its most serious, earliest occurrence and how many there were. */
+export interface TopEvent<T> {
+  event: T;
+  count: number;
+}
+
+/** The kinds of event that matter most: the most serious first, then the earliest, each named once
+ * with its count; information and the app list left out. */
+export function topEvents<T extends RankedEvent>(
+  events: readonly T[],
+  count: number,
+): TopEvent<T>[] {
+  const ranked = events
     .filter((item) => item.severity in RANK && item.event !== "PROCESS_INVENTORY")
     .sort(
       (a, b) =>
         (RANK[a.severity] ?? 2) - (RANK[b.severity] ?? 2) ||
         (a.offset_ms ?? Number.POSITIVE_INFINITY) - (b.offset_ms ?? Number.POSITIVE_INFINITY),
-    )
-    .slice(0, count);
+    );
+  const kinds = new Map<string, TopEvent<T>>();
+  for (const item of ranked) {
+    const known = kinds.get(item.event);
+    if (known) known.count += 1;
+    else kinds.set(item.event, { event: item, count: 1 });
+  }
+  return [...kinds.values()].slice(0, count);
 }
 
 export interface PictureFilter {
