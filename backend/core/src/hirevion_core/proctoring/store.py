@@ -282,15 +282,14 @@ async def add_server_event(
 async def plan_followups(
     session: AsyncSession, proctor: ProctorSession, change: Change, now: datetime
 ) -> None:
-    """What a new or worsened event brings, all written in the event's transaction: snapshot
-    requests for a CRITICAL one, the server's references (process, transcript, recording
+    """What a new or worsened event brings, all written in the event's transaction: a picture
+    request at WARNING or above (C8-18), the server's references (process, transcript, recording
     window) for the first time it reaches WARNING, the candidate's nudge, and a note for the
     interview's proctor summary, handed to the outbox so the turn lock never holds up a request
     and a refusal is retried."""
     if not change.raised:
         return
-    if change.row.severity == "CRITICAL":
-        evidence.request_snapshots(session, proctor, change.row, now)
+    evidence.request_snapshots(session, proctor, change.row, now)
     if RANK[change.row.severity] < RANK["WARNING"]:
         return
     if change.kind == "created" or change.severity_before == "INFO":

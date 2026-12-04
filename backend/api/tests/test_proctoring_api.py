@@ -436,17 +436,20 @@ async def test_evidence_is_listed_with_links_and_viewing_it_is_audited(
     assert len(viewed) == 1 and viewed[0].details["items"] == len(items)
 
 
-async def test_a_critical_event_asks_the_desktop_for_snapshots_taken_at_the_time(
+async def test_every_raised_event_asks_the_desktop_for_a_picture_taken_at_the_time(
     desk: Desk, signed_in: Any
 ) -> None:
+    # C8-18 (owner, 2026-12-04): a picture for every proctoring event at WARNING or above, the
+    # screen for the computer and the webcam for the candidate; it was CRITICAL only.
     quiet = await desk.heartbeat()
     assert quiet.json()["snapshot_requests"] == []
-    await desk.events(event(1, "WINDOW_MINIMIZED", duration_ms=4000))  # a warning asks for none
-    assert (await desk.heartbeat()).json()["snapshot_requests"] == []
+    await desk.events(event(1, "WINDOW_MINIMIZED", duration_ms=4000))  # a warning
+    requests = (await desk.heartbeat()).json()["snapshot_requests"]
+    assert [r["kind"] for r in requests] == ["screen"]
+    screen = requests[0]
     await desk.events(event(2, "PHONE_DETECTED", source="camera"))
     requests = (await desk.heartbeat()).json()["snapshot_requests"]
     assert sorted(r["kind"] for r in requests) == ["camera", "screen"]
-    screen = next(r for r in requests if r["kind"] == "screen")
 
     def upload(**changes: Any) -> Any:
         body = {

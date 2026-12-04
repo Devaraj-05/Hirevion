@@ -31,7 +31,21 @@ UPLOAD_TTL = timedelta(minutes=5)
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SLOTS_PER_SESSION = 500
 SNAPSHOT_TTL = timedelta(seconds=120)
-MAX_SNAPSHOTS = 40
+# A picture for every proctoring event at WARNING or above (C8-18, owner 2026-12-04), one per
+# event name every 30 s and 120 an interview; the policy's `evidence.snapshots` can change each.
+MAX_SNAPSHOTS = 120
+SNAPSHOT_MIN_SEVERITY = "WARNING"
+SNAPSHOT_COOLDOWN_SECONDS = 30
+# What a picture should show, by the event's source: the candidate and the room on the webcam,
+# the computer on the screen. The third eye's pictures come from the vision agent; the
+# interview's own events (a telemetry gap, an interruption) have nothing to show.
+CAPTURES = {
+    "camera": "camera",
+    "audio": "camera",
+    "native": "screen",
+    "screen": "screen",
+    "editor": "screen",
+}
 MAX_PENDING = 5
 CONTENT_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 SLOT_KINDS = ("screen", "camera")
@@ -134,39 +148,73 @@ async def issue_upload(
     return UploadSlot(str(path), url, {"x-ms-blob-type": "BlockBlob"})
 
 
+def capture_for(source: str) -> str | None:
+    """The picture an event's source calls for: `camera`, `screen` or none."""
+    return CAPTURES.get(source)
+
+
+def snapshot_wanted(
+    settings: Mapping[str, Any],
+    state: Mapping[str, Any],
+    *,
+    event: str,
+    severity: str,
+    source: str,
+    now: datetime,
+) -> str | None:
+    """The picture to ask for when `event` is raised, or None: pictures are on, the event is
+    serious enough, it has something to show, the interview's allowance isn't used up and the
+    same event didn't get one in the last `cooldown_seconds`."""
+    capture = capture_for(source)
+    if capture is None or not settings.get("enabled", True):
+        return None
+    floor = str(settings.get("min_severity") or SNAPSHOT_MIN_SEVERITY)
+    if RANK.get(severity, 0) < RANK.get(floor, RANK[SNAPSHOT_MIN_SEVERITY]):
+        return None
+    if int(state.get("snapshots", 0)) >= int(settings.get("max", MAX_SNAPSHOTS)):
+        return None
+    last = (state.get("snapshot_last") or {}).get(event)
+    cooldown = timedelta(seconds=int(settings.get("cooldown_seconds", SNAPSHOT_COOLDOWN_SECONDS)))
+    if last is not None and now - datetime.fromisoformat(str(last)) < cooldown:
+        return None
+    return capture
+
+
 def request_snapshots(
     session: AsyncSession, proctor: ProctorSession, event: ProctorEvent, now: datetime
 ) -> int:
-    """Asks the desktop for a screen snapshot, and a camera one where the camera matters, when a
-    CRITICAL event is raised: evidence taken at the time, not reconstructed later. The requests
-    reach the desktop in the heartbeat's answer and expire after two minutes (an old picture
-    proves nothing). A session has a limit, and the policy can switch them off. Returns how many
-    were asked for. The event must already have its id."""
+    """Asks the desktop for a picture when an event is raised at WARNING or above (C8-18; it was
+    CRITICAL only): the webcam for the candidate and the room, the screen for the computer.
+    Evidence taken at the time, not reconstructed later: the request reaches the desktop in the
+    heartbeat's answer and expires after two minutes (an old picture proves nothing). Returns how
+    many were asked for (0 or 1). The event must already have its id."""
     settings = (proctor.policy.get("evidence") or {}).get("snapshots") or {}
-    if event.severity != "CRITICAL" or not settings.get("enabled", True):
-        return 0
     state = dict(proctor.nudges or {})
-    used = int(state.get("snapshots", 0))
-    kinds = ["screen"]
-    if event.source in ("camera", "third_eye") or "face" in (proctor.policy.get("checks") or []):
-        kinds.append("camera")
-    wanted = kinds[: max(0, int(settings.get("max", MAX_SNAPSHOTS)) - used)]
-    for capture in wanted:
-        session.add(
-            ProctorEvidence(
-                organization_id=proctor.organization_id,
-                proctor_session_id=proctor.id,
-                interview_id=proctor.interview_id,
-                proctor_event_id=event.id,
-                kind="screenshot",
-                origin="server",
-                ref={"capture": capture, "status": "requested", "requested_at": now.isoformat()},
-            )
+    capture = snapshot_wanted(
+        settings,
+        state,
+        event=event.event,
+        severity=event.severity,
+        source=event.source,
+        now=now,
+    )
+    if capture is None:
+        return 0
+    session.add(
+        ProctorEvidence(
+            organization_id=proctor.organization_id,
+            proctor_session_id=proctor.id,
+            interview_id=proctor.interview_id,
+            proctor_event_id=event.id,
+            kind="screenshot",
+            origin="server",
+            ref={"capture": capture, "status": "requested", "requested_at": now.isoformat()},
         )
-    if wanted:
-        state["snapshots"] = used + len(wanted)
-        proctor.nudges = state
-    return len(wanted)
+    )
+    state["snapshots"] = int(state.get("snapshots", 0)) + 1
+    state["snapshot_last"] = {**(state.get("snapshot_last") or {}), event.event: now.isoformat()}
+    proctor.nudges = state
+    return 1
 
 
 async def pending_requests(
