@@ -46,6 +46,9 @@ fn is_camera_event(event: EventName) -> bool {
             | EventName::CameraObstructed
             | EventName::PhoneDetected
             | EventName::UnexpectedPersonDetected
+            // The eye check before Start (C8-16), sent once when the session opens.
+            | EventName::GazeCalibrated
+            | EventName::GazeCalibrationFailed
     )
 }
 
@@ -190,6 +193,20 @@ mod tests {
         assert!(draft.evidence.is_empty());
         assert_eq!(draft.details["phase"], "started");
         assert_eq!(draft.details["frames"], 40);
+    }
+
+    #[test]
+    fn the_eye_checks_result_is_a_camera_event() {
+        // The owner's run of 2026-12-04: the eye check's event was refused here and never sent.
+        for name in ["GAZE_CALIBRATED", "GAZE_CALIBRATION_FAILED"] {
+            let draft = face(json!({
+                "event": name, "source": "camera",
+                "started_at": "2026-12-04T04:50:00Z", "duration_ms": 0,
+                "details": { "reason": null, "taken_at": "2026-12-04T04:49:10Z" }
+            }))
+            .expect("the eye check's event is the webview's to send");
+            assert_eq!(draft.event.as_str(), name);
+        }
     }
 
     #[test]
