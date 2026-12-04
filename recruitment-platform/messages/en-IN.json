@@ -2589,7 +2589,7 @@
       "questions": {
         "title": "Score per question",
         "lead": "Every answered question in order, its score out of 10. Hover or focus a column to see its question below the chart.",
-        "hidden": "Hidden until you've scored every question.",
+        "hidden": "The evaluation's scores couldn't be loaded.",
         "notEvaluated": "The interview hasn't been evaluated yet.",
         "tipTitle": "Question {position} · {kind}",
         "noScore": "Not scored",

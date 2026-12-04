@@ -155,7 +155,6 @@ function revealed(value: boolean, loaded = true) {
     loaded,
     failed: false,
     progress: { saved: 1, total: 3 },
-    waive: vi.fn(),
   });
 }
 
@@ -176,13 +175,15 @@ describe("InterviewAnalyticsPanel", () => {
     expect(screen.queryByRole("button", { name: /^Question 2:/ })).not.toBeInTheDocument();
   });
 
-  it("keeps the AI's numbers hidden until the reviewer has scored, and offers to skip", async () => {
+  it("shows the AI's numbers without asking the reviewer to score first (C8-19)", async () => {
+    // Owner, 2026-12-04: the scores show at once; nothing asks the reviewer to score first.
     revealed(false);
     renderAdmin(<InterviewAnalyticsPanel interviewId="iv-1" />);
-    expect(await screen.findByText(/1 of 3 scored/)).toBeInTheDocument();
+    expect(await screen.findByText("Score per skill")).toBeInTheDocument();
+    expect(screen.queryByText(/1 of 3 scored/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show the scores without scoring" })).toBeNull();
+    // Until the evaluation has loaded, no AI number shows.
     expect(screen.queryByText("7.2 / 10")).not.toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Redis: 7.5 out of 10" })).not.toBeInTheDocument();
-    expect(screen.getByText("Hidden until you've scored every question.")).toBeInTheDocument();
     // What isn't a score shows: speech and timing.
     expect(screen.getByText("150 words a minute")).toBeInTheDocument();
     expect(screen.getByText("“the thing is” ×4")).toBeInTheDocument();

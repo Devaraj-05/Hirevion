@@ -484,10 +484,6 @@ export function EvaluationCard({
     ]),
   );
   const canAct = canRerun && (state === "ready" || state === "failed" || state === "none");
-  const progress = {
-    saved: body ? body.questions.filter((q) => savedBy.has(q.question_id)).length : 0,
-    total: body ? body.questions.length : 0,
-  };
   const revealed = gate.revealed;
 
   return (
@@ -509,19 +505,6 @@ export function EvaluationCard({
         <CardContent>
           {state === "ready" && body && revealed ? (
             <Summary evaluation={body} />
-          ) : state === "ready" && body ? (
-            <div className="grid justify-items-start gap-2">
-              <p className="text-muted-foreground text-sm">
-                {mine.isError
-                  ? t("loadFailed")
-                  : t("hiddenUntilScored", { saved: progress.saved, total: progress.total })}
-              </p>
-              {mine.isSuccess ? (
-                <Button size="sm" variant="secondary" onClick={gate.waive}>
-                  {t("showWithoutScoring")}
-                </Button>
-              ) : null}
-            </div>
           ) : (
             <p className="text-muted-foreground text-sm">{t(`states.${state}`)}</p>
           )}

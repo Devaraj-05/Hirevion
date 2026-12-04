@@ -1,46 +1,33 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { evaluationKeys, getEvaluation, listMyScores } from "./evaluation-api";
-import { summaryRevealed } from "./evaluation-model";
 
 /**
- * Whether the AI's numbers may be shown to this reviewer yet (ADR-0031): once they have saved a
- * score for every question, so the AI's don't set theirs, or when they choose to skip scoring.
- * Every panel that shows the AI's scores reads this, so none gives away what the evaluation card
- * is still holding back. The queries are the evaluation card's own, shared through the cache.
+ * Whether the AI's numbers may be shown to this reviewer. ADR-0031 held them back until the
+ * reviewer had scored every question; the product owner chose to show them at once (C8-19,
+ * 2026-12-04: admins and recruiters check the analytics straight away), labelled as the AI's,
+ * and a reviewer's own scores still override them. The scoring progress is still reported. The
+ * queries are the evaluation card's own, shared through the cache.
  */
 export function useEvaluationGate(id: string) {
-  const queryClient = useQueryClient();
   const evaluation = useQuery({
     queryKey: evaluationKeys.detail(id),
     queryFn: () => getEvaluation(id),
   });
   const mine = useQuery({ queryKey: evaluationKeys.mine(id), queryFn: () => listMyScores(id) });
-  const waived = useQuery({
-    queryKey: evaluationKeys.waived(id),
-    queryFn: () => false,
-    initialData: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: Number.POSITIVE_INFINITY,
-  });
   const questions = evaluation.data?.evaluation?.questions ?? [];
   const scored = new Set((mine.data ?? []).map((row) => row.question_id));
   const progress = {
     saved: questions.filter((question) => scored.has(question.question_id)).length,
     total: questions.length,
   };
-  const waive = useCallback(() => {
-    queryClient.setQueryData(evaluationKeys.waived(id), true);
-  }, [queryClient, id]);
   return {
-    /** The saved scores are known, and the reviewer has scored everything or chosen to skip. */
-    revealed: evaluation.isSuccess && mine.isSuccess && summaryRevealed(progress, waived.data),
+    /** The evaluation has loaded: its scores may be shown. */
+    revealed: evaluation.isSuccess,
     /** The evaluation and the reviewer's scores have loaded (or failed to). */
     loaded: !evaluation.isPending && !mine.isPending,
     failed: mine.isError,
     progress,
-    waive,
   };
 }

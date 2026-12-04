@@ -233,13 +233,14 @@ const evaluated = (...scoredQuestions: string[]) => {
 };
 
 describe("ScoresPanel", () => {
-  it("holds the AI's numbers back until the reviewer has scored, like the evaluation card", async () => {
+  it("shows the AI's numbers at once, before the reviewer has scored (C8-19)", async () => {
+    // Owner, 2026-12-04: the AI's scores show at once; a reviewer's own scores still override.
     vi.mocked(api.getScores).mockResolvedValue(SCORES);
     evaluated("q-1");
     renderAdmin(<ScoresPanel id="iv-1" canModify />);
-    expect(await screen.findByText(/shown once you've scored every question/)).toBeInTheDocument();
-    expect(screen.queryByText("5.8")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Change a score" })).not.toBeInTheDocument();
+    const row = (await screen.findByRole("row", { name: /Communication/ })) as HTMLElement;
+    expect(within(row).getByText("5.8")).toBeInTheDocument();
+    expect(screen.queryByText(/shown once you've scored every question/)).not.toBeInTheDocument();
   });
 
   it("shows the AI's score beside the one in force, with who changed it and why", async () => {

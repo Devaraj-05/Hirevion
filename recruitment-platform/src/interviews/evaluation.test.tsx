@@ -140,16 +140,9 @@ describe("EvaluationCard", () => {
   it("shows the scores with their verified quotes, and flags what has none", async () => {
     vi.mocked(api.getEvaluation).mockResolvedValue(READY);
     renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure={false} />);
-    // The AI's numbers stay back until the reviewer has scored, or chooses not to.
-    expect(
-      await screen.findByText(/hidden until you've scored every question/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/0 of 1 scored/)).toBeInTheDocument();
-    expect(screen.queryByText("7.4")).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show the evaluation without scoring" }),
-    );
+    // The AI's numbers show at once (owner, 2026-12-04; C8-19): no scoring first.
     expect(await screen.findByText("7.4")).toBeInTheDocument();
+    expect(screen.queryByText(/hidden until you've scored every question/)).toBeNull();
     expect(screen.getByText("Python")).toBeInTheDocument();
     expect(screen.getByText("8.2")).toBeInTheDocument();
     expect(screen.getByText("Evidence verified")).toBeInTheDocument();
@@ -306,9 +299,7 @@ describe("EvaluationCard", () => {
         await screen.findByText("The interview hasn't been evaluated yet."),
       ).toBeInTheDocument();
       await vi.advanceTimersByTimeAsync(5500);
-      expect(
-        await screen.findByText(/hidden until you've scored every question/),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("7.4")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

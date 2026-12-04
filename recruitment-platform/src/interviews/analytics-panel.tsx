@@ -52,17 +52,8 @@ export function InterviewAnalyticsPanel({ interviewId }: { interviewId: string }
   // Nothing about the AI's numbers until the reviewer's own scores have loaded: a reviewer who
   // has scored everything never sees the banner flash (review, 2026-11-21).
   const showScores = scored && gate.loaded && gate.revealed;
-  const banner = scored && gate.loaded && !gate.revealed;
   return (
     <div className="grid gap-4">
-      {banner ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 surface-card bg-surface-muted p-4 text-sm">
-          <p>{t("hidden", { saved: gate.progress.saved, total: gate.progress.total })}</p>
-          <Button size="sm" variant="secondary" onClick={gate.waive}>
-            {t("showWithoutScoring")}
-          </Button>
-        </div>
-      ) : null}
       <Overview data={data} showScores={showScores} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <SkillsCard skills={data.skills} showScores={showScores} />
