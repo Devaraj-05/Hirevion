@@ -18,6 +18,10 @@ const PLACES = [
   "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
 ] as const;
 
+/** How long after a click a late reading of that moment is still waited for: the landmarker's
+ * answers can trail the frame by a few hundred milliseconds on a busy computer. */
+const LATE_READING_MS = 1_000;
+
 /** What the stub's camera "sees" at each point (debug-only `HV_DESKTOP_STUB`): a candidate who
  * looks at every point, as the phone preview's stub picture shows a well-placed phone. */
 const STUB_LOOKS: readonly GazeReading[] = [
@@ -68,6 +72,8 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
   const [missed, setMissed] = useState(false);
   const [busy, setBusy] = useState(false);
   const readings = useRef(new ReadingWindow());
+  // What the face module has handed over, for the log when a click finds nothing (numbers only).
+  const seen = useRef({ readings: 0, noReading: 0, noFace: 0, faces: 0, lastAt: 0 });
   const taken = useRef<GazeReading[]>([]);
   const at = useRef(0);
   const finish = useRef(onFinished);
@@ -79,6 +85,12 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
   useEffect(() => {
     let stopped = false;
     const cleanup: (() => void)[] = [];
+    // React can mount this twice in development: whatever the first mount opened is closed even
+    // if it was still opening when the first cleanup ran.
+    const keep = (stop: () => void) => {
+      if (stopped) stop();
+      else cleanup.push(stop);
+    };
     const unavailable = () =>
       finish.current({
         verdict: "failed",
@@ -94,25 +106,40 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
         const timer = window.setInterval(() => {
           readings.current.add(performance.now(), STUB_LOOKS[at.current] ?? null, 1);
         }, 50);
-        cleanup.push(() => window.clearInterval(timer));
+        keep(() => window.clearInterval(timer));
         setReady(true);
         return;
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        const camera = stream.getVideoTracks()[0];
-        cleanup.push(() => {
+        keep(() => {
           for (const track of stream.getTracks()) track.stop();
         });
+        const camera = stream.getVideoTracks()[0];
         if (!camera) throw new Error("no camera");
         const face = await startFaceOnCamera(camera, {
           trackGaze: true,
-          onGazeReading: (t, reading, faces) => readings.current.add(t, reading, faces),
+          onGazeReading: (t, reading, faces) => {
+            const counts = seen.current;
+            counts.lastAt = t;
+            if (faces === 0) counts.noFace += 1;
+            else if (faces > 1) counts.faces += 1;
+            else if (!reading) counts.noReading += 1;
+            else counts.readings += 1;
+            readings.current.add(t, reading, faces);
+          },
+          onWarning: (message) => {
+            // Without the landmarker no reading can ever be taken: the check can't be done here.
+            console.warn("eye check:", message);
+            if (message.startsWith("gaze is off") && !stopped) unavailable();
+          },
+          onError: (message) => console.warn("eye check: face tracking:", message),
         });
-        cleanup.push(() => face.stop());
+        keep(() => face.stop());
         if (stopped) return;
         setReady(true);
-      } catch {
+      } catch (error) {
+        console.warn("eye check: the camera or face tracking didn't start:", error);
         if (!stopped) unavailable();
       }
     })();
@@ -127,10 +154,22 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
     setBusy(true);
     const clickedAt = performance.now();
     await new Promise((resolve) => setTimeout(resolve, AFTER_CLICK_MS));
-    const reading = readings.current.median(clickedAt);
+    let reading = readings.current.median(clickedAt);
+    // A reading of the click's moment can arrive late: wait a little for it.
+    while (!reading && performance.now() - clickedAt < LATE_READING_MS) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      reading = readings.current.median(clickedAt);
+    }
     setBusy(false);
     if (!reading) {
       // Only a clear reading counts: the same point stays (owner: "capture 5 clicks perfectly").
+      const counts = seen.current;
+      console.warn(
+        `eye check: no clear reading for point ${at.current + 1}: ${counts.readings} readings, ` +
+          `${counts.noReading} without landmarks, ${counts.noFace} with no face, ` +
+          `${counts.faces} with several faces; the last ${Math.round(clickedAt - counts.lastAt)} ms ` +
+          "before the click",
+      );
       setMissed(true);
       return;
     }

@@ -5,6 +5,7 @@ import { FaceDetector, FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-
 import { toFaceBoxes } from "./detections";
 import { frameStats } from "./frame-stats";
 import { type GazeReading, readingFromLandmarks } from "./gaze";
+import { readyModuleFactory } from "./mediapipe-loader";
 import type { Delegate, FromWorker, ToWorker } from "./protocol";
 
 // Vite's dev server refuses dynamic imports of files in public/, which is how MediaPipe loads
@@ -42,6 +43,7 @@ let lastGazeAt = Number.NEGATIVE_INFINITY;
 async function loadLandmarker(): Promise<string | null> {
   try {
     const fileset = await FilesetResolver.forVisionTasks(WASM_PATH, true);
+    await readyModuleFactory(fileset.wasmLoaderPath);
     landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: LANDMARKER_PATH, delegate: "CPU" },
       runningMode: "VIDEO",
@@ -79,6 +81,7 @@ function readGaze(bitmap: ImageBitmap, t: number, faces: number): GazeReading | 
 
 async function create(wanted: Delegate, minDetectionConfidence: number): Promise<FaceDetector> {
   const fileset = await FilesetResolver.forVisionTasks(WASM_PATH, true);
+  await readyModuleFactory(fileset.wasmLoaderPath);
   return FaceDetector.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL_PATH, delegate: wanted },
     runningMode: "VIDEO",

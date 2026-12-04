@@ -4,6 +4,7 @@
 // a laptop seen from the side 0.13, Lite2 0.6-0.7 (owner's preview, 2026-11-16).
 import { FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
 import type { Detection } from "../third-eye/framing";
+import { readyModuleFactory } from "./mediapipe-loader";
 
 // As in face-worker.ts: development loads MediaPipe's WebAssembly from the package, builds from
 // the copy in public/mediapipe.
@@ -34,6 +35,7 @@ const scope = self as unknown as {
 
 async function create(delegate: "GPU" | "CPU", labels: string[]): Promise<ObjectDetector> {
   const fileset = await FilesetResolver.forVisionTasks(WASM_PATH, true);
+  await readyModuleFactory(fileset.wasmLoaderPath);
   return ObjectDetector.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL_PATH, delegate },
     runningMode: "VIDEO",
