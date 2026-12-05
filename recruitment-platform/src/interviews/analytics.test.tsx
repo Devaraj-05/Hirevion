@@ -291,7 +291,49 @@ describe("InterviewAnalyticsPanel", () => {
       "PHONE_DETECTED",
     ]);
     expect(within(gallery).getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText("1 of 2 pictures")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 events")).toBeInTheDocument();
+  });
+
+  it("shows a look-away's screen, webcam and phone in one row, in that order (C8-20)", async () => {
+    vi.mocked(api.getInterviewAnalytics).mockResolvedValue({
+      ...ANALYTICS,
+      integrity: {
+        ...(ANALYTICS.integrity as NonNullable<typeof ANALYTICS.integrity>),
+        events: [
+          {
+            id: "e-9",
+            event: "GAZE_DEVIATION",
+            severity: "WARNING",
+            source: "camera",
+            offset_ms: 401_000,
+            duration_ms: 12_000,
+            review: null,
+          },
+        ],
+      },
+    });
+    vi.mocked(proctoring.getEvidence).mockResolvedValue({
+      items: [
+        picture("p-7", "e-9", { capture: "third_eye", status: "uploaded" }),
+        picture("p-5", "e-9", { capture: "camera", status: "issued" }),
+        picture("p-6", "e-9", { capture: "screen", status: "issued" }),
+      ],
+    });
+    renderAdmin(<InterviewAnalyticsPanel interviewId="iv-1" part="integrity" />);
+    const gallery = await screen.findByRole("list", { name: "Evidence pictures" });
+    const [row] = within(gallery).getAllByRole("listitem");
+    if (!row) throw new Error("no row");
+    expect(within(gallery).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(row).getByText("Looking away")).toBeInTheDocument();
+    expect(within(row).getByText("Warning")).toBeInTheDocument();
+    const captions = within(row)
+      .getAllByRole("figure")
+      .map((figure) => figure.textContent);
+    expect(captions).toEqual([
+      "Screen · 6 min 41 s",
+      "Webcam · 6 min 41 s",
+      "Phone camera · 6 min 41 s",
+    ]);
   });
 
   it("loads the pictures at once in the Integrity tab, where opening it is the audited look", async () => {

@@ -737,12 +737,14 @@ function IntegrityCard({
  * picture failing in the last half minute or after is taken as an expired link. */
 const LINK_LIFETIME_MS = 5 * 60_000;
 const LINK_REUSE_MS = 4 * 60_000;
+/** A row's pictures in a fixed order (C8-20): what was on the screen, the candidate, the room. */
+const CAPTURE_ORDER: Record<string, number> = { screen: 0, camera: 1, third_eye: 2, other: 3 };
 const LINK_MARGIN_MS = 30_000;
 
 /** Where a picture came from: the desktop's screen or webcam, or the phone's camera. */
 function pictureSource(item: EvidenceItem, event: AnalyticsEvent | undefined) {
   const capture = item.ref?.capture;
-  if (capture === "screen" || capture === "camera") return capture;
+  if (capture === "screen" || capture === "camera" || capture === "third_eye") return capture;
   return event?.source === "third_eye" ? "third_eye" : "other";
 }
 
@@ -807,7 +809,22 @@ function EvidencePictures({
   const kinds = [...new Set(every.flatMap(({ event }) => (event ? [event.event] : [])))].sort(
     (a, b) => label(a).localeCompare(label(b)),
   );
-  const pictures = every.filter(({ event }) => pictureMatches(event, filter));
+  // One row per event (C8-20): a look-away's screen, webcam and phone side by side.
+  const groups: { event: AnalyticsEvent | undefined; pictures: typeof every }[] = [];
+  for (const picture of every) {
+    const group = groups.find((one) => one.event?.id === picture.event?.id);
+    if (group) group.pictures.push(picture);
+    else groups.push({ event: picture.event, pictures: [picture] });
+  }
+  for (const group of groups) {
+    group.pictures.sort(
+      (a, b) =>
+        (CAPTURE_ORDER[pictureSource(a.item, a.event)] ?? 3) -
+        (CAPTURE_ORDER[pictureSource(b.item, b.event)] ?? 3),
+    );
+  }
+  const visible = groups.filter((group) => pictureMatches(group.event, filter));
+  const pictures = visible.flatMap((group) => group.pictures);
   const shown = enlarged === null ? null : (pictures[enlarged] ?? null);
   // A server request the desktop never answered has no picture to link to.
   const untaken = query.data.items.filter(
@@ -866,49 +883,26 @@ function EvidencePictures({
             </select>
           </label>
           <p className="text-muted-foreground text-xs" aria-live="polite">
-            {t("showing", { shown: pictures.length, total: every.length })}
+            {t("showing", { shown: visible.length, total: groups.length })}
           </p>
         </div>
       ) : null}
       {pictures.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("none")}</p>
       ) : (
-        <ul
-          aria-label={t("listLabel")}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-        >
-          {pictures.map(({ item, url, event }, index) => {
-            const source = t(`source.${pictureSource(item, event)}`);
+        <ol aria-label={t("listLabel")} className="grid gap-3">
+          {visible.map((group) => {
+            const event = group.event;
             const name = event ? label(event.event) : t("unknownEvent");
             const offset = splitDuration(event?.offset_ms ?? null);
             const when = offset ? t("at", { ...offset }) : "—";
-            const problem = expired.has(url) ? "expired" : failed.has(url) ? "notLoaded" : null;
             return (
-              <li key={item.id} className="grid content-start gap-2 surface-card p-2">
-                {problem ? (
-                  <div className="grid aspect-video place-items-center rounded-md bg-surface-muted px-3 text-center text-muted-foreground text-sm">
-                    {t(problem)}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setEnlarged(index)}
-                    aria-label={t("enlarge", { source, event: name })}
-                    className="block w-full cursor-zoom-in rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    {/* biome-ignore lint/performance/noImgElement: a five-minute signed link to private storage, not an asset Next.js could optimise */}
-                    <img
-                      key={url}
-                      src={url}
-                      alt={t("alt", { source, event: name })}
-                      loading="lazy"
-                      onError={() => onError(url)}
-                      className="aspect-video w-full rounded-md bg-surface-muted object-contain"
-                    />
-                  </button>
-                )}
-                <div className="grid gap-0.5 px-1 text-sm">
-                  <p className="flex items-center gap-2 font-medium">
+              <li
+                key={event?.id ?? group.pictures[0]?.item.id}
+                className="grid gap-3 surface-card p-3"
+              >
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span className="flex items-center gap-2 font-medium">
                     {event ? (
                       <span
                         className={cn(
@@ -919,16 +913,63 @@ function EvidencePictures({
                       />
                     ) : null}
                     {name}
-                  </p>
-                  <p className="text-muted-foreground text-xs">{t("caption", { source, when })}</p>
-                  {event?.review ? (
-                    <p className="text-xs">{t(`review.${event.review}` as "review.confirmed")}</p>
+                  </span>
+                  {event ? (
+                    <span className="text-muted-foreground">{t(`severity.${event.severity}`)}</span>
                   ) : null}
+                  <span className="text-muted-foreground tabular-nums">
+                    {t("atTime", { when })}
+                  </span>
+                  {event?.review ? (
+                    <span className="text-xs">
+                      {t(`review.${event.review}` as "review.confirmed")}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {group.pictures.map(({ item, url }) => {
+                    const source = t(`source.${pictureSource(item, event)}`);
+                    const index = pictures.findIndex((one) => one.item.id === item.id);
+                    const problem = expired.has(url)
+                      ? "expired"
+                      : failed.has(url)
+                        ? "notLoaded"
+                        : null;
+                    return (
+                      <figure key={item.id} className="grid content-start gap-1.5">
+                        {problem ? (
+                          <div className="grid aspect-video place-items-center rounded-md bg-surface-muted px-3 text-center text-muted-foreground text-sm">
+                            {t(problem)}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setEnlarged(index)}
+                            aria-label={t("enlarge", { source, event: name })}
+                            className="block w-full cursor-zoom-in rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            {/* biome-ignore lint/performance/noImgElement: a five-minute signed link to private storage, not an asset Next.js could optimise */}
+                            <img
+                              key={url}
+                              src={url}
+                              alt={t("alt", { source, event: name })}
+                              loading="lazy"
+                              onError={() => onError(url)}
+                              className="aspect-video w-full rounded-md bg-surface-muted object-contain"
+                            />
+                          </button>
+                        )}
+                        <figcaption className="px-1 text-muted-foreground text-xs">
+                          {t("caption", { source, when })}
+                        </figcaption>
+                      </figure>
+                    );
+                  })}
                 </div>
               </li>
             );
           })}
-        </ul>
+        </ol>
       )}
       {shown && enlarged !== null ? (
         <Dialog open onOpenChange={(next) => (next ? undefined : setEnlarged(null))}>

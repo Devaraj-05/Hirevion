@@ -70,6 +70,11 @@ describe("gazeDirection", () => {
     expect(gazeDirection({ ...AHEAD, eyeX: -0.6 }, AHEAD, rules, false)).toBe("right");
   });
 
+  it("names a look up from the head or the eyes (C8-20: looking up is looking away)", () => {
+    expect(gazeDirection({ ...AHEAD, pitch: AHEAD.pitch - 0.12 }, AHEAD, rules, false)).toBe("up");
+    expect(gazeDirection({ ...AHEAD, eyeY: -0.6 }, AHEAD, rules, false)).toBe("up");
+  });
+
   it("names a look down from the head or the eyes", () => {
     expect(gazeDirection({ ...AHEAD, pitch: 0.52 }, AHEAD, rules, false)).toBe("down");
     expect(gazeDirection({ ...AHEAD, eyeY: 0.6 }, AHEAD, rules, false)).toBe("down");

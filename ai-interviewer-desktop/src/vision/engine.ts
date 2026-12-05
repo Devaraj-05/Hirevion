@@ -1,5 +1,6 @@
 import { classifyFrame, type FrameReading } from "./classify";
 import { firstThreshold, type VisionConfig } from "./config";
+import type { GazeDirection } from "./gaze";
 import {
   CAMERA_SIGNALS,
   type CameraEvent,
@@ -43,7 +44,7 @@ interface Sample {
   faces: number;
   faceHeight: number | null;
   meanLuma: number | null;
-  direction: "left" | "right" | "down" | null;
+  direction: Exclude<GazeDirection, "center"> | null;
   phone: number | null;
 }
 
@@ -71,6 +72,7 @@ interface Tracker {
   left: number;
   right: number;
   down: number;
+  up: number;
   bestPhone: number;
 }
 
@@ -103,6 +105,7 @@ const EMPTY_EPISODE = {
   left: 0,
   right: 0,
   down: 0,
+  up: 0,
   bestPhone: 0,
 } as const satisfies Omit<Tracker, "window">;
 
@@ -289,7 +292,7 @@ function episodeEvent(
   } else if (signal === "CAMERA_OBSTRUCTED" && tracker.lumaFrames > 0) {
     details.mean_luma = tracker.lumaSum / tracker.lumaFrames;
   } else if (signal === "GAZE_DEVIATION") {
-    const ways = (["left", "right", "down"] as const).filter((way) => tracker[way] > 0);
+    const ways = (["left", "right", "down", "up"] as const).filter((way) => tracker[way] > 0);
     const most = ways.sort((a, b) => tracker[b] - tracker[a])[0];
     if (most) details.direction = most;
   } else if (signal === "PHONE_DETECTED" && tracker.bestPhone > 0) {

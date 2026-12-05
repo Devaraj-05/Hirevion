@@ -2753,13 +2753,19 @@
         "allSeverities": "Every severity",
         "critical": "Critical",
         "warning": "Warning",
-        "showing": "{shown} of {total} pictures",
+        "showing": "{shown} of {total} events",
         "enlarge": "Enlarge the {source} picture of {event}",
         "close": "Close",
         "openNewTab": "Open in a new tab",
         "previous": "Previous",
         "next": "Next",
-        "position": "Picture {index} of {total}"
+        "position": "Picture {index} of {total}",
+        "atTime": "at {when}",
+        "severity": {
+          "CRITICAL": "Critical",
+          "WARNING": "Warning",
+          "INFO": "Information"
+        }
       },
       "integrityHidden": "Proctoring isn't shown to you."
     },

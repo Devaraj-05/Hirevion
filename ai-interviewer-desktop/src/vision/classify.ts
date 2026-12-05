@@ -1,5 +1,6 @@
 import type { VisionConfig } from "./config";
 import { isObstructedFrame } from "./frame-stats";
+import type { GazeDirection } from "./gaze";
 import type { CameraSignal, FaceObservation } from "./types";
 
 /** Whether a signal's condition holds in one frame, and how sure the frame is of it (0 to 1). */
@@ -17,7 +18,7 @@ export interface FrameReading {
   faceHeight: number | null;
   meanLuma: number | null;
   /** Where the one face looked, when it looked away. */
-  direction: "left" | "right" | "down" | null;
+  direction: Exclude<GazeDirection, "center"> | null;
   phone: number | null;
 }
 

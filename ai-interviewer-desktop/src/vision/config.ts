@@ -146,6 +146,7 @@ export const ACCOMMODATIONS: Readonly<Record<string, Accommodation>> = {
       ...config.gaze,
       yaw: config.gaze.yaw * RELAXED_GAZE_WIDER,
       pitchDown: config.gaze.pitchDown * RELAXED_GAZE_WIDER,
+      pitchUp: config.gaze.pitchUp * RELAXED_GAZE_WIDER,
       eye: config.gaze.eye * RELAXED_GAZE_WIDER,
     },
   }),

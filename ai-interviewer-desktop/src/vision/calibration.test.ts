@@ -56,8 +56,8 @@ describe("where the candidate looks, against their eye check", () => {
     expect(calibratedDirection(look(2, 0), calibration, false)).toBe("left");
     expect(calibratedDirection(look(-2, 0), calibration, false)).toBe("right");
     expect(calibratedDirection(look(0, 2), calibration, false)).toBe("down");
-    // Looking up above the screen isn't one of the directions the server knows.
-    expect(calibratedDirection(look(0, -2), calibration, false)).toBe("center");
+    // Looking up above the screen is looking away too (owner, 2026-12-04; C8-20).
+    expect(calibratedDirection(look(0, -2), calibration, false)).toBe("up");
   });
 
   it("needs a clear look back to stop being away", () => {

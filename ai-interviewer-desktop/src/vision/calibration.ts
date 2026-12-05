@@ -78,8 +78,8 @@ export function judge(corners: Targets, centre: GazeReading): Verdict {
     : { verdict: "failed", reason: "not_centred" };
 }
 
-/** Where the candidate looks, against a passed eye check. Above the screen counts as the centre:
- * the server knows left, right and down. */
+/** Where the candidate looks, against a passed eye check: past an edge by more than the margin is
+ * away, to that side, down or up (up since C8-20). */
 export function calibratedDirection(
   reading: GazeReading,
   calibration: Calibration,
@@ -90,6 +90,7 @@ export function calibratedDirection(
   if (u > 1 + margin) return "left";
   if (u < -margin) return "right";
   if (w > 1 + margin) return "down";
+  if (w < -margin) return "up";
   return "center";
 }
 

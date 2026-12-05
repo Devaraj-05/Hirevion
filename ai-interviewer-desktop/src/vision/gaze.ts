@@ -20,12 +20,15 @@ export interface GazeReading {
   eyeY: number;
 }
 
-export type GazeDirection = "center" | "left" | "right" | "down";
+/** Where the candidate looks; up joined the others on 2026-12-04 (C8-20: "looking up or away"). */
+export type GazeDirection = "center" | "left" | "right" | "down" | "up";
 
 /** How far from the resting pose counts as looking away, before and while it holds. */
 export interface GazeRules {
   yaw: number;
   pitchDown: number;
+  /** How far above the resting pose the head may tilt (C8-20). */
+  pitchUp: number;
   eye: number;
   /** Once away, the bounds are multiplied by this to come back (hysteresis). */
   hysteresis: number;
@@ -34,6 +37,7 @@ export interface GazeRules {
 export const DEFAULT_GAZE_RULES: GazeRules = {
   yaw: 0.12,
   pitchDown: 0.1,
+  pitchUp: 0.1,
   eye: 0.4,
   hysteresis: 0.8,
 };
@@ -107,6 +111,7 @@ export function gazeDirection(
   const pitch = reading.pitch - rest.pitch;
   const eyeY = reading.eyeY - rest.eyeY;
   if (pitch > rules.pitchDown * scale || eyeY > rules.eye * scale) return "down";
+  if (pitch < -rules.pitchUp * scale || eyeY < -rules.eye * scale) return "up";
   return "center";
 }
 
