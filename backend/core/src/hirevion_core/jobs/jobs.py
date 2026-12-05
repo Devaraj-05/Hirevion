@@ -21,7 +21,8 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, job_scope_clause
 from hirevion_core.db.search import like_escape
-from hirevion_core.documents.intake import DOCUMENTS_TOPIC
+from hirevion_core.documents.files import display_name
+from hirevion_core.documents.intake import DOCUMENTS_TOPIC, BlobStore, submit_jd_file
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
     Department,
@@ -376,7 +377,11 @@ async def bump(session: AsyncSession, actor: Actor, job: Job, reason: str) -> No
 # Jobs
 
 
-async def create_job(session: AsyncSession, actor: Actor, changes: JobChanges) -> Job:
+async def create_job(
+    session: AsyncSession, actor: Actor, changes: JobChanges, *, reason: str = "created"
+) -> Job:
+    """A draft job owned by its creator. `reason` names the first version and the audit entry
+    (`job.created`, or `job.imported` for a job made from an uploaded file)."""
     if isinstance(changes.title, Unset):
         raise Invalid("title-required", "This is required", field="title")
     for _ in range(5):
@@ -407,17 +412,119 @@ async def create_job(session: AsyncSession, actor: Actor, changes: JobChanges) -
         raise Conflict("busy", "Too many jobs created at once; try again")
     changed = await _apply(session, job, changes)
     await session.flush()
-    await _snapshot(session, job, "created", actor)
+    await _snapshot(session, job, reason, actor)
     await record(
         session,
         actor,
-        "job.created",
+        "job.imported" if reason == "imported" else "job.created",
         "job",
         job.id,
         details={"number": job.number, "title": job.title},
     )
     await _ask_for_embedding(session, job, changed)
     return job
+
+
+UNTITLED = "Untitled job"
+
+
+def title_from_filename(filename: str) -> str:
+    """A job's first title, from the name of the file it was made from: `Senior Python
+    Engineer.docx` becomes "Senior Python Engineer". The description fills in the real title
+    once it is read."""
+    name = display_name(filename) or ""
+    stem = name.rsplit(".", 1)[0] if "." in name.strip(".") else name
+    return " ".join(stem.replace("_", " ").split())[:TITLE_MAX] or UNTITLED
+
+
+async def import_job(
+    session: AsyncSession, actor: Actor, data: bytes, filename: str, blobs: BlobStore
+) -> tuple[Job, Document]:
+    """A draft job made from one uploaded description (C8-23): titled from the file's name, with
+    the file stored as its description and queued to be read. When it has been read the job is
+    filled in from it (`documents.pipeline`), unless someone has edited the job meanwhile. A
+    file that is refused leaves no job: the caller's transaction rolls back."""
+    job = await create_job(
+        session, actor, JobChanges(title=title_from_filename(filename)), reason="imported"
+    )
+    document = await submit_jd_file(session, actor, job.id, data, filename, blobs)
+    return job, document
+
+
+def jd_changes(extraction: dict[str, Any]) -> JobChanges:
+    """What a parsed description (`Document.extraction`) says about the job, as changes to it:
+    the title, the skills (required first; a name listed twice keeps its first importance), the
+    experience, where it's done, and the lists. What the description doesn't say is left as it
+    is; the description itself is filled in by `apply_jd`."""
+    skills: list[SkillInput] = []
+    seen: set[str] = set()
+    for key, importance in (("required_skills", "required"), ("preferred_skills", "preferred")):
+        for item in extraction.get(key) or []:
+            name = str(item.get("name") or "").strip()
+            if name and name.lower() not in seen and len(skills) < SKILLS_MAX:
+                seen.add(name.lower())
+                skills.append(SkillInput(name=name, importance=importance))
+
+    def years(key: str) -> Decimal | None:
+        value = extraction.get(key)
+        return None if value is None else Decimal(str(value))
+
+    low, high = years("experience_min"), years("experience_max")
+    if low is not None and high is not None and high < low:
+        high = None
+
+    def texts(key: str) -> Sequence[str] | Unset:
+        items = [str(item.get("text") or "")[:ITEM_MAX] for item in extraction.get(key) or []]
+        items = [item for item in items if item.strip()][:ITEMS_MAX]
+        return items or UNSET
+
+    def given[T](value: T | None) -> T | Unset:
+        return UNSET if value is None or value == "" else value
+
+    title = str(extraction.get("title") or "").strip()[:TITLE_MAX]
+    return JobChanges(
+        title=title or UNSET,
+        skills=skills or UNSET,
+        experience_min=given(low),
+        experience_max=given(high),
+        location=given(extraction.get("location")),
+        work_model=given(extraction.get("work_model")),
+        responsibilities=texts("responsibilities"),
+        qualifications=texts("qualifications"),
+        domain=texts("domain"),
+    )
+
+
+async def fill_imported_job(session: AsyncSession, document: Document) -> Job | None:
+    """Fills in a job made from an uploaded file (`import_job`) once that file has been read,
+    acting as the person who uploaded it. Only the untouched draft is filled in: once someone
+    has edited the job, applied a description or opened it, or a newer description has come,
+    the parsed description waits for review as any other does. Returns the job if it filled."""
+    if document.kind != "jd" or document.job_id is None or document.created_by is None:
+        return None
+    await session.flush()  # what the caller changed survives the reload below
+    job = await session.get(Job, document.job_id, with_for_update=True, populate_existing=True)
+    if job is None or (job.version, job.status, job.jd_document_id) != (1, "draft", None):
+        return None
+    first = await session.scalar(
+        select(JobVersion.reason).where(JobVersion.job_id == job.id, JobVersion.version == 1)
+    )
+    latest = await session.scalar(
+        select(Document.id)
+        .where(Document.job_id == job.id, Document.kind == "jd")
+        .order_by(Document.created_at.desc(), Document.id.desc())
+        .limit(1)
+    )
+    if first != "imported" or latest != document.id:
+        return None
+    actor = Actor(document.created_by, document.organization_id, frozenset())
+    try:
+        async with session.begin_nested():
+            return await apply_jd(
+                session, actor, job.id, document.id, jd_changes(document.extraction or {})
+            )
+    except (Invalid, Conflict, NotFound):
+        return None  # left for the recruiter to review, as any description is
 
 
 async def _job(session: AsyncSession, job_id: UUID) -> Job:

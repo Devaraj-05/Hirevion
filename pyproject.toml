@@ -98,8 +98,8 @@ python_version = "3.12"
 strict = true
 
 [[tool.mypy.overrides]]
-# pypdfium2, reportlab and mediapipe ship no type information.
-module = ["pypdfium2", "pypdfium2.*", "reportlab", "reportlab.*", "mediapipe", "mediapipe.*"]
+# pypdfium2, reportlab, mediapipe, olefile and lxml ship no type information.
+module = ["pypdfium2", "pypdfium2.*", "reportlab", "reportlab.*", "mediapipe", "mediapipe.*", "olefile", "olefile.*", "lxml", "lxml.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

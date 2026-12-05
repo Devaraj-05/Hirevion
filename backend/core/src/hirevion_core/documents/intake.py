@@ -16,6 +16,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.documents.archive import MAX_ARCHIVE_BYTES
 from hirevion_core.documents.files import (
+    DOCUMENT_KINDS,
     MAX_BYTES,
     RESUME_KINDS,
     DocumentRejected,
@@ -30,11 +31,16 @@ from hirevion_core.storage.paths import BlobPath
 log = logging.getLogger(__name__)
 
 DOCUMENTS_TOPIC = "documents"
-JD_TYPES = frozenset({"pdf", "docx", "txt"})
+JD_TYPES = DOCUMENT_KINDS
 TEXT_MAX = 100_000
 CONTENT_TYPES = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "rtf": "application/rtf",
+    "odt": "application/vnd.oasis.opendocument.text",
+    # Downloads are signed storage links served as attachments, so a page is never shown.
+    "html": "text/html",
     "txt": "text/plain",
     "png": "image/png",
     "jpeg": "image/jpeg",
@@ -44,7 +50,7 @@ CONTENT_TYPES = {
 _REJECTIONS = {
     "empty": "The file is empty",
     "too-large": "Upload a file of at most 10 MB",
-    "unsupported-type": "Upload a PDF, Word (.docx) or text file",
+    "unsupported-type": "Upload a PDF, Word, RTF, OpenDocument, HTML, text or image file",
     "archive-bomb": "The file expands to an unreasonable size",
     "unreadable": "The file can't be read",
 }
@@ -52,7 +58,9 @@ RESUME_TYPES = RESUME_KINDS
 _RESUME_REJECTIONS = {
     "empty": "The file is empty",
     "too-large": "Upload files of at most 10 MB, or ZIP archives of at most 50 MB",
-    "unsupported-type": "Upload a PDF, Word (.docx), text, JPG, PNG or TIFF file, or a ZIP of them",
+    "unsupported-type": (
+        "Upload a PDF, Word, RTF, OpenDocument, HTML, text, JPG, PNG or TIFF file, or a ZIP of them"
+    ),
     "archive-bomb": "The file expands to an unreasonable size",
     "unreadable": "The file can't be read",
 }

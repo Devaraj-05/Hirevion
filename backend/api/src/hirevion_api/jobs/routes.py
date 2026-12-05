@@ -232,6 +232,36 @@ async def create_job(
         )
 
 
+@router.post("/jobs/import", status_code=201)
+async def import_job(
+    request: Request,
+    principal: ManagesJobs,
+    idem: Idempotent,
+    file: Annotated[
+        UploadFile,
+        File(
+            description="The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image."
+        ),
+    ],
+) -> JobResponse:
+    """Makes a draft job from one description file, titled from the file's name (C8-23). The
+    file is read in the background, and the job fills itself in from it unless it's edited
+    first. A refused file makes no job."""
+    async with own_tenant(request, principal) as session:
+        actor = principal.actor(request)
+
+        async def create() -> JobResponse:
+            data = await file.read(MAX_BYTES + 1)
+            job, _ = await jobs.import_job(
+                session, actor, data, file.filename or "", get_storage(request)
+            )
+            return await _detail(session, principal, job.id)
+
+        return await idem.run(
+            session, principal.organization_id, idempotency_scope(principal), create
+        )
+
+
 # Declared before /jobs/{job_id}, which would otherwise take "choices" for an id.
 @router.get("/jobs/choices")
 async def job_choices(request: Request, principal: ViewsJobs) -> JobChoices:

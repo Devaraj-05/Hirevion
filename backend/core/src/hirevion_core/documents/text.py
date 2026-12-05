@@ -1,4 +1,5 @@
-"""The text inside a PDF, DOCX or text file, page by page. Text a reader can't see (white on the
+"""The text inside a PDF, DOCX or text file, page by page (the other formats are read in
+`documents.office`). Text a reader can't see (white on the
 page, under 3 pt, off the page, drawn invisible or painted over; hidden runs in Word) is left out
 and kept apart, since that is how resumes smuggle instructions to AI screeners (master plan
 §3.2(3)). White text on a dark banner or a shaded cell is visible, and stays. Images and pages
@@ -426,7 +427,18 @@ def _txt(data: bytes) -> ExtractedText:
 def extract(data: bytes, kind: str) -> ExtractedText:
     """The file's visible text (pages separated by form feeds) and what was hidden, or
     `DocumentRejected("unreadable")`."""
-    readers = {"pdf": _pdf, "docx": _docx, "txt": _txt}
+    # Imported here: the other formats' readers build on this module's `ExtractedText`.
+    from hirevion_core.documents import office
+
+    readers = {
+        "pdf": _pdf,
+        "docx": _docx,
+        "txt": _txt,
+        "doc": office.read_doc,
+        "rtf": office.read_rtf,
+        "odt": office.read_odt,
+        "html": office.read_html,
+    }
     if kind not in readers:
         raise DocumentRejected("unsupported-type")
     return readers[kind](data)

@@ -16,7 +16,7 @@ PRD = ROOT / "AI_Recruitment_Platform_Complete_PRD.md"
 
 AUDITED: dict[str, tuple[str, ...]] = {
     "Login/logout": ("auth.login.succeeded", "auth.logout"),
-    "Job created/changed": ("job.created", "job.updated"),
+    "Job created/changed": ("job.created", "job.imported", "job.updated"),
     "JD uploaded/changed": ("job.jd_uploaded", "job.jd_applied"),
     "Resume uploaded": ("resume.uploaded",),
     "Screening executed": ("screening.requested",),

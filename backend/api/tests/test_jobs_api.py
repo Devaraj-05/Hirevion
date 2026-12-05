@@ -2,17 +2,19 @@
 authorisation matrix's job; these check what the routes do."""
 
 from collections.abc import Awaitable, Callable
+from io import BytesIO
 from typing import Any
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy import func, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.ai import build_ai
-from hirevion_core.ai.mock import MockLLM
+from hirevion_core.ai.mock import MockLLM, MockOCR
 from hirevion_core.ai.settings import AiSettings
 from hirevion_core.db.session import Database
 from hirevion_core.documents.pipeline import DocumentServices, process_document
@@ -224,9 +226,10 @@ async def test_an_uploaded_description_file(
     assert (answer.json()["filename"], answer.json()["size"]) == ("Senior JD.docx", len(docx))
     assert len(blobs.blobs) == 1
 
+    # Images are read with OCR since C8-23; a GIF still isn't a document.
     image = await recruiter.post(
         f"/api/v1/jobs/{job['id']}/jd",
-        files={"file": ("jd.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64, "image/png")},
+        files={"file": ("jd.gif", b"GIF89a" + bytes(64), "image/gif")},
     )
     assert (image.status_code, image.json()["code"]) == (422, "unsupported-type")
     assert image.json()["errors"][0]["pointer"] == "#/file"
@@ -374,3 +377,115 @@ async def test_uploads_need_blob_storage(signed_in, acme: UUID, make_user) -> No
         files={"file": ("jd.txt", b"We need a Go developer.", "text/plain")},
     )
     assert (answer.status_code, answer.json()["code"]) == (503, "storage-unavailable")
+
+
+# Uploading a job (C8-23): a draft job from one file, filled in once the file is read.
+
+
+async def import_job(client: AsyncClient, name: str, data: bytes, key: str | None = None) -> Any:
+    return await client.post(
+        "/api/v1/jobs/import",
+        files={"file": (name, data, "application/octet-stream")},
+        headers={"Idempotency-Key": key} if key else {},
+    )
+
+
+def png() -> bytes:
+    out = BytesIO()
+    Image.new("RGB", (40, 20), "white").save(out, "PNG")
+    return out.getvalue()
+
+
+async def test_a_job_is_created_from_an_uploaded_file(
+    recruiter: AsyncClient, blobs: MemoryBlobs, acme: UUID, audit_count, make_docx
+) -> None:
+    docx = make_docx(*JD.split("\n"))
+    answer = await import_job(recruiter, "C:\\Jobs\\Senior Python Engineer.docx", docx)
+    assert answer.status_code == 201, answer.text
+    job = answer.json()
+    assert (job["title"], job["status"], job["version"]) == ("Senior Python Engineer", "draft", 1)
+    assert job["latest_document"]["filename"] == "Senior Python Engineer.docx"
+    assert job["latest_document"]["status"] == "uploaded"
+    assert job["jd_document_id"] is None  # nothing is applied until the file is read
+    assert len(blobs.blobs) == 1
+    assert await audit_count(acme, "job.imported") == 1
+    versions = (await recruiter.get(f"/api/v1/jobs/{job['id']}/versions")).json()["items"]
+    assert [v["reason"] for v in versions] == ["imported"]
+
+
+async def test_importing_again_with_the_same_key_is_one_job(recruiter: AsyncClient) -> None:
+    data = b"We need a Go developer."
+    first = await import_job(recruiter, "Go developer.txt", data, "import-go-developer")
+    again = await import_job(recruiter, "Go developer.txt", data, "import-go-developer")
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json()["id"] == again.json()["id"]
+    assert len((await recruiter.get("/api/v1/jobs")).json()["items"]) == 1
+
+
+async def test_a_refused_file_creates_no_job(recruiter: AsyncClient, blobs: MemoryBlobs) -> None:
+    refused = await import_job(recruiter, "photo.gif", b"GIF89a" + bytes(64))
+    assert (refused.status_code, refused.json()["code"]) == (422, "unsupported-type")
+    assert refused.json()["errors"][0]["pointer"] == "#/file"
+    empty = await import_job(recruiter, "empty.pdf", b"")
+    assert (empty.status_code, empty.json()["code"]) == (422, "empty")
+    assert (await recruiter.get("/api/v1/jobs")).json()["items"] == []
+    assert blobs.blobs == {}
+
+
+async def test_an_imported_job_fills_itself_in_once_read(
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID, audit_count
+) -> None:
+    imported = (await import_job(recruiter, "job.txt", JD.encode())).json()
+    assert imported["title"] == "job"
+    await process_document(services, acme, UUID(imported["latest_document"]["id"]))
+
+    job = (await recruiter.get(f"/api/v1/jobs/{imported['id']}")).json()
+    assert (job["title"], job["status"], job["version"]) == ("Senior Python Engineer", "draft", 2)
+    assert [(s["name"], s["importance"]) for s in job["skills"]] == [("Python", "required")]
+    assert job["experience_min"] == 5
+    assert job["responsibilities"] == ["Design and build REST APIs"]
+    assert job["description"].startswith("Senior Python Engineer")
+    assert job["jd_document_id"] == imported["latest_document"]["id"]
+    versions = (await recruiter.get(f"/api/v1/jobs/{imported['id']}/versions")).json()["items"]
+    assert [v["reason"] for v in versions] == ["jd-applied", "imported"]
+    assert await audit_count(acme, "job.jd_applied") == 1
+
+
+async def test_a_persons_edit_wins_over_the_file(
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID
+) -> None:
+    imported = (await import_job(recruiter, "job.txt", JD.encode())).json()
+    edited = await recruiter.patch(
+        f"/api/v1/jobs/{imported['id']}", json={"title": "Platform lead"}
+    )
+    assert edited.status_code == 200
+    await process_document(services, acme, UUID(imported["latest_document"]["id"]))
+    job = (await recruiter.get(f"/api/v1/jobs/{imported['id']}")).json()
+    assert (job["title"], job["version"], job["skills"]) == ("Platform lead", 2, [])
+    # The description is read and waits for review, as for any job.
+    assert (await recruiter.get(f"/api/v1/jobs/{imported['id']}/jd")).json()["status"] == "parsed"
+
+
+async def test_a_description_for_an_ordinary_job_still_waits_for_review(
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID
+) -> None:
+    job = await new_job(recruiter)
+    submitted = await recruiter.post(f"/api/v1/jobs/{job['id']}/jd", data={"text": JD})
+    await process_document(services, acme, UUID(submitted.json()["id"]))
+    after = (await recruiter.get(f"/api/v1/jobs/{job['id']}")).json()
+    assert (after["title"], after["version"], after["jd_document_id"]) == ("Engineer", 1, None)
+
+
+async def test_a_job_description_image_is_read_with_ocr(
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID
+) -> None:
+    ocr = services.ai.ocr
+    assert isinstance(ocr, MockOCR)
+    ocr.scripted["jd.ocr"] = JD
+    imported = (await import_job(recruiter, "scan.png", png())).json()
+    await process_document(services, acme, UUID(imported["latest_document"]["id"]))
+    review = (await recruiter.get(f"/api/v1/jobs/{imported['id']}/jd")).json()
+    assert review["status"] == "parsed", review
+    assert "5+ years of Python" in review["text"]
+    job = (await recruiter.get(f"/api/v1/jobs/{imported['id']}")).json()
+    assert job["title"] == "Senior Python Engineer"

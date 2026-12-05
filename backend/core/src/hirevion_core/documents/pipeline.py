@@ -42,6 +42,7 @@ from hirevion_core.documents.scan import Scanner
 from hirevion_core.documents.sections import detect, normalise
 from hirevion_core.documents.text import ExtractedText, extract, needs_ocr
 from hirevion_core.ids import uuid7
+from hirevion_core.jobs import jobs
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Candidate, Document, Job, JobSkill
 from hirevion_core.observability import signals
@@ -216,20 +217,24 @@ def _with_confidence(extracted: ExtractedText, confidence: float) -> ExtractedTe
 async def _read(
     services: DocumentServices, organization_id: UUID, claimed: _Claimed, data: bytes
 ) -> tuple[ExtractedText, float | None]:
-    """The file's text, with OCR for image resumes and resume pages without a text layer."""
+    """The file's text, with OCR for images and for pages without a text layer (resumes and,
+    since C8-23, job descriptions)."""
     kind = sniff(data) or "unknown"
-    if claimed.kind == "resume" and kind in IMAGE_KINDS:
+    purpose = ocr.JD_PURPOSE if claimed.kind == "jd" else ocr.PURPOSE
+    if kind in IMAGE_KINDS:
         await _set(services, organization_id, claimed.id, status="ocr")
-        read = await ocr.read(services.ai, organization_id, data, kind, document_id=claimed.id)
+        read = await ocr.read(
+            services.ai, organization_id, data, kind, document_id=claimed.id, purpose=purpose
+        )
         pages = tuple(read.page_texts[number] for number in sorted(read.page_texts))
         return ExtractedText("\f".join(pages), len(pages), pages), read.confidence
     extracted = await asyncio.to_thread(extract, data, kind)
-    missing = needs_ocr(extracted.page_texts) if claimed.kind == "resume" and kind == "pdf" else []
+    missing = needs_ocr(extracted.page_texts) if kind == "pdf" else []
     if not missing:
         return extracted, None
     await _set(services, organization_id, claimed.id, status="ocr")
     read = await ocr.read(
-        services.ai, organization_id, data, "pdf", missing, document_id=claimed.id
+        services.ai, organization_id, data, "pdf", missing, document_id=claimed.id, purpose=purpose
     )
     pages = tuple(
         read.page_texts.get(number, text)
@@ -307,6 +312,8 @@ async def _process_jd(
         job = await session.get(Job, document.job_id) if document.job_id else None
         if job is not None and job.embedding is None:
             job.embedding = vector
+        # A job made from this file fills itself in (C8-23); any other waits for review.
+        await jobs.fill_imported_job(session, document)
 
 
 # Resumes

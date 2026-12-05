@@ -22,6 +22,7 @@ from hirevion_core.ai.types import AiContext
 from hirevion_core.documents.files import DocumentRejected
 
 PURPOSE = "resume.ocr"
+JD_PURPOSE = "jd.ocr"
 MAX_PIXELS = 25_000_000
 MAX_FRAMES = 50
 # The longest side sent to the OCR service: a phone photo is far sharper than a page needs.
@@ -108,6 +109,7 @@ async def read(
     pages: Sequence[int] | None = None,
     *,
     document_id: UUID,
+    purpose: str = PURPOSE,
 ) -> OcrText:
     """The text of an image file's frames, or of the given (1-based) pages of a PDF."""
     if kind == "pdf":
@@ -124,7 +126,7 @@ async def read(
     for number, image in zip(numbers, images, strict=True):
         context = AiContext(
             organization_id=organization_id,
-            purpose=PURPOSE,
+            purpose=purpose,
             input_refs={"document": str(document_id), "page": str(number)},
         )
         page = await ai.ocr.read_page(context, image, "image/png")
