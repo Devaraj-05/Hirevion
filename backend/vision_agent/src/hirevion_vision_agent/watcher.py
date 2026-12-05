@@ -66,6 +66,19 @@ class Recorder(Protocol):
         self, organization_id: UUID, interview_id: UUID, event_id: UUID, *, duration_ms: int
     ) -> None: ...
 
+    async def third_eye_requests(self, organization_id: UUID, interview_id: UUID) -> list[UUID]: ...
+
+    async def third_eye_snapshot(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        request_id: UUID,
+        *,
+        blob_path: str,
+        size: int,
+        digest: str,
+    ) -> bool: ...
+
 
 class Uploads(Protocol):
     async def put(self, path: BlobPath, data: bytes, content_type: str) -> None: ...
@@ -177,6 +190,36 @@ class ThirdEyeWatcher:
             else:
                 await self._ended(change)
         await self._progress(now)
+        try:
+            await self._answer_requests(pixels)
+        except Exception:
+            # A storage or database hiccup mustn't stop the watch; the request waits for the
+            # next frame until it expires.
+            log.exception("The third eye's requested picture couldn't be taken")
+
+    async def _answer_requests(self, pixels: Pixels) -> None:
+        """The phone pictures the server asked for (a look-away's third, C8-20): this frame,
+        stored once and filed against each request."""
+        asked = await self._recorder.third_eye_requests(self._org, self._interview)
+        if not asked:
+            return
+        data = jpeg(pixels)
+        digest = hashlib.sha256(data).hexdigest()
+        for request_id in asked:
+            name = f"third-eye-request-{request_id.hex[:16]}.jpg"
+            path = interview_blob(self._org, self._interview, "evidence", name)
+            await self._uploads.put(path, data, "image/jpeg")
+            filed = await self._recorder.third_eye_snapshot(
+                self._org,
+                self._interview,
+                request_id,
+                blob_path=str(path),
+                size=len(data),
+                digest=digest,
+            )
+            if not filed:
+                # Answered meanwhile: nothing links this copy, so it mustn't stay in storage.
+                await self._uploads.delete(path)
 
     async def _progress(self, now: datetime) -> None:
         """Each open episode's length so far: up to its latest sighting, not to now (an episode

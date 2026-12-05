@@ -698,6 +698,35 @@ class ProctorEngine:
         may also become more severe)."""
         await self._regrade(organization_id, interview_id, event_id, duration_ms, ended=True)
 
+    async def third_eye_requests(self, organization_id: UUID, interview_id: UUID) -> list[UUID]:
+        """The phone pictures asked for and not yet taken (a look-away's third picture, C8-20):
+        the vision agent takes them from the frame it is looking at."""
+        async with self._db.tenant(organization_id) as session:
+            rows = await evidence.third_eye_requests(session, interview_id, self._clock())
+        return [row.id for row in rows]
+
+    async def third_eye_snapshot(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        request_id: UUID,
+        *,
+        blob_path: str,
+        size: int,
+        digest: str,
+    ) -> bool:
+        """Files the vision agent's picture for a request; False when it was already answered."""
+        async with self._db.tenant(organization_id) as session:
+            return await evidence.answer_third_eye(
+                session,
+                interview_id,
+                request_id,
+                blob_path=blob_path,
+                size=size,
+                digest=digest,
+                now=self._clock(),
+            )
+
     async def detection_progress(
         self, organization_id: UUID, interview_id: UUID, event_id: UUID, *, duration_ms: int
     ) -> None:

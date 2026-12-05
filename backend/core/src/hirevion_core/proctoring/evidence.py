@@ -148,9 +148,20 @@ async def issue_upload(
     return UploadSlot(str(path), url, {"x-ms-blob-type": "BlockBlob"})
 
 
-def capture_for(source: str) -> str | None:
-    """The picture an event's source calls for: `camera`, `screen` or none."""
-    return CAPTURES.get(source)
+# A look-away gets the screen, the webcam and the phone at the same moment (C8-20, owner
+# 2026-12-04): what was on the screen, where the candidate looked, and the desk and the room.
+LOOK_AWAY = "GAZE_DEVIATION"
+LOOK_AWAY_CAPTURES = ("screen", "camera", "third_eye")
+# The phone's picture is the vision agent's to take; the desktop answers the others.
+DESKTOP_CAPTURES = SLOT_KINDS
+
+
+def captures_for(event: str, source: str) -> tuple[str, ...]:
+    """The pictures an event calls for: three for a look-away, else one by its source."""
+    if event == LOOK_AWAY:
+        return LOOK_AWAY_CAPTURES
+    capture = CAPTURES.get(source)
+    return (capture,) if capture else ()
 
 
 def snapshot_wanted(
@@ -161,23 +172,26 @@ def snapshot_wanted(
     severity: str,
     source: str,
     now: datetime,
-) -> str | None:
-    """The picture to ask for when `event` is raised, or None: pictures are on, the event is
-    serious enough, it has something to show, the interview's allowance isn't used up and the
-    same event didn't get one in the last `cooldown_seconds`."""
-    capture = capture_for(source)
-    if capture is None or not settings.get("enabled", True):
-        return None
+    third_eye: bool = True,
+) -> tuple[str, ...]:
+    """The pictures to ask for when `event` is raised, none when: pictures are off, the event
+    isn't serious enough or has nothing to show, the interview's allowance is used up (each
+    picture counts) or the same event got some in the last `cooldown_seconds`. `third_eye`:
+    the interview uses a phone, so a look-away asks for its picture too."""
+    captures = tuple(c for c in captures_for(event, source) if third_eye or c != "third_eye")
+    if not captures or not settings.get("enabled", True):
+        return ()
     floor = str(settings.get("min_severity") or SNAPSHOT_MIN_SEVERITY)
     if RANK.get(severity, 0) < RANK.get(floor, RANK[SNAPSHOT_MIN_SEVERITY]):
-        return None
-    if int(state.get("snapshots", 0)) >= int(settings.get("max", MAX_SNAPSHOTS)):
-        return None
+        return ()
+    left = int(settings.get("max", MAX_SNAPSHOTS)) - int(state.get("snapshots", 0))
+    if left <= 0:
+        return ()
     last = (state.get("snapshot_last") or {}).get(event)
     cooldown = timedelta(seconds=int(settings.get("cooldown_seconds", SNAPSHOT_COOLDOWN_SECONDS)))
     if last is not None and now - datetime.fromisoformat(str(last)) < cooldown:
-        return None
-    return capture
+        return ()
+    return captures[:left]
 
 
 def request_snapshots(
@@ -190,37 +204,42 @@ def request_snapshots(
     many were asked for (0 or 1). The event must already have its id."""
     settings = (proctor.policy.get("evidence") or {}).get("snapshots") or {}
     state = dict(proctor.nudges or {})
-    capture = snapshot_wanted(
+    captures = snapshot_wanted(
         settings,
         state,
         event=event.event,
         severity=event.severity,
         source=event.source,
         now=now,
+        third_eye=str(proctor.policy.get("third_eye") or "off") != "off",
     )
-    if capture is None:
-        return 0
-    session.add(
-        ProctorEvidence(
-            organization_id=proctor.organization_id,
-            proctor_session_id=proctor.id,
-            interview_id=proctor.interview_id,
-            proctor_event_id=event.id,
-            kind="screenshot",
-            origin="server",
-            ref={"capture": capture, "status": "requested", "requested_at": now.isoformat()},
+    for capture in captures:
+        session.add(
+            ProctorEvidence(
+                organization_id=proctor.organization_id,
+                proctor_session_id=proctor.id,
+                interview_id=proctor.interview_id,
+                proctor_event_id=event.id,
+                kind="screenshot",
+                origin="server",
+                ref={"capture": capture, "status": "requested", "requested_at": now.isoformat()},
+            )
         )
-    )
-    state["snapshots"] = int(state.get("snapshots", 0)) + 1
-    state["snapshot_last"] = {**(state.get("snapshot_last") or {}), event.event: now.isoformat()}
-    proctor.nudges = state
-    return 1
+    if captures:
+        state["snapshots"] = int(state.get("snapshots", 0)) + len(captures)
+        state["snapshot_last"] = {
+            **(state.get("snapshot_last") or {}),
+            event.event: now.isoformat(),
+        }
+        proctor.nudges = state
+    return len(captures)
 
 
 async def pending_requests(
     session: AsyncSession, proctor: ProctorSession, now: datetime
 ) -> list[ProctorEvidence]:
-    """The snapshot requests the desktop should still answer (newest two minutes, oldest first)."""
+    """The snapshot requests the desktop should still answer (newest two minutes, oldest first):
+    the screen and the webcam; the phone's are the vision agent's (C8-20)."""
     rows = await session.scalars(
         select(ProctorEvidence)
         .where(
@@ -228,12 +247,64 @@ async def pending_requests(
             ProctorEvidence.origin == "server",
             ProctorEvidence.blob_path.is_(None),
             ProctorEvidence.ref["status"].astext == "requested",
+            ProctorEvidence.ref["capture"].astext.in_(DESKTOP_CAPTURES),
             ProctorEvidence.created_at >= now - SNAPSHOT_TTL,
         )
         .order_by(ProctorEvidence.created_at)
         .limit(MAX_PENDING)
     )
     return list(rows.all())
+
+
+async def third_eye_requests(
+    session: AsyncSession, interview_id: UUID, now: datetime
+) -> list[ProctorEvidence]:
+    """The phone pictures asked for and not yet taken (newest two minutes, oldest first): the
+    vision agent takes them from the frame it is looking at (C8-20)."""
+    rows = await session.scalars(
+        select(ProctorEvidence)
+        .where(
+            ProctorEvidence.interview_id == interview_id,
+            ProctorEvidence.origin == "server",
+            ProctorEvidence.blob_path.is_(None),
+            ProctorEvidence.ref["status"].astext == "requested",
+            ProctorEvidence.ref["capture"].astext == "third_eye",
+            ProctorEvidence.created_at >= now - SNAPSHOT_TTL,
+        )
+        .order_by(ProctorEvidence.created_at)
+        .limit(MAX_PENDING)
+    )
+    return list(rows.all())
+
+
+async def answer_third_eye(
+    session: AsyncSession,
+    interview_id: UUID,
+    request_id: UUID,
+    *,
+    blob_path: str,
+    size: int,
+    digest: str,
+    now: datetime,
+) -> bool:
+    """Files the vision agent's picture against its request; False when the request is gone
+    (answered already, or another interview's)."""
+    row = await session.scalar(
+        select(ProctorEvidence)
+        .where(
+            ProctorEvidence.id == request_id,
+            ProctorEvidence.interview_id == interview_id,
+            ProctorEvidence.origin == "server",
+            ProctorEvidence.blob_path.is_(None),
+            ProctorEvidence.ref["capture"].astext == "third_eye",
+        )
+        .with_for_update()
+    )
+    if row is None:
+        return False
+    row.blob_path, row.content_type, row.bytes, row.sha256 = blob_path, "image/jpeg", size, digest
+    row.ref = {**row.ref, "status": "uploaded", "uploaded_at": now.isoformat()}
+    return True
 
 
 async def _answer_request(

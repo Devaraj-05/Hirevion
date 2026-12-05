@@ -484,6 +484,37 @@ async def test_every_raised_event_asks_the_desktop_for_a_picture_taken_at_the_ti
     assert waiting["ref"]["status"] == "requested" and waiting["ref"]["capture"] == "camera"
 
 
+async def test_a_look_away_gets_the_screen_the_webcam_and_the_phone_at_once(
+    desk: Desk, signed_in: Any, app_db: Database, valkey: Redis
+) -> None:
+    # C8-20 (owner, 2026-12-04): three pictures at the same moment, shown as one event.
+    await desk.events(event(1, "GAZE_DEVIATION", source="camera", duration_ms=12_000))  # a warning
+    requests = (await desk.heartbeat()).json()["snapshot_requests"]
+    # The desktop takes the screen and the webcam; the phone's is the vision agent's.
+    assert sorted(r["kind"] for r in requests) == ["camera", "screen"]
+    engine = ProctorEngine(app_db, valkey)
+    org, interview = desk.seed.organization_id, UUID(desk.interview)
+    [asked] = await engine.third_eye_requests(org, interview)
+    path = f"{org}/interviews/{interview}/evidence/third-eye-request.jpg"
+    filed = await engine.third_eye_snapshot(
+        org, interview, asked, blob_path=path, size=4_000, digest="a" * 64
+    )
+    assert filed is True
+    assert await engine.third_eye_requests(org, interview) == []
+    again = await engine.third_eye_snapshot(
+        org, interview, asked, blob_path=path, size=4_000, digest="a" * 64
+    )
+    assert again is False  # a picture once filed can't be replaced
+
+    browser = await signed_in(desk.seed.organization_id, desk.recruiter)
+    items = (await browser.get(f"/api/v1/proctoring/{desk.interview}/evidence")).json()["items"]
+    shots = [i for i in items if i["kind"] == "screenshot"]
+    assert sorted(i["ref"]["capture"] for i in shots) == ["camera", "screen", "third_eye"]
+    assert len({i["event_id"] for i in shots}) == 1  # one event, three pictures
+    phone = next(i for i in shots if i["ref"]["capture"] == "third_eye")
+    assert phone["url"] and phone["sha256"] == "a" * 64
+
+
 # LiveKit's view.
 
 

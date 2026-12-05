@@ -50,6 +50,10 @@ class Recorder:
         self.detected_calls: list[dict[str, Any]] = []
         self.ended_calls: list[tuple[UUID, int]] = []
         self.progress_calls: list[tuple[UUID, int]] = []
+        # C8-20: the phone pictures asked for, and the ones filed.
+        self.requests: list[UUID] = []
+        self.filed: list[dict[str, Any]] = []
+        self.file_answer = True
 
     async def detected(
         self, organization_id: UUID, interview_id: UUID, **fields: Any
@@ -67,16 +71,28 @@ class Recorder:
     ) -> None:
         self.progress_calls.append((event_id, duration_ms))
 
+    async def third_eye_requests(self, organization_id: UUID, interview_id: UUID) -> list[UUID]:
+        return list(self.requests)
+
+    async def third_eye_snapshot(
+        self, organization_id: UUID, interview_id: UUID, request_id: UUID, **fields: Any
+    ) -> bool:
+        self.filed.append({"request": request_id, **fields})
+        if self.file_answer:
+            self.requests.remove(request_id)
+        return self.file_answer
+
 
 class Uploads:
     def __init__(self) -> None:
         self.put_calls: list[tuple[str, bytes, str]] = []
+        self.deleted: list[str] = []
 
     async def put(self, path: BlobPath, data: bytes, content_type: str) -> None:
         self.put_calls.append((str(path), data, content_type))
 
     async def delete(self, path: BlobPath) -> None:
-        return None
+        self.deleted.append(str(path))
 
 
 def watcher(script: list[list[Detection]], recorder: Recorder | None = None):
@@ -275,3 +291,35 @@ async def test_progress_counts_up_to_the_last_sighting_not_the_clearing_seconds(
     watch = ThirdEyeWatcher(ORG, INTERVIEW, Detector(script), recorder, Uploads(), now=clock)
     await looks(watch, clock, 34)  # into the 5 s it takes to clear
     assert all(lasted <= 12_000 for _, lasted in recorder.progress_calls)
+
+
+async def test_a_look_aways_phone_picture_is_taken_from_the_next_frame() -> None:
+    # C8-20 (owner, 2026-12-04): a look-away gets the screen, the webcam and the phone at once;
+    # the phone's picture is this frame, filed against the server's request.
+    recorder = Recorder()
+    asked = uuid4()
+    recorder.requests.append(asked)
+    watch, _, (_, _, uploads) = watcher([[]], recorder)
+    await watch.frame(FRAME)
+    ((path, data, kind),) = uploads.put_calls
+    assert path.startswith(f"{ORG}/interviews/{INTERVIEW}/evidence/third-eye-request-")
+    assert data[:2] == bytes([0xFF, 0xD8]) and kind == "image/jpeg"
+    (filed,) = recorder.filed
+    assert filed == {
+        "request": asked,
+        "blob_path": path,
+        "size": len(data),
+        "digest": hashlib.sha256(data).hexdigest(),
+    }
+    await watch.frame(FRAME)  # answered: not taken again
+    assert len(uploads.put_calls) == 1
+
+
+async def test_a_phone_picture_no_request_takes_is_deleted_again() -> None:
+    recorder = Recorder()
+    recorder.requests.append(uuid4())
+    recorder.file_answer = False  # answered meanwhile, or another interview's
+    watch, _, (_, _, uploads) = watcher([[]], recorder)
+    await watch.frame(FRAME)
+    ((path, _, _),) = uploads.put_calls
+    assert uploads.deleted == [path]

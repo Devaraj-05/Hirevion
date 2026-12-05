@@ -1,75 +1,92 @@
 """A picture for every proctoring event (C8-18, owner 2026-12-04: "you have not been capturing
 the images when the candidate is looking away from the screen; capture all the proctoring
-events"): which picture, and when to ask for one."""
+events"), and three for a look-away (C8-20: "capture the full screen and the main camera and also
+the third eye at the same time"): which pictures, and when to ask for them."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
-from hirevion_core.proctoring.evidence import capture_for, snapshot_wanted
+from hirevion_core.proctoring.evidence import captures_for, snapshot_wanted
 
 NOW = datetime(2026, 12, 4, 5, 0, tzinfo=UTC)
 
 
 def wanted(
-    event: str = "GAZE_DEVIATION",
+    event: str = "FACE_ABSENT",
     severity: str = "WARNING",
     source: str = "camera",
     *,
     settings: dict[str, Any] | None = None,
     state: dict[str, Any] | None = None,
     now: datetime = NOW,
-) -> str | None:
+    third_eye: bool = True,
+) -> tuple[str, ...]:
     return snapshot_wanted(
-        settings or {}, state or {}, event=event, severity=severity, source=source, now=now
+        settings or {},
+        state or {},
+        event=event,
+        severity=severity,
+        source=source,
+        now=now,
+        third_eye=third_eye,
     )
 
 
 @pytest.mark.parametrize(
-    ("source", "capture"),
+    ("event", "source", "captures"),
     [
-        ("camera", "camera"),
-        ("audio", "camera"),
-        ("native", "screen"),
-        ("screen", "screen"),
-        ("editor", "screen"),
-        ("third_eye", None),
-        ("interview", None),
+        ("FACE_ABSENT", "camera", ("camera",)),
+        ("ADDITIONAL_SPEAKER_DETECTED", "audio", ("camera",)),
+        ("APPLICATION_FOCUS_CHANGE", "native", ("screen",)),
+        ("SCREEN_CAPTURE_STOPPED", "screen", ("screen",)),
+        ("EDITOR_FOCUS_CHANGE", "editor", ("screen",)),
+        ("CANDIDATE_LEFT_VIEW", "third_eye", ()),
+        ("TELEMETRY_GAP", "interview", ()),
+        # A look-away: the screen, the webcam and the phone at the same moment.
+        ("GAZE_DEVIATION", "camera", ("screen", "camera", "third_eye")),
     ],
 )
-def test_the_picture_follows_what_the_event_is_about(source: str, capture: str | None) -> None:
-    assert capture_for(source) == capture
+def test_the_pictures_follow_what_the_event_is_about(
+    event: str, source: str, captures: tuple[str, ...]
+) -> None:
+    assert captures_for(event, source) == captures
 
 
-def test_a_warning_gets_a_picture_and_information_none() -> None:
-    assert wanted() == "camera"
-    assert wanted("APPLICATION_FOCUS_CHANGE", source="native") == "screen"
-    assert wanted("ADDITIONAL_SPEAKER_DETECTED", source="audio") == "camera"
-    assert wanted("PHONE_DETECTED", "CRITICAL") == "camera"
-    assert wanted("VM_DETECTED", "INFO", "native") is None
-    assert wanted("CANDIDATE_LEFT_VIEW", source="third_eye") is None
-    assert wanted("TELEMETRY_GAP", source="interview") is None
+def test_a_warning_gets_its_pictures_and_information_none() -> None:
+    assert wanted() == ("camera",)
+    assert wanted("APPLICATION_FOCUS_CHANGE", source="native") == ("screen",)
+    assert wanted("GAZE_DEVIATION") == ("screen", "camera", "third_eye")
+    assert wanted("PHONE_DETECTED", "CRITICAL") == ("camera",)
+    assert wanted("VM_DETECTED", "INFO", "native") == ()
+    assert wanted("TELEMETRY_GAP", source="interview") == ()
+
+
+def test_the_phone_is_asked_only_when_the_interview_uses_one() -> None:
+    assert wanted("GAZE_DEVIATION", third_eye=False) == ("screen", "camera")
 
 
 def test_the_same_event_waits_30_seconds_but_another_doesnt() -> None:
-    state: dict[str, Any] = {"snapshot_last": {"GAZE_DEVIATION": NOW.isoformat()}}
-    assert wanted(state=state, now=NOW + timedelta(seconds=29)) is None
-    assert wanted(state=state, now=NOW + timedelta(seconds=30)) == "camera"
-    assert wanted("FACE_ABSENT", state=state, now=NOW + timedelta(seconds=5)) == "camera"
+    state: dict[str, Any] = {"snapshot_last": {"FACE_ABSENT": NOW.isoformat()}}
+    assert wanted(state=state, now=NOW + timedelta(seconds=29)) == ()
+    assert wanted(state=state, now=NOW + timedelta(seconds=30)) == ("camera",)
+    assert wanted("MULTIPLE_FACES", state=state, now=NOW + timedelta(seconds=5)) == ("camera",)
 
 
-def test_the_interviews_cap_and_the_policy_are_kept() -> None:
-    assert wanted(state={"snapshots": 120}) is None
-    assert wanted(state={"snapshots": 119}) == "camera"
-    assert wanted(settings={"max": 10}, state={"snapshots": 10}) is None
-    assert wanted(settings={"enabled": False}) is None
-    assert wanted(settings={"min_severity": "CRITICAL"}) is None
-    assert wanted("PHONE_DETECTED", "CRITICAL", settings={"min_severity": "CRITICAL"}) == "camera"
-    assert (
-        wanted(
-            settings={"cooldown_seconds": 0},
-            state={"snapshot_last": {"GAZE_DEVIATION": NOW.isoformat()}},
-        )
-        == "camera"
+def test_the_interviews_cap_counts_each_picture() -> None:
+    assert wanted(state={"snapshots": 120}) == ()
+    assert wanted(state={"snapshots": 119}) == ("camera",)
+    # Two left: the look-away keeps the first two of its three.
+    assert wanted("GAZE_DEVIATION", state={"snapshots": 118}) == ("screen", "camera")
+    assert wanted(settings={"max": 10}, state={"snapshots": 10}) == ()
+
+
+def test_the_policy_is_kept() -> None:
+    assert wanted(settings={"enabled": False}) == ()
+    assert wanted(settings={"min_severity": "CRITICAL"}) == ()
+    assert wanted("PHONE_DETECTED", "CRITICAL", settings={"min_severity": "CRITICAL"}) == (
+        "camera",
     )
+    last = {"snapshot_last": {"FACE_ABSENT": NOW.isoformat()}}
+    assert wanted(settings={"cooldown_seconds": 0}, state=last) == ("camera",)
