@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -17,6 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
+from hirevion_core.models.job import EMBEDDING_DIMENSIONS
 
 DOCUMENT_KINDS = ("jd", "resume", "archive")
 DOCUMENT_STATUSES = (
@@ -75,4 +77,6 @@ class Document(IdMixin, TenantMixin, TimestampMixin, Base):
     pages: Mapped[int | None] = mapped_column(Integer)
     flags: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     extraction: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # A resume's own embedding (C8-23): a job's ranking reads the resume uploaded to it.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     created_by: Mapped[UUID | None]

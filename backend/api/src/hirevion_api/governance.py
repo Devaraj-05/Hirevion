@@ -23,7 +23,11 @@ from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import get_storage
 from hirevion_api.routing import api_router
+from hirevion_core.access.errors import NotFound
+from hirevion_core.access.scope import resource_scope
+from hirevion_core.candidates.candidates import CandidateFilters, candidates_statement
 from hirevion_core.governance import dsr, holds, retention
+from hirevion_core.models import Candidate
 
 router = api_router(tags=["governance"])
 
@@ -130,8 +134,16 @@ async def release_hold(
 async def export_candidate_data(
     candidate_id: UUID, request: Request, principal: AnswersRequests
 ) -> Response:
-    """Everything held about the candidate as one JSON file (a data-access request)."""
+    """Everything held about the candidate as one JSON file (a data-access request), for a
+    candidate the reader's scope reaches (a recruiter limited to their own jobs answers for the
+    candidates who applied to them)."""
     async with own_tenant(request, principal) as session:
+        scope = await resource_scope(session, principal.user_id)
+        reachable = candidates_statement(scope, CandidateFilters()).where(
+            Candidate.id == candidate_id
+        )
+        if await session.scalar(reachable.with_only_columns(Candidate.id)) is None:
+            raise NotFound("candidate-not-found", "No such candidate")
         bundle = await dsr.export_bundle(
             session, principal.actor(request), candidate_id, now=datetime.now(UTC)
         )

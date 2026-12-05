@@ -169,8 +169,8 @@ class UserResponse(BaseModel):
     name: str
     email: str
     status: Literal["invited", "active", "disabled"]
-    access_scope: Literal["organization", "teams"] = Field(
-        description="`teams`: only their teams' work, and their own."
+    access_scope: Literal["organization", "teams", "own"] = Field(
+        description="`teams`: only their teams' work, and their own. `own`: only their own."
     )
     locale: Literal["en-IN", "en-US"]
     roles: list[RoleRef]
@@ -185,13 +185,17 @@ class UserInvite(BaseModel):
     name: Name
     role_ids: list[UUID] = Field(description="At least one.")
     team_ids: list[UUID] = Field(default_factory=list)
-    access_scope: Literal["organization", "teams"] = "organization"
+    access_scope: Literal["organization", "teams", "own"] | None = Field(
+        None,
+        description="None: `own` for a recruiter or hiring manager who isn't an admin, "
+        "otherwise `organization`.",
+    )
     locale: Literal["en-IN", "en-US"] = "en-IN"
 
 
 class UserUpdate(Patch):
     name: Name | None = None
-    access_scope: Literal["organization", "teams"] | None = None
+    access_scope: Literal["organization", "teams", "own"] | None = None
     team_ids: list[UUID] | None = Field(default=None, description="Replaces their teams.")
 
     @field_validator("name", "access_scope", "team_ids")

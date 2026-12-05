@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.access.scope import default_scope
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.passwords import hash_password
@@ -145,6 +146,7 @@ async def seed_identity(
                 password_hash=password_hash,
                 email_verified_at=now,
                 password_changed_at=now,
+                access_scope=default_scope([role]),
             )
             session.add(user)
             await session.flush()

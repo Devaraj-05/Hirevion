@@ -24,6 +24,7 @@ from hirevion_core.access import UNSET, Unset, admin_role_key
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound, Refused
+from hirevion_core.access.scope import default_scope
 from hirevion_core.db.search import like_escape
 from hirevion_core.identity.grants import load_grants
 from hirevion_core.identity.permissions import permissions_for
@@ -69,7 +70,8 @@ class Invitation:
     name: str
     role_ids: Sequence[UUID]
     team_ids: Sequence[UUID] = ()
-    access_scope: str = "organization"
+    access_scope: str | None = None
+    """None: from the roles (`default_scope`)."""
     locale: str = "en-IN"
 
 
@@ -286,7 +288,11 @@ async def create_invitation(
         name=_name(invitation.name),
         locale=invitation.locale,
         status="invited",
-        access_scope=_access_scope(invitation.access_scope),
+        access_scope=(
+            default_scope([role.key for role in roles])
+            if invitation.access_scope is None
+            else _access_scope(invitation.access_scope)
+        ),
     )
     try:
         async with session.begin_nested():

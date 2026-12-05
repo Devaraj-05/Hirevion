@@ -1,13 +1,16 @@
 """The resource scope (ADR-0014): which of an organisation's work a user reaches.
 
-A user is either organisation-wide (the default), or limited to work owned by one of their teams
-or by themselves (`users.access_scope = 'teams'`). Archived teams don't count. Jobs and
-candidates (SP-04) and interviews (SP-07) filter their queries with `scope_clause`; their own
-assignment rules (a hiring manager's jobs, an interviewer's interviews) narrow it further.
+A user is either organisation-wide (the default), limited to work owned by one of their teams
+or by themselves (`users.access_scope = 'teams'`), or limited to their own work alone (`'own'`,
+C8-23: a recruiter sees only their own jobs). Archived teams don't count. Jobs and candidates
+(SP-04) and interviews (SP-07) filter their queries with `scope_clause`; their own assignment
+rules (a hiring manager's jobs, an interviewer's interviews) narrow it further. An interview
+belongs to its job: whoever reaches the job reaches its interviews.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -16,7 +19,21 @@ from sqlalchemy import ColumnElement, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from hirevion_core.models import Job, Team, TeamMember, User
+from hirevion_core.models import Interview, Job, Team, TeamMember, User
+
+# Who works only on their own jobs unless the inviter says otherwise (the owner, 2026-12-05:
+# "a recruiter sees only their own jobs"; recruiters may be agency recruiters or hiring managers).
+OWN_WORK_ROLES = frozenset({"recruiter", "hiring_manager"})
+WHOLE_ORGANIZATION_ROLES = frozenset({"org_admin", "super_admin"})
+
+
+def default_scope(role_keys: Sequence[str | None]) -> str:
+    """`own` for a recruiter or a hiring manager who isn't also an admin; otherwise the whole
+    organisation (an interviewer sees only the interviews they review anyway)."""
+    keys = {key for key in role_keys if key}
+    if keys & OWN_WORK_ROLES and not keys & WHOLE_ORGANIZATION_ROLES:
+        return "own"
+    return "organization"
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +45,8 @@ class ResourceScope:
 
 async def resource_scope(session: AsyncSession, user_id: UUID) -> ResourceScope:
     access_scope = await session.scalar(select(User.access_scope).where(User.id == user_id))
+    if access_scope == "own":
+        return ResourceScope(user_id, organization_wide=False, team_ids=frozenset())
     if access_scope != "teams":
         return ResourceScope(user_id, organization_wide=True, team_ids=frozenset())
     team_ids = await session.scalars(
@@ -67,3 +86,12 @@ def job_scope_clause(scope: ResourceScope) -> ColumnElement[bool]:
         owner_column=Job.recruiter_id,
         assigned_column=Job.hiring_manager_id,
     )
+
+
+def interview_scope_clause(scope: ResourceScope) -> ColumnElement[bool]:
+    """The interviews `scope` reaches: those of the jobs it reaches, and those it owns through
+    the interview's own team and recruiter (copied from the job when it was scheduled)."""
+    if scope.organization_wide:
+        return true()
+    own = scope_clause(scope, team_column=Interview.team_id, owner_column=Interview.recruiter_id)
+    return own | Interview.job_id.in_(select(Job.id).where(job_scope_clause(scope)))

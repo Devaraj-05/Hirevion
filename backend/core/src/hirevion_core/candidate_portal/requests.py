@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
-from hirevion_core.access.scope import ResourceScope, scope_clause
+from hirevion_core.access.scope import ResourceScope, interview_scope_clause
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.branding import brand
 from hirevion_core.candidates.candidates import CandidateFilters, candidates_statement
@@ -262,9 +262,7 @@ def recruiter_statement(scope: ResourceScope, filters: RequestFilters) -> Select
     interview follows the interview's own scope (its job's team and recruiter); the others
     follow the candidate's."""
     reachable = candidates_statement(scope, CandidateFilters()).with_only_columns(Candidate.id)
-    in_scope = select(Interview.id).where(
-        scope_clause(scope, team_column=Interview.team_id, owner_column=Interview.recruiter_id)
-    )
+    in_scope = select(Interview.id).where(interview_scope_clause(scope))
     statement = select(CandidateRequest).where(
         or_(
             and_(

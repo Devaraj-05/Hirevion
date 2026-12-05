@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
-from hirevion_core.access.scope import ResourceScope, job_scope_clause, scope_clause
+from hirevion_core.access.scope import ResourceScope, interview_scope_clause, job_scope_clause
 from hirevion_core.db.search import like_escape
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import invitations
@@ -549,9 +549,7 @@ def interviews_statement(
 ) -> Select[Interview]:
     """The interviews `scope` reaches that match `filters`; with `reviewer_only`, just those
     that user reviews (the interviewer role). The caller orders and pages it."""
-    statement = select(Interview).where(
-        scope_clause(scope, team_column=Interview.team_id, owner_column=Interview.recruiter_id)
-    )
+    statement = select(Interview).where(interview_scope_clause(scope))
     if reviewer_only is not None:
         statement = statement.where(
             exists(

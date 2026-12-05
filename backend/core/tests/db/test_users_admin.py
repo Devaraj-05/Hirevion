@@ -157,6 +157,29 @@ async def test_an_invitation_creates_an_invited_user_and_emails_the_link(
     assert isinstance(await auth.login(address, "a long enough first password", **WHERE), LoginOk)
 
 
+async def test_recruiters_and_hiring_managers_see_only_their_own_work_unless_told(
+    app_db: Database, admin_engine: AsyncEngine, acme: Actor
+) -> None:
+    """The owner (2026-12-05): a recruiter sees only their own jobs, the admin everyone's. An
+    invitation that doesn't say gives a recruiter or a hiring manager `own`; the inviter can
+    still choose."""
+    recruiter = await role_id(admin_engine, acme.organization_id, "recruiter")
+    manager = await role_id(admin_engine, acme.organization_id, "hiring_manager")
+    admin = await role_id(admin_engine, acme.organization_id, "org_admin")
+    interviewer = await role_id(admin_engine, acme.organization_id, "interviewer")
+
+    assert (await invite(app_db, acme, email(), [recruiter])).user.access_scope == "own"
+    assert (await invite(app_db, acme, email(), [manager])).user.access_scope == "own"
+    both = await invite(app_db, acme, email(), [recruiter, admin])
+    assert both.user.access_scope == "organization"
+    # An interviewer sees only the interviews they review, whatever the scope.
+    assert (await invite(app_db, acme, email(), [interviewer])).user.access_scope == (
+        "organization"
+    )
+    chosen = await invite(app_db, acme, email(), [recruiter], access_scope="organization")
+    assert chosen.user.access_scope == "organization"
+
+
 async def test_a_resend_replaces_the_earlier_link(
     app_db: Database, admin_engine: AsyncEngine, acme: Actor, auth: AuthService
 ) -> None:
