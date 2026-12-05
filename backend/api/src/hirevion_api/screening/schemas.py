@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from hirevion_api.candidates.schemas import Stage
+from hirevion_api.interviews.assigned_schemas import InterviewStatus
 from hirevion_core.screening.runner import RANK_COUNT_MAX
 
 Action = Literal[
@@ -64,6 +65,8 @@ class ScreeningSummary(BaseModel):
     """Applications with a screening result."""
     waiting: int
     """Applications parsed but not screened yet."""
+    unranked: int
+    """Read resumes not ranked yet: what "rank N" takes from (C8-25)."""
     stages: dict[str, int]
 
 
@@ -90,6 +93,8 @@ class RankedApplication(BaseModel):
     recruiter_id: UUID | None
     hiring_manager_id: UUID | None
     screened_at: datetime | None
+    interview_status: InterviewStatus | None = None
+    """The candidate's latest interview for this job; null when none (C8-25)."""
 
 
 class ScreeningResultResponse(BaseModel):

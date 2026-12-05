@@ -276,6 +276,8 @@ async def test_a_number_of_resumes_is_ranked_oldest_first(
             )
         ).all()
 
+    before = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-summary")).json()
+    assert before["unranked"] == 2
     first = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json={"count": 1})
     assert (first.status_code, first.json()["queued"]) == (202, 1)
     assert await queued_for_screening(app_db, acme) == [str(oldest)]
@@ -287,6 +289,7 @@ async def test_a_number_of_resumes_is_ranked_oldest_first(
     )
     summary = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-summary")).json()
     assert (summary["applications"], summary["screened"], summary["waiting"]) == (2, 1, 1)
+    assert summary["unranked"] == 1
 
     # Asking for more than are left ranks what's left; the ranked one isn't screened again.
     rest = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json={"count": 50})
@@ -394,6 +397,35 @@ async def test_the_job_list_says_where_each_job_stands(
             {"id": second},
         )
     assert await counts() == (2, 2, 2, 1, 1)
+
+
+async def test_each_ranked_resume_says_where_its_interview_stands(
+    recruiter: AsyncClient,
+    app_db: Database,
+    acme: UUID,
+    admin_engine: AsyncEngine,
+    make_hiring,
+) -> None:
+    """C8-25: the Ranking tab shows each candidate's latest interview, or none."""
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    await screen(recruiter, app_db, acme, job_id)
+    template_id = (await make_hiring(acme)).template_id
+    async with app_db.tenant(acme) as session:
+        first, second = (
+            await session.scalars(
+                select(Application.id)
+                .where(Application.job_id == UUID(job_id))
+                .order_by(Application.created_at)
+            )
+        ).all()
+    await add_interview(admin_engine, acme, first, template_id, "cancelled")
+    await add_interview(admin_engine, acme, first, template_id, "invited")
+
+    async def statuses() -> dict[str, str | None]:
+        items = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-results")).json()["items"]
+        return {item["application_id"]: item["interview_status"] for item in items}
+
+    assert await statuses() == {str(first): "invited", str(second): None}
 
 
 async def test_a_job_says_its_description_is_being_read(

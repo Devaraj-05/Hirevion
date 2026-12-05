@@ -47,6 +47,7 @@ from hirevion_core.models import (
     Application,
     ApplicationHistory,
     Candidate,
+    Interview,
     Job,
     ScreeningResult,
 )
@@ -237,15 +238,21 @@ async def screening_summary(
                 .group_by(Application.stage)
             )
         }
-        screened = await session.scalar(
-            select(func.count())
-            .select_from(Application)
-            .where(Application.job_id == job_id, Application.screening_result_id.is_not(None))
-        )
+        screened, unranked = (
+            await session.execute(
+                select(
+                    func.count().filter(Application.screening_result_id.is_not(None)),
+                    func.count().filter(
+                        Application.stage == "parsed", Application.screening_result_id.is_(None)
+                    ),
+                ).where(Application.job_id == job_id)
+            )
+        ).one()
         return ScreeningSummary(
             applications=sum(stages.values()),
             screened=int(screened or 0),
             waiting=stages.get("parsed", 0) + stages.get("uploaded", 0),
+            unranked=int(unranked or 0),
             stages=stages,
         )
 
@@ -289,13 +296,25 @@ async def screening_results(
                 )
             ).all()
         }
+        # Each candidate's latest interview for the job (C8-25).
+        interviews = {
+            application_id: status
+            for application_id, status in await session.execute(
+                select(Interview.application_id, Interview.status)
+                .where(Interview.application_id.in_([row.id for row in rows]))
+                .distinct(Interview.application_id)
+                .order_by(
+                    Interview.application_id, Interview.created_at.desc(), Interview.id.desc()
+                )
+            )
+        }
         return Page(
             items=[
                 _ranked(
                     row,
                     results.get(row.screening_result_id) if row.screening_result_id else None,
                     people[row.candidate_id],
-                )
+                ).model_copy(update={"interview_status": interviews.get(row.id)})
                 for row in rows
             ],
             next_cursor=next_cursor,

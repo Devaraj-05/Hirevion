@@ -1,15 +1,13 @@
 import type { components } from "@hirevion/api-client";
 import { apiClient } from "@/data/api";
 
-/** Screening (PRD §15–18): configuration, results, actions and export. */
+/** Screening (PRD §15–18): ranking a job's resumes and reading the results. */
 
 type Schemas = components["schemas"];
 export type ScreeningSummary = Schemas["ScreeningSummary"];
 export type RankedApplication = Schemas["RankedApplication"];
 export type ApplicationScreening = Schemas["ApplicationScreening"];
 export type ScreeningResult = Schemas["ScreeningResultResponse"];
-export type Action = Schemas["ActionRequest"]["action"];
-export type ApplicationState = Schemas["ApplicationState"];
 
 export interface Page<T> {
   items: T[];
@@ -23,10 +21,12 @@ function required<T>(data: T | undefined): T {
 
 const job = (id: string) => ({ path: { job_id: id } });
 
-export async function screenJob(jobId: string, applicationIds?: string[]): Promise<number> {
+/** Ranks `count` of the job's read resumes not ranked yet, oldest first; answers how many it
+ * queued (C8-25: "Rank N of M"). */
+export async function rankResumes(jobId: string, count: number): Promise<number> {
   const { data } = await apiClient().POST("/api/v1/jobs/{job_id}/screen", {
     params: job(jobId),
-    body: applicationIds ? { application_ids: applicationIds } : {},
+    body: { count },
   });
   return required(data).queued;
 }
@@ -65,32 +65,4 @@ export async function getApplicationScreening(
       })
     ).data,
   );
-}
-
-export async function actOnApplications(
-  jobId: string,
-  body: {
-    application_ids: string[];
-    action: Action;
-    reason?: string | null;
-    user_id?: string | null;
-  },
-): Promise<ApplicationState[]> {
-  return required(
-    (
-      await apiClient().POST("/api/v1/jobs/{job_id}/applications/actions", {
-        params: job(jobId),
-        body,
-      })
-    ).data,
-  ).applications;
-}
-
-/** The ranking as a file (needs a recent password: wrap the call in `useStepUp`). */
-export async function exportRanking(jobId: string, format: "csv" | "xlsx"): Promise<Blob> {
-  const { data } = await apiClient().GET("/api/v1/jobs/{job_id}/screening-results/export", {
-    params: { path: { job_id: jobId }, query: { format } },
-    parseAs: "blob",
-  });
-  return required(data as Blob | undefined);
 }

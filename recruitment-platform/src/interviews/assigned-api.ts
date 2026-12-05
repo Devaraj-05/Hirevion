@@ -1,7 +1,7 @@
 import type { components } from "@hirevion/api-client";
 import type { BadgeTone } from "@hirevion/ui";
 import { apiClient } from "@/data/api";
-import type { Page } from "./api";
+import type { CursorPage } from "@/data/use-cursor-page";
 
 /** Interviews (PRD §24, §25): assignment, the list and detail, invitations and changes. */
 
@@ -52,7 +52,7 @@ export async function listInterviews(
     limit?: number;
     cursor?: string | null | undefined;
   } = {},
-): Promise<Page<InterviewSummary>> {
+): Promise<CursorPage<InterviewSummary>> {
   const cleaned = Object.fromEntries(
     Object.entries(query).filter(
       ([, value]) => value !== undefined && value !== null && value !== "",
@@ -81,9 +81,12 @@ export async function getQuestionPlan(id: string): Promise<QuestionPlan> {
 
 export interface AssignInput {
   application_ids: string[];
-  template_id: string | null;
+  /** Absent: the job's template, else the organisation's standard one (C8-25). */
+  template_id?: string | null;
   starts_at: string;
   expires_at: string;
+  /** The interview's length, 15 to 90 minutes (C8-25); absent: the template's. */
+  duration_minutes?: number;
   reviewer_ids?: string[];
   invite: boolean;
   /** The coding question as the recruiter set it (C8-11); null: the template's. */

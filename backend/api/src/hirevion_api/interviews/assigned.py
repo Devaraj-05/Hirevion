@@ -71,6 +71,7 @@ def _assignment(body: AssignBody, application_ids: list[UUID]) -> Assignment:
         timezone=body.timezone,
         reviewer_ids=body.reviewer_ids,
         invite=body.invite,
+        duration_minutes=body.duration_minutes,
         coding=CodingChoice(
             enabled=body.coding.enabled,
             languages=tuple(body.coding.languages),

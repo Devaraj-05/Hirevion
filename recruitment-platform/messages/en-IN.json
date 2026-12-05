@@ -192,9 +192,6 @@
     "jobs": "Jobs",
     "jobsDetail": "Job",
     "interviews": "Interviews",
-    "interviewTemplates": "Interview templates",
-    "interviewTemplatesNew": "New interview template",
-    "interviewTemplatesDetail": "Interview template",
     "adminUsers": "Users",
     "platform": "Platform",
     "platformOrganizations": "Organisations",
@@ -347,8 +344,7 @@
     "interviews": {
       "upcoming": "Upcoming",
       "live": "Live",
-      "completed": "Completed",
-      "templates": "Templates"
+      "completed": "Completed"
     }
   },
   "placeholder": {
@@ -1598,48 +1594,45 @@
       "location": "Location and work model"
     },
     "ranking": {
-      "screen": "Screen candidates",
-      "screenAgain": "Screen again",
-      "queued": "{count, plural, one {# candidate is} other {# candidates are}} being screened.",
-      "progress": "{screened} of {total} screened",
-      "waiting": "{count, plural, one {# candidate hasn't} other {# candidates haven't}} been screened yet.",
-      "empty": "No screened candidates yet. Upload resumes, then screen them.",
+      "figures": {
+        "label": "Ranking at a glance",
+        "resumes": "Resumes",
+        "ranked": "Ranked",
+        "unranked": "Unranked"
+      },
+      "rankLead": "Rank",
+      "count": "Resumes to rank",
+      "rankOf": "of {count, plural, one {# resume} other {# resumes}}",
+      "rank": "Rank",
+      "hint": "The oldest first. Each resume is read against this job only.",
+      "countInvalid": "Enter a whole number from 1 to {max}.",
+      "running": "Ranking {done} of {total}…",
+      "progressLabel": "Ranking progress",
+      "finished": "{count, plural, one {# resume ranked.} other {# resumes ranked.}}",
+      "nothingQueued": "There was nothing left to rank.",
+      "allRanked": "Every read resume is ranked.",
+      "noResumes": "No resumes yet. Upload them on the Resumes tab to rank them.",
+      "waitingToRank": "{count, plural, one {# resume isn't} other {# resumes aren't}} ranked yet.",
+      "reading": "{count, plural, one {# resume is} other {# resumes are}} still being read.",
       "caption": "Ranked candidates for this job",
       "select": "Select {name}",
       "selectAll": "Select all on this page",
-      "rank": "Rank",
       "candidate": "Candidate",
       "score": "Match",
       "skills": "Required skills",
-      "experience": "Experience",
-      "stage": "Stage",
-      "flags": "Flags",
-      "selected": "{count, plural, one {# selected} other {# selected}}",
-      "export": "Export",
-      "exportCsv": "Download CSV",
-      "exportXlsx": "Download Excel",
+      "skillsOf": "{matched} of {total}",
+      "missing": "Missing {skills}",
+      "interview": "Interview",
+      "notScheduled": "Not scheduled",
+      "selected": "{count, plural, other {# selected}}",
+      "clear": "Clear",
+      "schedule": "Schedule interviews",
+      "scheduleOne": "Schedule interview",
       "knockout": "Flagged",
-      "semantic": "Similarity {value}",
-      "createInterview": "Create interview",
-      "blindNote": "Screened blind: the AI did not see names or personal details.",
-      "notBlind": "Names and personal details were shown to the AI for some of these results.",
       "notBlindBadge": "Names shown",
-      "openHint": "Explain the ranking"
-    },
-    "actions": {
-      "shortlist": "Shortlist",
-      "reject": "Reject",
-      "hold": "Hold",
-      "review": "Mark for review",
-      "assign_recruiter": "Assign recruiter",
-      "assign_hiring_manager": "Assign hiring manager",
-      "done": "{count, plural, one {# candidate} other {# candidates}} updated.",
-      "reasonTitle": "Give a reason",
-      "reasonHint": "Rejections and decisions against the ranking need a reason; it's kept in the history.",
-      "reason": "Reason",
-      "confirm": "Confirm",
-      "cancel": "Cancel",
-      "createInterview": "Interviews are created once interview scheduling arrives (SP-07)."
+      "openHint": "Explain the ranking",
+      "emptyTitle": "No ranked resumes yet",
+      "empty": "Rank resumes above; the best match comes first."
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",
@@ -1677,11 +1670,6 @@
         "interview_completed": "Interview completed",
         "screening_failed": "Screening could not be completed"
       }
-    },
-    "assign": {
-      "person": "Person",
-      "nobody": "Nobody (clear the assignment)",
-      "confirm": "Assign"
     }
   },
   "questions": {
@@ -1924,166 +1912,6 @@
         "THIRD_EYE_VIEW_CHANGED": "Side camera moved"
       }
     },
-    "settings": {
-      "duration": "Duration in minutes",
-      "questionCount": "Number of questions",
-      "difficulty": "Difficulty mix (%)",
-      "totalNow": "Total: {total} of 100",
-      "questionTypes": "Question types",
-      "context": "What the interview uses",
-      "useResume": "Ask about the candidate's resume",
-      "useJd": "Use the job description",
-      "adaptive": "Adaptive follow-up questions",
-      "coding": "Coding",
-      "codingEnabled": "Include a coding exercise",
-      "codingLanguages": "Languages",
-      "codingMinutes": "Minutes for coding",
-      "proctoring": "Proctoring",
-      "levels": {
-        "off": "Off",
-        "basic": "Basic",
-        "standard": "Standard",
-        "strict": "Strict"
-      },
-      "levelHints": {
-        "off": "No proctoring checks.",
-        "basic": "Face and window focus.",
-        "standard": "Adds gaze, phone, app and display checks.",
-        "strict": "Every check, including audio and the third eye."
-      },
-      "presetNone": "No proctoring checks.",
-      "presetChecks": "Checks: {checks}.",
-      "checks": {
-        "face": "face",
-        "focus": "window focus",
-        "gaze": "gaze",
-        "phone": "phone",
-        "processes": "apps",
-        "displays": "displays",
-        "audio": "audio",
-        "third_eye": "third eye"
-      },
-      "thirdEye": "Third eye (phone camera)",
-      "thirdEyeModes": {
-        "off": "Off",
-        "optional": "Optional",
-        "required": "Required"
-      },
-      "recording": "Recording",
-      "tracks": {
-        "screen": "Screen",
-        "camera": "Camera",
-        "audio": "Audio"
-      },
-      "rubric": "Evaluation rubric (%)",
-      "rubricHint": "How much each dimension counts in the evaluation. The weights must add up to 100.",
-      "dimensions": {
-        "relevance": "Relevance",
-        "correctness": "Correctness",
-        "completeness": "Completeness",
-        "technical_depth": "Technical depth",
-        "reasoning": "Reasoning",
-        "clarity": "Clarity",
-        "communication": "Communication",
-        "evidence": "Evidence"
-      },
-      "problems": {
-        "duration": "Use 15 to 180 minutes.",
-        "count": "Use 1 to 50 questions.",
-        "difficulty": "The difficulty mix must add up to 100 (now {total}).",
-        "types": "Choose at least one question type.",
-        "coding": "Choose a language and 5 to 90 minutes.",
-        "rubric": "The rubric must add up to 100 (now {total}).",
-        "difficultyRange": "Each share is a whole number from 0 to 100.",
-        "rubricRange": "Each weight is a whole number from 0 to 100.",
-        "codingTime": "The coding time can't be longer than the interview."
-      }
-    },
-    "templates": {
-      "name": "Name",
-      "nameRequired": "Enter a name.",
-      "description": "Description (optional)",
-      "skills": "Skills and weights (%)",
-      "skillName": "Skill {number}",
-      "skillPlaceholder": "For example, Python",
-      "skillWeight": "Weight of skill {number}",
-      "removeSkill": "Remove skill {number}",
-      "addSkill": "Add skill",
-      "skillTotal": "Total: {total} of 100",
-      "skillsWrong": "Name every skill and make the weights add up to 100 (now {total}).",
-      "tooManyPinned": "Pin at most {count} questions, the number this template asks.",
-      "pinned": "Pinned questions",
-      "pinnedHint": "Approved library questions that every interview from this template asks. Each stays at the version you pinned.",
-      "nonePinned": "No pinned questions: interviews choose from the library and write their own.",
-      "loadingQuestion": "Loading…",
-      "pinnedVersion": "Version {version}",
-      "newerVersion": "version {version} is newer",
-      "unpin": "Unpin",
-      "findQuestion": "Find an approved question",
-      "findPlaceholder": "Search the library",
-      "results": "Matching questions",
-      "pin": "Pin",
-      "saveVersion": "Save as version {version}",
-      "create": "Create template",
-      "created": "Template created.",
-      "savedVersion": "Saved as version {version}.",
-      "versionHint": "Earlier versions stay as they were for the interviews that use them.",
-      "archived": "Template archived.",
-      "restored": "Template restored.",
-      "notFound": "This template doesn't exist, or you can't see it.",
-      "loadFailed": "This template couldn't be loaded.",
-      "back": "All templates",
-      "statuses": {
-        "active": "Active",
-        "archived": "Archived"
-      },
-      "version": "Version {version}",
-      "restore": "Restore",
-      "archive": "Archive",
-      "archivedNote": "Archived templates can't be edited or used for new interviews.",
-      "tabs": {
-        "settings": "Settings",
-        "matrix": "Skill matrix",
-        "versions": "Versions"
-      },
-      "versionLine": "Version {version} · {date}",
-      "versionSummary": "{minutes} minutes · {count} questions · {proctoring} proctoring · Third eye: {thirdEye}",
-      "length": "Length",
-      "lengthValue": "{minutes} min · {count} questions",
-      "withCoding": "Coding",
-      "versionColumn": "Version",
-      "updated": "Updated",
-      "search": "Search templates",
-      "statusFilter": "Status",
-      "new": "New template",
-      "caption": "Interview templates",
-      "noMatchTitle": "No templates match",
-      "noMatchHint": "Try other words, or show the active templates.",
-      "emptyTitle": "No templates yet",
-      "emptyHint": "Create a template to set how interviews run.",
-      "questionUnavailable": "This question can't be shown.",
-      "pinNamed": "Pin: {text}",
-      "unpinNamed": "Unpin: {text}"
-    },
-    "matrix": {
-      "title": "Skill matrix",
-      "intro": "How the questions split across skills and difficulties, against the approved library questions available for each.",
-      "skill": "Skill",
-      "weight": "Weight",
-      "questions": "Questions",
-      "library": "Library",
-      "ofAvailable": "{needed} ({available} in library)",
-      "percent": "{weight}%",
-      "short": "{count} short",
-      "covered": "Covered",
-      "empty": "Add skills to see the matrix."
-    },
-    "defaults": {
-      "title": "Interview defaults",
-      "intro": "New templates start from these settings. Existing templates keep their own.",
-      "save": "Save defaults",
-      "saved": "Interview defaults saved."
-    },
     "assigned": {
       "candidate": "Candidate",
       "job": "Job",
@@ -2216,63 +2044,6 @@
         "integrity": "Integrity",
         "transcript": "Transcript",
         "details": "Details"
-      }
-    },
-    "assign": {
-      "title": "{count, plural, one {Create an interview} other {Create # interviews}}",
-      "description": "Each candidate gets the same template and window, and an email invitation.",
-      "template": "Template",
-      "jobTemplate": "The job's own interview template",
-      "templateOption": "{name} ({minutes} min)",
-      "startsAt": "Window opens",
-      "expiresAt": "Window closes",
-      "invite": "Send the invitations now",
-      "submitInvite": "Create and invite",
-      "submitSchedule": "Create",
-      "cancel": "Cancel",
-      "close": "Close",
-      "created": "{count, plural, one {Interview created} other {# interviews created}}",
-      "skippedTitle": "{count, plural, one {One candidate was left out:} other {# candidates were left out:}}",
-      "skippedLine": "{name}: {reason}",
-      "someone": "A candidate",
-      "skipped": {
-        "no-email": "has no email address to invite",
-        "already-assigned": "already has an interview for this job",
-        "stage": "isn't at a stage that can be interviewed",
-        "job-not-open": "applied to a job that isn't open",
-        "no-template": "applied to a job with no interview template",
-        "template-unavailable": "the template is archived",
-        "application-not-found": "isn't a candidate you can reach",
-        "other": "couldn't be given an interview",
-        "invalid-window": "the window's times aren't valid",
-        "window-past": "the window has already closed",
-        "window-too-short": "the window is shorter than the interview",
-        "window-too-long": "the window is longer than allowed",
-        "coding-too-long": "the coding question leaves too little time for the rest"
-      },
-      "coding": {
-        "label": "Coding question",
-        "asTemplate": "As each job's template says",
-        "templateOn": "As the template says: yes ({languages}, {minutes} min)",
-        "templateOff": "As the template says: none",
-        "on": "Ask a coding question",
-        "off": "No coding question",
-        "languagesLabel": "Languages the candidate may answer in",
-        "languages": {
-          "python": "Python",
-          "javascript": "JavaScript",
-          "typescript": "TypeScript",
-          "sql": "SQL"
-        },
-        "minutes": "Minutes",
-        "level": "Level",
-        "levels": {
-          "easy": "Easy",
-          "medium": "Medium",
-          "hard": "Hard"
-        },
-        "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
-        "minutesInvalid": "Choose 5 to 45 whole minutes."
       }
     },
     "evaluation": {
@@ -2688,6 +2459,62 @@
       "integrityHidden": "Proctoring isn't shown to you.",
       "times": "×{count}",
       "first": "first at {minutes} min {seconds} s"
+    },
+    "schedule": {
+      "title": "{count, plural, one {Schedule an interview} other {Schedule # interviews}}",
+      "description": "Everyone chosen gets the same window and length.",
+      "startsAt": "Window opens",
+      "expiresAt": "Window closes",
+      "windowMissing": "Choose when the window opens and closes.",
+      "windowOrder": "The window must close after it opens.",
+      "windowShort": "Leave at least {minutes} minutes between the times.",
+      "length": "Length",
+      "lengthOption": "{minutes} minutes",
+      "invite": "Send the invitations now",
+      "inviteHint": "Each candidate gets an email with the link and how to sign in.",
+      "laterHint": "The interviews are scheduled; you send the invitations later.",
+      "submitInvite": "Schedule and invite",
+      "submitSchedule": "Schedule",
+      "cancel": "Cancel",
+      "done": "Done",
+      "scheduled": "{count, plural, =0 {No interviews scheduled} one {# interview scheduled} other {# interviews scheduled}}",
+      "invited": "{count, plural, =0 {No invitations sent} one {# invitation sent} other {# invitations sent}}",
+      "skippedTitle": "{count, plural, one {One candidate was left out:} other {# candidates were left out:}}",
+      "skippedLine": "{name}: {reason}",
+      "someone": "A candidate",
+      "skipped": {
+        "no-email": "has no email address to invite",
+        "already-assigned": "already has an interview for this job",
+        "stage": "isn't at a stage that can be interviewed",
+        "job-not-open": "applied to a job that isn't open",
+        "template-unavailable": "the template is archived",
+        "application-not-found": "isn't a candidate you can reach",
+        "other": "couldn't be given an interview",
+        "invalid-window": "the window's times aren't valid",
+        "window-past": "the window has already closed",
+        "window-too-short": "the window is shorter than the interview",
+        "window-too-long": "the window is longer than allowed",
+        "coding-too-long": "the coding question leaves too little time for the rest"
+      },
+      "coding": {
+        "include": "Include a coding question",
+        "languagesLabel": "Languages the candidate may answer in",
+        "languages": {
+          "python": "Python",
+          "javascript": "JavaScript",
+          "typescript": "TypeScript",
+          "sql": "SQL"
+        },
+        "minutes": "Coding minutes",
+        "level": "Level",
+        "levels": {
+          "easy": "Easy",
+          "medium": "Medium",
+          "hard": "Hard"
+        },
+        "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
+        "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview."
+      }
     }
   },
   "reports": {

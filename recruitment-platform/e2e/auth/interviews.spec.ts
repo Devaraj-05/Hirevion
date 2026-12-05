@@ -3,8 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { createJob, RECRUITER, seedPassword, signedIn } from "./support";
 
-// Interviews against the real API (SP-07a): shortlist a screened candidate, create their
-// interview from the ranking, and find the invitation, with all eight PRD §25 contents, in Mailpit.
+// Interviews against the real API (SP-07a, C8-25): rank a candidate, schedule their interview
+// from the Ranking tab with the organisation's standard interview, and find the invitation, with
+// all eight PRD §25 contents, in Mailpit.
 
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 // The mock AI's scripted parse (e2e/auth/ai-scripts.json) reads this resume as Meera Iyer.
@@ -46,23 +47,13 @@ async function invitationText(to: string, job: string): Promise<string> {
   throw new Error(`no invitation reached ${to}`);
 }
 
-test("a recruiter invites a shortlisted candidate to an interview", async ({ page }) => {
+test("a recruiter schedules a ranked candidate's interview", async ({ page }) => {
   test.setTimeout(180_000);
   const suffix = randomUUID().slice(0, 6);
   const job = `E2E Platform Engineer ${suffix}`;
   await signedIn(page, RECRUITER, seedPassword());
 
-  // A template for the interview.
-  const template = `E2E interview ${suffix}`;
-  await page.goto("/interviews/templates/new");
-  await page.getByLabel("Name").fill(template);
-  await page.getByLabel("Skill 1", { exact: true }).fill("Python");
-  await page.getByRole("button", { name: "Create template" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: template })).toBeVisible({
-    timeout: 15_000,
-  });
-
-  // A job with one screened, shortlisted candidate.
+  // A job with one ranked candidate.
   await createJob(page, {
     title: job,
     description: "Builds the platform's data services.",
@@ -78,24 +69,22 @@ test("a recruiter invites a shortlisted candidate to an interview", async ({ pag
     buffer: Buffer.from(RESUME),
   });
   await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
+  // Schedule the interview from the ranking: 45 minutes, no coding, invitations now.
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
-  await page.getByRole("button", { name: "Screen candidates" }).click();
-  await expect(page.getByText("1 of 1 screened")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Rank", exact: true }).click();
+  await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
   await page.getByLabel(`Select ${CANDIDATE}`).check();
-  await page.getByRole("button", { name: "Shortlist" }).click();
-  await expect(page.getByText("1 candidate updated.")).toBeVisible();
-
-  // Create the interview from the ranking.
-  await page.getByLabel(`Select ${CANDIDATE}`).check();
-  await page.getByRole("button", { name: "Create interview" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create an interview" });
-  await dialog.getByLabel("Template").selectOption({ label: `${template} (45 min)` });
+  await page.getByRole("button", { name: "Schedule interviews" }).click();
+  const dialog = page.getByRole("dialog", { name: "Schedule an interview" });
+  await dialog.getByLabel("Length").selectOption("45");
   await noAxeViolations(page);
-  await dialog.getByRole("button", { name: "Create and invite" }).click();
-  await expect(page.getByText("Interview created")).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Interview", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Schedule and invite" }).click();
+  await expect(dialog.getByRole("status")).toContainText("1 interview scheduled");
+  await expect(dialog.getByRole("status")).toContainText("1 invitation sent");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Invited", { exact: true }).first()).toBeVisible();
 
-  // It's upcoming, and its page shows the pinned template and the invitation.
+  // It's upcoming, and its page shows the standard interview and the invitation.
   await page.goto("/interviews");
   const search = page.getByRole("searchbox", { name: "Search by candidate, job or IV number" });
   await search.fill(job);
@@ -104,7 +93,7 @@ test("a recruiter invites a shortlisted candidate to an interview", async ({ pag
   await expect(open).toHaveCount(1);
   await open.click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(CANDIDATE);
-  await expect(page.getByText(`${template}, version 1`)).toBeVisible();
+  await expect(page.getByText(/^Standard interview( d+)?, version d+$/)).toBeVisible();
   await expect(page.getByText("Invited", { exact: true }).first()).toBeVisible();
   await noAxeViolations(page);
 

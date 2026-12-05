@@ -55,7 +55,9 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
 describe("routeFor", () => {
   it("matches the longest prefix, so detail pages inherit their section", () => {
     expect(routeFor("/jobs/0192-some-job")?.path).toBe("/jobs");
-    expect(routeFor("/interviews/templates")?.permission).toBe("interviews.templates.view");
+    expect(routeFor("/interviews/0192-some-interview")?.path).toBe("/interviews");
+    // The interview templates have no pages any more (C8-25).
+    expect(routeFor("/interviews/templates")?.path).toBe("/interviews");
   });
 
   it("knows nothing of public or unknown paths", () => {

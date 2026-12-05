@@ -5267,6 +5267,11 @@ export interface components {
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
+             * Duration Minutes
+             * @description The interview's length; None: the template's.
+             */
+            duration_minutes?: number | null;
+            /**
              * Expires At
              * Format: date-time
              */
@@ -5286,7 +5291,7 @@ export interface components {
             starts_at: string;
             /**
              * Template Id
-             * @description None: each job's own interview template (PRD §11).
+             * @description None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.
              */
             template_id?: string | null;
             /**
@@ -7276,6 +7281,11 @@ export interface components {
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
+             * Duration Minutes
+             * @description The interview's length; None: the template's.
+             */
+            duration_minutes?: number | null;
+            /**
              * Expires At
              * Format: date-time
              */
@@ -7295,7 +7305,7 @@ export interface components {
             starts_at: string;
             /**
              * Template Id
-             * @description None: each job's own interview template (PRD §11).
+             * @description None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.
              */
             template_id?: string | null;
             /**
@@ -9915,6 +9925,8 @@ export interface components {
             };
             /** Hiring Manager Id */
             hiring_manager_id: string | null;
+            /** Interview Status */
+            interview_status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
             /** Knockouts */
             knockouts: string[];
             /** Rank */
@@ -10862,6 +10874,8 @@ export interface components {
             stages: {
                 [key: string]: number;
             };
+            /** Unranked */
+            unranked: number;
             /** Waiting */
             waiting: number;
         };

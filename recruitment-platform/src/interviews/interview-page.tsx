@@ -273,15 +273,10 @@ export function InterviewPage({
                 </dd>
                 <dt className="text-muted-foreground">{t("template")}</dt>
                 <dd>
-                  <Link
-                    href={`/interviews/templates/${data.template_id}`}
-                    className="hover:underline"
-                  >
-                    {t("templateVersion", {
-                      name: data.template_name,
-                      version: data.template_version,
-                    })}
-                  </Link>
+                  {t("templateVersion", {
+                    name: data.template_name,
+                    version: data.template_version,
+                  })}
                 </dd>
                 <dt className="text-muted-foreground">{t("window")}</dt>
                 <dd>

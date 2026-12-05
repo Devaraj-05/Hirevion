@@ -5,8 +5,6 @@ import { dashboardQuery } from "@/dashboard/dashboard-figures";
 import { getJobChoices } from "@/jobs/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
-import * as templatesApi from "./api";
-import { AssignDialog } from "./assign-dialog";
 import * as api from "./assigned-api";
 import { InterviewPage } from "./interview-page";
 import { InterviewsTable } from "./interviews-table";
@@ -28,10 +26,6 @@ vi.mock("./session-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./session-api")>()),
   listAccommodations: vi.fn().mockResolvedValue([]),
   getTranscript: vi.fn(),
-}));
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
-  listTemplates: vi.fn(),
 }));
 vi.mock("@/jobs/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/jobs/api")>()),
@@ -281,128 +275,6 @@ describe("InterviewPage", () => {
     await userEvent.click(await screen.findByLabelText("Ravi Kumar"));
     await userEvent.click(screen.getByRole("button", { name: "Save reviewers" }));
     await waitFor(() => expect(api.setInterviewReviewers).toHaveBeenCalledWith("iv-1", ["u-ravi"]));
-  });
-});
-
-describe("AssignDialog", () => {
-  it("creates the interviews and names the candidates it skipped", async () => {
-    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ items: [], next_cursor: null });
-    vi.mocked(api.assignInterviews).mockResolvedValue({
-      created: [summary()],
-      skipped: [{ application_id: "a-2", code: "no-email", reason: "No email" }],
-    });
-    const onDone = vi.fn();
-    renderAdmin(
-      <AssignDialog
-        applicationIds={["a-1", "a-2"]}
-        names={{ "a-1": "Asha Rao", "a-2": "Kabir Shah" }}
-        defaultTemplateId={null}
-        onDone={onDone}
-        onCancel={() => {}}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Create and invite" }));
-    await waitFor(() =>
-      expect(api.assignInterviews).toHaveBeenCalledWith(
-        expect.objectContaining({
-          application_ids: ["a-1", "a-2"],
-          invite: true,
-          template_id: null,
-        }),
-      ),
-    );
-    expect(
-      await screen.findByText("Kabir Shah: has no email address to invite"),
-    ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onDone).toHaveBeenCalled();
-  });
-
-  it("lets the recruiter decide the coding question when scheduling", async () => {
-    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ items: [], next_cursor: null });
-    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [summary()], skipped: [] });
-    renderAdmin(
-      <AssignDialog
-        applicationIds={["a-1"]}
-        defaultTemplateId={null}
-        onDone={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    // As the template says, unless the recruiter chooses otherwise.
-    const coding = await screen.findByLabelText("Coding question");
-    expect(screen.queryByLabelText("Minutes")).toBeNull();
-    await userEvent.selectOptions(coding, "on");
-    await userEvent.click(screen.getByLabelText("SQL"));
-    const minutes = screen.getByLabelText("Minutes");
-    await userEvent.clear(minutes);
-    await userEvent.type(minutes, "15");
-    await userEvent.selectOptions(screen.getByLabelText("Level"), "hard");
-    await userEvent.click(screen.getByRole("button", { name: "Create and invite" }));
-    await waitFor(() =>
-      expect(api.assignInterviews).toHaveBeenCalledWith(
-        expect.objectContaining({
-          coding: { enabled: true, languages: ["python", "sql"], minutes: 15, difficulty: "hard" },
-        }),
-      ),
-    );
-  });
-
-  it("checks the coding minutes and sends a valid time when coding is off", async () => {
-    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ items: [], next_cursor: null });
-    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [summary()], skipped: [] });
-    renderAdmin(
-      <AssignDialog
-        applicationIds={["a-1"]}
-        defaultTemplateId={null}
-        onDone={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    const coding = await screen.findByLabelText("Coding question");
-    await userEvent.selectOptions(coding, "on");
-    const minutes = screen.getByLabelText("Minutes");
-    await userEvent.clear(minutes);
-    await userEvent.type(minutes, "3");
-    await userEvent.click(screen.getByRole("button", { name: "Create and invite" }));
-    expect(await screen.findByText("Choose 5 to 45 whole minutes.")).toBeTruthy();
-    expect(api.assignInterviews).not.toHaveBeenCalled();
-    await userEvent.selectOptions(coding, "off");
-    await userEvent.click(screen.getByRole("button", { name: "Create and invite" }));
-    await waitFor(() =>
-      expect(api.assignInterviews).toHaveBeenCalledWith(
-        expect.objectContaining({
-          coding: { enabled: false, languages: ["python"], minutes: 20, difficulty: "medium" },
-        }),
-      ),
-    );
-  });
-
-  it("says why a candidate was skipped for the window or the coding time", async () => {
-    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ items: [], next_cursor: null });
-    vi.mocked(api.assignInterviews).mockResolvedValue({
-      created: [],
-      skipped: [
-        { application_id: "a-1", code: "window-too-short", reason: "x" },
-        { application_id: "a-2", code: "coding-too-long", reason: "x" },
-      ],
-    });
-    renderAdmin(
-      <AssignDialog
-        applicationIds={["a-1", "a-2"]}
-        names={{ "a-1": "Asha Rao", "a-2": "Kabir Shah" }}
-        defaultTemplateId={null}
-        onDone={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Create and invite" }));
-    expect(
-      await screen.findByText("Asha Rao: the window is shorter than the interview"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Kabir Shah: the coding question leaves too little time for the rest"),
-    ).toBeInTheDocument();
   });
 });
 

@@ -12,6 +12,7 @@ import { FlagBadges } from "@/candidates/flags";
 import { keys as candidateKeys } from "@/candidates/queries";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
+import { Figures } from "@/ui/figures";
 import { FileDrop } from "@/ui/file-drop";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
@@ -270,25 +271,10 @@ export function ResumesTab({
   return (
     <div className="grid gap-6">
       {figures ? (
-        <dl
-          aria-label={t("figures.label")}
-          className="surface-card grid grid-cols-5 divide-x divide-separator"
-        >
-          {figures.map(([key, value]) => (
-            <div key={key} className="flex min-w-0 flex-col-reverse gap-0.5 px-5 py-3.5">
-              <dt className="truncate text-muted-foreground text-xs">{t(`figures.${key}`)}</dt>
-              <dd
-                className={
-                  value === 0
-                    ? "font-semibold text-[1.25rem] text-muted-foreground tabular-nums leading-7"
-                    : "font-semibold text-[1.25rem] tabular-nums leading-7"
-                }
-              >
-                {format.number(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <Figures
+          label={t("figures.label")}
+          items={figures.map(([key, value]) => ({ key, label: t(`figures.${key}`), value }))}
+        />
       ) : summary.isError ? null : (
         <Skeleton className="h-[4.5rem] w-full" />
       )}

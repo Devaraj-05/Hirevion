@@ -192,9 +192,8 @@ async def test_bulk_assignment_reports_what_it_skipped(
 async def test_the_jobs_own_template_is_used_when_none_is_chosen(
     app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization, make_hiring
 ) -> None:
-    hiring = await make_hiring(await make_organization("Acme"))
-    result = await assign(app_db, hiring, template_id=None)
-    assert [item.code for item in result.skipped] == ["no-template"]
+    acme = await make_organization("Acme")
+    hiring = await make_hiring(acme)
     async with admin_engine.begin() as conn:
         await conn.execute(
             text("UPDATE jobs SET interview_template_id = :t WHERE id = :j"),
@@ -202,6 +201,80 @@ async def test_the_jobs_own_template_is_used_when_none_is_chosen(
         )
     [created] = (await assign(app_db, hiring, template_id=None)).created
     assert created.template_id == hiring.template_id
+
+
+async def test_the_standard_template_is_made_once_from_the_defaults(
+    app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization, make_hiring
+) -> None:
+    """C8-25: with no template chosen and none on the job, the organisation's standard one,
+    made on first use from the interview defaults: the job's own skills drive the questions."""
+    acme = await make_organization("Acme")
+    first = await make_hiring(acme)
+    [made] = (await assign(app_db, first, template_id=None)).created
+    second = await make_hiring(acme, recruiter_id=first.recruiter_id)
+    [reused] = (await assign(app_db, second, template_id=None, duration_minutes=20)).created
+    assert made.template_id == reused.template_id
+    assert made.template_id not in (first.template_id, second.template_id)
+    assert (made.duration_minutes, reused.duration_minutes) == (45, 20)
+    assert made.policy["skills"] == [] and made.policy["proctoring_level"] == "standard"
+    async with admin_engine.begin() as conn:
+        stored = await conn.scalar(
+            text(
+                "SELECT standard_template_id FROM organization_settings WHERE organization_id = :o"
+            ),
+            {"o": acme},
+        )
+        named = await conn.scalar(
+            text(
+                "SELECT count(*) FROM interview_templates WHERE organization_id = :o AND name = :n"
+            ),
+            {"o": acme, "n": "Standard interview"},
+        )
+        audited = await conn.scalar(
+            text(
+                "SELECT count(*) FROM audit_logs WHERE organization_id = :o "
+                "AND action = 'template.created'"
+            ),
+            {"o": acme},
+        )
+        # Archived since: the next scheduling makes a new one.
+        await conn.execute(
+            text("UPDATE interview_templates SET status = 'archived' WHERE id = :t"),
+            {"t": made.template_id},
+        )
+    assert (stored, named, audited) == (made.template_id, 1, 1)
+    third = await make_hiring(acme, recruiter_id=first.recruiter_id)
+    [fresh] = (await assign(app_db, third, template_id=None)).created
+    assert fresh.template_id != made.template_id
+    async with admin_engine.begin() as conn:
+        stored = await conn.scalar(
+            text(
+                "SELECT standard_template_id FROM organization_settings WHERE organization_id = :o"
+            ),
+            {"o": acme},
+        )
+    assert stored == fresh.template_id
+
+
+async def test_two_first_schedulings_at_once_make_one_standard_template(
+    app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization, make_hiring
+) -> None:
+    acme = await make_organization("Acme")
+    first = await make_hiring(acme)
+    second = await make_hiring(acme, recruiter_id=first.recruiter_id)
+    results = await asyncio.gather(
+        assign(app_db, first, template_id=None), assign(app_db, second, template_id=None)
+    )
+    assert len({result.created[0].template_id for result in results}) == 1
+    async with admin_engine.begin() as conn:
+        templates_made = await conn.scalar(
+            text(
+                "SELECT count(*) FROM interview_templates WHERE organization_id = :o "
+                "AND name LIKE 'Standard interview%'"
+            ),
+            {"o": acme},
+        )
+    assert templates_made == 1
 
 
 async def test_windows_are_checked(

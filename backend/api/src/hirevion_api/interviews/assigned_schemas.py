@@ -45,7 +45,9 @@ class AssignBody(BaseModel):
     starts_at: AwareDatetime
     expires_at: AwareDatetime
     template_id: UUID | None = Field(
-        None, description="None: each job's own interview template (PRD §11)."
+        None,
+        description="None: each job's own interview template (PRD §11), or the organisation's "
+        "standard one when the job has none.",
     )
     template_version: int | None = Field(
         None, ge=1, description="None: the template's current version."
@@ -57,6 +59,9 @@ class AssignBody(BaseModel):
     invite: bool = Field(True, description="Send the invitation now (otherwise it's scheduled).")
     coding: CodingChoiceBody | None = Field(
         None, description="The coding question as the recruiter sets it; None: the template's."
+    )
+    duration_minutes: int | None = Field(
+        None, ge=15, le=90, description="The interview's length; None: the template's."
     )
 
 

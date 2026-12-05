@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, fields
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -442,6 +443,65 @@ async def create_template(
         details={"name": template.name},
     )
     return TemplateDetail(template, version)
+
+
+STANDARD_NAME = "Standard interview"
+STANDARD_DESCRIPTION = (
+    "Used when an interview is scheduled with no template: the job's required skills set the "
+    "questions."
+)
+_STANDARD_NAMES = 20
+
+
+async def standard_template(session: AsyncSession, actor: Actor) -> UUID:
+    """The organisation's standard template (C8-25): what scheduling uses when no template is
+    chosen and the job has none. It is made on first use from the interview defaults, with no
+    skills of its own, so each job's required skills set the questions; and made again if it
+    was archived. Two first uses at once take turns on the settings row, so one is made."""
+    await session.execute(
+        pg_insert(OrganizationSettings)
+        .values(organization_id=actor.organization_id)
+        .on_conflict_do_nothing()
+    )
+    row = await session.scalar(
+        select(OrganizationSettings).with_for_update().execution_options(populate_existing=True)
+    )
+    if row is None:  # the tenant's own row is always there once inserted
+        raise NotFound("settings-not-found", "No settings for this organisation")
+    if row.standard_template_id is not None:
+        kept = await session.get(InterviewTemplate, row.standard_template_id)
+        if kept is not None and kept.status == "active":
+            return kept.id
+    # No skills of its own, so the job's are the interview's: the JD is always read.
+    settings = {**_check_settings(await interview_defaults(session)), "use_jd": True}
+    for attempt in range(1, _STANDARD_NAMES + 1):
+        template = InterviewTemplate(
+            organization_id=actor.organization_id,
+            name=STANDARD_NAME if attempt == 1 else f"{STANDARD_NAME} {attempt}",
+            description=STANDARD_DESCRIPTION,
+            status="active",
+            current_version=1,
+            created_by=actor.user_id,
+        )
+        try:
+            await _named(session, partial(session.add, template))
+        except Conflict:  # a template of the organisation's own has the name
+            continue
+        break
+    else:
+        raise Conflict("name-taken", "No free name for the standard interview template")
+    await _insert(session, actor, template, 1, {**settings, "skills": [], "questions": []})
+    row.standard_template_id = template.id
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "template.created",
+        "interview_template",
+        template.id,
+        details={"name": template.name, "standard": True},
+    )
+    return template.id
 
 
 async def _template(

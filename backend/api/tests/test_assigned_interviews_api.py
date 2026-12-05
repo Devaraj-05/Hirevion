@@ -351,3 +351,76 @@ async def test_the_coding_question_is_set_when_scheduling(
     ).json()
     template = next(t for t in listed["items"] if t["id"] == str(other.template_id))
     assert template["coding_languages"] and template["coding_minutes"] >= 5
+
+
+# The Schedule dialog (C8-25): the length is set when scheduling, and with no template chosen and
+# none on the job, the organisation's standard template is used.
+
+
+async def test_the_length_is_set_when_scheduling_with_the_standard_template(
+    recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring: Any
+) -> None:
+    first = await make_hiring(acme, recruiter_id=recruiter_id)
+    second = await make_hiring(acme, recruiter_id=recruiter_id)
+    response = await recruiter.post(
+        "/api/v1/interviews/bulk",
+        json={
+            "application_ids": [str(first.application_id), str(second.application_id)],
+            "duration_minutes": 20,
+            **window(),
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["skipped"] == []
+    assert [item["duration_minutes"] for item in body["created"]] == [20, 20]
+    # One standard template, made on first use and shared.
+    [template_id] = {item["template_id"] for item in body["created"]}
+    assert template_id not in {str(first.template_id), str(second.template_id)}
+    shown = (await recruiter.get(f"/api/v1/interviews/{body['created'][0]['id']}")).json()
+    assert shown["template_name"] == "Standard interview"
+    third = await make_hiring(acme, recruiter_id=recruiter_id)
+    again = await create(recruiter, third, template_id=None, duration_minutes=30)
+    assert (again["template_id"], again["duration_minutes"]) == (template_id, 30)
+
+
+@pytest.mark.parametrize("minutes", [10, 95])
+async def test_the_length_is_15_to_90_minutes(
+    recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring: Any, minutes: int
+) -> None:
+    hiring = await make_hiring(acme, recruiter_id=recruiter_id)
+    response = await recruiter.post(
+        "/api/v1/interviews",
+        json={
+            "application_id": str(hiring.application_id),
+            "duration_minutes": minutes,
+            **window(),
+        },
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_the_chosen_length_bounds_the_window_and_the_coding_question(
+    recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring: Any
+) -> None:
+    hiring = await make_hiring(acme, recruiter_id=recruiter_id)
+    starts = NOW + timedelta(days=1)
+    short = {
+        "starts_at": starts.isoformat(),
+        "expires_at": (starts + timedelta(minutes=25)).isoformat(),
+    }
+    base = {"application_id": str(hiring.application_id), **short}
+    # 25 minutes is too short for the template's 45, but enough for 20.
+    too_short = await recruiter.post("/api/v1/interviews", json=base)
+    assert too_short.status_code == 422 and too_short.json()["code"] == "window-too-short"
+    coding = {"enabled": True, "languages": ["python"], "minutes": 15, "difficulty": "easy"}
+    too_long = await recruiter.post(
+        "/api/v1/interviews", json={**base, "duration_minutes": 20, "coding": coding}
+    )
+    assert too_long.status_code == 422 and too_long.json()["code"] == "coding-too-long"
+    made = await recruiter.post(
+        "/api/v1/interviews",
+        json={**base, "duration_minutes": 20, "coding": {**coding, "minutes": 10}},
+    )
+    assert made.status_code == 201, made.text
+    assert made.json()["duration_minutes"] == 20

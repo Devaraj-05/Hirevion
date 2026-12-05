@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { SectionTabs } from "@/page/section-tabs";
-import { RankingPanel } from "@/screening/ranking-panel";
+import { RankingTab } from "@/screening/ranking-tab";
 import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, setJobStatus } from "./api";
 import { DescriptionTab } from "./description-tab";
@@ -173,12 +173,10 @@ export function JobPage({
               ) : tab === "resumes" ? (
                 <ResumesTab job={current} canUpload={canManageCandidates} active={shown === tab} />
               ) : (
-                <RankingPanel
-                  canCreateInterviews={canManageInterviews}
-                  interviewTemplateId={current.interview_template_id}
+                <RankingTab
                   jobId={id}
-                  jobReference={current.reference}
-                  canManage={canManageCandidates}
+                  canRank={canManageCandidates}
+                  canSchedule={canManageInterviews}
                   active={shown === tab}
                 />
               )}

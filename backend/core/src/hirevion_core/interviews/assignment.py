@@ -9,7 +9,7 @@ candidates were left out and why (SP-07a exit criterion).
 from __future__ import annotations
 
 import zoneinfo
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -28,7 +28,7 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import invitations
 from hirevion_core.interviews.lifecycle import STATUS_GROUPS, By, record_event, transition
 from hirevion_core.interviews.plan import queue_plan
-from hirevion_core.interviews.templates import PROCTORING_PRESETS
+from hirevion_core.interviews.templates import PROCTORING_PRESETS, standard_template
 from hirevion_core.models import (
     Application,
     Candidate,
@@ -91,6 +91,8 @@ INPUT_CODES = frozenset(
 )
 CODING_ROOM_MINUTES = 10
 """The least time a coding question leaves for the other questions (C8-11)."""
+LENGTH_MINUTES = (15, 90)
+"""The length a recruiter may set when scheduling (C8-25)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +119,8 @@ class Assignment:
     invite: bool = True
     coding: CodingChoice | None = None
     """None: the template's coding setting."""
+    duration_minutes: int | None = None
+    """The interview's length, set when scheduling (C8-25); None: the template's."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,6 +359,7 @@ async def _assign_one(
     reviewer_ids: list[UUID],
     settings: IdentitySettings,
     now: datetime,
+    standard: Callable[[], Awaitable[UUID]],
 ) -> Interview | Skipped:
     def skip(code: str, reason: str) -> Skipped:
         return Skipped(application.id, code, reason)
@@ -372,24 +377,23 @@ async def _assign_one(
     )
     if active is not None:
         return skip("already-assigned", "The candidate already has an interview for this job")
-    template_id = assignment.template_id or job.interview_template_id
-    if template_id is None:
-        return skip("no-template", "Choose a template, or give the job an interview template")
+    # The chosen template, else the job's, else the organisation's standard one (C8-25).
+    template_id = assignment.template_id or job.interview_template_id or await standard()
     version = await _version(session, template_id, assignment.template_version)
     if version is None:
         return skip("template-unavailable", "The template is archived or has no such version")
+    minutes = assignment.duration_minutes or version.duration_minutes
     try:
-        check_window(assignment.starts_at, assignment.expires_at, version.duration_minutes, now=now)
+        check_window(assignment.starts_at, assignment.expires_at, minutes, now=now)
     except Invalid as error:
         return skip(error.code, error.title)
     choice = assignment.coding
     if choice is not None and choice.enabled:
-        room = version.duration_minutes - CODING_ROOM_MINUTES
+        room = minutes - CODING_ROOM_MINUTES
         if choice.minutes > room:
             return skip(
                 "coding-too-long",
-                f"The coding question can take at most {max(room, 0)} of the "
-                f"{version.duration_minutes} minutes",
+                f"The coding question can take at most {max(room, 0)} of the {minutes} minutes",
             )
     timezone = _timezone(assignment.timezone, organization.timezone)
     interview = Interview(
@@ -405,7 +409,7 @@ async def _assign_one(
         expires_at=assignment.expires_at,
         timezone=timezone,
         locale=organization.default_locale,
-        duration_minutes=version.duration_minutes,
+        duration_minutes=minutes,
         policy=policy_snapshot(version, assignment.coding),
         questions=[dict(item) for item in version.questions],
         team_id=job.team_id,
@@ -462,6 +466,9 @@ async def assign(
 ) -> AssignResult:
     """Creates an interview for each application that can have one; skips the others."""
     moment = now or _now()
+    low, high = LENGTH_MINUTES
+    if assignment.duration_minutes is not None and not low <= assignment.duration_minutes <= high:
+        raise Invalid("invalid-duration", f"Use {low} to {high} minutes", field="duration_minutes")
     ids = list(dict.fromkeys(assignment.application_ids))
     if not ids or len(ids) > MAX_BULK:
         raise Invalid(
@@ -478,7 +485,10 @@ async def assign(
                 field="template_id",
             )
         check_window(
-            assignment.starts_at, assignment.expires_at, version.duration_minutes, now=moment
+            assignment.starts_at,
+            assignment.expires_at,
+            assignment.duration_minutes or version.duration_minutes,
+            now=moment,
         )
     reviewer_ids = await _reviewers(session, assignment.reviewer_ids)
     organization = await session.get_one(Organization, actor.organization_id)
@@ -495,6 +505,15 @@ async def assign(
             )
         )
     }
+    standard_id: UUID | None = None
+
+    async def standard() -> UUID:
+        """The standard template, found or made once per request, and only when needed."""
+        nonlocal standard_id
+        if standard_id is None:
+            standard_id = await standard_template(session, actor)
+        return standard_id
+
     result = AssignResult()
     for application_id in ids:
         found = rows.get(application_id)
@@ -515,6 +534,7 @@ async def assign(
             reviewer_ids,
             settings,
             moment,
+            standard,
         )
         if isinstance(outcome, Skipped):
             result.skipped.append(outcome)

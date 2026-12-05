@@ -47,17 +47,9 @@ async function invitation(job: string): Promise<string> {
   throw new Error(`no invitation for ${job}`);
 }
 
-/** As a recruiter: an open job with Meera shortlisted, and her interview created and sent. */
+/** As a recruiter: an open job with Meera ranked, and her interview scheduled and sent. */
 async function inviteMeera(page: Page, suffix: string): Promise<string> {
   const job = `E2E Portal Engineer ${suffix}`;
-  const template = `E2E portal interview ${suffix}`;
-  await page.goto("/interviews/templates/new");
-  await page.getByLabel("Name").fill(template);
-  await page.getByLabel("Skill 1", { exact: true }).fill("Python");
-  await page.getByRole("button", { name: "Create template" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: template })).toBeVisible({
-    timeout: 15_000,
-  });
   await createJob(page, {
     title: job,
     description: "Builds the candidate portal.",
@@ -73,17 +65,14 @@ async function inviteMeera(page: Page, suffix: string): Promise<string> {
   });
   await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
-  await page.getByRole("button", { name: "Screen candidates" }).click();
-  await expect(page.getByText("1 of 1 screened")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Rank", exact: true }).click();
+  await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
   await page.getByLabel(`Select ${CANDIDATE}`).check();
-  await page.getByRole("button", { name: "Shortlist" }).click();
-  await expect(page.getByText("1 candidate updated.")).toBeVisible();
-  await page.getByLabel(`Select ${CANDIDATE}`).check();
-  await page.getByRole("button", { name: "Create interview" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create an interview" });
-  await dialog.getByLabel("Template").selectOption({ label: `${template} (45 min)` });
-  await dialog.getByRole("button", { name: "Create and invite" }).click();
-  await expect(page.getByText("Interview created")).toBeVisible();
+  await page.getByRole("button", { name: "Schedule interviews" }).click();
+  const dialog = page.getByRole("dialog", { name: "Schedule an interview" });
+  await dialog.getByRole("button", { name: "Schedule and invite" }).click();
+  await expect(dialog.getByRole("status")).toContainText("1 interview scheduled");
+  await dialog.getByRole("button", { name: "Done" }).click();
   return job;
 }
 

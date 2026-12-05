@@ -3,7 +3,7 @@ import { can, type Session } from "@/auth/permissions";
 
 /**
  * The tabs of the list sections (PRD §7). A filter tab sets a URL parameter on its section's
- * list; a page tab (templates, the report types) is a route of its own.
+ * list; a page tab is a route of its own.
  */
 
 export type TabbedSection = "jobs" | "interviews";
@@ -45,15 +45,12 @@ const TAB_SETS: readonly TabSet[] = [
   },
   {
     section: "interviews",
-    pages: ["/interviews", "/interviews/templates"],
-    tabs: [
-      ...filterTabs("/interviews", "status", [
-        ["upcoming", null],
-        ["live", "live"],
-        ["completed", "completed"],
-      ]),
-      { key: "templates", path: "/interviews/templates" },
-    ],
+    pages: ["/interviews"],
+    tabs: filterTabs("/interviews", "status", [
+      ["upcoming", null],
+      ["live", "live"],
+      ["completed", "completed"],
+    ]),
   },
 ];
 

@@ -33,9 +33,7 @@ describe("tabsFor", () => {
       active(tabsFor("/jobs", DEV_SESSIONS.recruiter, new URLSearchParams("status=paused"))),
     ).toEqual(["paused"]);
     expect(active(tabsFor("/jobs", DEV_SESSIONS.recruiter, none))).toEqual(["all"]);
-    expect(active(tabsFor("/interviews/templates", DEV_SESSIONS.recruiter, none))).toEqual([
-      "templates",
-    ]);
+    expect(active(tabsFor("/interviews", DEV_SESSIONS.recruiter, none))).toEqual(["upcoming"]);
   });
 
   it("links filter tabs through the URL", () => {
@@ -55,7 +53,11 @@ describe("tabsFor", () => {
     }
   });
 
-  it("leaves out tabs the session can't open", () => {
-    expect(keys(tabsFor("/interviews", DEV_SESSIONS.interviewer, none))).not.toContain("templates");
+  it("has no templates tab any more (C8-25)", () => {
+    expect(keys(tabsFor("/interviews", DEV_SESSIONS.recruiter, none))).toEqual([
+      "upcoming",
+      "live",
+      "completed",
+    ]);
   });
 });

@@ -1,0 +1,167 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetNavigation } from "@/test/navigation";
+import { renderAdmin } from "@/test/render";
+import * as defaultsApi from "./api";
+import * as api from "./assigned-api";
+import { ScheduleDialog } from "./schedule-dialog";
+
+vi.setConfig({ testTimeout: 20_000 });
+
+vi.mock("./assigned-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./assigned-api")>()),
+  assignInterviews: vi.fn(),
+}));
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
+  getInterviewDefaults: vi.fn(),
+}));
+
+function made(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSummary {
+  return {
+    id: "iv-1",
+    reference: "IV-0001",
+    status: "invited",
+    candidate: { id: "c-1", name: "Asha Rao" },
+    job_id: "j-1",
+    job_title: "Backend Engineer",
+    application_id: "a-1",
+    template_id: "t-1",
+    template_version: 1,
+    starts_at: "2026-12-06T04:30:00Z",
+    expires_at: "2026-12-08T04:30:00Z",
+    timezone: "Asia/Kolkata",
+    duration_minutes: 30,
+    proctoring_level: "standard",
+    third_eye: "optional",
+    created_at: "2026-12-05T00:00:00Z",
+    updated_at: "2026-12-05T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const NAMES = { "a-1": "Asha Rao", "a-2": "Ravi Kumar", "a-3": "Meera Iyer" };
+
+function open(ids: string[] = ["a-1"], onDone = vi.fn()) {
+  renderAdmin(
+    <ScheduleDialog applicationIds={ids} names={NAMES} onDone={onDone} onCancel={() => {}} />,
+  );
+  return onDone;
+}
+
+beforeEach(() => {
+  resetNavigation("/jobs/j-1", "tab=ranking");
+  vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
+    duration_minutes: 30,
+  } as defaultsApi.InterviewDefaults);
+});
+
+describe("ScheduleDialog", () => {
+  it("sends the window, the length, no coding question and the invitations", async () => {
+    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [made()], skipped: [] });
+    open(["a-1", "a-2"]);
+    const dialog = await screen.findByRole("dialog", { name: "Schedule 2 interviews" });
+    // The organisation's default length.
+    await waitFor(() => expect(within(dialog).getByLabelText("Length")).toHaveValue("30"));
+    expect(within(dialog).getByLabelText("Send the invitations now")).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() => expect(api.assignInterviews).toHaveBeenCalled());
+    const sent = vi.mocked(api.assignInterviews).mock.calls[0]?.[0];
+    expect(sent).toMatchObject({
+      application_ids: ["a-1", "a-2"],
+      duration_minutes: 30,
+      invite: true,
+      coding: { enabled: false, languages: ["python"], minutes: 20, difficulty: "medium" },
+    });
+    expect(sent).not.toHaveProperty("template_id");
+    expect(Date.parse(sent?.expires_at ?? "")).toBeGreaterThan(Date.parse(sent?.starts_at ?? ""));
+  });
+
+  it("starts at 45 minutes when the default isn't a length it offers", async () => {
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
+      duration_minutes: 120,
+    } as defaultsApi.InterviewDefaults);
+    open();
+    const length = await screen.findByLabelText("Length");
+    await waitFor(() => expect(vi.mocked(defaultsApi.getInterviewDefaults)).toHaveBeenCalled());
+    expect(length).toHaveValue("45");
+    expect(
+      within(length)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "15 minutes",
+      "20 minutes",
+      "30 minutes",
+      "45 minutes",
+      "60 minutes",
+      "75 minutes",
+      "90 minutes",
+    ]);
+  });
+
+  it("checks the window against the length before sending", async () => {
+    open();
+    const opens = await screen.findByLabelText("Window opens");
+    const closes = screen.getByLabelText("Window closes");
+    await userEvent.clear(opens);
+    await userEvent.type(opens, "2027-01-10T10:00");
+    await userEvent.clear(closes);
+    await userEvent.type(closes, "2027-01-10T09:00");
+    expect(await screen.findByText("The window must close after it opens.")).toBeInTheDocument();
+    expect(closes).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+    await userEvent.clear(closes);
+    await userEvent.type(closes, "2027-01-10T10:20");
+    expect(
+      await screen.findByText("Leave at least 30 minutes between the times."),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Length"), "15");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Schedule and invite" })).toBeEnabled(),
+    );
+  });
+
+  it("lets the coding question take at most the length less 10 minutes", async () => {
+    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [made()], skipped: [] });
+    open();
+    await userEvent.click(await screen.findByLabelText("Include a coding question"));
+    await userEvent.click(screen.getByLabelText("SQL"));
+    await userEvent.selectOptions(screen.getByLabelText("Length"), "20");
+    // 20 minutes of coding leaves no time for the rest of a 20-minute interview.
+    expect(
+      await screen.findByText("Choose 5 to 10 whole minutes for a 20-minute interview."),
+    ).toBeInTheDocument();
+    const minutes = screen.getByLabelText("Coding minutes");
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, "10");
+    await userEvent.selectOptions(screen.getByLabelText("Level"), "hard");
+    await userEvent.click(screen.getByLabelText("Send the invitations now"));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() =>
+      expect(api.assignInterviews).toHaveBeenCalledWith(
+        expect.objectContaining({
+          duration_minutes: 20,
+          invite: false,
+          coding: { enabled: true, languages: ["python", "sql"], minutes: 10, difficulty: "hard" },
+        }),
+      ),
+    );
+  });
+
+  it("says what was scheduled and who was left out, in words", async () => {
+    vi.mocked(api.assignInterviews).mockResolvedValue({
+      created: [made(), made({ id: "iv-2", application_id: "a-2", status: "invited" })],
+      skipped: [{ application_id: "a-3", code: "no-email", reason: "No email" }],
+    });
+    const onDone = open(["a-1", "a-2", "a-3"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Schedule and invite" }));
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("2 interviews scheduled");
+    expect(status).toHaveTextContent("2 invitations sent");
+    expect(screen.getByText("Meera Iyer: has no email address to invite")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onDone).toHaveBeenCalled();
+  });
+});
