@@ -7,21 +7,22 @@ export interface SectionTab {
   active: boolean;
 }
 
-/** A section's tabs. They navigate (each is a URL), so they're links, not an ARIA tab list. */
+/** A section's views as a segmented control. They navigate (each is a URL), so they're links,
+ * not an ARIA tab list. */
 export function SectionTabs({ label, tabs }: { label: string; tabs: readonly SectionTab[] }) {
   return (
-    <nav aria-label={label} className="mb-6 border-border border-b">
-      <ul className="-mb-px flex gap-5 overflow-x-auto">
+    <nav aria-label={label} className="mb-6 max-w-full overflow-x-auto">
+      <ul className="inline-flex gap-0.5 rounded-[0.625rem] bg-surface-sunken p-0.5">
         {tabs.map((tab) => (
           <li key={tab.href}>
             <Link
               href={tab.href}
               aria-current={tab.active ? "page" : undefined}
               className={cn(
-                "inline-flex h-10 items-center whitespace-nowrap border-b-2 px-1 font-medium text-sm",
+                "inline-flex h-8 items-center whitespace-nowrap rounded-lg px-3.5 font-medium text-[0.8125rem] transition-[background-color,box-shadow,color] duration-200",
                 tab.active
-                  ? "border-accent text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                  ? "bg-surface text-foreground shadow-[var(--shadow-sm)] ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
+                  : "text-foreground/80 hover:text-foreground",
               )}
             >
               {tab.label}

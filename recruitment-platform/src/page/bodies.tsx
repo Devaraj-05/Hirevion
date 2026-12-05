@@ -1,5 +1,5 @@
 import { EmptyState } from "@hirevion/ui";
-import { BellOff, Construction, LayoutGrid } from "lucide-react";
+import { Construction, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { type ManifestRoute, ROUTES } from "@/auth/manifest";
@@ -62,9 +62,4 @@ export async function SectionIndexBody({ session, route }: PageBodyProps) {
       })}
     </ul>
   );
-}
-
-export async function NotificationsBody() {
-  const t = await getTranslations("shell.notifications");
-  return <EmptyState icon={<BellOff />} title={t("empty")} description={t("emptyHint")} />;
 }

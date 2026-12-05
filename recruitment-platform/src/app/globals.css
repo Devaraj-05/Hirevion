@@ -5,87 +5,160 @@
 @source "../../../packages/ui/src";
 
 /*
- * The product's look on the web (owner, 2026-11-26: "professional, Apple-like", one theme with
- * the candidate app): a cool ground with soft blue and violet light, white cards that float on
- * it with a hairline edge and a long soft shadow, translucent chrome. Only surfaces, borders and
- * shadows change here; the accent stays the organisation's (SP-22), and every text pair keeps
- * WCAG 2.2 AA (muted text is 7:1 or more on these surfaces in both themes).
+ * The recruiter app's world (C8-22, ADR-0079; owner, 2026-12-05: "professional ui/ux and apple
+ * design"): a Mac app's grouped surfaces. A cool grey ground, white rounded groups with
+ * hairline separators, a sidebar of its own material, one system-blue accent, and status colours
+ * only where they carry meaning (always with words). Only this app's tokens change here; the
+ * shared components keep their API. Every text pair meets WCAG 2.2 AA in both themes.
  */
 :root,
 [data-theme="light"] {
-  --background: #f3f5fb;
-  --surface-muted: #f6f8fc;
-  --surface-sunken: #eceff6;
-  --border: #e3e7f0;
-  --shadow-sm: 0 1px 2px rgb(30 40 90 / 0.05);
-  --shadow-md: 0 1px 2px rgb(30 40 90 / 0.04), 0 18px 40px -24px rgb(60 70 140 / 0.28);
-  --ground-glow-a: rgb(110 150 255 / 0.14);
-  --ground-glow-b: rgb(170 140 255 / 0.1);
-  --chrome: rgb(243 245 251 / 0.78);
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --surface: #ffffff;
+  --surface-muted: #fafafc;
+  --surface-sunken: #ececf0;
+  --border: #e2e2e7;
+  --input: #c9c9cf;
+  --muted-foreground: #66666b;
+
+  --accent: #0066cc;
+  --accent-hover: #0058b0;
+  --accent-foreground: #ffffff;
+  --accent-subtle: #e8f1fc;
+  --accent-subtle-foreground: #0057b0;
+  --ring: #0066cc;
+
+  --success: #17772f;
+  --success-subtle: #e8f5eb;
+  --warning: #9a5700;
+  --warning-subtle: #fdf2e2;
+  --danger: #c9251d;
+  --danger-subtle: #fdeceb;
+  --danger-solid: #c9251d;
+  --info: #3c46b8;
+  --info-subtle: #eceefb;
+
+  --sidebar: #ececf0;
+  --sidebar-selected: rgb(0 0 0 / 0.07);
+  --separator: rgb(60 60 67 / 0.14);
+  --chrome: rgb(245 245 247 / 0.8);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 30px -12px rgb(0 0 0 / 0.14);
+  --overlay: rgb(0 0 0 / 0.28);
   --brand-from: #2f8bff;
   --brand-to: #8b5cf6;
-  /* The review player's stage (C8-21): dark in both themes, as video is. */
-  --stage: #12151d;
-  --stage-foreground: #eef0f5;
-  --stage-muted: #a9b0c0;
+
+  /* A recording's stage: dark in both themes, as video is. */
+  --stage: #141416;
+  --stage-foreground: #f5f5f7;
+  --stage-muted: #a1a1a6;
 }
 
 [data-theme="dark"] {
-  --background: #0c0e15;
-  --surface: #161922;
-  --surface-muted: #1b1f2b;
-  --surface-sunken: #11141c;
-  --border: #272b38;
-  --input: #3a4050;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 40px -24px rgb(0 0 0 / 0.7);
-  --ground-glow-a: rgb(70 100 220 / 0.16);
-  --ground-glow-b: rgb(120 80 220 / 0.12);
-  --chrome: rgb(12 14 21 / 0.72);
+  --background: #111113;
+  --foreground: #f5f5f7;
+  --surface: #1c1c1e;
+  --surface-muted: #222225;
+  --surface-sunken: #2c2c2f;
+  --border: #303034;
+  --input: #48484d;
+  --muted-foreground: #a1a1a6;
+
+  /* System blue is lifted for dark grounds; its fills carry dark text, which keeps AA. */
+  --accent: #3d9bff;
+  --accent-hover: #63afff;
+  --accent-foreground: #0b0b0d;
+  --accent-subtle: #10294a;
+  --accent-subtle-foreground: #9ccbff;
+  --ring: #3d9bff;
+
+  --success: #5fd07c;
+  --success-subtle: #0f2d18;
+  --warning: #ffb547;
+  --warning-subtle: #33230a;
+  --danger: #ff7a70;
+  --danger-subtle: #3a1311;
+  --danger-solid: #d63a2f;
+  --info: #a3abff;
+  --info-subtle: #1d2147;
+
+  --sidebar: #19191c;
+  --sidebar-selected: rgb(255 255 255 / 0.08);
+  --separator: rgb(235 235 245 / 0.12);
+  --chrome: rgb(17 17 19 / 0.78);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  --overlay: rgb(0 0 0 / 0.55);
   --brand-from: #4d9bff;
   --brand-to: #a07bff;
-  --stage: #07080c;
-  --stage-foreground: #eef0f5;
-  --stage-muted: #a9b0c0;
+  --stage: #08080a;
+  --stage-foreground: #f5f5f7;
+  --stage-muted: #a1a1a6;
+}
+
+/* The system's own faces: SF on a Mac, Segoe UI Variable on Windows. Groups are rounder. */
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, sans-serif;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.875rem;
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-selected: var(--sidebar-selected);
+  --color-separator: var(--separator);
 }
 
 @layer base {
   body {
-    background:
-      radial-gradient(60% 40% at 55% -8%, var(--ground-glow-a), transparent 70%),
-      radial-gradient(40% 40% at 100% 100%, var(--ground-glow-b), transparent 70%),
-      var(--background);
-    background-attachment: fixed;
+    background: var(--background);
+    font-variant-numeric: tabular-nums;
+    caret-color: var(--accent);
   }
 
-  h1,
-  h2 {
-    letter-spacing: -0.015em;
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+
+  html {
+    scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
+  }
+
+  h1 {
+    letter-spacing: -0.022em;
+  }
+
+  h2,
+  h3 {
+    letter-spacing: -0.012em;
+  }
+
+  a {
+    text-underline-offset: 3px;
   }
 }
 
 @layer components {
-  /* The product's card (C8-13): a white surface floating on the ground with a hairline
-   * edge and a long soft shadow. Utilities on the same element (a muted background, a
-   * different padding) still win: they sit in a later layer. */
+  /* A group: a white rounded surface on the ground, edged by a hairline. Utilities on the same
+   * element (another padding, a tint) still win: they sit in a later layer. */
   .surface-card {
-    border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
     background: var(--surface);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-sm);
   }
 
-  /* A recording's stage (C8-21): video sits on near-black, never on the page's ground. */
+  /* A recording's stage: video sits on near-black, never on the page's ground. */
   .media-stage {
     border-radius: 0.875rem;
     background: var(--stage);
     color: var(--stage-foreground);
   }
 
-  /* Chrome that content scrolls under: translucent, never a hard bar. */
+  /* Chrome that content scrolls under (the narrow window's bar, a sticky selection bar). */
   .chrome {
     background: var(--chrome);
-    backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(20px) saturate(180%);
   }
 
   @media (prefers-reduced-transparency: reduce) {

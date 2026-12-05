@@ -8,14 +8,13 @@ function withPermissions(...permissions: Permission[]): Session {
 }
 
 describe("homeFor", () => {
-  it("is the dashboard for anyone who may see it", () => {
-    expect(homeFor(DEV_SESSIONS.interviewer)).toBe("/dashboard");
+  it("is Jobs for anyone who may see it", () => {
+    expect(homeFor(DEV_SESSIONS.recruiter)).toBe("/jobs");
+    expect(homeFor(DEV_SESSIONS.interviewer)).toBe("/interviews");
   });
 
   it("is otherwise the first page the session may open", () => {
-    expect(homeFor(withPermissions("account.manage", "admin.teams.manage", "jobs.view"))).toBe(
-      "/jobs",
-    );
+    expect(homeFor(withPermissions("account.manage", "interviews.view"))).toBe("/interviews");
   });
 
   it("is the account page when nothing else is open", () => {

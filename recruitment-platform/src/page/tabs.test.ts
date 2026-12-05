@@ -25,7 +25,7 @@ describe("tabsFor", () => {
       "archived",
     ]);
     expect(tabsFor("/jobs/new", DEV_SESSIONS.recruiter, none)).toBeUndefined();
-    expect(tabsFor("/dashboard", DEV_SESSIONS.recruiter, none)).toBeUndefined();
+    expect(tabsFor("/account", DEV_SESSIONS.recruiter, none)).toBeUndefined();
   });
 
   it("marks the tab matching the current filter", () => {
@@ -39,15 +39,13 @@ describe("tabsFor", () => {
   });
 
   it("links filter tabs through the URL", () => {
-    const tabs = tabsFor("/candidates", DEV_SESSIONS.recruiter, none);
-    expect(tabs?.find((tab) => tab.key === "shortlisted")?.href).toBe(
-      "/candidates?stage=shortlisted",
-    );
-    expect(tabs?.find((tab) => tab.key === "all")?.href).toBe("/candidates");
+    const tabs = tabsFor("/jobs", DEV_SESSIONS.recruiter, none);
+    expect(tabs?.find((tab) => tab.key === "open")?.href).toBe("/jobs?status=open");
+    expect(tabs?.find((tab) => tab.key === "all")?.href).toBe("/jobs");
   });
 
   it("has a label for every tab in both languages", () => {
-    for (const path of ["/jobs", "/candidates", "/interviews", "/questions", "/reports"] as const) {
+    for (const path of ["/jobs", "/interviews"] as const) {
       for (const tab of tabsFor(path, DEV_SESSIONS.super_admin, none) ?? []) {
         for (const catalogue of [enIN, enUS]) {
           const section = catalogue.tabs[tab.section] as Record<string, string>;
@@ -58,10 +56,6 @@ describe("tabsFor", () => {
   });
 
   it("leaves out tabs the session can't open", () => {
-    expect(keys(tabsFor("/reports", DEV_SESSIONS.interviewer, none))).toEqual([
-      "pending",
-      "interview",
-    ]);
     expect(keys(tabsFor("/interviews", DEV_SESSIONS.interviewer, none))).not.toContain("templates");
   });
 });

@@ -19,44 +19,27 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
 
   it("lets organisation admins administer their organisation", () => {
     expect(opens("org_admin", "/admin/users")).toBe(true);
-    expect(opens("org_admin", "/admin/audit-logs")).toBe(true);
     expect(opens("recruiter", "/admin/users")).toBe(false);
   });
 
   it("gives recruiters the hiring work but not administration", () => {
-    for (const path of [
-      "/jobs",
-      "/jobs/new",
-      "/candidates",
-      "/interviews",
-      "/questions",
-      "/reports",
-    ]) {
+    for (const path of ["/jobs", "/jobs/new", "/interviews", "/interviews/0192-iv/review"]) {
       expect(opens("recruiter", path)).toBe(true);
     }
-    expect(opens("recruiter", "/reports/analytics")).toBe(true);
-    expect(opens("recruiter", "/admin")).toBe(false);
+    expect(opens("recruiter", "/admin/users")).toBe(false);
   });
 
   it("lets hiring managers view, not create", () => {
-    for (const path of [
-      "/dashboard",
-      "/jobs",
-      "/candidates",
-      "/interviews",
-      "/reports/candidate",
-    ]) {
+    for (const path of ["/jobs", "/interviews"]) {
       expect(opens("hiring_manager", path)).toBe(true);
     }
     expect(opens("hiring_manager", "/jobs/new")).toBe(false);
-    expect(opens("hiring_manager", "/questions")).toBe(false);
   });
 
   it("gives interviewers their interviews and interview reports only", () => {
-    expect(opens("interviewer", "/dashboard")).toBe(true);
     expect(opens("interviewer", "/interviews")).toBe(true);
-    expect(opens("interviewer", "/reports/interview")).toBe(true);
-    for (const path of ["/jobs", "/candidates", "/reports/analytics", "/questions"]) {
+    expect(opens("interviewer", "/interviews/0192-iv/review")).toBe(true);
+    for (const path of ["/jobs", "/admin/users"]) {
       expect(opens("interviewer", path)).toBe(false);
     }
   });
@@ -80,17 +63,8 @@ describe("routeFor", () => {
     expect(routeFor("/jobsx")).toBeUndefined();
   });
 
-  it("covers every PRD §7 section in the navigation", () => {
+  it("lists the owner's pages in the navigation (2026-12-05)", () => {
     const sections = ROUTES.filter((route) => route.nav).map((route) => route.section);
-    expect(sections).toEqual([
-      "dashboard",
-      "jobs",
-      "candidates",
-      "interviews",
-      "questions",
-      "reports",
-      "admin",
-      "platform",
-    ]);
+    expect(sections).toEqual(["jobs", "interviews", "admin", "platform"]);
   });
 });

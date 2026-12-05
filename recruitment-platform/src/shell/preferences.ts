@@ -1,7 +1,5 @@
 /** Display preferences kept in cookies, so the server renders them on the first paint. */
 
-export const SIDEBAR_COOKIE = "hv_sidebar";
-
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 export function writePreference(name: string, value: string): void {

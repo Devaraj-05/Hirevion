@@ -1,7 +1,6 @@
 "use client";
 
 import { Badge, Skeleton } from "@hirevion/ui";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { listApplications } from "@/candidates/api";
 import { FlagBadges } from "@/candidates/flags";
@@ -49,12 +48,7 @@ export function ApplicationsPanel({ jobId }: { jobId: string }) {
             {page.rows.map((application) => (
               <tr key={application.id} className="border-border border-t align-top">
                 <td className="px-3 py-2">
-                  <Link
-                    href={`/candidates/${application.candidate.id}`}
-                    className="font-medium hover:underline"
-                  >
-                    {application.candidate.name}
-                  </Link>
+                  <span className="font-medium">{application.candidate.name}</span>
                   {application.candidate.headline ? (
                     <div className="text-muted-foreground text-xs">
                       {application.candidate.headline}

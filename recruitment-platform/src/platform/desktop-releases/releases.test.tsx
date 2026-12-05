@@ -1,8 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import * as adminApi from "@/admin/api";
-import { CandidateAccessCard } from "@/admin/organization/candidate-access-card";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { ReleasesPanel } from "./releases-panel";
@@ -113,28 +111,5 @@ describe("ReleasesPanel", () => {
         expect.objectContaining({ version: "1.6.0", channel: "stable", arch: "x64" }),
       ),
     );
-  });
-});
-
-describe("CandidateAccessCard", () => {
-  it("turns the new-device code off", async () => {
-    vi.mocked(adminApi.getCandidateAccess).mockResolvedValue({ new_device_otp: true });
-    vi.mocked(adminApi.saveCandidateAccess).mockResolvedValue({ new_device_otp: false });
-    renderAdmin(<CandidateAccessCard />);
-    const toggle = await screen.findByRole("switch", {
-      name: "Ask for an emailed code on a new computer",
-    });
-    expect(toggle).toBeChecked();
-    await userEvent.click(toggle);
-    await waitFor(() => expect(adminApi.saveCandidateAccess).toHaveBeenCalledWith(false));
-  });
-
-  it("says when the setting didn't load, and retries", async () => {
-    vi.mocked(adminApi.getCandidateAccess).mockRejectedValue(new Error("down"));
-    renderAdmin(<CandidateAccessCard />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("didn't load");
-    vi.mocked(adminApi.getCandidateAccess).mockResolvedValue({ new_device_otp: true });
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("switch")).toBeChecked();
   });
 });

@@ -201,9 +201,7 @@ export function InterviewPage({
           </Button>
         ) : null}
       </div>
-      {results ? (
-        <InterviewSummary interviewId={id} reportHref={`/reports/interview/${id}`} />
-      ) : null}
+      {results ? <InterviewSummary interviewId={id} reportHref={null} /> : null}
       <Tabs value={current} onValueChange={setTab} className="mt-4 grid gap-4">
         <TabsList label={t("tabs.label")}>
           {results ? <TabsTrigger value="overview">{t("tabs.overview")}</TabsTrigger> : null}
@@ -260,9 +258,7 @@ export function InterviewPage({
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">{t("candidate")}</dt>
                 <dd>
-                  <Link href={`/candidates/${data.candidate.id}`} className="hover:underline">
-                    {data.candidate.name}
-                  </Link>
+                  {data.candidate.name}
                   {data.candidate_email ? (
                     <span className="text-muted-foreground">
                       {t("emailAfterName", { email: data.candidate_email })}

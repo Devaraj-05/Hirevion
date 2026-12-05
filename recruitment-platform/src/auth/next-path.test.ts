@@ -14,12 +14,12 @@ describe("safeNext", () => {
       "javascript:alert(1)",
       "",
     ]) {
-      expect(safeNext(target), target).toBe("/dashboard");
+      expect(safeNext(target), target).toBe("/jobs");
     }
-    expect(safeNext(null)).toBe("/dashboard");
+    expect(safeNext(null)).toBe("/jobs");
   });
 
   it("doesn't send a signed-in visitor back to sign in", () => {
-    expect(safeNext("/login?next=/jobs")).toBe("/dashboard");
+    expect(safeNext("/login?next=/jobs")).toBe("/jobs");
   });
 });

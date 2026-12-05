@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { verifyEmail } from "@/auth/api";
+import { HOME_PATH } from "@/auth/next-path";
 
 /**
  * Confirms a new email address. It waits for a click rather than confirming on load, so mail
@@ -27,7 +28,7 @@ export function VerifyEmail({ token }: { token: string }) {
         <p role="status" className="rounded-md bg-success-subtle px-3 py-2 text-sm">
           {t("verified")}
         </p>
-        <Link href="/dashboard" className="text-accent text-sm hover:underline">
+        <Link href={HOME_PATH} className="text-accent text-sm hover:underline">
           {t("continue")}
         </Link>
       </div>

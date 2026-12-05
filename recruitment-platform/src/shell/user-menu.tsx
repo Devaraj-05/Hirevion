@@ -2,7 +2,6 @@
 
 import {
   Avatar,
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,7 +13,7 @@ import {
   type ThemePreference,
   useTheme,
 } from "@hirevion/ui";
-import { CircleUser, LogOut } from "lucide-react";
+import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -57,11 +56,22 @@ export function UserMenu({ session, devTools }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t("menu")} className="rounded-full">
-          <Avatar name={session.user.name} />
-        </Button>
+        <button
+          type="button"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-sidebar-selected data-[state=open]:bg-sidebar-selected"
+        >
+          <span className="sr-only">{t("menu")}</span>
+          <Avatar name={session.user.name} className="size-7" />
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <span className="truncate font-medium text-sm">{session.user.name}</span>
+            <span className="truncate text-muted-foreground text-xs">
+              {session.organization?.name ?? t("allOrganizations")}
+            </span>
+          </span>
+          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent side="top" align="start" className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal text-sm">
           <span className="font-medium text-foreground">{session.user.name}</span>
           <span>{session.user.email}</span>

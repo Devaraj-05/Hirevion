@@ -11,7 +11,7 @@ export const router = {
   forward: vi.fn(),
 };
 
-const current = { pathname: "/dashboard", search: "" };
+const current = { pathname: "/jobs", search: "" };
 
 export const nextNavigation = {
   useRouter: () => router,
@@ -19,7 +19,7 @@ export const nextNavigation = {
   useSearchParams: () => new URLSearchParams(current.search),
 };
 
-export function resetNavigation(pathname = "/dashboard", search = ""): void {
+export function resetNavigation(pathname = "/jobs", search = ""): void {
   current.pathname = pathname;
   current.search = search;
   for (const fn of Object.values(router)) fn.mockReset();

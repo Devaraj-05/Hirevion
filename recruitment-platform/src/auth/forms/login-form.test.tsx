@@ -31,7 +31,7 @@ describe("LoginForm", () => {
   it("never sends the visitor off the site", async () => {
     vi.mocked(signIn).mockResolvedValue({ ok: true });
     const onSignedIn = await submit("https://evil.example");
-    expect(onSignedIn).toHaveBeenCalledWith("/dashboard");
+    expect(onSignedIn).toHaveBeenCalledWith("/jobs");
   });
 
   it("says when the email or password is wrong, and moves focus to the message", async () => {

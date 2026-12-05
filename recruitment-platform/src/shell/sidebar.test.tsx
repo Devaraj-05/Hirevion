@@ -13,36 +13,22 @@ function linkNames(): string[] {
 }
 
 describe("Sidebar", () => {
-  it("lists only the sections the session may open, in manifest order", () => {
+  it("lists the pages the session may open, in order", () => {
     resetNavigation();
-    renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} collapsed={false} />);
-    expect(linkNames()).toEqual([
-      "Dashboard",
-      "Jobs",
-      "Candidates",
-      "Interviews",
-      "Question library",
-      "Reports",
-    ]);
+    renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} />);
+    expect(linkNames()).toEqual(["Jobs", "Interviews"]);
   });
 
-  it("shows the super admin every section, the platform included", () => {
+  it("shows the super admin the platform", () => {
     resetNavigation();
-    renderWithIntl(<Sidebar session={DEV_SESSIONS.super_admin} collapsed={false} />);
-    expect(linkNames()).toContain("Administration");
+    renderWithIntl(<Sidebar session={DEV_SESSIONS.super_admin} />);
     expect(linkNames().at(-1)).toBe("Platform");
   });
 
-  it("marks the current section, on its sub-pages too", () => {
-    resetNavigation("/jobs/new");
-    renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} collapsed={false} />);
+  it("marks the current page, on the pages under it too", () => {
+    resetNavigation("/jobs/0192-some-job");
+    renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} />);
     expect(screen.getByRole("link", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
-  });
-
-  it("keeps every link's name when collapsed to icons", () => {
-    resetNavigation();
-    renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} collapsed />);
-    expect(screen.getByRole("link", { name: "Candidates" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Interviews" })).not.toHaveAttribute("aria-current");
   });
 });

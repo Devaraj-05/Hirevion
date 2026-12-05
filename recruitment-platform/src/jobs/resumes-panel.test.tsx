@@ -76,10 +76,7 @@ describe("ResumesPanel", () => {
     renderAdmin(<ResumesPanel jobId="j-1" canUpload pollMs={20} />);
 
     expect(await screen.findByText("Reading the resume")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Asha Rao" })).toHaveAttribute(
-      "href",
-      "/candidates/c-1",
-    );
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
     const calls = vi.mocked(candidatesApi.listResumes).mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 120));
     expect(vi.mocked(candidatesApi.listResumes).mock.calls.length).toBe(calls);

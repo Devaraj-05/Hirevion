@@ -1,6 +1,6 @@
 /** Where to go after signing in: only a path on this site, and never back to sign-in itself. */
 
-export const HOME_PATH = "/dashboard";
+export const HOME_PATH = "/jobs";
 
 // Backslashes and control characters let some browsers read a path as another host.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.

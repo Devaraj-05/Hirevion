@@ -43,7 +43,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   let target = `${internalPath(kind, pathname)}${search}`;
   let status = 200;
-  const route = kind === "recruiter" ? routeFor(decodePath(pathname)) : undefined;
+  const decoded = decodePath(pathname);
+  const route = kind === "recruiter" ? routeFor(decoded) : undefined;
   if (route) {
     const cookies = Object.fromEntries(
       request.cookies.getAll().map((cookie) => [cookie.name, cookie.value]),
@@ -54,8 +55,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return secure(NextResponse.redirect(login, 307), csp);
     }
     if (!can(session, route.permission)) {
-      // Signing in lands on the dashboard; a role without it starts on its own first page.
-      const home = route.path === HOME_PATH ? homeFor(session) : HOME_PATH;
+      // Signing in lands on Jobs; a role without it starts on its own first page. Only the
+      // landing itself moves: a job's own page is refused like any other.
+      const home = decoded === HOME_PATH ? homeFor(session) : HOME_PATH;
       if (home !== HOME_PATH) {
         return secure(NextResponse.redirect(browserUrl(request, home), 307), csp);
       }

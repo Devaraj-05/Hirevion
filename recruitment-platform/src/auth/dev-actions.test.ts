@@ -53,7 +53,7 @@ describe("signInAsDevRole", () => {
     );
     await expect(
       signInAsDevRole(form({ role: "recruiter", next: "https://evil.example" })),
-    ).rejects.toThrow("redirect:/dashboard");
+    ).rejects.toThrow("redirect:/jobs");
   });
 });
 

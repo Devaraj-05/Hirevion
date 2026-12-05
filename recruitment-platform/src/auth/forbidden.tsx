@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { HOME_PATH } from "./next-path";
 
-/** Shown in place of a page the session may not open. Every role can open the dashboard. */
+/** Shown in place of a page the session may not open; the link goes to the landing, which sends
+ * a role without Jobs on to its own first page. */
 export async function Forbidden() {
   const t = await getTranslations("forbidden");
   return (

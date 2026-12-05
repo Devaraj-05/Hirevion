@@ -1,4 +1,3 @@
-import "@fontsource-variable/inter";
 import "./globals.css";
 import { ThemeScript } from "@hirevion/ui";
 import type { Metadata } from "next";

@@ -8,17 +8,7 @@ import type { Permission } from "./permissions";
  * it in step with the pages on disk.
  */
 
-export type Section =
-  | "dashboard"
-  | "jobs"
-  | "candidates"
-  | "interviews"
-  | "questions"
-  | "reports"
-  | "notifications"
-  | "account"
-  | "admin"
-  | "platform";
+export type Section = "jobs" | "interviews" | "account" | "admin" | "platform";
 
 export type RouteTitleKey = keyof (typeof catalogue)["routes"];
 
@@ -41,14 +31,6 @@ function route<const Entry extends RouteEntry>(entry: Entry): Entry & RouteEntry
 
 export const ROUTES = [
   route({
-    path: "/dashboard",
-    permission: "dashboard.view",
-    section: "dashboard",
-    titleKey: "dashboard",
-    owner: "SP-21",
-    nav: true,
-  }),
-  route({
     path: "/jobs",
     permission: "jobs.view",
     section: "jobs",
@@ -70,29 +52,6 @@ export const ROUTES = [
     titleKey: "jobsDetail",
     owner: "SP-04",
     detail: true,
-  }),
-  route({
-    path: "/candidates",
-    permission: "candidates.view",
-    section: "candidates",
-    titleKey: "candidates",
-    owner: "SP-05",
-    nav: true,
-  }),
-  route({
-    path: "/candidates/[id]",
-    permission: "candidates.view",
-    section: "candidates",
-    titleKey: "candidatesDetail",
-    owner: "SP-04",
-    detail: true,
-  }),
-  route({
-    path: "/candidates/requests",
-    permission: "candidates.requests.view",
-    section: "candidates",
-    titleKey: "candidatesRequests",
-    owner: "SP-07",
   }),
   route({
     path: "/interviews",
@@ -141,96 +100,6 @@ export const ROUTES = [
     detail: true,
   }),
   route({
-    path: "/questions",
-    permission: "questions.view",
-    section: "questions",
-    titleKey: "questions",
-    owner: "SP-06",
-    nav: true,
-  }),
-  route({
-    path: "/reports",
-    permission: "reports.view",
-    section: "reports",
-    titleKey: "reports",
-    owner: "SP-17",
-    nav: true,
-  }),
-  route({
-    path: "/reports/interview",
-    permission: "reports.interview.view",
-    section: "reports",
-    titleKey: "reportsInterview",
-    owner: "SP-17",
-  }),
-  route({
-    path: "/reports/proctoring",
-    permission: "reports.proctoring.view",
-    section: "reports",
-    titleKey: "reportsProctoring",
-    owner: "SP-17",
-  }),
-  route({
-    path: "/reports/candidate",
-    permission: "reports.candidate.view",
-    section: "reports",
-    titleKey: "reportsCandidate",
-    owner: "SP-17",
-  }),
-  route({
-    path: "/reports/pending",
-    permission: "reports.interview.view",
-    section: "reports",
-    titleKey: "reportsPending",
-    owner: "SP-17",
-  }),
-  route({
-    path: "/reports/interview/[id]",
-    permission: "reports.interview.view",
-    section: "reports",
-    titleKey: "reportsInterviewDetail",
-    owner: "SP-17",
-    detail: true,
-  }),
-  route({
-    path: "/reports/proctoring/[id]",
-    permission: "reports.proctoring.view",
-    section: "reports",
-    titleKey: "reportsProctoringDetail",
-    owner: "SP-17",
-    detail: true,
-  }),
-  route({
-    path: "/reports/coding/[id]",
-    permission: "reports.interview.view",
-    section: "reports",
-    titleKey: "reportsCodingDetail",
-    owner: "SP-17",
-    detail: true,
-  }),
-  route({
-    path: "/reports/candidate/[id]",
-    permission: "reports.candidate.view",
-    section: "reports",
-    titleKey: "reportsCandidateDetail",
-    owner: "SP-17",
-    detail: true,
-  }),
-  route({
-    path: "/reports/analytics",
-    permission: "reports.analytics.view",
-    section: "reports",
-    titleKey: "reportsAnalytics",
-    owner: "SP-21",
-  }),
-  route({
-    path: "/notifications",
-    permission: "notifications.view",
-    section: "notifications",
-    titleKey: "notifications",
-    owner: "SP-18",
-  }),
-  route({
     path: "/account",
     permission: "account.manage",
     section: "account",
@@ -238,117 +107,12 @@ export const ROUTES = [
     owner: "SP-02a",
   }),
   route({
-    path: "/admin",
-    permission: "admin.view",
-    section: "admin",
-    titleKey: "admin",
-    owner: "SP-22",
-    nav: true,
-  }),
-  route({
-    path: "/admin/organization",
-    permission: "admin.organization.manage",
-    section: "admin",
-    titleKey: "adminOrganization",
-    owner: "SP-02",
-  }),
-  route({
     path: "/admin/users",
     permission: "admin.users.manage",
     section: "admin",
     titleKey: "adminUsers",
     owner: "SP-02",
-  }),
-  route({
-    path: "/admin/roles",
-    permission: "admin.roles.manage",
-    section: "admin",
-    titleKey: "adminRoles",
-    owner: "SP-02",
-  }),
-  route({
-    path: "/admin/teams",
-    permission: "admin.teams.manage",
-    section: "admin",
-    titleKey: "adminTeams",
-    owner: "SP-02",
-  }),
-  route({
-    path: "/admin/departments",
-    permission: "admin.departments.manage",
-    section: "admin",
-    titleKey: "adminDepartments",
-    owner: "SP-02",
-  }),
-  route({
-    path: "/admin/ai",
-    permission: "admin.ai.manage",
-    section: "admin",
-    titleKey: "adminAi",
-    owner: "SP-22",
-  }),
-  route({
-    path: "/admin/integrations",
-    permission: "admin.integrations.manage",
-    section: "admin",
-    titleKey: "adminIntegrations",
-    owner: "SP-20",
-  }),
-  route({
-    path: "/admin/security",
-    permission: "admin.security.manage",
-    section: "admin",
-    titleKey: "adminSecurity",
-    owner: "SP-19",
-  }),
-  route({
-    path: "/admin/proctoring",
-    permission: "admin.proctoring.manage",
-    section: "admin",
-    titleKey: "adminProctoring",
-    owner: "SP-22",
-  }),
-  route({
-    path: "/admin/retention",
-    permission: "admin.retention.manage",
-    section: "admin",
-    titleKey: "adminRetention",
-    owner: "SP-22",
-  }),
-  route({
-    path: "/admin/branding",
-    permission: "admin.branding.manage",
-    section: "admin",
-    titleKey: "adminBranding",
-    owner: "SP-22",
-  }),
-  route({
-    path: "/admin/webhooks",
-    permission: "admin.webhooks.manage",
-    section: "admin",
-    titleKey: "adminWebhooks",
-    owner: "SP-18",
-  }),
-  route({
-    path: "/admin/api-keys",
-    permission: "admin.api_keys.manage",
-    section: "admin",
-    titleKey: "adminApiKeys",
-    owner: "SP-20",
-  }),
-  route({
-    path: "/admin/usage",
-    permission: "admin.usage.view",
-    section: "admin",
-    titleKey: "adminUsage",
-    owner: "SP-22",
-  }),
-  route({
-    path: "/admin/audit-logs",
-    permission: "admin.audit.view",
-    section: "admin",
-    titleKey: "adminAuditLogs",
-    owner: "SP-22",
+    nav: true,
   }),
   route({
     path: "/platform",

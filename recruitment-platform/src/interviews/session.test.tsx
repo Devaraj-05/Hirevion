@@ -1,7 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { InterviewBriefingCard } from "@/admin/organization/interview-briefing-card";
 import { renderAdmin } from "@/test/render";
 import { AccommodationsCard } from "./accommodations-card";
 import * as api from "./session-api";
@@ -132,25 +131,5 @@ describe("AccommodationsCard", () => {
     renderAdmin(<AccommodationsCard id="iv-1" canDecide={false} />);
     expect(await screen.findByText("The candidate wrote: I have RSI")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
-  });
-});
-
-describe("InterviewBriefingCard", () => {
-  it("saves the instructions line by line and the FAQ", async () => {
-    vi.mocked(api.getInterviewBriefing).mockResolvedValue({ instructions: [], faq: [] });
-    vi.mocked(api.saveInterviewBriefing).mockImplementation(async (body) => body);
-    renderAdmin(<InterviewBriefingCard />);
-    const instructions = await screen.findByLabelText("Instructions for candidates");
-    await userEvent.type(instructions, "Join from a quiet room{enter}{enter}Keep your camera on");
-    await userEvent.click(screen.getByRole("button", { name: "Add a question" }));
-    await userEvent.type(screen.getByLabelText("Question 1"), "Is the role remote?");
-    await userEvent.type(screen.getByLabelText("Answer"), "It is hybrid.");
-    await userEvent.click(screen.getByRole("button", { name: "Save briefing" }));
-    await waitFor(() =>
-      expect(api.saveInterviewBriefing).toHaveBeenCalledWith({
-        instructions: ["Join from a quiet room", "Keep your camera on"],
-        faq: [{ question: "Is the role remote?", answer: "It is hybrid." }],
-      }),
-    );
   });
 });

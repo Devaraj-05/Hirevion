@@ -6,7 +6,7 @@ import { can, type Session } from "@/auth/permissions";
  * list; a page tab (templates, the report types) is a route of its own.
  */
 
-export type TabbedSection = "jobs" | "candidates" | "interviews" | "questions" | "reports";
+export type TabbedSection = "jobs" | "interviews";
 
 interface TabDef {
   key: string;
@@ -44,21 +44,6 @@ const TAB_SETS: readonly TabSet[] = [
     ]),
   },
   {
-    section: "candidates",
-    pages: ["/candidates", "/candidates/requests"],
-    tabs: [
-      ...filterTabs("/candidates", "stage", [
-        ["all", null],
-        ["screening", "screening"],
-        ["shortlisted", "shortlisted"],
-        ["interview", "interview"],
-        ["completed", "completed"],
-        ["decision", "decision"],
-      ]),
-      { key: "requests", path: "/candidates/requests" },
-    ],
-  },
-  {
     section: "interviews",
     pages: ["/interviews", "/interviews/templates"],
     tabs: [
@@ -68,36 +53,6 @@ const TAB_SETS: readonly TabSet[] = [
         ["completed", "completed"],
       ]),
       { key: "templates", path: "/interviews/templates" },
-    ],
-  },
-  {
-    section: "questions",
-    pages: ["/questions"],
-    tabs: filterTabs("/questions", "category", [
-      ["all", null],
-      ["technical", "technical"],
-      ["coding", "coding"],
-      ["system_design", "system_design"],
-      ["resume_based", "resume_based"],
-      ["custom", "custom"],
-    ]),
-  },
-  {
-    section: "reports",
-    pages: [
-      "/reports",
-      "/reports/interview",
-      "/reports/proctoring",
-      "/reports/candidate",
-      "/reports/pending",
-      "/reports/analytics",
-    ],
-    tabs: [
-      { key: "pending", path: "/reports/pending" },
-      { key: "interview", path: "/reports/interview" },
-      { key: "proctoring", path: "/reports/proctoring" },
-      { key: "candidate", path: "/reports/candidate" },
-      { key: "analytics", path: "/reports/analytics" },
     ],
   },
 ];

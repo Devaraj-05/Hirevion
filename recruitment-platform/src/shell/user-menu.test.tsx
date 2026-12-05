@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signInAsDevRole, signOut } from "@/auth/dev-actions";
@@ -18,16 +18,17 @@ beforeEach(() => {
 async function openMenu(devTools = false) {
   const user = userEvent.setup();
   renderWithIntl(<UserMenu session={DEV_SESSIONS.recruiter} devTools={devTools} />);
-  await user.click(screen.getByRole("button", { name: "Your account" }));
+  await user.click(screen.getByRole("button", { name: /Your account/ }));
   return user;
 }
 
 describe("UserMenu", () => {
   it("shows who is signed in, and where", async () => {
     await openMenu();
-    expect(screen.getByText("Ravi Recruiter")).toBeInTheDocument();
-    expect(screen.getByText("ravi@example.test")).toBeInTheDocument();
-    expect(screen.getByText("Acme Talent (dev)")).toBeInTheDocument();
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Ravi Recruiter")).toBeInTheDocument();
+    expect(within(menu).getByText("ravi@example.test")).toBeInTheDocument();
+    expect(within(menu).getByText("Acme Talent (dev)")).toBeInTheDocument();
   });
 
   it("switches the language for the next render", async () => {

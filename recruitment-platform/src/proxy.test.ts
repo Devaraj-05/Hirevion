@@ -81,7 +81,7 @@ describe("proxy", () => {
     );
   });
 
-  it("sends someone whose roles leave out the dashboard to the first page they may open", async () => {
+  it("sends someone whose roles leave out Jobs to the first page they may open", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -90,17 +90,31 @@ describe("proxy", () => {
           organization: { id: "o-1", name: "Acme" },
           roles: [],
           custom_roles: ["Sourcer"],
-          permissions: ["jobs.view", "admin.teams.manage", "account.manage"],
+          permissions: ["interviews.view", "admin.teams.manage", "account.manage"],
         }),
       ),
     );
     const response = await proxy(
-      request("/dashboard", "app.hirevion.localhost", undefined, {
+      request("/jobs", "app.hirevion.localhost", undefined, {
         cookie: "__Host-hv_session=abc",
       }),
     );
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("http://app.hirevion.localhost/jobs");
+    expect(response.headers.get("location")).toBe("http://app.hirevion.localhost/interviews");
+  });
+
+  it("refuses a job's own page to a role without Jobs, rather than sending it elsewhere", async () => {
+    const response = await proxy(
+      request(
+        "/jobs/0192f0e0-0000-7000-8000-000000000001",
+        "app.hirevion.localhost",
+        "interviewer",
+      ),
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "http://localhost:3000/recruiter/forbidden",
+    );
   });
 
   it("never guards the public pages", async () => {

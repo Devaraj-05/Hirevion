@@ -132,18 +132,6 @@ export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAcce
       <PageHeader
         title={t("pageTitle", { name: data.candidate.name, reference: data.reference })}
         description={data.job_title}
-        actions={
-          <>
-            <Button asChild variant="secondary" size="sm">
-              <Link href={`/reports/interview/${id}`}>{t("openReport")}</Link>
-            </Button>
-            {access.events ? (
-              <Button asChild variant="secondary" size="sm">
-                <Link href={`/reports/proctoring/${id}`}>{t("openProctoring")}</Link>
-              </Button>
-            ) : null}
-          </>
-        }
       />
       <InterviewSummary interviewId={id} reportHref={null} />
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">

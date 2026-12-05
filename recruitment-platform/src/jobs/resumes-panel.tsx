@@ -4,7 +4,6 @@ import { isApiProblem } from "@hirevion/api-client";
 import { Badge, type BadgeTone, Button, Skeleton } from "@hirevion/ui";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { type DragEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
@@ -188,13 +187,7 @@ export function ResumesPanel({
         </td>
         <td className="px-3 py-2">
           <div className="grid gap-1">
-            {document.candidate ? (
-              <Link href={`/candidates/${document.candidate.id}`} className="hover:underline">
-                {document.candidate.name}
-              </Link>
-            ) : (
-              "—"
-            )}
+            {document.candidate ? <span>{document.candidate.name}</span> : "—"}
             <FlagBadges flags={document.flags} />
           </div>
         </td>

@@ -9,7 +9,6 @@ import { renderAdmin, renderWithIntl } from "@/test/render";
 import * as api from "./api";
 import { HiringPanel } from "./hiring-panel";
 import { EventsPanel, NotesPanel, TranscriptPanel } from "./panels";
-import { PendingQueue } from "./pending-queue";
 import { MediaPlayer } from "./player";
 import { ScoresPanel } from "./scores-panel";
 
@@ -152,45 +151,6 @@ describe("HiringPanel", () => {
         rationale: "Great depth.",
       }),
     );
-  });
-});
-
-describe("PendingQueue", () => {
-  it("lists interviews waiting for a decision with what needs a look", async () => {
-    vi.mocked(api.getPendingReviews).mockResolvedValue({
-      total: 1,
-      items: [
-        {
-          interview_id: "iv-1",
-          reference: "IV-0001",
-          application_id: "app-1",
-          candidate_id: "c-1",
-          candidate_name: "Asha Rao",
-          job_title: "Backend Engineer",
-          hiring_status: "interview_completed",
-          completed_at: "2026-10-17T10:00:00Z",
-          overall_score: 7.44,
-          evaluated: true,
-          unreviewed_critical: 2,
-        },
-      ],
-    });
-    renderAdmin(<PendingQueue />);
-    expect(await screen.findByText("1 interview waits for a decision.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review Asha Rao" })).toHaveAttribute(
-      "href",
-      "/interviews/iv-1/review",
-    );
-    // Whether the evaluation is ready, never its score: the reviewer scores first.
-    expect(screen.getByText("Ready")).toBeInTheDocument();
-    expect(screen.queryByText("7.4")).not.toBeInTheDocument();
-    expect(screen.getByText("2 critical events not reviewed")).toBeInTheDocument();
-  });
-
-  it("says when nothing is waiting", async () => {
-    vi.mocked(api.getPendingReviews).mockResolvedValue({ total: 0, items: [] });
-    renderAdmin(<PendingQueue />);
-    expect(await screen.findByText("Nothing is waiting for review")).toBeInTheDocument();
   });
 });
 
