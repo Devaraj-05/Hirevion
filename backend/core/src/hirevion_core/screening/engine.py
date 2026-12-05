@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ai import AiServices
+from hirevion_core.candidates.resumes import Resume, application_resume
 from hirevion_core.db.session import Database
 from hirevion_core.hiring.workflow import sync_from_stage
 from hirevion_core.jobs.synonyms import related_terms
@@ -24,7 +25,6 @@ from hirevion_core.models import (
     Application,
     ApplicationHistory,
     Candidate,
-    CandidateSkill,
     Document,
     Job,
     JobSkill,
@@ -58,11 +58,11 @@ class InputsChanged(Exception):
     would describe something that is no longer there. The consumer tries again."""
 
 
-def candidate_fingerprint(candidate: Candidate, skills: Sequence[CandidateSkill]) -> str:
-    """The parts of a candidate that scoring reads, as a hash."""
+def resume_fingerprint(resume: Resume) -> str:
+    """The parts of a candidate's resume that scoring reads, as a hash."""
     content = {
-        "profile": candidate.profile,
-        "skills": [(skill.name, str(skill.years)) for skill in skills],
+        "profile": resume.profile,
+        "skills": [(skill.name, str(skill.years)) for skill in resume.skills],
     }
     return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -257,14 +257,9 @@ async def screen_application(
             else None
         )
         settings = await config.effective(session, job.id)
-        candidate_skills = list(
-            (
-                await session.scalars(
-                    select(CandidateSkill).where(CandidateSkill.candidate_id == candidate.id)
-                )
-            ).all()
-        )
-        candidate_hash = candidate_fingerprint(candidate, candidate_skills)
+        # This job's resume, not whatever the person last uploaded to another job (C8-23).
+        resume_read = await application_resume(session, candidate, document)
+        candidate_hash = resume_fingerprint(resume_read)
         key = cache_key(document, application.id, job, settings, candidate_hash, model)
         cached = await session.scalar(
             select(ScreeningResult).where(
@@ -279,13 +274,13 @@ async def screen_application(
         )
         text = (document.text if document else None) or ""
         resume = (
-            blind_text(text, candidate.profile, extra_names=_own_names(candidate, document))
+            blind_text(text, resume_read.profile, extra_names=_own_names(candidate, document))
             if settings.blind
             else text
         )
         about_job = job_text(job, job_skills)
-        profile = dict(candidate.profile)
-        semantic = cosine(job.embedding, candidate.embedding)
+        profile = dict(resume_read.profile)
+        semantic = cosine(job.embedding, resume_read.embedding)
 
     # A job that asks nothing of education or of a place leaves those factors without quotes.
     optional = {"education"} if not job.qualifications else set()
@@ -301,7 +296,7 @@ async def screen_application(
     )
     match = skill_match(
         [JobSkillIn(s.name, s.skill_id, s.importance, s.min_years) for s in job_skills],
-        [CandidateSkillIn(s.name, s.skill_id, s.years) for s in candidate_skills],
+        [CandidateSkillIn(s.name, s.skill_id, s.years) for s in resume_read.skills],
     )
     total_years = profile.get("total_experience_years")
     years = experience_score(
@@ -326,16 +321,15 @@ async def screen_application(
     async with db.tenant(organization_id) as session:
         application = await session.get_one(Application, application_id)
         current = await session.get_one(Candidate, candidate.id)
-        current_skills = list(
-            (
-                await session.scalars(
-                    select(CandidateSkill).where(CandidateSkill.candidate_id == candidate.id)
-                )
-            ).all()
+        current_document = (
+            await session.get(Document, application.document_id)
+            if application.document_id
+            else None
         )
         if (
             application.document_id != (document.id if document else None)
-            or candidate_fingerprint(current, current_skills) != candidate_hash
+            or resume_fingerprint(await application_resume(session, current, current_document))
+            != candidate_hash
         ):
             raise InputsChanged(f"application {application_id} changed while it was screened")
         result = ScreeningResult(

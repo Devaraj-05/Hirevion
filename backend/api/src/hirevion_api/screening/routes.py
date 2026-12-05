@@ -217,7 +217,7 @@ async def screen_job(
     async with own_tenant(request, principal) as session:
         await _job_in_scope(session, principal, job_id)
         queued = await runner.request_screening(
-            session, principal.actor(request), job_id, body.application_ids
+            session, principal.actor(request), job_id, body.application_ids, count=body.count
         )
         return ScreenAccepted(queued=queued)
 

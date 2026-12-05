@@ -41,9 +41,8 @@ from hirevion_core.engine.guardrails import safe_question, safe_statement
 from hirevion_core.engine.orchestrator import build_state
 from hirevion_core.engine.planner import concept_key, library_order, said, seed_for, speaks
 from hirevion_core.engine.state import ResumeHook
-from hirevion_core.interviews.generation import candidate_text, job_text, prompt_block
+from hirevion_core.interviews.generation import job_text, prompt_block, work_text
 from hirevion_core.models import (
-    Candidate,
     Interview,
     InterviewQuestion,
     InterviewQuestionPlan,
@@ -528,10 +527,9 @@ async def _inputs(session: AsyncSession, interview: Interview) -> _Inputs:
             select(JobSkill).where(JobSkill.job_id == job.id).order_by(JobSkill.position)
         )
     ).all()
-    resume = ""
-    if context.policy.get("use_resume", True):
-        candidate = await session.get(Candidate, interview.candidate_id)
-        resume = candidate_text(candidate) if candidate is not None else ""
+    # The context already holds this application's resume, or nothing when the template
+    # leaves the resume out.
+    resume = work_text(context.profile) if context.policy.get("use_resume", True) else ""
     return _Inputs(
         context,
         shares,

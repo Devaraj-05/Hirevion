@@ -19,8 +19,8 @@ from hirevion_core.ai.types import ChatMessage
 from hirevion_core.candidates import profiles
 from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import ResumeResult
-from hirevion_core.models import Application, Document
-from hirevion_core.screening.runner import handle_screening_event
+from hirevion_core.models import Application, Document, OutboxEvent
+from hirevion_core.screening.runner import SCREENING_TOPIC, handle_screening_event
 
 pytestmark = pytest.mark.db
 
@@ -250,3 +250,62 @@ async def test_a_job_or_application_out_of_reach_does_not_exist(
     hidden = await outsider.get(f"/api/v1/applications/{application}/screening")
     assert (hidden.status_code, hidden.json()["code"]) == (404, "application-not-found")
     assert hidden.json()["code"] == unknown.json()["code"]  # the same answer as for no such id
+
+
+# Ranking a number of resumes (C8-23): the oldest that aren't ranked yet.
+
+
+async def queued_for_screening(app_db: Database, acme: UUID) -> list[str]:
+    async with app_db.tenant(acme) as session:
+        events = await session.scalars(
+            select(OutboxEvent)
+            .where(OutboxEvent.topic == SCREENING_TOPIC)
+            .order_by(OutboxEvent.created_at, OutboxEvent.id)
+        )
+        return [event.payload["application_id"] for event in events]
+
+
+async def test_a_number_of_resumes_is_ranked_oldest_first(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    async with app_db.tenant(acme) as session:
+        oldest, newest = (
+            await session.scalars(
+                select(Application.id).order_by(Application.created_at, Application.id)
+            )
+        ).all()
+
+    first = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json={"count": 1})
+    assert (first.status_code, first.json()["queued"]) == (202, 1)
+    assert await queued_for_screening(app_db, acme) == [str(oldest)]
+    ai = build_ai(AiSettings(profile="mock"), app_db)
+    assert isinstance(ai.llm, MockLLM)
+    ai.llm.scripted["screening.assess"] = assessment
+    await handle_screening_event(
+        app_db, ai, acme, {"action": "screen", "application_id": str(oldest)}
+    )
+    summary = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-summary")).json()
+    assert (summary["applications"], summary["screened"], summary["waiting"]) == (2, 1, 1)
+
+    # Asking for more than are left ranks what's left; the ranked one isn't screened again.
+    rest = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json={"count": 50})
+    assert rest.json()["queued"] == 1
+    assert (await queued_for_screening(app_db, acme))[-1] == str(newest)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"count": 0},
+        {"count": 50_001},
+        {"count": 1, "application_ids": ["0190f0e0-0000-7000-8000-000000000000"]},
+    ],
+)
+async def test_a_count_is_from_1_to_50000_and_not_with_a_list(
+    recruiter: AsyncClient, app_db: Database, acme: UUID, body: dict[str, Any]
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    answer = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json=body)
+    assert answer.status_code == 422, answer.text
+    assert await queued_for_screening(app_db, acme) == []

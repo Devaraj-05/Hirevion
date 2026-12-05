@@ -6,9 +6,10 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from hirevion_api.candidates.schemas import Stage
+from hirevion_core.screening.runner import RANK_COUNT_MAX
 
 Action = Literal[
     "shortlist", "reject", "hold", "review", "assign_recruiter", "assign_hiring_manager"
@@ -39,6 +40,18 @@ class ScreenRequest(BaseModel):
     application_ids: list[UUID] | None = Field(
         None, max_length=500, description="Only these; all of the job's otherwise."
     )
+    count: int | None = Field(
+        None,
+        ge=1,
+        le=RANK_COUNT_MAX,
+        description="Rank this many of the job's resumes that aren't ranked yet, oldest first.",
+    )
+
+    @model_validator(mode="after")
+    def _one_way(self) -> ScreenRequest:
+        if self.count is not None and self.application_ids is not None:
+            raise ValueError("Send either application_ids or count, not both")
+        return self
 
 
 class ScreenAccepted(BaseModel):

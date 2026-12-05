@@ -401,6 +401,8 @@ async def _save_resume(
         await profiles.build(session, document, result, flags=flags, embedding=vector)
         document.status = "parsed"
         document.error_code = None
+        # The resume keeps its own embedding: a job ranks on the resume uploaded to it (C8-23).
+        document.embedding = vector
         document.extraction = {
             **result.profile,
             "dropped": result.dropped,
@@ -420,6 +422,7 @@ async def _reuse_copy(
         document = await session.get_one(Document, claimed.id)
         candidate = await session.get_one(Candidate, copy.candidate_id)
         document.text, document.pages, document.extraction = copy.text, copy.pages, copy.extraction
+        document.embedding = copy.embedding
         document.flags = {**copy.flags, "duplicate_of": str(copy.id)}
         await profiles.ensure_application(session, document, candidate)
         document.status, document.error_code = "parsed", None

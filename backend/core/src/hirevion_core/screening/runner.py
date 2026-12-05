@@ -23,6 +23,8 @@ from hirevion_core.screening.engine import SCREENABLE, record_stage, screen_appl
 SCREENING_TOPIC = "screening"
 WAITING = SCREENABLE
 NOT_SCREENABLE = ("uploaded",)
+# The most resumes one "rank N" request takes (C8-23).
+RANK_COUNT_MAX = 50_000
 
 
 async def request_screening(
@@ -30,14 +32,25 @@ async def request_screening(
     actor: Actor,
     job_id: UUID,
     application_ids: Sequence[UUID] | None = None,
+    *,
+    count: int | None = None,
 ) -> int:
     """Queues the job's applications (or the given ones) for screening; a result that's still
-    current is reused without an AI call, so screening again is cheap."""
+    current is reused without an AI call, so screening again is cheap. With `count`, only that
+    many of the applications not ranked yet, oldest first (C8-23: "rank N of M")."""
     statement = select(Application).where(
         Application.job_id == job_id, Application.stage.not_in(NOT_SCREENABLE)
     )
     if application_ids is not None:
         statement = statement.where(Application.id.in_(application_ids))
+    if count is not None:
+        statement = (
+            statement.where(
+                Application.stage == "parsed", Application.screening_result_id.is_(None)
+            )
+            .order_by(Application.created_at, Application.id)
+            .limit(count)
+        )
     applications = (await session.scalars(statement)).all()
     for application in applications:
         await publish_event(
@@ -53,7 +66,7 @@ async def request_screening(
         "screening.requested",
         "job",
         job_id,
-        details={"applications": len(applications)},
+        details={"applications": len(applications), "count": count},
     )
     return len(applications)
 

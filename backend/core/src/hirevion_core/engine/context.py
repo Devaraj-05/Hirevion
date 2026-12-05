@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy import and_, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.candidates.resumes import application_document, profile_for
 from hirevion_core.engine.state import CandidateInfo, JobInfo
 from hirevion_core.models import (
     Candidate,
@@ -161,7 +162,9 @@ class ContextBuilder:
         if policy.get("use_jd", True):
             names |= {s.name.casefold() for s in job_skills if s.importance == "required"}
         library = await self._library(session, sorted(n for n in names if n))
-        profile = dict(candidate.profile or {})
+        # The resume uploaded for this job, not the one the person last sent elsewhere (C8-23).
+        document = await application_document(session, interview.application_id)
+        profile = profile_for(candidate, document)
         years = profile.get("total_experience_years")
         plan = await session.get(InterviewQuestionPlan, interview.id)
         return InterviewContext(

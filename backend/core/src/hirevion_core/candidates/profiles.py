@@ -5,7 +5,6 @@ system's, naming the person who uploaded the resume."""
 
 from __future__ import annotations
 
-from decimal import Decimal
 from pathlib import PurePath
 from typing import Any
 
@@ -14,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.candidates.dedupe import match
+from hirevion_core.candidates.resumes import resume_skills
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.documents.resume import ResumeResult
-from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
 
 _audit = AuditService()
@@ -43,25 +42,17 @@ async def _replace_skills(
     session: AsyncSession, candidate: Candidate, skills: list[dict[str, Any]]
 ) -> None:
     await session.execute(delete(CandidateSkill).where(CandidateSkill.candidate_id == candidate.id))
-    resolved = await resolve_skills(session, [str(skill["name"]) for skill in skills])
-    seen: set[str] = set()
-    position = 0
-    for skill, known in zip(skills, resolved, strict=True):
-        if known is None or known.name.lower() in seen:
-            continue
-        seen.add(known.name.lower())
-        years = skill.get("years")
+    for position, skill in enumerate(await resume_skills(session, {"skills": skills})):
         session.add(
             CandidateSkill(
                 organization_id=candidate.organization_id,
                 candidate_id=candidate.id,
                 position=position,
-                name=known.name,
-                skill_id=known.skill_id,
-                years=None if years is None else Decimal(str(years)),
+                name=skill.name,
+                skill_id=skill.skill_id,
+                years=skill.years,
             )
         )
-        position += 1
 
 
 async def ensure_application(

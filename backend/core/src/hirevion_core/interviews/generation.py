@@ -10,6 +10,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.resources import files
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -113,9 +114,13 @@ def _scrub(text: str) -> str:
 
 
 def candidate_text(candidate: Candidate) -> str:
+    """The person's latest resume as `work_text` gives it."""
+    return work_text(candidate.profile or {})
+
+
+def work_text(profile: dict[str, Any]) -> str:
     """Work only: titles, companies, skills, projects. No name, contact or personal details,
     not even inside a project's description."""
-    profile = candidate.profile or {}
     lines = []
     for position in profile.get("positions") or []:
         lines.append(
