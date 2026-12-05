@@ -15,6 +15,7 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CirclePlay } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
@@ -29,9 +30,12 @@ import {
   listInterviewNotes,
   reviewKeys,
 } from "./api";
+import { groupByKind } from "./review-model";
 import { clock, eventOffset } from "./sync";
 
 const OUTCOMES: ReviewOutcome[] = ["confirmed", "false_positive", "not_relevant"];
+/** How many occurrences of one kind show before "Show more" (C8-21). */
+const OCCURRENCES_SHOWN = 3;
 
 /** The two-sided transcript (PRD §71 "view transcript"): each line is a button that moves the
  * player there, and the line being played is marked. */
@@ -166,6 +170,7 @@ export function EventsPanel({
   const names = useTranslations("interviews.proctoring");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const events = useInfiniteQuery({
     queryKey: reviewKeys.events(id),
     queryFn: ({ pageParam }) => getProctoringEvents(id, pageParam),
@@ -174,85 +179,120 @@ export function EventsPanel({
   });
   if (events.isPending) return <Skeleton className="h-32 w-full" />;
   const rows = events.data?.pages.flatMap((page) => page.events) ?? [];
+  const nameOf = (kind: string) =>
+    names.has(`events.${kind}` as "events.FACE_ABSENT")
+      ? names(`events.${kind}` as "events.FACE_ABSENT")
+      : kind;
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="mb-2 text-muted-foreground text-xs">{t("signals")}</p>
+        <p className="mb-3 text-muted-foreground text-xs">{t("signals")}</p>
         {rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("empty")}</p>
         ) : (
-          <ul className="grid max-h-96 gap-2 overflow-y-auto">
-            {rows.map((event) => {
-              const at = eventOffset(anchor, event.started_at);
-              const dismissed =
-                event.review_status === "false_positive" || event.review_status === "not_relevant";
-              const name = names.has(`events.${event.event}` as "events.FACE_ABSENT")
-                ? names(`events.${event.event}` as "events.FACE_ABSENT")
-                : event.event;
+          // One block per kind of event, its occurrences under it in time order (C8-21).
+          <ul className="grid gap-3">
+            {groupByKind(rows).map((group) => {
+              const name = nameOf(group.kind);
+              const hidden = expanded.has(group.kind)
+                ? 0
+                : Math.max(0, group.events.length - OCCURRENCES_SHOWN);
               return (
                 <li
-                  key={event.id}
-                  className="grid gap-1 border-border border-b pb-2 text-sm last:border-b-0"
+                  key={group.kind}
+                  className="overflow-hidden rounded-xl border border-border/70 bg-surface"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 bg-surface-muted px-3 py-2 text-sm">
                     <SeverityBadge
-                      severity={event.severity}
-                      label={names(`severity.${event.severity}`)}
+                      severity={group.severity}
+                      label={names(`severity.${group.severity}`)}
                     />
-                    <span
-                      className={dismissed ? "text-muted-foreground line-through" : "font-medium"}
-                    >
-                      {name}
+                    <span className="font-medium">{name}</span>
+                    <span className="ml-auto text-muted-foreground text-xs tabular-nums">
+                      {t("times", { count: group.events.length })}
                     </span>
-                    {at !== null ? (
-                      <button
-                        type="button"
-                        className="min-h-6 min-w-6 tabular-nums underline"
-                        aria-label={t("jump", { name, time: clock(at) })}
-                        onClick={() => onJump(Math.max(0, at))}
-                      >
-                        {clock(at)}
-                      </button>
-                    ) : null}
-                    {event.review_status !== "pending" ? (
-                      <Badge tone={dismissed ? "neutral" : "info"}>
-                        {names(`outcome.${event.review_status}`)}
-                      </Badge>
-                    ) : null}
-                    {event.evidence_count > 0 ? (
-                      <span className="text-muted-foreground text-xs">
-                        {t("evidence", { count: event.evidence_count })}
-                      </span>
-                    ) : null}
                   </div>
-                  {event.review ? (
-                    <p className="text-muted-foreground text-xs">
-                      {names("reviewedWith", { reason: event.review.reason })}
-                    </p>
-                  ) : null}
-                  {canReview ? (
-                    <div>
+                  <ol className="divide-y divide-border/70">
+                    {group.events.slice(0, group.events.length - hidden).map((event) => {
+                      const at = eventOffset(anchor, event.started_at);
+                      const dismissed =
+                        event.review_status === "false_positive" ||
+                        event.review_status === "not_relevant";
+                      return (
+                        <li key={event.id} className="grid gap-1 px-3 py-2 text-sm">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {at !== null ? (
+                              <button
+                                type="button"
+                                className="inline-flex min-h-7 items-center gap-1 rounded-full bg-accent-subtle px-2.5 font-medium text-accent-subtle-foreground text-xs tabular-nums hover:bg-accent-subtle/70"
+                                aria-label={t("jump", { name, time: clock(at) })}
+                                onClick={() => onJump(Math.max(0, at))}
+                              >
+                                <CirclePlay aria-hidden className="size-3.5" />
+                                {clock(at)}
+                              </button>
+                            ) : null}
+                            {group.events.some((one) => one.severity !== event.severity) ? (
+                              <SeverityBadge
+                                severity={event.severity}
+                                label={names(`severity.${event.severity}`)}
+                              />
+                            ) : null}
+                            {event.review_status !== "pending" ? (
+                              <Badge tone={dismissed ? "neutral" : "info"}>
+                                {names(`outcome.${event.review_status}`)}
+                              </Badge>
+                            ) : null}
+                            {event.evidence_count > 0 ? (
+                              <span className="text-muted-foreground text-xs">
+                                {t("evidence", { count: event.evidence_count })}
+                              </span>
+                            ) : null}
+                            {canReview ? (
+                              <Button
+                                className="ml-auto"
+                                size="sm"
+                                variant="ghost"
+                                aria-expanded={open === event.id}
+                                onClick={() => setOpen(open === event.id ? null : event.id)}
+                              >
+                                {t("review")}
+                              </Button>
+                            ) : null}
+                          </div>
+                          {event.review ? (
+                            <p className="text-muted-foreground text-xs">
+                              {names("reviewedWith", { reason: event.review.reason })}
+                            </p>
+                          ) : null}
+                          {canReview && open === event.id ? (
+                            <EventReview
+                              interviewId={id}
+                              event={event}
+                              onDone={() => {
+                                setOpen(null);
+                                void queryClient.invalidateQueries({
+                                  queryKey: reviewKeys.events(id),
+                                });
+                              }}
+                            />
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {hidden > 0 ? (
+                    <div className="border-border/70 border-t px-3 py-1.5">
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-expanded={open === event.id}
-                        onClick={() => setOpen(open === event.id ? null : event.id)}
+                        onClick={() => setExpanded(new Set(expanded).add(group.kind))}
                       >
-                        {t("review")}
+                        {t("moreOfKind", { count: hidden })}
                       </Button>
-                      {open === event.id ? (
-                        <EventReview
-                          interviewId={id}
-                          event={event}
-                          onDone={() => {
-                            setOpen(null);
-                            void queryClient.invalidateQueries({ queryKey: reviewKeys.events(id) });
-                          }}
-                        />
-                      ) : null}
                     </div>
                   ) : null}
                 </li>
@@ -262,7 +302,7 @@ export function EventsPanel({
         )}
         {events.hasNextPage ? (
           <Button
-            className="mt-2"
+            className="mt-3"
             size="sm"
             variant="secondary"
             disabled={events.isFetchingNextPage}

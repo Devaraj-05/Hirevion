@@ -9,6 +9,10 @@ import {
   CardTitle,
   EmptyState,
   Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +24,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { getInterview, interviewKeys } from "@/interviews/assigned-api";
 import { EvaluationCard } from "@/interviews/evaluation-card";
+import { InterviewSummary } from "@/interviews/interview-summary";
 import { PageHeader } from "@/page/page-header";
 import { createExport, downloadHref, type ReportKind, reportKeys } from "@/reports/api";
 import { CandidateReportCard } from "@/reports/candidate-report-card";
@@ -58,6 +63,10 @@ export interface ReviewAccess {
  * the transcript, the proctoring events and the evaluation's evidence move them; notes, score
  * changes, the hiring status and the decision, and the exports are beside them. Everything the
  * API refuses a reader is left out.
+ *
+ * Laid out as the owner asked on 2026-12-04 ("make it clean", C8-21, ADR-0078): the summary on
+ * top; one large player with the transcript under it; the evaluation, the integrity events, the
+ * code and the candidate's release as tabs below; the decision in a panel that stays in view.
  */
 export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAccess }) {
   const t = useTranslations("review");
@@ -136,10 +145,11 @@ export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAcce
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <InterviewSummary interviewId={id} reportHref={null} />
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid min-w-0 gap-4 self-start">
           {media.isPending ? (
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="aspect-video w-full rounded-2xl" />
           ) : media.data ? (
             <MediaPlayer
               media={media.data}
@@ -161,11 +171,47 @@ export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAcce
             </Card>
           )}
           <TranscriptPanel id={id} offset={offset} onJump={jump} />
-          <EvaluationCard id={id} canRerun={access.rerun} canMeasure={access.measure} />
-          <ScoresPanel id={id} canModify={access.modifyScores} />
-          <CodePanel id={id} />
+          <Tabs defaultValue="evaluation" className="mt-2">
+            <TabsList label={t("tabs.label")}>
+              <TabsTrigger value="evaluation">{t("tabs.evaluation")}</TabsTrigger>
+              {access.events ? (
+                <TabsTrigger value="integrity">{t("tabs.integrity")}</TabsTrigger>
+              ) : null}
+              <TabsTrigger value="code">{t("tabs.code")}</TabsTrigger>
+              {access.candidateReport ? (
+                <TabsTrigger value="release">{t("tabs.release")}</TabsTrigger>
+              ) : null}
+            </TabsList>
+            {/* A column, not a grid: the evaluation's cards span two grid columns on the interview page. */}
+            <TabsContent value="evaluation" className="flex flex-col gap-4">
+              <EvaluationCard id={id} canRerun={access.rerun} canMeasure={access.measure} />
+              <ScoresPanel id={id} canModify={access.modifyScores} />
+            </TabsContent>
+            {access.events ? (
+              <TabsContent value="integrity">
+                <EventsPanel
+                  id={id}
+                  anchor={anchor}
+                  canReview={access.reviewEvents}
+                  onJump={jump}
+                />
+              </TabsContent>
+            ) : null}
+            <TabsContent value="code">
+              <CodePanel id={id} />
+            </TabsContent>
+            {access.candidateReport ? (
+              <TabsContent value="release">
+                <CandidateReportCard id={id} canRelease={access.release} />
+              </TabsContent>
+            ) : null}
+          </Tabs>
         </div>
-        <div className="grid min-w-0 gap-4 self-start">
+        {/* The decision stays in reach while the reviewer watches and reads (C8-21). */}
+        <aside
+          aria-label={t("decision")}
+          className="grid min-w-0 gap-4 self-start xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:pb-2"
+        >
           {access.candidate ? (
             <HiringPanel
               applicationId={data.application_id}
@@ -175,18 +221,12 @@ export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAcce
               }}
             />
           ) : null}
-          {access.events ? (
-            <EventsPanel id={id} anchor={anchor} canReview={access.reviewEvents} onJump={jump} />
-          ) : null}
           <NotesPanel id={id} offset={offset} />
           {access.candidate ? (
             <ScreeningPanel candidateId={data.candidate.id} applicationId={data.application_id} />
           ) : null}
           {access.export ? <ExportCard id={id} canProctoring={access.events} /> : null}
-          {access.candidateReport ? (
-            <CandidateReportCard id={id} canRelease={access.release} />
-          ) : null}
-        </div>
+        </aside>
       </div>
     </EvidenceJumpContext.Provider>
   );

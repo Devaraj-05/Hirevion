@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@hirevion/ui";
-import { Pause, Play } from "lucide-react";
+import { AudioLines, Pause, Play } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MediaTrack, ReviewMedia } from "./api";
+import { trackChoice } from "./review-model";
 import { clock, filePosition, hasRecording, offsetFromFile, type TrackTiming } from "./sync";
 
 /** How far a follower may drift from the leader before it is moved back (milliseconds). */
@@ -44,6 +45,9 @@ const timing = (track: MediaTrack): TrackTiming => ({
  * by its own timeline map, and rest where it has nothing recorded. Where none has anything the
  * clock moves on its own, so a recording that begins a few seconds late still plays. Jumping to a
  * transcript line, an event or a quote moves them all.
+ *
+ * Since C8-21 one recording fills the stage and a switch above it picks which; every file stays
+ * mounted and in step, so switching shows the same moment from another source.
  */
 export function MediaPlayer({
   media,
@@ -63,6 +67,7 @@ export function MediaPlayer({
   const offsetRef = useRef(offset);
   offsetRef.current = offset;
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const [shown, setShown] = useState<string | null>(null);
   const tracks = media.tracks;
   const playable = useMemo(
     () => tracks.filter((track) => track.url && !failed.has(track.track)),
@@ -156,41 +161,68 @@ export function MediaPlayer({
 
   if (tracks.length === 0) {
     return (
-      <section aria-label={t("title")} className="surface-card p-4">
+      <section aria-label={t("title")} className="surface-card p-5">
         <h2 className="mb-2 font-semibold text-base">{t("title")}</h2>
         <p className="text-muted-foreground text-sm">{t("none")}</p>
       </section>
     );
   }
+  const visible = tracks.some((track) => track.track === shown) ? shown : trackChoice(tracks);
   return (
-    <section aria-label={t("title")} className="grid gap-3 surface-card p-4">
-      <h2 className="font-semibold text-base">{t("title")}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <section aria-label={t("title")} className="grid gap-4 surface-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold text-base">{t("title")}</h2>
+        {tracks.length > 1 ? (
+          // One recording on the stage at a time; the others keep playing, out of sight, so a
+          // switch never loses the moment (C8-21).
+          <fieldset className="m-0 inline-flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-full border-0 bg-surface-sunken p-1">
+            <legend className="sr-only">{t("views")}</legend>
+            {tracks.map((track) => (
+              <button
+                key={track.track}
+                type="button"
+                aria-pressed={track.track === visible}
+                onClick={() => setShown(track.track)}
+                className="min-h-8 shrink-0 whitespace-nowrap rounded-full px-3 font-medium text-muted-foreground text-sm transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm"
+              >
+                {track.label}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+      </div>
+      <div className="media-stage relative aspect-video overflow-hidden">
         {tracks.map((track) => {
           const loads = Boolean(track.url) && !failed.has(track.track);
           const position = loads ? filePosition(media.anchor, offset, timing(track)) : null;
+          const onStage = track.track === visible;
           return (
-            <figure key={track.track} className="grid gap-1" data-track={track.track}>
-              <figcaption className="flex items-center justify-between text-sm">
-                <span className="font-medium">{track.label}</span>
-                {loads && position === null ? (
-                  <span className="text-muted-foreground text-xs">{t("nothingHere")}</span>
-                ) : null}
-              </figcaption>
+            <figure
+              key={track.track}
+              hidden={!onStage}
+              className="absolute inset-0 m-0"
+              data-track={track.track}
+            >
               {loads ? (
                 track.kind === "audio" ? (
-                  // biome-ignore lint/a11y/useMediaCaption: the transcript beside the player is the text alternative.
-                  <audio
-                    ref={(node) => {
-                      if (node) elements.current.set(track.track, node);
-                      else elements.current.delete(track.track);
-                    }}
-                    src={track.url ?? undefined}
-                    preload="metadata"
-                    onTimeUpdate={() => followLeader(track)}
-                    onError={() => failedToLoad(track)}
-                    aria-label={track.label}
-                  />
+                  <>
+                    {/* biome-ignore lint/a11y/useMediaCaption: the transcript under the player is the text alternative. */}
+                    <audio
+                      ref={(node) => {
+                        if (node) elements.current.set(track.track, node);
+                        else elements.current.delete(track.track);
+                      }}
+                      src={track.url ?? undefined}
+                      preload="metadata"
+                      onTimeUpdate={() => followLeader(track)}
+                      onError={() => failedToLoad(track)}
+                      aria-label={track.label}
+                    />
+                    <div className="grid h-full place-content-center justify-items-center gap-3 text-center">
+                      <AudioLines aria-hidden className="size-10 text-[var(--stage-muted)]" />
+                      <p className="text-[var(--stage-muted)] text-sm">{t("audioOnly")}</p>
+                    </div>
+                  </>
                 ) : (
                   <video
                     ref={(node) => {
@@ -204,18 +236,28 @@ export function MediaPlayer({
                     onTimeUpdate={() => followLeader(track)}
                     onError={() => failedToLoad(track)}
                     aria-label={track.label}
-                    className="aspect-video w-full rounded-md bg-surface-sunken"
+                    className="size-full object-contain"
                   />
                 )
               ) : (
-                <p className="rounded-md bg-surface-sunken p-3 text-muted-foreground text-xs">
+                <p className="grid h-full place-content-center px-6 text-center text-[var(--stage-muted)] text-sm">
                   {failed.has(track.track)
                     ? t("failed")
                     : track.stalled
                       ? t("stalled")
-                      : t("preparing", { status: track.status })}
+                      : t("preparing")}
                 </p>
               )}
+              <figcaption className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-black/55 px-2.5 py-1 font-medium text-white text-xs backdrop-blur-sm">
+                  {track.label}
+                </span>
+                {loads && position === null ? (
+                  <span className="rounded-full bg-black/55 px-2.5 py-1 text-white/85 text-xs backdrop-blur-sm">
+                    {t("nothingHere")}
+                  </span>
+                ) : null}
+              </figcaption>
             </figure>
           );
         })}
@@ -225,17 +267,16 @@ export function MediaPlayer({
       ) : (
         <div className="flex items-center gap-3">
           <Button
-            size="sm"
-            variant="secondary"
+            size="icon"
+            className="size-10 shrink-0 rounded-full"
             onClick={() => onPlayingChange(!playing)}
             aria-label={playing ? t("pause") : t("play")}
           >
             {playing ? (
               <Pause aria-hidden className="size-4" />
             ) : (
-              <Play aria-hidden className="size-4" />
+              <Play aria-hidden className="size-4 translate-x-px" />
             )}
-            {playing ? t("pause") : t("play")}
           </Button>
           <label htmlFor={sliderId} className="sr-only">
             {t("position")}
@@ -249,7 +290,7 @@ export function MediaPlayer({
             value={Math.min(offset, Math.max(1, end))}
             aria-valuetext={t("positionText", { at: clock(offset), end: clock(end) })}
             onChange={(event) => onSeek(Number(event.target.value))}
-            className="h-2 flex-1 accent-accent"
+            className="h-2 min-w-0 flex-1 cursor-pointer accent-accent"
           />
           <output className="whitespace-nowrap text-muted-foreground text-sm tabular-nums">
             {t("positionText", { at: clock(offset), end: clock(end) })}

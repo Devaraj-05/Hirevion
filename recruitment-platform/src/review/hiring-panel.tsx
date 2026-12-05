@@ -218,18 +218,25 @@ function InputForm({ applicationId }: { applicationId: string }) {
         onChange={(e) => setRecommendation(e.target.value as Recommendation)}
         options={RECOMMENDATIONS.map((value) => ({ value, label: t(`recommendations.${value}`) }))}
       />
-      <div className="grid gap-2 sm:grid-cols-3">
-        {RATINGS.map((name) => (
-          <div key={name} className="grid gap-1">
-            <Label htmlFor={`${field}-${name}`}>{t(`ratings.${name}`)}</Label>
-            <NativeSelect
-              id={`${field}-${name}`}
-              value={ratings[name] ?? ""}
-              onChange={(e) => setRatings({ ...ratings, [name]: e.target.value })}
-              options={scale}
-            />
-          </div>
-        ))}
+      {/* Three across where there is room; in a narrow panel each rating is one row, its label
+          beside its select (C8-21). */}
+      <div className="@container">
+        <div className="grid gap-2 @md:grid-cols-3">
+          {RATINGS.map((name) => (
+            <div
+              key={name}
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-center gap-2 @md:grid-cols-1 @md:items-start @md:gap-1"
+            >
+              <Label htmlFor={`${field}-${name}`}>{t(`ratings.${name}`)}</Label>
+              <NativeSelect
+                id={`${field}-${name}`}
+                value={ratings[name] ?? ""}
+                onChange={(e) => setRatings({ ...ratings, [name]: e.target.value })}
+                options={scale}
+              />
+            </div>
+          ))}
+        </div>
       </div>
       <Label htmlFor={`${field}-why`}>{t("rationale")}</Label>
       <Textarea

@@ -3045,12 +3045,14 @@
       "notReady": "The recordings are still being prepared. Try again in a few minutes.",
       "nothingHere": "Nothing recorded here",
       "stalled": "This recording stopped arriving.",
-      "preparing": "Not ready yet ({status}).",
+      "preparing": "This recording is being put together. It plays here once it's ready.",
       "failed": "This recording couldn't be loaded.",
       "play": "Play",
       "pause": "Pause",
       "position": "Position in the interview",
-      "positionText": "{at} of {end}"
+      "positionText": "{at} of {end}",
+      "views": "Recording to show",
+      "audioOnly": "Audio only. The transcript below follows it."
     },
     "transcript": {
       "title": "Transcript",
@@ -3068,7 +3070,9 @@
       "outcome": "What do you make of it?",
       "reason": "Why?",
       "save": "Save review",
-      "saved": "Review saved."
+      "saved": "Review saved.",
+      "times": "{count, plural, one {once} other {# times}}",
+      "moreOfKind": "Show {count} more"
     },
     "notes": {
       "title": "Notes",
@@ -3143,6 +3147,14 @@
         "proctoring": "Proctoring report",
         "coding": "Coding report"
       }
+    },
+    "decision": "Decision",
+    "tabs": {
+      "label": "Review sections",
+      "evaluation": "Evaluation",
+      "integrity": "Integrity",
+      "code": "Code",
+      "release": "Candidate release"
     }
   },
   "candidate360": {

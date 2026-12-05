@@ -416,6 +416,45 @@ describe("EventsPanel", () => {
     expect(screen.queryByRole("button", { name: "Show more events" })).not.toBeInTheDocument();
   });
 
+  it("puts events of one kind together, each occurrence with its own moment (C8-21)", async () => {
+    vi.mocked(api.getProctoringEvents).mockResolvedValue({
+      events: [
+        EVENT({ id: "e-1", event: "GAZE_DEVIATION", severity: "WARNING" }),
+        EVENT({ id: "e-2" }),
+        EVENT({
+          id: "e-3",
+          event: "GAZE_DEVIATION",
+          severity: "WARNING",
+          started_at: "2026-10-17T10:04:00.000Z",
+        }),
+      ],
+      next_cursor: null,
+    } as unknown as api.ProctoringEvents);
+    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
+    expect(await screen.findByText("2 times")).toBeInTheDocument();
+    expect(screen.getByText("once")).toBeInTheDocument();
+    expect(screen.getAllByText("Looking away")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Jump to Looking away at 4:00" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the first three of a kind and the rest on request", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getProctoringEvents).mockResolvedValue({
+      events: [1, 2, 3, 4, 5].map((n) =>
+        EVENT({ id: `e-${n}`, started_at: `2026-10-17T10:0${n}:00.000Z` }),
+      ),
+      next_cursor: null,
+    } as unknown as api.ProctoringEvents);
+    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
+    expect(await screen.findByText("5 times")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Jump to Phone detected/ })).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: "Show 2 more" }));
+    expect(screen.getAllByRole("button", { name: /^Jump to Phone detected/ })).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /^Show \d more/ })).not.toBeInTheDocument();
+  });
+
   it("shows events without a review button to someone who can't review", async () => {
     vi.mocked(api.getProctoringEvents).mockResolvedValue({
       events: [EVENT({})],
@@ -560,6 +599,35 @@ describe("MediaPlayer", () => {
     expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "0:30 of 1:00");
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     expect(onPlayingChange).toHaveBeenCalledWith(true);
+  });
+
+  it("shows one recording at a time and switches without losing the moment (C8-21)", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(
+      <MediaPlayer
+        media={TRACKS("https://files.test/x")}
+        linksIssuedAt={Date.now()}
+        offset={10_000}
+        playing={false}
+        seekRevision={1}
+        end={60_000}
+        onOffset={vi.fn()}
+        onSeek={vi.fn()}
+        onPlayingChange={vi.fn()}
+        onExpired={vi.fn()}
+      />,
+    );
+    const camera = document.querySelector('[data-track="camera"]') as HTMLElement;
+    const screenTrack = document.querySelector('[data-track="screen-1"]') as HTMLElement;
+    expect(screen.getByRole("button", { name: "Camera" })).toHaveAttribute("aria-pressed", "true");
+    expect(camera).not.toHaveAttribute("hidden");
+    expect(screenTrack).toHaveAttribute("hidden");
+    await user.click(screen.getByRole("button", { name: "Screen 1" }));
+    expect(screenTrack).not.toHaveAttribute("hidden");
+    expect(camera).toHaveAttribute("hidden");
+    // Both files stay mounted at the same moment.
+    expect((screen.getByLabelText("Camera") as HTMLVideoElement).currentTime).toBe(10);
+    expect((screen.getByLabelText("Screen 1") as HTMLVideoElement).currentTime).toBe(10);
   });
 
   it("shows a file that fails to load instead of asking for links again and again", () => {

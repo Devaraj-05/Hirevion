@@ -24,6 +24,10 @@
   --chrome: rgb(243 245 251 / 0.78);
   --brand-from: #2f8bff;
   --brand-to: #8b5cf6;
+  /* The review player's stage (C8-21): dark in both themes, as video is. */
+  --stage: #12151d;
+  --stage-foreground: #eef0f5;
+  --stage-muted: #a9b0c0;
 }
 
 [data-theme="dark"] {
@@ -40,6 +44,9 @@
   --chrome: rgb(12 14 21 / 0.72);
   --brand-from: #4d9bff;
   --brand-to: #a07bff;
+  --stage: #07080c;
+  --stage-foreground: #eef0f5;
+  --stage-muted: #a9b0c0;
 }
 
 @layer base {
@@ -66,6 +73,13 @@
     border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     background: var(--surface);
     box-shadow: var(--shadow-md);
+  }
+
+  /* A recording's stage (C8-21): video sits on near-black, never on the page's ground. */
+  .media-stage {
+    border-radius: 0.875rem;
+    background: var(--stage);
+    color: var(--stage-foreground);
   }
 
   /* Chrome that content scrolls under: translucent, never a hard bar. */
