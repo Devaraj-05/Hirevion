@@ -1,3 +1,4 @@
+import { ApiProblem } from "@hirevion/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +6,8 @@ import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { JobsTable } from "./jobs-table";
+import { job } from "./test-data";
+import { UploadJobsButton, UploadJobsSheet } from "./upload-jobs";
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -12,6 +15,8 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   listJobs: vi.fn(),
   getJobChoices: vi.fn(),
+  importJob: vi.fn(),
+  getJob: vi.fn(),
 }));
 
 function summary(overrides: Partial<api.JobSummary>): api.JobSummary {
@@ -21,16 +26,19 @@ function summary(overrides: Partial<api.JobSummary>): api.JobSummary {
     reference: "JOB-0042",
     title: "Backend Engineer",
     status: "open",
-    department_id: "d-eng",
-    department_name: "Engineering",
+    department_id: null,
+    department_name: null,
     location: "Pune",
     work_model: "hybrid",
     employment_type: "full_time",
     recruiter_id: "u-asha",
     recruiter_name: "Asha Rao",
-    resumes: 0,
-    ranked: 0,
-    interviews: 0,
+    resumes: 312,
+    ranked: 180,
+    interviews: 24,
+    completed: 0,
+    selected: 0,
+    description_status: "parsed",
     created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-02T00:00:00Z",
     ...overrides,
@@ -40,46 +48,158 @@ function summary(overrides: Partial<api.JobSummary>): api.JobSummary {
 beforeEach(() => {
   resetNavigation("/jobs");
   vi.mocked(api.getJobChoices).mockResolvedValue({
-    departments: [{ id: "d-eng", name: "Engineering" }],
+    departments: [],
     interview_templates: [],
     teams: [],
-    people: [],
+    people: [
+      { id: "u-asha", name: "Asha Rao" },
+      { id: "u-ravi", name: "Ravi Kumar" },
+    ],
   });
+  vi.mocked(api.listJobs).mockReset();
   vi.mocked(api.listJobs).mockResolvedValue({
     items: [
       summary({}),
-      summary({ id: "j-2", number: 7, reference: "JOB-0007", title: "Analyst", status: "draft" }),
+      summary({
+        id: "j-2",
+        number: 7,
+        reference: "JOB-0007",
+        title: "Analyst",
+        status: "draft",
+        resumes: 0,
+        ranked: 0,
+        interviews: 0,
+        description_status: "parsing",
+      }),
     ],
     next_cursor: null,
   });
 });
 
 describe("JobsTable", () => {
-  it("lists jobs with their reference, status and recruiter", async () => {
+  it("lists each job with its status and where it stands", async () => {
     renderAdmin(<JobsTable canCreate />);
-    const link = await screen.findByRole("link", { name: /Backend Engineer/ });
+    const link = await screen.findByRole("link", { name: "Backend Engineer" });
     expect(link).toHaveAttribute("href", "/jobs/j-1");
-    const row = link.closest("tr");
-    expect(row).not.toBeNull();
-    const cells = within(row as HTMLElement);
-    expect(cells.getByText("JOB-0042")).toBeInTheDocument();
-    expect(cells.getByText("Open")).toBeInTheDocument();
-    expect(cells.getByText("Asha Rao")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New job" })).toHaveAttribute("href", "/jobs/new");
+    const row = within(link.closest("tr") as HTMLElement);
+    expect(row.getByText("JOB-0042")).toBeInTheDocument();
+    expect(row.getByText("Open")).toBeInTheDocument();
+    const strip = row.getByRole("group", { name: "Where this job stands" });
+    expect(
+      within(strip)
+        .getAllByRole("definition")
+        .map((value) => value.textContent),
+    ).toEqual(["312", "180", "24", "0", "0"]);
+    // A recruiter sees only their own jobs, so whose each one is goes unsaid.
+    expect(row.queryByText(/Asha Rao/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Recruiter" })).not.toBeInTheDocument();
   });
 
-  it("filters by the status tab and searches", async () => {
-    resetNavigation("/jobs", "status=draft");
-    const user = userEvent.setup();
-    renderAdmin(<JobsTable canCreate={false} />);
-    await waitFor(() =>
-      expect(api.listJobs).toHaveBeenCalledWith(expect.objectContaining({ status: "draft" })),
-    );
-    expect(screen.queryByRole("link", { name: "New job" })).not.toBeInTheDocument();
+  it("says when a job's description is still being read, and looks again", async () => {
+    renderAdmin(<JobsTable canCreate />);
+    const link = await screen.findByRole("link", { name: "Analyst" });
+    expect(
+      within(link.closest("tr") as HTMLElement).getByText("Reading the description…"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(api.listJobs).toHaveBeenCalledTimes(2), { timeout: 5_000 });
+  });
 
+  it("shows the admin whose each job is, and filters by recruiter", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<JobsTable canCreate canSeeRecruiters />);
+    const link = await screen.findByRole("link", { name: "Backend Engineer" });
+    expect(
+      within(link.closest("tr") as HTMLElement).getByText("JOB-0042 · Asha Rao"),
+    ).toBeInTheDocument();
+    const filter = screen.getByRole("combobox", { name: "Recruiter" });
+    await screen.findByRole("option", { name: "Ravi Kumar" });
+    await user.selectOptions(filter, "u-ravi");
+    expect(router.replace).toHaveBeenCalledWith(expect.stringContaining("recruiter=u-ravi"), {
+      scroll: false,
+    });
+  });
+
+  it("filters by the status tab and recruiter, and searches", async () => {
+    resetNavigation("/jobs", "status=draft&recruiter=u-ravi");
+    const user = userEvent.setup();
+    renderAdmin(<JobsTable canCreate={false} canSeeRecruiters />);
+    await waitFor(() =>
+      expect(api.listJobs).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "draft", recruiter_id: "u-ravi", limit: 25 }),
+      ),
+    );
     await user.type(screen.getByRole("searchbox"), "JOB-0007{Enter}");
     expect(router.replace).toHaveBeenCalledWith(expect.stringContaining("q=JOB-0007"), {
       scroll: false,
     });
+  });
+
+  it("invites the first upload when there are no jobs", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listJobs).mockResolvedValue({ items: [], next_cursor: null });
+    renderAdmin(<JobsTable canCreate />);
+    expect(await screen.findByRole("heading", { name: "No jobs yet" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload job" }));
+    expect(router.replace).toHaveBeenCalledWith("/jobs?upload=1", { scroll: false });
+  });
+
+  it("says when the jobs could not be loaded", async () => {
+    vi.mocked(api.listJobs).mockRejectedValue(new Error("offline"));
+    renderAdmin(<JobsTable canCreate />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/);
+  });
+});
+
+describe("Upload job", () => {
+  it("opens the sheet from the header", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "status=open");
+    renderAdmin(<UploadJobsButton />);
+    await user.click(screen.getByRole("button", { name: "Upload job" }));
+    expect(router.replace).toHaveBeenCalledWith("/jobs?status=open&upload=1", { scroll: false });
+  });
+
+  it("makes one job per file and follows each until it is read", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "upload=1");
+    vi.mocked(api.importJob).mockImplementation(async (file) =>
+      file.name === "notes.txt"
+        ? Promise.reject(
+            new ApiProblem({
+              type: "about:blank",
+              title: "Unsupported file",
+              status: 415,
+              code: "unsupported-type",
+            }),
+          )
+        : job({
+            id: "j-9",
+            reference: "JOB-0009",
+            title: "backend",
+            description_status: "parsing",
+          }),
+    );
+    vi.mocked(api.getJob).mockResolvedValue(
+      job({ id: "j-9", title: "Senior Backend Engineer", description_status: "parsed" }),
+    );
+    renderAdmin(<UploadJobsSheet />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Upload jobs" });
+    await user.upload(within(dialog).getByLabelText("Choose files"), [
+      new File(["%PDF"], "backend.pdf", { type: "application/pdf" }),
+      new File(["MZ"], "notes.txt", { type: "text/plain" }),
+    ]);
+    await waitFor(() => expect(api.importJob).toHaveBeenCalledTimes(2));
+    const keys = vi.mocked(api.importJob).mock.calls.map(([, key]) => key);
+    expect(new Set(keys).size).toBe(2);
+    expect(
+      await within(dialog).findByText("Not sent: this isn't a kind of file we read"),
+    ).toBeInTheDocument();
+    const opened = await within(dialog).findByRole(
+      "link",
+      { name: "Open Senior Backend Engineer" },
+      { timeout: 5_000 },
+    );
+    expect(opened).toHaveAttribute("href", "/jobs/j-9");
   });
 });

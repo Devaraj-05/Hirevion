@@ -7,15 +7,11 @@ import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { RankingPanel } from "./ranking-panel";
-import { JobScreeningSettings } from "./settings-form";
 
 vi.setConfig({ testTimeout: 15_000 });
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
-  getJobScreeningConfig: vi.fn(),
-  saveJobScreeningConfig: vi.fn(),
-  resetJobScreeningConfig: vi.fn(),
   getScreeningSummary: vi.fn(),
   listScreeningResults: vi.fn(),
   getApplicationScreening: vi.fn(),
@@ -28,23 +24,6 @@ vi.mock("@/jobs/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/jobs/api")>()),
   getJobChoices: vi.fn(),
 }));
-
-const CONFIG: api.ScreeningConfig = {
-  weights: {
-    required_skills: 35,
-    experience: 25,
-    projects: 15,
-    preferred_skills: 10,
-    domain: 10,
-    education: 5,
-    location: 0,
-  },
-  knockouts: { required_skills: true, min_experience: true },
-  blind: true,
-  version: 0,
-  inherited: true,
-  source: "default",
-};
 
 function ranked(overrides: Partial<api.RankedApplication>): api.RankedApplication {
   return {
@@ -91,60 +70,6 @@ beforeEach(() => {
       }),
     ],
     next_cursor: null,
-  });
-});
-
-describe("JobScreeningSettings", () => {
-  it("won't save weights that don't add up to 100", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getJobScreeningConfig).mockResolvedValue(CONFIG);
-    vi.mocked(api.saveJobScreeningConfig).mockResolvedValue({
-      ...CONFIG,
-      inherited: false,
-      source: "job",
-      version: 1,
-    });
-    renderAdmin(<JobScreeningSettings jobId="j-1" canEdit />);
-
-    const experience = await screen.findByLabelText("Experience");
-    await user.clear(experience);
-    await user.type(experience, "30");
-    expect(screen.getByRole("alert")).toHaveTextContent("now 105");
-    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled();
-
-    await user.clear(screen.getByLabelText("Domain experience"));
-    await user.type(screen.getByLabelText("Domain experience"), "5");
-    await user.click(screen.getByRole("button", { name: "Save settings" }));
-    await waitFor(() => expect(api.saveJobScreeningConfig).toHaveBeenCalled());
-    const [, body] = vi.mocked(api.saveJobScreeningConfig).mock.calls[0] ?? [];
-    expect(body?.weights).toMatchObject({ experience: 30, domain: 5 });
-    expect(body?.blind).toBe(true);
-  });
-});
-
-describe("blind screening", () => {
-  it("is switched off only by someone who may change it, with a warning when it is off", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getJobScreeningConfig).mockResolvedValue(CONFIG);
-    const view = renderAdmin(<JobScreeningSettings jobId="j-1" canEdit />);
-    const locked = await screen.findByRole("switch", { name: /Blind screening/ });
-    expect(locked).toBeDisabled();
-    expect(screen.getByText(/Only an organisation administrator can turn blind/)).toBeVisible();
-    view.unmount();
-
-    vi.mocked(api.getJobScreeningConfig).mockResolvedValue({ ...CONFIG, blind: false });
-    renderAdmin(<JobScreeningSettings jobId="j-1" canEdit canChangeBlind />);
-    expect(await screen.findByRole("status")).toHaveTextContent(/AI sees each candidate's name/);
-    const open = screen.getByRole("switch", { name: /Blind screening/ });
-    expect(open).toBeEnabled();
-    await user.click(open);
-    expect(screen.queryByText(/AI sees each candidate's name/)).not.toBeInTheDocument();
-  });
-
-  it("says when the job's settings could not be loaded", async () => {
-    vi.mocked(api.getJobScreeningConfig).mockRejectedValue(new Error("offline"));
-    renderAdmin(<JobScreeningSettings jobId="j-1" canEdit />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/);
   });
 });
 

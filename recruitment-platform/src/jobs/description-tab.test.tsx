@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
-import { DescriptionPanel } from "./description-panel";
+import { DescriptionTab } from "./description-tab";
 import { job } from "./test-data";
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -56,12 +56,12 @@ beforeEach(() => {
   resetNavigation("/jobs/j-1");
 });
 
-describe("DescriptionPanel", () => {
+describe("DescriptionTab", () => {
   it("polls while the description is read, and stops once it is", async () => {
     vi.mocked(api.getDescription)
       .mockResolvedValueOnce(description({ status: "scanning", extraction: null }))
       .mockResolvedValue(description());
-    renderAdmin(<DescriptionPanel job={job()} canEdit pollMs={20} />);
+    renderAdmin(<DescriptionTab job={job()} canEdit pollMs={20} />);
 
     expect(await screen.findByText("Checking for viruses")).toBeInTheDocument();
     expect(await screen.findByText("Review what was found")).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("DescriptionPanel", () => {
     vi.mocked(api.getDescription).mockResolvedValue(
       description({ status: "scanning", extraction: null }),
     );
-    renderAdmin(<DescriptionPanel job={job()} canEdit pollMs={20} active={false} />);
+    renderAdmin(<DescriptionTab job={job()} canEdit pollMs={20} active={false} />);
 
     expect(await screen.findByText("Checking for viruses")).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 120));
@@ -83,7 +83,7 @@ describe("DescriptionPanel", () => {
 
   it("shows where each skill was found, and what was left out", async () => {
     vi.mocked(api.getDescription).mockResolvedValue(description());
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
     expect(
       await screen.findByText("From the description: “5+ years of Python”"),
     ).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("DescriptionPanel", () => {
     vi.mocked(api.getDescription).mockResolvedValue(description());
     vi.mocked(api.applyDescription).mockResolvedValue(job());
     renderAdmin(
-      <DescriptionPanel
+      <DescriptionTab
         job={job({
           skills: [{ name: "SQL", skill_id: null, importance: "optional", min_years: null }],
         })}
@@ -131,7 +131,7 @@ describe("DescriptionPanel", () => {
       description({ status: "failed", error_code: "unreadable", extraction: null }),
     );
     vi.mocked(api.retryDocument).mockResolvedValue(description({ status: "uploaded" }));
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
 
     expect(await screen.findByText(/the file couldn't be opened/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -140,7 +140,7 @@ describe("DescriptionPanel", () => {
 
   it("says when the description could not be loaded, rather than offering to replace it", async () => {
     vi.mocked(api.getDescription).mockRejectedValue(new Error("offline"));
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/);
     expect(screen.queryByRole("button", { name: "Read description" })).not.toBeInTheDocument();
   });
@@ -148,8 +148,8 @@ describe("DescriptionPanel", () => {
   it("goes back to the current description from Replace", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getDescription).mockResolvedValue(description());
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
-    await user.click(await screen.findByRole("button", { name: "Send a new description" }));
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Replace" }));
     expect(screen.queryByText("Review what was found")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep the current description" }));
     expect(await screen.findByText("Review what was found")).toBeInTheDocument();
@@ -157,9 +157,10 @@ describe("DescriptionPanel", () => {
 
   it("tells a reader who cannot edit that there is no description, without telling them to send one", async () => {
     vi.mocked(api.getDescription).mockResolvedValue(null);
-    renderAdmin(<DescriptionPanel job={job()} canEdit={false} />);
+    renderAdmin(<DescriptionTab job={job()} canEdit={false} />);
     expect(await screen.findByText("This job has no description yet.")).toBeInTheDocument();
-    expect(screen.queryByText(/Paste the job description or upload/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Upload the job description/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose files")).not.toBeInTheDocument();
   });
 
   it("links a multi-word skill to the words it was found in", async () => {
@@ -170,7 +171,7 @@ describe("DescriptionPanel", () => {
       preferred_skills: [],
     } as typeof found.extraction;
     vi.mocked(api.getDescription).mockResolvedValue(found);
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
     const box = await screen.findByRole("checkbox", { name: "Machine Learning" });
     const described = box.getAttribute("aria-describedby") ?? "";
     expect(described).not.toMatch(/\s/);
@@ -186,7 +187,7 @@ describe("DescriptionPanel", () => {
     } as typeof found.extraction;
     vi.mocked(api.getDescription).mockResolvedValue(found);
     vi.mocked(api.applyDescription).mockResolvedValue(job());
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
     expect(await screen.findByText(/only its first part was read/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Go: treat as"), "Required");
     await user.click(screen.getByRole("button", { name: "Apply to job" }));
@@ -199,9 +200,10 @@ describe("DescriptionPanel", () => {
     const user = userEvent.setup();
     vi.mocked(api.getDescription).mockResolvedValue(null);
     vi.mocked(api.submitDescription).mockResolvedValue(description({ status: "uploaded" }));
-    renderAdmin(<DescriptionPanel job={job()} canEdit />);
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
 
-    await user.click(await screen.findByRole("button", { name: "Read description" }));
+    await user.click(await screen.findByRole("radio", { name: "Paste text" }));
+    await user.click(screen.getByRole("button", { name: "Read description" }));
     expect(await screen.findByText("Paste the job description.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Job description"), "We need a Go developer.");
     await user.click(screen.getByRole("button", { name: "Read description" }));
@@ -211,6 +213,60 @@ describe("DescriptionPanel", () => {
         { text: "We need a Go developer." },
         expect.any(String),
       ),
+    );
+  });
+
+  it("sends a chosen file at once", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getDescription).mockResolvedValue(null);
+    vi.mocked(api.submitDescription).mockResolvedValue(description({ status: "uploaded" }));
+    renderAdmin(<DescriptionTab job={job()} canEdit />);
+    const file = new File(["{\rtf1 We need a Go developer.}"], "go.rtf", {
+      type: "application/rtf",
+    });
+    await user.upload(await screen.findByLabelText("Choose files"), file);
+    await waitFor(() =>
+      expect(api.submitDescription).toHaveBeenCalledWith("j-1", { file }, expect.any(String)),
+    );
+  });
+
+  it("shows the job as described, and the original file to download", async () => {
+    vi.mocked(api.getDescription).mockResolvedValue(
+      description({ filename: "backend.pdf", content_type: "application/pdf", size: 2048 }),
+    );
+    renderAdmin(
+      <DescriptionTab
+        job={job({
+          jd_document_id: "doc-1",
+          location: "Pune",
+          work_model: "hybrid",
+          experience_min: 5,
+          experience_max: 8,
+          description: "We build the hiring platform.",
+          responsibilities: ["Design APIs"],
+          skills: [
+            { name: "Python", skill_id: null, importance: "required", min_years: null },
+            { name: "Go", skill_id: null, importance: "preferred", min_years: null },
+          ],
+        })}
+        canEdit
+      />,
+    );
+    expect(await screen.findByText("Pune")).toBeInTheDocument();
+    expect(screen.getByText("Hybrid")).toBeInTheDocument();
+    expect(screen.getByText("5–8 years")).toBeInTheDocument();
+    expect(screen.getByText("Python")).toBeInTheDocument();
+    // Split into sections, so the full text (which repeats them) waits behind a disclosure.
+    expect(screen.getByText("Full description").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("We build the hiring platform.")).toBeInTheDocument();
+    expect(screen.getByText("Design APIs")).toBeInTheDocument();
+    // Applied already: nothing waits for review.
+    expect(screen.queryByText("Review what was found")).not.toBeInTheDocument();
+    const file = screen.getByRole("region", { name: "Original file" });
+    expect(file).toHaveTextContent("backend.pdf");
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/api/v1/documents/doc-1/download",
     );
   });
 });

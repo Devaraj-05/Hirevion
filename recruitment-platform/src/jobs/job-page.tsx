@@ -1,66 +1,62 @@
 "use client";
 
 import { isApiProblem } from "@hirevion/api-client";
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  EmptyState,
-  Skeleton,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  toast,
-} from "@hirevion/ui";
+import { Badge, Button, Dialog, DialogContent, EmptyState, Skeleton, toast } from "@hirevion/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, SearchX } from "lucide-react";
+import { ChevronLeft, SearchX } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { SectionTabs } from "@/page/section-tabs";
 import { RankingPanel } from "@/screening/ranking-panel";
-import { JobScreeningSettings } from "@/screening/settings-form";
+import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, setJobStatus } from "./api";
-import { ApplicationsPanel } from "./applications-panel";
-import { DescriptionPanel } from "./description-panel";
-import { HistoryPanel } from "./history-panel";
-import { JobForm } from "./job-form";
+import { DescriptionTab } from "./description-tab";
+import { EditSheet } from "./edit-sheet";
 import { keys, useJob } from "./queries";
-import { ResumesPanel } from "./resumes-panel";
+import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
 
-/** One job (PRD §11–13): its status and the moves from it, then its details, its description,
- * its resumes and candidates, and its versions. `canEdit` is the reader's `jobs.create`; the API checks it again. */
+const TABS = ["description", "resumes", "ranking"] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * One job (PRD §11–13, C8-24): its title, status and the moves from it, Edit details, where it
+ * stands as the pipeline strip, then its tabs, kept in the URL (`?tab=`). `canEdit` is the
+ * reader's `jobs.create`; the API checks every action again.
+ */
 export function JobPage({
   id,
   canEdit,
   canViewCandidates = false,
   canManageCandidates = false,
   canManageInterviews = false,
-  canChangeBlind = false,
 }: {
   id: string;
   canEdit: boolean;
   canViewCandidates?: boolean;
   canManageCandidates?: boolean;
   canManageInterviews?: boolean;
-  /** `admin.organization.manage`: turning blind screening off is the organisation's decision. */
-  canChangeBlind?: boolean;
 }) {
   const t = useTranslations("jobs");
   const titles = useTranslations("routes");
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
+  const search = useSearchParams();
   const job = useJob(id);
   const [incomplete, setIncomplete] = useState(false);
   const [archiving, setArchiving] = useState(false);
-  // A tab is mounted when first opened and kept, so what is half-typed in one survives a look
-  // at another.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set(["details"]));
-  // The tab being shown: the panels kept mounted behind it stop polling.
-  const [shown, setShown] = useState("details");
+  const [editing, setEditing] = useState(false);
+
+  const tabs: readonly Tab[] = canViewCandidates ? TABS : ["description"];
+  const asked = search.get("tab");
+  const shown: Tab = tabs.find((tab) => tab === asked) ?? "description";
+  // A tab is kept mounted once opened, so an upload running in one carries on during a look
+  // at another; the hidden ones stop polling.
+  const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set([shown]));
+  if (!opened.has(shown)) setOpened(new Set(opened).add(shown));
 
   const move = useMutation({
     mutationFn: (status: JobStatus) => setJobStatus(id, status),
@@ -68,7 +64,6 @@ export function JobPage({
     onSuccess: (saved) => {
       queryClient.setQueryData(keys.job(id), saved);
       void queryClient.invalidateQueries({ queryKey: keys.list });
-      void queryClient.invalidateQueries({ queryKey: keys.versions(id) });
       toast.success(t("statusChanged", { status: t(`statuses.${saved.status}`) }), {});
     },
     onError: (error) => {
@@ -83,7 +78,11 @@ export function JobPage({
     return (
       <>
         {placeholderTitle}
-        <Skeleton className="h-64 w-full" />
+        <div className="grid gap-4">
+          <Skeleton className="h-9 w-80" />
+          <Skeleton className="h-16 w-full max-w-2xl" />
+          <Skeleton className="h-64 w-full" />
+        </div>
       </>
     );
   }
@@ -106,48 +105,87 @@ export function JobPage({
   }
 
   const current = job.data;
-  const keep = (tab: string) => (opened.has(tab) ? { forceMount: true as const } : {});
   return (
-    <div className="flex flex-col gap-4">
-      <Link
-        href="/jobs"
-        className="flex w-fit items-center gap-1 text-muted-foreground text-sm hover:underline"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        {t("page.back")}
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <h1 className="font-semibold text-2xl tracking-tight">{current.title}</h1>
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <span>{current.reference}</span>
-            <Badge tone={STATUS_TONES[current.status]}>{t(`statuses.${current.status}`)}</Badge>
-            <span>{t("page.version", { version: current.version })}</span>
-            {current.recruiter_name ? (
-              <span>{t("page.recruiter", { name: current.recruiter_name })}</span>
-            ) : null}
+    <div className="grid gap-6">
+      <div className="grid gap-3">
+        <Link
+          href="/jobs"
+          className="-ml-1 flex w-fit items-center gap-0.5 text-accent text-sm hover:underline"
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+          {t("page.back")}
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="grid min-w-0 gap-1.5">
+            <h1 className="text-balance font-semibold text-[1.875rem] leading-tight tracking-tight">
+              {current.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
+              <span className="tabular-nums">{current.reference}</span>
+              <Badge tone={STATUS_TONES[current.status]}>{t(`statuses.${current.status}`)}</Badge>
+              {current.recruiter_name ? (
+                <span>{t("page.recruiter", { name: current.recruiter_name })}</span>
+              ) : null}
+            </div>
           </div>
-        </div>
-        {canEdit ? (
-          <div className="flex flex-wrap gap-2">
-            {statusActions(current.status).map(({ action, to }) => (
-              <Button
-                key={action}
-                variant={action === "open" || action === "resume" ? "primary" : "secondary"}
-                disabled={move.isPending}
-                onClick={() => (action === "archive" ? setArchiving(true) : move.mutate(to))}
-              >
-                {t(`actions.${action}`)}
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                {t("page.edit")}
               </Button>
-            ))}
-          </div>
-        ) : null}
+              {statusActions(current.status).map(({ action, to }) => (
+                <Button
+                  key={action}
+                  variant={action === "open" || action === "resume" ? "primary" : "secondary"}
+                  disabled={move.isPending}
+                  onClick={() => (action === "archive" ? setArchiving(true) : move.mutate(to))}
+                >
+                  {t(`actions.${action}`)}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
       {incomplete ? (
-        <p role="alert" className="rounded-md bg-warning-subtle p-3 text-sm text-warning">
+        <p role="alert" className="rounded-lg bg-warning-subtle p-3 text-sm text-warning">
           {t("incomplete")}
         </p>
       ) : null}
+      <div className="surface-card px-5 py-4">
+        <PipelineStrip counts={current} />
+      </div>
+      <div>
+        <SectionTabs
+          label={current.title}
+          tabs={tabs.map((tab) => ({
+            href: tab === "description" ? `/jobs/${id}` : `/jobs/${id}?tab=${tab}`,
+            label: t(`page.tabs.${tab}`),
+            active: tab === shown,
+          }))}
+        />
+        {tabs
+          .filter((tab) => opened.has(tab))
+          .map((tab) => (
+            <div key={tab} hidden={tab !== shown}>
+              {tab === "description" ? (
+                <DescriptionTab job={current} canEdit={canEdit} active={shown === tab} />
+              ) : tab === "resumes" ? (
+                <ResumesTab job={current} canUpload={canManageCandidates} active={shown === tab} />
+              ) : (
+                <RankingPanel
+                  canCreateInterviews={canManageInterviews}
+                  interviewTemplateId={current.interview_template_id}
+                  jobId={id}
+                  jobReference={current.reference}
+                  canManage={canManageCandidates}
+                  active={shown === tab}
+                />
+              )}
+            </div>
+          ))}
+      </div>
+      {canEdit ? <EditSheet job={current} open={editing} onOpenChange={setEditing} /> : null}
       {archiving ? (
         <Dialog open onOpenChange={(open) => (open ? undefined : setArchiving(false))}>
           <DialogContent title={t("archiveConfirm.title")} closeLabel={t("archiveConfirm.close")}>
@@ -169,63 +207,6 @@ export function JobPage({
           </DialogContent>
         </Dialog>
       ) : null}
-      <Tabs
-        defaultValue="details"
-        onValueChange={(value) => {
-          setShown(value);
-          setOpened((previous) => new Set(previous).add(value));
-        }}
-      >
-        <TabsList label={current.title} className="flex-wrap">
-          <TabsTrigger value="details">{t("page.tabs.details")}</TabsTrigger>
-          <TabsTrigger value="description">{t("page.tabs.description")}</TabsTrigger>
-          {canViewCandidates ? (
-            <>
-              <TabsTrigger value="resumes">{t("page.tabs.resumes")}</TabsTrigger>
-              <TabsTrigger value="candidates">{t("page.tabs.candidates")}</TabsTrigger>
-              <TabsTrigger value="ranking">{t("page.tabs.ranking")}</TabsTrigger>
-            </>
-          ) : null}
-          <TabsTrigger value="screening">{t("page.tabs.screening")}</TabsTrigger>
-          <TabsTrigger value="history">{t("page.tabs.history")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="details" {...keep("details")}>
-          <JobForm key={current.version} job={current} readOnly={!canEdit} />
-        </TabsContent>
-        <TabsContent value="description" {...keep("description")}>
-          <DescriptionPanel job={current} canEdit={canEdit} active={shown === "description"} />
-        </TabsContent>
-        {canViewCandidates ? (
-          <>
-            <TabsContent value="resumes" {...keep("resumes")}>
-              <ResumesPanel
-                jobId={id}
-                canUpload={canManageCandidates}
-                active={shown === "resumes"}
-              />
-            </TabsContent>
-            <TabsContent value="candidates" {...keep("candidates")}>
-              <ApplicationsPanel jobId={id} />
-            </TabsContent>
-            <TabsContent value="ranking" {...keep("ranking")}>
-              <RankingPanel
-                canCreateInterviews={canManageInterviews}
-                interviewTemplateId={current.interview_template_id}
-                jobId={id}
-                jobReference={current.reference}
-                canManage={canManageCandidates}
-                active={shown === "ranking"}
-              />
-            </TabsContent>
-          </>
-        ) : null}
-        <TabsContent value="screening" {...keep("screening")}>
-          <JobScreeningSettings jobId={id} canEdit={canEdit} canChangeBlind={canChangeBlind} />
-        </TabsContent>
-        <TabsContent value="history" {...keep("history")}>
-          <HistoryPanel jobId={id} />
-        </TabsContent>
-      </Tabs>
     </div>
   );
 }

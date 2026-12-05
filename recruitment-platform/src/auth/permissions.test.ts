@@ -23,7 +23,7 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
   });
 
   it("gives recruiters the hiring work but not administration", () => {
-    for (const path of ["/jobs", "/jobs/new", "/interviews", "/interviews/0192-iv/review"]) {
+    for (const path of ["/jobs", "/jobs/0192-job", "/interviews", "/interviews/0192-iv/review"]) {
       expect(opens("recruiter", path)).toBe(true);
     }
     expect(opens("recruiter", "/admin/users")).toBe(false);
@@ -33,7 +33,9 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
     for (const path of ["/jobs", "/interviews"]) {
       expect(opens("hiring_manager", path)).toBe(true);
     }
-    expect(opens("hiring_manager", "/jobs/new")).toBe(false);
+    // Upload job, on the Jobs page, needs `jobs.create`.
+    expect(can(DEV_SESSIONS.hiring_manager, "jobs.create")).toBe(false);
+    expect(can(DEV_SESSIONS.recruiter, "jobs.create")).toBe(true);
   });
 
   it("gives interviewers their interviews and interview reports only", () => {
@@ -52,7 +54,6 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
 
 describe("routeFor", () => {
   it("matches the longest prefix, so detail pages inherit their section", () => {
-    expect(routeFor("/jobs/new")?.permission).toBe("jobs.create");
     expect(routeFor("/jobs/0192-some-job")?.path).toBe("/jobs");
     expect(routeFor("/interviews/templates")?.permission).toBe("interviews.templates.view");
   });

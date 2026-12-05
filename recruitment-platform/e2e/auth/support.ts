@@ -108,11 +108,35 @@ export async function confirmPassword(page: Page, password: string): Promise<voi
   await expect(dialog).toBeHidden();
 }
 
-/** Signs in on a fresh page at /login and waits for the dashboard. */
+/** Signs in on a fresh page at /login and waits for Jobs, where the app lands (C8-22). */
 export async function signedIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
   await signIn(page, email, password);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
+}
+
+/**
+ * Makes a job through the API as the signed-in user and opens its page (C8-24: the web app
+ * makes jobs by uploading descriptions, which waits on the AI; most specs only need a job).
+ */
+export async function createJob(
+  page: Page,
+  job: { title: string; description?: string; skills?: string[] },
+): Promise<string> {
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "__Host-hv_csrf");
+  const response = await page.request.post("/api/v1/jobs", {
+    headers: { "X-CSRF-Token": csrf?.value ?? "", "Idempotency-Key": randomUUID() },
+    data: {
+      title: job.title,
+      ...(job.description ? { description: job.description } : {}),
+      skills: (job.skills ?? []).map((name) => ({ name, importance: "required" })),
+    },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = (await response.json()) as { id: string };
+  await page.goto(`/jobs/${id}`);
+  await expect(page.getByRole("heading", { level: 1, name: job.title })).toBeVisible();
+  return id;
 }
 
 /** The invitee, in their own browser: sets a password from the emailed link and signs in. */

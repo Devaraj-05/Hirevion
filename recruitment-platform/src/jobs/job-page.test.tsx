@@ -8,13 +8,19 @@ import * as api from "./api";
 import { JobPage } from "./job-page";
 import { job } from "./test-data";
 
+vi.mock("@/candidates/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/candidates/api")>()),
+  listResumes: vi.fn(async () => ({ items: [], next_cursor: null })),
+  getResumeSummary: vi.fn(async () => ({ files: 0, resumes: 0, ready: 0, reading: 0, failed: 0 })),
+}));
+
 vi.setConfig({ testTimeout: 15_000 });
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   getJob: vi.fn(),
   setJobStatus: vi.fn(),
-  listJobVersions: vi.fn(),
+  updateJob: vi.fn(),
   getJobChoices: vi.fn(),
   getDescription: vi.fn(),
 }));
@@ -28,25 +34,6 @@ beforeEach(() => {
     interview_templates: [],
   });
   vi.mocked(api.getDescription).mockResolvedValue(null);
-  vi.mocked(api.listJobVersions).mockResolvedValue({
-    items: [
-      {
-        version: 2,
-        reason: "jd-applied",
-        created_by: null,
-        created_at: "2026-10-02T01:00:00Z",
-        snapshot: {},
-      },
-      {
-        version: 1,
-        reason: "created",
-        created_by: null,
-        created_at: "2026-10-02T00:00:00Z",
-        snapshot: {},
-      },
-    ],
-    next_cursor: null,
-  });
 });
 
 describe("JobPage", () => {
@@ -92,19 +79,6 @@ describe("JobPage", () => {
     expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
   });
 
-  it("keeps what is half-typed when you look at another tab", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getJob).mockResolvedValue(job());
-    renderAdmin(<JobPage id="j-1" canEdit />);
-    const title = await screen.findByLabelText(/^Title/);
-    await user.clear(title);
-    await user.type(title, "Staff Engineer");
-    await user.click(screen.getByRole("tab", { name: "History" }));
-    expect(await screen.findByText("Description applied")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Details" }));
-    expect(screen.getByLabelText(/^Title/)).toHaveValue("Staff Engineer");
-  });
-
   it("asks before archiving, which cannot be undone", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getJob).mockResolvedValue(job({ status: "closed" }));
@@ -121,34 +95,76 @@ describe("JobPage", () => {
     await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "archived"));
   });
 
-  it("refreshes the history after a status move", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getJob).mockResolvedValue(job({ status: "open" }));
-    vi.mocked(api.setJobStatus).mockResolvedValue(job({ status: "paused" }));
-    renderAdmin(<JobPage id="j-1" canEdit />);
-    await user.click(await screen.findByRole("tab", { name: "History" }));
-    await screen.findByText("Description applied");
-    const before = vi.mocked(api.listJobVersions).mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Pause" }));
-    await waitFor(() =>
-      expect(vi.mocked(api.listJobVersions).mock.calls.length).toBeGreaterThan(before),
+  it("shows where the job stands", async () => {
+    vi.mocked(api.getJob).mockResolvedValue(
+      job({ resumes: 40, ranked: 30, interviews: 6, completed: 2, selected: 1 }),
     );
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    const strip = await screen.findByRole("group", { name: "Where this job stands" });
+    expect(
+      within(strip)
+        .getAllByRole("definition")
+        .map((value) => value.textContent),
+    ).toEqual(["40", "30", "6", "2", "1"]);
   });
 
-  it("says when the history could not be loaded", async () => {
-    const user = userEvent.setup();
+  it("keeps the tab in the URL", async () => {
+    resetNavigation("/jobs/j-1", "tab=resumes");
     vi.mocked(api.getJob).mockResolvedValue(job());
-    vi.mocked(api.listJobVersions).mockRejectedValue(new Error("offline"));
-    renderAdmin(<JobPage id="j-1" canEdit />);
-    await user.click(await screen.findByRole("tab", { name: "History" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/);
+    renderAdmin(<JobPage id="j-1" canEdit canViewCandidates />);
+    const tabs = await screen.findByRole("navigation", { name: "Backend Engineer" });
+    const links = within(tabs).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Job Description", "/jobs/j-1"],
+      ["Resumes", "/jobs/j-1?tab=resumes"],
+      ["Ranking", "/jobs/j-1?tab=ranking"],
+    ]);
+    expect(within(tabs).getByRole("link", { name: "Resumes" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      await screen.findByText("Resumes you upload here are used only for this job."),
+    ).toBeInTheDocument();
   });
 
-  it("lists the job's versions", async () => {
-    const user = userEvent.setup();
+  it("shows only the description to someone who can't see candidates", async () => {
+    resetNavigation("/jobs/j-1", "tab=ranking");
     vi.mocked(api.getJob).mockResolvedValue(job());
+    renderAdmin(<JobPage id="j-1" canEdit={false} />);
+    const tabs = await screen.findByRole("navigation", { name: "Backend Engineer" });
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Job Description"]);
+    expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument();
+  });
+
+  it("edits the details, sending only what changed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getJob).mockResolvedValue(job({ experience_min: 3 }));
+    vi.mocked(api.updateJob).mockResolvedValue(job({ title: "Staff Engineer" }));
     renderAdmin(<JobPage id="j-1" canEdit />);
-    await user.click(await screen.findByRole("tab", { name: "History" }));
-    expect(await screen.findByText("Description applied")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit details" });
+    const title = within(sheet).getByLabelText("Title");
+    await user.clear(title);
+    await user.type(title, "Staff Engineer");
+    const maximum = within(sheet).getByLabelText("Maximum experience (years)");
+    await user.type(maximum, "1");
+    await user.click(within(sheet).getByRole("button", { name: "Save changes" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      "The maximum can't be below the minimum.",
+    );
+    await user.clear(maximum);
+    await user.type(maximum, "6");
+    await user.click(within(sheet).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(api.updateJob).toHaveBeenCalledWith("j-1", {
+        title: "Staff Engineer",
+        experience_max: 6,
+      }),
+    );
   });
 });

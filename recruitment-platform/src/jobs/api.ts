@@ -10,9 +10,7 @@ type Schemas = components["schemas"];
 export type Job = Schemas["JobResponse"];
 export type JobSummary = Schemas["JobSummary"];
 export type JobFields = Schemas["JobFields"];
-export type JobCreate = Schemas["JobCreate"];
 export type JobStatus = Job["status"];
-export type JobVersion = Schemas["JobVersionResponse"];
 export type JobDocument = Schemas["DocumentResponse"];
 export type JobDescription = Schemas["JdResponse"];
 export type JdApply = Schemas["JdApply"];
@@ -65,10 +63,24 @@ export async function listJobs(query: JobQuery = {}): Promise<Page<JobSummary>> 
   );
 }
 
-export async function createJob(body: JobCreate, key: string): Promise<Job> {
+/** Makes a draft job from one description file (C8-23): it fills itself in once it's read. */
+export async function importJob(file: File, key: string): Promise<Job> {
+  const form = new FormData();
+  form.append("file", file);
   return required(
-    (await apiClient().POST("/api/v1/jobs", { body, params: { header: idempotent(key) } })).data,
+    (
+      await apiClient().POST("/api/v1/jobs/import", {
+        params: { header: idempotent(key) },
+        body: { file: "" },
+        bodySerializer: () => form,
+      })
+    ).data,
   );
+}
+
+/** Where a stored file is downloaded from: the API answers with a short-lived signed link. */
+export function downloadHref(documentId: string): string {
+  return `/api/v1/documents/${documentId}/download`;
 }
 
 /** The departments, teams and people a job can be assigned to. */
@@ -99,20 +111,6 @@ export async function setJobStatus(id: string, status: JobStatus): Promise<Job> 
       await apiClient().POST("/api/v1/jobs/{job_id}/status", {
         params: { path: { job_id: id } },
         body: { status },
-      })
-    ).data,
-  );
-}
-
-/** The job's history, newest version first, a page at a time. */
-export async function listJobVersions(
-  id: string,
-  query: { cursor?: string | null | undefined; limit?: number } = {},
-): Promise<Page<JobVersion>> {
-  return required(
-    (
-      await apiClient().GET("/api/v1/jobs/{job_id}/versions", {
-        params: { path: { job_id: id }, query: cleanQuery(query) },
       })
     ).data,
   );

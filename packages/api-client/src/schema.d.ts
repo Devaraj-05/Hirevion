@@ -2293,6 +2293,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/resumes/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarise Resumes
+         * @description How many of the job's resumes there are, read, being read and failed (C8-24).
+         */
+        get: operations["summarise_resumes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/screen": {
         parameters: {
             query?: never;
@@ -7860,6 +7880,8 @@ export interface components {
         };
         /** JobResponse */
         JobResponse: {
+            /** Completed */
+            completed: number;
             /**
              * Created At
              * Format: date-time
@@ -7871,6 +7893,8 @@ export interface components {
             department_name: string | null;
             /** Description */
             description: string;
+            /** Description Status */
+            description_status: ("uploaded" | "scanning" | "extracting" | "ocr" | "parsing" | "parsed" | "quarantined" | "failed") | null;
             /** Domain */
             domain: string[];
             /**
@@ -7895,6 +7919,8 @@ export interface components {
             interview_template_id: string | null;
             /** Interview Template Name */
             interview_template_name: string | null;
+            /** Interviews */
+            interviews: number;
             /** Jd Document Id */
             jd_document_id: string | null;
             latest_document: components["schemas"]["DocumentResponse"] | null;
@@ -7904,6 +7930,8 @@ export interface components {
             number: number;
             /** Qualifications */
             qualifications: string[];
+            /** Ranked */
+            ranked: number;
             /** Recruiter Id */
             recruiter_id: string | null;
             /** Recruiter Name */
@@ -7912,12 +7940,16 @@ export interface components {
             reference: string;
             /** Responsibilities */
             responsibilities: string[];
+            /** Resumes */
+            resumes: number;
             /** Salary Currency */
             salary_currency: string | null;
             /** Salary Max */
             salary_max: number | null;
             /** Salary Min */
             salary_min: number | null;
+            /** Selected */
+            selected: number;
             /** Skills */
             skills: components["schemas"]["SkillResponse"][];
             /**
@@ -7951,9 +7983,11 @@ export interface components {
         };
         /**
          * JobSummary
-         * @description A job in the list, with where it stands (C8-23).
+         * @description A job in the list, with where it stands.
          */
         JobSummary: {
+            /** Completed */
+            completed: number;
             /**
              * Created At
              * Format: date-time
@@ -7963,6 +7997,8 @@ export interface components {
             department_id: string | null;
             /** Department Name */
             department_name: string | null;
+            /** Description Status */
+            description_status: ("uploaded" | "scanning" | "extracting" | "ocr" | "parsing" | "parsed" | "quarantined" | "failed") | null;
             /**
              * Employment Type
              * @enum {string}
@@ -7989,6 +8025,8 @@ export interface components {
             reference: string;
             /** Resumes */
             resumes: number;
+            /** Selected */
+            selected: number;
             /**
              * Status
              * @enum {string}
@@ -10335,6 +10373,22 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * ResumeSummary
+         * @description A job's resumes at a glance (C8-24).
+         */
+        ResumeSummary: {
+            /** Failed */
+            failed: number;
+            /** Files */
+            files: number;
+            /** Reading */
+            reading: number;
+            /** Ready */
+            ready: number;
+            /** Resumes */
+            resumes: number;
         };
         /**
          * RetentionPolicy
@@ -17218,6 +17272,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumeDocumentResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    summarise_resumes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeSummary"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

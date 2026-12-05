@@ -8,6 +8,7 @@ import { apiClient } from "@/data/api";
 
 type Schemas = components["schemas"];
 export type ResumeDocument = Schemas["ResumeDocumentResponse"];
+export type ResumeSummary = Schemas["ResumeSummary"];
 export type CandidateSummary = Schemas["CandidateSummary"];
 export type Candidate = Schemas["CandidateResponse"];
 export type Application = Schemas["ApplicationResponse"];
@@ -52,6 +53,17 @@ export async function uploadResume(
         params: { path: { job_id: jobId }, header: { "Idempotency-Key": key } },
         body: { file: "" },
         bodySerializer: () => form,
+      })
+    ).data,
+  );
+}
+
+/** How many of a job's resumes are ready, being read or failed (C8-24). */
+export async function getResumeSummary(jobId: string): Promise<ResumeSummary> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/jobs/{job_id}/resumes/summary", {
+        params: { path: { job_id: jobId } },
       })
     ).data,
   );

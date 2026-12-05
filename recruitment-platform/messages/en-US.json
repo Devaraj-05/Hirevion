@@ -190,7 +190,6 @@
   },
   "routes": {
     "jobs": "Jobs",
-    "jobsNew": "New job",
     "jobsDetail": "Job",
     "interviews": "Interviews",
     "interviewTemplates": "Interview templates",
@@ -375,19 +374,20 @@
   "jobs": {
     "table": {
       "caption": "Jobs",
-      "title": "Title",
-      "department": "Department",
-      "location": "Location",
       "status": "Status",
       "recruiter": "Recruiter",
       "updated": "Updated",
       "emptyTitle": "No jobs yet",
-      "emptyHint": "Create a job to start hiring.",
+      "emptyHint": "Upload a job description to start hiring. Each file becomes a job.",
       "noMatchTitle": "No jobs match",
       "noMatchHint": "Try another search or status.",
       "search": "Search by title or JOB-0042",
-      "new": "New job",
-      "anyDepartment": "All departments"
+      "job": "Job",
+      "pipeline": "Pipeline",
+      "anyRecruiter": "All recruiters",
+      "reading": "Reading the description…",
+      "meta": "{reference} · {recruiter}",
+      "upload": "Upload job"
     },
     "statuses": {
       "draft": "Draft",
@@ -418,43 +418,22 @@
       "temporary": "Temporary"
     },
     "form": {
-      "basics": "Basics",
-      "assignment": "Assignment",
-      "requirements": "Requirements",
-      "pay": "Salary",
       "title": "Title",
       "titleRequired": "Enter the job title.",
-      "department": "Department",
-      "team": "Team",
       "none": "None",
       "location": "Location",
       "workModel": "Work model",
       "employmentType": "Employment type",
       "experienceMin": "Minimum experience (years)",
       "experienceMax": "Maximum experience (years)",
-      "salaryMin": "From",
-      "salaryMax": "To",
-      "salaryCurrency": "Currency",
-      "recruiter": "Recruiter",
-      "hiringManager": "Hiring manager",
-      "description": "Description",
       "responsibilities": "Responsibilities",
       "qualifications": "Qualifications",
       "domain": "Domain",
       "oneByLine": "One per line.",
-      "optional": "Optional",
-      "create": "Create job",
       "save": "Save changes",
       "cancel": "Cancel",
-      "created": "{reference} created.",
-      "saved": "Changes saved.",
       "invalidNumber": "Enter a number from 0 to 60.",
-      "invalidSalary": "Enter an amount.",
-      "rangeOrder": "The maximum can't be below the minimum.",
-      "currencyFormat": "Use a 3-letter code, such as INR.",
-      "readOnly": "You can view this job, but changing it needs the Create and edit jobs permission.",
-      "interviewTemplate": "Interview template",
-      "interviewTemplateHint": "New interviews for this job use it unless someone chooses another."
+      "rangeOrder": "The maximum can't be below the minimum."
     },
     "skills": {
       "label": "Skills",
@@ -473,47 +452,24 @@
     },
     "page": {
       "tabs": {
-        "details": "Details",
-        "description": "Description",
-        "history": "History",
+        "description": "Job Description",
         "resumes": "Resumes",
-        "candidates": "Candidates",
-        "screening": "Screening",
         "ranking": "Ranking"
       },
       "loadFailed": "This job couldn't be loaded.",
       "notFound": "This job doesn't exist, or you can't see it.",
       "back": "All jobs",
       "recruiter": "Recruiter: {name}",
-      "version": "Version {version}"
-    },
-    "history": {
-      "caption": "Versions of this job",
-      "version": "Version",
-      "reason": "Change",
-      "when": "When",
-      "reasons": {
-        "created": "Created",
-        "edited": "Edited",
-        "status": "Status changed",
-        "jd-applied": "Description applied"
-      },
-      "empty": "No versions yet."
+      "edit": "Edit details"
     },
     "description": {
-      "intro": "Paste the job description or upload a PDF, Word (.docx) or text file of up to 10 MB. It's read in the background; nothing in the job changes until you apply what was found.",
+      "intro": "Upload the job description in any common format, or paste its text. It's read in the background, and nothing in the job changes until you apply what was found.",
       "paste": "Paste text",
       "upload": "Upload a file",
       "text": "Job description",
-      "file": "File",
       "submit": "Read description",
       "textRequired": "Paste the job description.",
-      "fileRequired": "Choose a file.",
       "tooLarge": "Choose a file of at most 10 MB.",
-      "wrongType": "Choose a PDF, Word (.docx) or text file.",
-      "replace": "Send a new description",
-      "source": "Source: {name}",
-      "pasted": "Pasted text",
       "submitted": "The description was sent. It's being read now.",
       "statuses": {
         "uploaded": "Waiting to be read",
@@ -559,12 +515,34 @@
         "preferred": "Preferred"
       },
       "none": "This job has no description yet.",
-      "keepCurrent": "Keep the current description"
+      "keepCurrent": "Keep the current description",
+      "how": "How to send the description",
+      "zone": "Job description file",
+      "hint": "PDF, Word (.doc, .docx), RTF, OpenDocument, HTML, text or an image, up to 10 MB",
+      "view": {
+        "location": "Location",
+        "workModel": "Work model",
+        "experience": "Experience",
+        "employmentType": "Employment type",
+        "experienceRange": "{min}–{max} years",
+        "experienceFrom": "{min}+ years",
+        "experienceUpTo": "Up to {max} years",
+        "notSet": "Not set",
+        "skills": "Skills",
+        "noSkills": "No skills yet.",
+        "description": "Description",
+        "responsibilities": "Responsibilities",
+        "qualifications": "Qualifications",
+        "fullDescription": "Full description"
+      },
+      "file": {
+        "label": "Original file",
+        "pasted": "Pasted text",
+        "download": "Download",
+        "replace": "Replace"
+      }
     },
     "resumes": {
-      "intro": "Upload resumes as PDF, Word (.docx), text, JPG, PNG or TIFF files of up to 10 MB each, or a ZIP of them up to 50 MB. Each is read in the background into a candidate for this job.",
-      "choose": "Choose files",
-      "drop": "Or drop files here",
       "uploading": "Uploading",
       "queued": "Waiting",
       "sent": "Sent",
@@ -579,7 +557,7 @@
       "retryNamed": "Try {name} again",
       "entries": "{count, plural, one {# resume} other {# resumes}} inside",
       "skipped": "Skipped: {names}",
-      "empty": "No resumes yet.",
+      "empty": "Resumes you upload here are used only for this job.",
       "readOnly": "You can see the resumes, but uploading them needs the Upload resumes and manage candidates permission.",
       "statuses": {
         "uploaded": "Waiting to be read",
@@ -594,24 +572,24 @@
       "failedReason": "Couldn't be read: {reason}",
       "quarantinedHint": "Flagged as unsafe and set aside",
       "dropZone": "Resume uploads",
-      "more": "Show more resumes",
       "networkFailed": "couldn't reach the server; try again",
       "rejections": {
         "empty": "the file is empty",
         "too-large": "the file is too large (10 MB for one resume, 50 MB for a ZIP)",
-        "unsupported-type": "this isn't a kind of file we read (PDF, Word, text, JPG, PNG, TIFF or a ZIP of them)",
+        "unsupported-type": "this isn't a kind of file we read (PDF, Word, RTF, OpenDocument, HTML, text, an image, or a ZIP of them)",
         "archive-bomb": "the file expands to an unreasonable size",
         "unreadable": "the file can't be read"
+      },
+      "hint": "PDF, Word, RTF, OpenDocument, HTML, text, JPG, PNG or TIFF, up to 10 MB each, or a ZIP of them up to 50 MB",
+      "emptyTitle": "No resumes yet",
+      "figures": {
+        "label": "Resumes at a glance",
+        "total": "Total",
+        "ready": "Ready",
+        "reading": "Reading",
+        "failed": "Failed",
+        "ranked": "Ranked"
       }
-    },
-    "applications": {
-      "caption": "Candidates for this job",
-      "name": "Name",
-      "headline": "Current role",
-      "skills": "Skills",
-      "stage": "Stage",
-      "applied": "Added",
-      "empty": "No candidates yet. Upload resumes on the Resumes tab."
     },
     "archiveConfirm": {
       "title": "Archive this job?",
@@ -619,6 +597,38 @@
       "confirm": "Archive",
       "cancel": "Cancel",
       "close": "Close"
+    },
+    "upload": {
+      "action": "Upload job",
+      "title": "Upload jobs",
+      "description": "Each file becomes a draft job that fills itself in from its description.",
+      "close": "Close",
+      "done": "Done",
+      "zone": "Job description files",
+      "hint": "PDF, Word (.doc, .docx), RTF, OpenDocument, HTML, text or an image, up to 10 MB each",
+      "list": "Uploads",
+      "queued": "Waiting",
+      "sending": "Sending",
+      "reading": "Reading the description",
+      "open": "Open {title}",
+      "failed": "{reference}: the description couldn't be read",
+      "quarantined": "{reference}: the file was set aside as unsafe",
+      "refused": "Not sent: {reason}",
+      "networkFailed": "couldn't reach the server; try again",
+      "rejections": {
+        "empty": "the file is empty",
+        "too-large": "the file is larger than 10 MB",
+        "unsupported-type": "this isn't a kind of file we read",
+        "archive-bomb": "the file expands to an unreasonable size",
+        "unreadable": "the file can't be read"
+      }
+    },
+    "edit": {
+      "title": "Edit details",
+      "close": "Close",
+      "saved": "Changes saved.",
+      "experience": "Experience (years)",
+      "to": "to"
     }
   },
   "auth": {
@@ -1586,30 +1596,6 @@
       "domain": "Domain experience",
       "education": "Education",
       "location": "Location and work model"
-    },
-    "settings": {
-      "title": "Screening settings",
-      "jobIntro": "How this job's candidates are weighed. Weights must add up to 100.",
-      "defaultsTitle": "Screening defaults",
-      "defaultsIntro": "Every job uses these unless it has its own settings. Weights must add up to 100.",
-      "weights": "Weights",
-      "total": "Total: {total} of 100",
-      "totalWrong": "The weights must add up to 100 (now {total}).",
-      "knockouts": "Flags (never rejections)",
-      "knockoutRequired": "Flag candidates missing a required skill",
-      "knockoutExperience": "Flag candidates below the minimum experience",
-      "blind": "Blind screening",
-      "blindHint": "The AI never sees names, contact details, dates of birth or personal details.",
-      "save": "Save settings",
-      "saved": "Screening settings saved.",
-      "inherited": "This job uses the default settings.",
-      "own": "This job has its own settings.",
-      "reset": "Use the default settings",
-      "resetDone": "This job uses the default settings again.",
-      "readOnly": "You can see these settings, but changing them needs the Create and edit jobs permission.",
-      "version": "Version {version}",
-      "blindOffWarning": "Blind screening is off: the AI sees each candidate's name and personal details.",
-      "blindLocked": "Only an organisation administrator can turn blind screening off."
     },
     "ranking": {
       "screen": "Screen candidates",
@@ -3129,5 +3115,27 @@
     "platformDesktopReleases": "Desktop builds, rollout and minimum version",
     "platformAudit": "The platform's own audit trail",
     "platformHealth": "Database, queues, AI and storage at a glance"
+  },
+  "ui": {
+    "pipeline": {
+      "label": "Where this job stands",
+      "resumes": "Resumes",
+      "ranked": "Ranked",
+      "scheduled": "Scheduled",
+      "completed": "Completed",
+      "selected": "Selected"
+    },
+    "fileDrop": {
+      "drop": "Drop files here",
+      "choose": "Choose files"
+    },
+    "pages": {
+      "label": "Pages",
+      "range": "{first}–{last}",
+      "rangeOf": "{first}–{last} of {total}",
+      "perPage": "Rows per page",
+      "previous": "Previous",
+      "next": "Next"
+    }
   }
 }

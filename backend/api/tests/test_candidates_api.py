@@ -10,6 +10,8 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.mock import MockLLM
@@ -249,3 +251,47 @@ async def test_a_hiring_manager_reads_but_cannot_upload_or_retry(
     assert (await manager.get(f"/api/v1/jobs/{job_id}/resumes")).status_code == 200
     retry = await manager.post(f"/api/v1/documents/{document['id']}/retry")
     assert (retry.status_code, retry.json()["code"]) == (403, "forbidden")
+
+
+# The Resumes tab's figures (C8-24): how many there are, read, being read and failed.
+
+
+async def test_a_jobs_resumes_are_summed_up(
+    recruiter: AsyncClient,
+    services: DocumentServices,
+    acme: UUID,
+    signed_in,
+    make_user,
+    admin_engine: AsyncEngine,
+) -> None:
+    job_id = await new_job(recruiter)
+    summary_url = f"/api/v1/jobs/{job_id}/resumes/summary"
+    empty = (await recruiter.get(summary_url)).json()
+    assert empty == {"files": 0, "resumes": 0, "ready": 0, "reading": 0, "failed": 0}
+
+    bundle = BytesIO()
+    with zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("asha.txt", ASHA)
+        archive.writestr("ravi.txt", RAVI)
+    zipped = await upload(recruiter, job_id, "batch.zip", bundle.getvalue())
+    await process_document(services, acme, UUID(zipped["id"]))
+    entries = (
+        await recruiter.get(f"/api/v1/jobs/{job_id}/resumes", params={"parent_id": zipped["id"]})
+    ).json()["items"]
+    asha = next(entry for entry in entries if entry["filename"] == "asha.txt")
+    await process_document(services, acme, UUID(asha["id"]))
+    blank = await upload(recruiter, job_id, "blank.txt", b"   \n  ")
+    await process_document(services, acme, UUID(blank["id"]))
+
+    summary = (await recruiter.get(summary_url)).json()
+    # The ZIP is a file to list but not a resume; Ravi's entry hasn't been read yet.
+    assert summary == {"files": 4, "resumes": 3, "ready": 1, "reading": 1, "failed": 1}
+
+    # Another recruiter limited to their own work (C8-23) can't see this job's resumes.
+    other = await make_user(acme, roles=["recruiter"])
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET access_scope = 'own' WHERE id = :id"), {"id": other}
+        )
+    stranger = await signed_in(acme, other)
+    assert (await stranger.get(summary_url)).status_code == 404

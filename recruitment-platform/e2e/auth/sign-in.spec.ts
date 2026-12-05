@@ -37,7 +37,7 @@ test("repeated failures ask the visitor to wait", async ({ page }) => {
 test("a state change without the CSRF token is refused", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, RECRUITER, seedPassword());
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
   const status = await page.evaluate(() =>
     fetch("/api/v1/auth/sessions/revoke-others", { method: "POST" }).then((r) => r.status),
   );

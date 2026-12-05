@@ -152,8 +152,8 @@ class JobBase(BaseModel):
     updated_at: datetime
 
 
-class JobSummary(JobBase):
-    """A job in the list, with where it stands (C8-23)."""
+class JobStanding(BaseModel):
+    """Where a job stands (C8-23, C8-24): its pipeline, as the list and the job page show it."""
 
     resumes: int
     """Resumes uploaded to the job (a ZIP counts as the resumes in it)."""
@@ -161,9 +161,19 @@ class JobSummary(JobBase):
     """Applications with a screening result."""
     interviews: int
     """Interviews scheduled for the job, not counting cancelled ones."""
+    completed: int
+    """Interviews held (completed, being evaluated or evaluated)."""
+    selected: int
+    """Applications whose hiring status is selected."""
+    description_status: DocumentStatus | None
+    """How far the job's latest description has got, or null when it has none."""
 
 
-class JobResponse(JobBase):
+class JobSummary(JobBase, JobStanding):
+    """A job in the list, with where it stands."""
+
+
+class JobResponse(JobBase, JobStanding):
     version: int
     team_id: UUID | None
     team_name: str | None

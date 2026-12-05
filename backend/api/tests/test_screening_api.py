@@ -360,14 +360,20 @@ async def test_the_job_list_says_where_each_job_stands(
         # A ZIP of resumes is not itself a resume.
         session.add(Document(organization_id=acme, kind="archive", job_id=UUID(job_id)))
 
-    async def counts() -> tuple[int, int, int]:
-        items = (await recruiter.get("/api/v1/jobs")).json()["items"]
-        job = next(item for item in items if item["id"] == job_id)
-        return job["resumes"], job["ranked"], job["interviews"]
+    fields = ("resumes", "ranked", "interviews", "completed", "selected")
 
-    assert await counts() == (2, 0, 0)
+    async def counts() -> tuple[int, ...]:
+        items = (await recruiter.get("/api/v1/jobs")).json()["items"]
+        listed = next(item for item in items if item["id"] == job_id)
+        opened = (await recruiter.get(f"/api/v1/jobs/{job_id}")).json()
+        # The job's own page says the same as its row.
+        assert [opened[name] for name in fields] == [listed[name] for name in fields]
+        assert listed["description_status"] is opened["description_status"] is None
+        return tuple(listed[name] for name in fields)
+
+    assert await counts() == (2, 0, 0, 0, 0)
     await screen(recruiter, app_db, acme, job_id)
-    assert await counts() == (2, 2, 0)
+    assert await counts() == (2, 2, 0, 0, 0)
 
     template_id = (await make_hiring(acme)).template_id
     async with app_db.tenant(acme) as session:
@@ -380,4 +386,22 @@ async def test_the_job_list_says_where_each_job_stands(
         ).all()
     await add_interview(admin_engine, acme, first, template_id, "scheduled")
     await add_interview(admin_engine, acme, second, template_id, "cancelled")
-    assert await counts() == (2, 2, 1)
+    assert await counts() == (2, 2, 1, 0, 0)
+    await add_interview(admin_engine, acme, second, template_id, "evaluated")
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE applications SET hiring_status = 'selected' WHERE id = :id"),
+            {"id": second},
+        )
+    assert await counts() == (2, 2, 2, 1, 1)
+
+
+async def test_a_job_says_its_description_is_being_read(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    await recruiter.post(f"/api/v1/jobs/{job_id}/jd", data={"text": "We need a Go developer."})
+    items = (await recruiter.get("/api/v1/jobs")).json()["items"]
+    assert next(item for item in items if item["id"] == job_id)["description_status"] == (
+        "uploaded"
+    )

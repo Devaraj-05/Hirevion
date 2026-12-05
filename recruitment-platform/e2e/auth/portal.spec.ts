@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { RECRUITER, seedPassword, signedIn } from "./support";
+import { createJob, RECRUITER, seedPassword, signedIn } from "./support";
 
 // The candidate portal against the real API (SP-07b exit criterion): the invitation email in
 // Mailpit → set a password → the interview is listed; a reschedule request reaches the recruiter.
@@ -58,23 +58,21 @@ async function inviteMeera(page: Page, suffix: string): Promise<string> {
   await expect(page.getByRole("heading", { level: 1, name: template })).toBeVisible({
     timeout: 15_000,
   });
-  await page.goto("/jobs/new");
-  await page.getByLabel("Title").fill(job);
-  await page.getByLabel("Description", { exact: true }).fill("Builds the candidate portal.");
-  await page.getByLabel("Add a skill").fill("Python");
-  await page.getByLabel("Add a skill").press("Enter");
-  await page.getByRole("button", { name: "Create job" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("E2E Portal Engineer");
+  await createJob(page, {
+    title: job,
+    description: "Builds the candidate portal.",
+    skills: ["Python"],
+  });
   await page.getByRole("button", { name: "Open job" }).click();
   await expect(page.getByText("The job is now Open.")).toBeVisible();
-  await page.getByRole("tab", { name: "Resumes" }).click();
+  await page.getByRole("link", { name: "Resumes", exact: true }).click();
   await page.getByLabel("Choose files").setInputFiles({
     name: "meera-iyer.txt",
     mimeType: "text/plain",
     buffer: Buffer.from(RESUME),
   });
-  await expect(page.getByRole("link", { name: CANDIDATE })).toBeVisible({ timeout: 90_000 });
-  await page.getByRole("tab", { name: "Ranking" }).click();
+  await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("link", { name: "Ranking", exact: true }).click();
   await page.getByRole("button", { name: "Screen candidates" }).click();
   await expect(page.getByText("1 of 1 screened")).toBeVisible({ timeout: 60_000 });
   await page.getByLabel(`Select ${CANDIDATE}`).check();

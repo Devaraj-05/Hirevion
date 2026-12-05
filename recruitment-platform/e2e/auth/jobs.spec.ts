@@ -28,46 +28,40 @@ async function noAxeViolations(page: Page): Promise<void> {
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 }
 
-test("a recruiter creates a job, has its description read, applies it and opens the job", async ({
+test("a recruiter uploads a job description, which becomes a job that reads itself in", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const title = `E2E Platform Engineer ${randomUUID().slice(0, 6)}`;
   await signedIn(page, RECRUITER, seedPassword());
 
-  await page.goto("/jobs/new");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Add a skill").fill("Python");
-  await page.getByLabel("Add a skill").press("Enter");
-  await page.getByRole("button", { name: "Create job" }).click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await noAxeViolations(page);
-
-  await page.getByRole("tab", { name: "Description" }).click();
-  await page.getByLabel("Job description").fill(DESCRIPTION);
-  await page.getByRole("button", { name: "Read description" }).click();
-  // Read in the background: the panel polls until the review appears.
-  await expect(page.getByRole("heading", { name: "Review what was found" })).toBeVisible({
-    timeout: 90_000,
+  await page.getByRole("button", { name: "Upload job" }).click();
+  const sheet = page.getByRole("dialog", { name: "Upload jobs" });
+  await sheet.getByLabel("Choose files").setInputFiles({
+    name: "platform-engineer.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(DESCRIPTION),
   });
-  await expect(page.getByText(/^From the description: /).first()).toBeVisible();
   await noAxeViolations(page);
-  // Only the open tab's panel is on screen, even though Details was kept mounted.
-  await expect(page.getByRole("tabpanel", { name: "Details" })).toBeHidden();
-  // The review suggests the description's own title; keep the test's, so the list finds it. The
-  // Details tab has a Title field too, so aim at the description's.
-  await page.getByRole("tabpanel", { name: "Description" }).getByLabel("Title").fill(title);
-  await page.getByRole("button", { name: "Apply to job" }).click();
-  await expect(page.getByText("The description was applied to the job.")).toBeVisible();
+  // Read in the background: the sheet follows the new job until its description is read.
+  const opened = sheet.getByRole("link", { name: /^Open / });
+  await expect(opened).toBeVisible({ timeout: 90_000 });
+  await opened.click();
 
-  await page.getByRole("tab", { name: "History" }).click();
-  await expect(page.getByRole("cell", { name: "Description applied" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Where this job stands" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Original file" })).toContainText(
+    "platform-engineer.txt",
+  );
+  await noAxeViolations(page);
 
-  await page.getByRole("button", { name: "Open job" }).click();
-  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit details" });
+  await edit.getByLabel("Title").fill(title);
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
 
-  await page.goto("/jobs?status=open");
+  await page.goto("/jobs");
   await page.getByRole("searchbox").fill(title);
   await page.getByRole("searchbox").press("Enter");
-  await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await expect(page.getByRole("link", { name: title })).toBeVisible();
 });

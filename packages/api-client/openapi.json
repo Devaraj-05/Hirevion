@@ -9552,6 +9552,10 @@
       },
       "JobResponse": {
         "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -9583,6 +9587,27 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "description_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uploaded",
+                  "scanning",
+                  "extracting",
+                  "ocr",
+                  "parsing",
+                  "parsed",
+                  "quarantined",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Status"
           },
           "domain": {
             "items": {
@@ -9675,6 +9700,10 @@
             ],
             "title": "Interview Template Name"
           },
+          "interviews": {
+            "title": "Interviews",
+            "type": "integer"
+          },
           "jd_document_id": {
             "anyOf": [
               {
@@ -9719,6 +9748,10 @@
             "title": "Qualifications",
             "type": "array"
           },
+          "ranked": {
+            "title": "Ranked",
+            "type": "integer"
+          },
           "recruiter_id": {
             "anyOf": [
               {
@@ -9753,6 +9786,10 @@
             "title": "Responsibilities",
             "type": "array"
           },
+          "resumes": {
+            "title": "Resumes",
+            "type": "integer"
+          },
           "salary_currency": {
             "anyOf": [
               {
@@ -9785,6 +9822,10 @@
               }
             ],
             "title": "Salary Min"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "integer"
           },
           "skills": {
             "items": {
@@ -9858,6 +9899,12 @@
           }
         },
         "required": [
+          "resumes",
+          "ranked",
+          "interviews",
+          "completed",
+          "selected",
+          "description_status",
           "id",
           "number",
           "reference",
@@ -9916,8 +9963,12 @@
         "type": "object"
       },
       "JobSummary": {
-        "description": "A job in the list, with where it stands (C8-23).",
+        "description": "A job in the list, with where it stands.",
         "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -9945,6 +9996,27 @@
               }
             ],
             "title": "Department Name"
+          },
+          "description_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uploaded",
+                  "scanning",
+                  "extracting",
+                  "ocr",
+                  "parsing",
+                  "parsed",
+                  "quarantined",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Status"
           },
           "employment_type": {
             "enum": [
@@ -10016,6 +10088,10 @@
             "title": "Resumes",
             "type": "integer"
           },
+          "selected": {
+            "title": "Selected",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "draft",
@@ -10054,6 +10130,12 @@
           }
         },
         "required": [
+          "resumes",
+          "ranked",
+          "interviews",
+          "completed",
+          "selected",
+          "description_status",
           "id",
           "number",
           "reference",
@@ -10067,10 +10149,7 @@
           "recruiter_id",
           "recruiter_name",
           "created_at",
-          "updated_at",
-          "resumes",
-          "ranked",
-          "interviews"
+          "updated_at"
         ],
         "title": "JobSummary",
         "type": "object"
@@ -16272,6 +16351,40 @@
           "updated_at"
         ],
         "title": "ResumeDocumentResponse",
+        "type": "object"
+      },
+      "ResumeSummary": {
+        "description": "A job's resumes at a glance (C8-24).",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "reading": {
+            "title": "Reading",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          },
+          "resumes": {
+            "title": "Resumes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "resumes",
+          "ready",
+          "reading",
+          "failed"
+        ],
+        "title": "ResumeSummary",
         "type": "object"
       },
       "RetentionPolicy": {
@@ -29430,6 +29543,60 @@
           }
         },
         "summary": "Upload Resume",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/resumes/summary": {
+      "get": {
+        "description": "How many of the job's resumes there are, read, being read and failed (C8-24).",
+        "operationId": "summarise_resumes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Summarise Resumes",
         "tags": [
           "candidates"
         ]

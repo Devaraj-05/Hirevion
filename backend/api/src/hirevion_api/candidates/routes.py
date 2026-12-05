@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import Depends, File, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import idempotency_scope, own_tenant
@@ -24,6 +24,7 @@ from hirevion_api.candidates.schemas import (
     CandidateSkillResponse,
     CandidateSummary,
     ResumeDocumentResponse,
+    ResumeSummary,
 )
 from hirevion_api.deps import get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
@@ -180,6 +181,37 @@ async def list_resumes(
                 for row in rows
             ],
             next_cursor=next_cursor,
+        )
+
+
+@router.get("/jobs/{job_id}/resumes/summary")
+async def summarise_resumes(
+    job_id: UUID, request: Request, principal: ViewsCandidates
+) -> ResumeSummary:
+    """How many of the job's resumes there are, read, being read and failed (C8-24)."""
+    async with own_tenant(request, principal) as session:
+        await _job_in_scope(session, principal, job_id)
+        rows = await session.execute(
+            select(Document.kind, Document.status, func.count())
+            .where(Document.job_id == job_id, Document.kind.in_(("resume", "archive")))
+            .group_by(Document.kind, Document.status)
+        )
+        files = resumes = ready = failed = 0
+        for kind, status, count in rows:
+            files += count
+            if kind != "resume":
+                continue
+            resumes += count
+            if status == "parsed":
+                ready += count
+            elif status in ("failed", "quarantined"):
+                failed += count
+        return ResumeSummary(
+            files=files,
+            resumes=resumes,
+            ready=ready,
+            reading=resumes - ready - failed,
+            failed=failed,
         )
 
 

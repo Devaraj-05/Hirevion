@@ -28,7 +28,7 @@ test("a forgotten password is reset from the emailed link", async ({ page, conte
   await signIn(page, email, password);
   await expect(formAlert(page)).toHaveText("Email or password is incorrect.");
   await signIn(page, email, next);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
 });
 
 test("an email address is changed once the new one is confirmed", async ({ page }) => {
@@ -55,7 +55,7 @@ test("signing out everywhere else ends the other browser's session", async ({ pa
   const elsewhere = await other.newPage();
   await elsewhere.goto("/login");
   await signIn(elsewhere, email, password);
-  await expect(elsewhere.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(elsewhere.getByRole("heading", { level: 1 })).toHaveText("Jobs");
 
   await page.goto("/account");
   await expect(page.getByText("This device")).toBeVisible();

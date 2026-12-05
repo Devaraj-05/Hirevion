@@ -649,17 +649,25 @@ async def apply_jd(
     return job
 
 
+# Interviews that have been held, whether or not their evaluation is ready yet.
+HELD_INTERVIEWS = ("completed", "evaluating", "evaluated")
+
+
 @dataclass(frozen=True, slots=True)
 class JobCounts:
-    """Where a job stands: resumes uploaded, applications ranked, interviews not cancelled."""
+    """Where a job stands (C8-23, C8-24): resumes uploaded, applications ranked, interviews not
+    cancelled, interviews held, people selected, and how far its latest description has got."""
 
     resumes: int = 0
     ranked: int = 0
     interviews: int = 0
+    completed: int = 0
+    selected: int = 0
+    description_status: str | None = None
 
 
 async def job_counts(session: AsyncSession, job_ids: Sequence[UUID]) -> dict[UUID, JobCounts]:
-    """`JobCounts` for each of `job_ids`, three grouped queries for the lot."""
+    """`JobCounts` for each of `job_ids`, six queries for the lot."""
     if not job_ids:
         return {}
 
@@ -672,8 +680,24 @@ async def job_counts(session: AsyncSession, job_ids: Sequence[UUID]) -> dict[UUI
     resumes = await grouped(Document.job_id, Document.kind == "resume")
     ranked = await grouped(Application.job_id, Application.screening_result_id.is_not(None))
     interviews = await grouped(Interview.job_id, Interview.status != "cancelled")
+    completed = await grouped(Interview.job_id, Interview.status.in_(HELD_INTERVIEWS))
+    selected = await grouped(Application.job_id, Application.hiring_status == "selected")
+    latest = await session.execute(
+        select(Document.job_id, Document.status)
+        .where(Document.job_id.in_(job_ids), Document.kind == "jd")
+        .distinct(Document.job_id)
+        .order_by(Document.job_id, Document.created_at.desc(), Document.id.desc())
+    )
+    descriptions = {row[0]: row[1] for row in latest}
     return {
-        job_id: JobCounts(resumes.get(job_id, 0), ranked.get(job_id, 0), interviews.get(job_id, 0))
+        job_id: JobCounts(
+            resumes=resumes.get(job_id, 0),
+            ranked=ranked.get(job_id, 0),
+            interviews=interviews.get(job_id, 0),
+            completed=completed.get(job_id, 0),
+            selected=selected.get(job_id, 0),
+            description_status=descriptions.get(job_id),
+        )
         for job_id in job_ids
     }
 

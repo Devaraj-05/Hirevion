@@ -24,7 +24,7 @@ describe("tabsFor", () => {
       "closed",
       "archived",
     ]);
-    expect(tabsFor("/jobs/new", DEV_SESSIONS.recruiter, none)).toBeUndefined();
+    expect(tabsFor("/jobs/[id]", DEV_SESSIONS.recruiter, none)).toBeUndefined();
     expect(tabsFor("/account", DEV_SESSIONS.recruiter, none)).toBeUndefined();
   });
 

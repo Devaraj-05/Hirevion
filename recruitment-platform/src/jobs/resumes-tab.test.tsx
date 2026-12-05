@@ -1,12 +1,13 @@
 import { ApiProblem } from "@hirevion/api-client";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as candidatesApi from "@/candidates/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as jobsApi from "./api";
-import { ResumesPanel } from "./resumes-panel";
+import { ResumesTab } from "./resumes-tab";
+import { job } from "./test-data";
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -14,6 +15,7 @@ vi.mock("@/candidates/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/candidates/api")>()),
   uploadResume: vi.fn(),
   listResumes: vi.fn(),
+  getResumeSummary: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -43,14 +45,21 @@ beforeEach(() => {
   resetNavigation("/jobs/j-1");
   vi.mocked(candidatesApi.uploadResume).mockReset();
   vi.mocked(candidatesApi.listResumes).mockReset();
+  vi.mocked(candidatesApi.getResumeSummary).mockResolvedValue({
+    files: 0,
+    resumes: 0,
+    ready: 0,
+    reading: 0,
+    failed: 0,
+  });
 });
 
-describe("ResumesPanel", () => {
+describe("ResumesTab", () => {
   it("sends each file in its own request with its own key", async () => {
     const user = userEvent.setup();
     vi.mocked(candidatesApi.listResumes).mockResolvedValue({ items: [], next_cursor: null });
     vi.mocked(candidatesApi.uploadResume).mockResolvedValue(resume({ status: "uploaded" }));
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload />);
+    renderAdmin(<ResumesTab job={job()} canUpload />);
 
     await user.upload(screen.getByLabelText("Choose files"), [
       new File(["Asha"], "asha.pdf", { type: "application/pdf" }),
@@ -73,7 +82,7 @@ describe("ResumesPanel", () => {
         next_cursor: null,
       })
       .mockResolvedValue({ items: [resume({})], next_cursor: null });
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload pollMs={20} />);
+    renderAdmin(<ResumesTab job={job()} canUpload pollMs={20} />);
 
     expect(await screen.findByText("Reading the resume")).toBeInTheDocument();
     expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
@@ -87,7 +96,7 @@ describe("ResumesPanel", () => {
       items: [resume({ status: "parsing", candidate: null })],
       next_cursor: null,
     });
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload pollMs={20} active={false} />);
+    renderAdmin(<ResumesTab job={job()} canUpload pollMs={20} active={false} />);
 
     expect(await screen.findByText("Reading the resume")).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 120));
@@ -114,7 +123,7 @@ describe("ResumesPanel", () => {
       created_at: "2026-10-03T00:00:00Z",
       updated_at: "2026-10-03T00:00:00Z",
     });
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload />);
+    renderAdmin(<ResumesTab job={job()} canUpload />);
 
     expect(
       await screen.findByText("Contains instructions aimed at AI screening"),
@@ -123,27 +132,71 @@ describe("ResumesPanel", () => {
     await waitFor(() => expect(jobsApi.retryDocument).toHaveBeenCalledWith("doc-2"));
   });
 
-  it("shows every page of resumes, not just the first", async () => {
+  it("pages through the resumes, saying which are shown", async () => {
     const user = userEvent.setup();
+    vi.mocked(candidatesApi.getResumeSummary).mockResolvedValue({
+      files: 26,
+      resumes: 26,
+      ready: 26,
+      reading: 0,
+      failed: 0,
+    });
     vi.mocked(candidatesApi.listResumes)
       .mockResolvedValueOnce({
-        items: [resume({ id: "doc-1", filename: "first.pdf" })],
+        items: Array.from({ length: 25 }, (_, at) =>
+          resume({ id: `doc-${at}`, filename: at === 0 ? "first.pdf" : `r${at}.pdf` }),
+        ),
         next_cursor: "page-2",
       })
       .mockResolvedValue({
-        items: [resume({ id: "doc-2", filename: "second.pdf", candidate: null })],
+        items: [resume({ id: "doc-25", filename: "last.pdf", candidate: null })],
         next_cursor: null,
       });
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload />);
+    renderAdmin(<ResumesTab job={job()} canUpload />);
     expect(await screen.findByText("first.pdf")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show more resumes" }));
-    expect(await screen.findByText("second.pdf")).toBeInTheDocument();
-    expect(screen.getByText("first.pdf")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show more resumes" })).not.toBeInTheDocument();
+    expect(await screen.findByText("1–25 of 26")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("last.pdf")).toBeInTheDocument();
+    expect(screen.queryByText("first.pdf")).not.toBeInTheDocument();
+    expect(screen.getByText("26–26 of 26")).toBeInTheDocument();
     expect(candidatesApi.listResumes).toHaveBeenLastCalledWith(
       "j-1",
-      expect.objectContaining({ cursor: "page-2" }),
+      expect.objectContaining({ cursor: "page-2", limit: 25 }),
     );
+  });
+
+  it("sums up the job's resumes", async () => {
+    vi.mocked(candidatesApi.getResumeSummary).mockResolvedValue({
+      files: 13,
+      resumes: 12,
+      ready: 9,
+      reading: 0,
+      failed: 3,
+    });
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({
+      items: [resume({})],
+      next_cursor: null,
+    });
+    renderAdmin(<ResumesTab job={job({ ranked: 7 })} canUpload />);
+    const figures = await screen.findByLabelText("Resumes at a glance");
+    expect(
+      within(figures)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["Total", "Ready", "Reading", "Failed", "Ranked"]);
+    expect(
+      within(figures)
+        .getAllByRole("definition")
+        .map((value) => value.textContent),
+    ).toEqual(["12", "9", "0", "3", "7"]);
+  });
+
+  it("says resumes uploaded here stay with this job", async () => {
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({ items: [], next_cursor: null });
+    renderAdmin(<ResumesTab job={job()} canUpload />);
+    expect(
+      await screen.findByText("Resumes you upload here are used only for this job."),
+    ).toBeInTheDocument();
   });
 
   it("says why a file was refused, in words, and when the network failed", async () => {
@@ -160,7 +213,7 @@ describe("ResumesPanel", () => {
         }),
       )
       .mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload />);
+    renderAdmin(<ResumesTab job={job()} canUpload />);
     await user.upload(screen.getByLabelText("Choose files"), [
       new File(["x"], "song.txt"),
       new File(["y"], "asha.pdf"),
@@ -172,13 +225,13 @@ describe("ResumesPanel", () => {
 
   it("says when the resumes could not be loaded", async () => {
     vi.mocked(candidatesApi.listResumes).mockRejectedValue(new Error("offline"));
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload />);
+    renderAdmin(<ResumesTab job={job()} canUpload />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/);
   });
 
   it("lets someone without the permission look but not upload", async () => {
     vi.mocked(candidatesApi.listResumes).mockResolvedValue({ items: [], next_cursor: null });
-    renderAdmin(<ResumesPanel jobId="j-1" canUpload={false} />);
+    renderAdmin(<ResumesTab job={job()} canUpload={false} />);
     expect(await screen.findByText(/uploading them needs/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Choose files")).not.toBeInTheDocument();
   });

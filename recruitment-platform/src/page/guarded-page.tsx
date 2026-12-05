@@ -19,10 +19,14 @@ function toSearchParams(raw: RawSearchParams): URLSearchParams {
 }
 
 /**
- * A page that checks its manifest route, then renders its title, its section's tabs and a body
- * (by default the placeholder naming the sub-project that fills it).
+ * A page that checks its manifest route, then renders its title (with `Actions` beside it), its
+ * section's tabs and a body (by default the placeholder naming the sub-project that fills it).
  */
-export function guardedPage(path: RoutePath, Body: ComponentType<PageBodyProps> = PlaceholderBody) {
+export function guardedPage(
+  path: RoutePath,
+  Body: ComponentType<PageBodyProps> = PlaceholderBody,
+  Actions?: ComponentType<PageBodyProps>,
+) {
   const route = routeAt(path);
   return async function GuardedPage({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
     const session = await requireRoute(path);
@@ -31,7 +35,12 @@ export function guardedPage(path: RoutePath, Body: ComponentType<PageBodyProps> 
     const titles = await getTranslations("routes");
     return (
       <>
-        <PageHeader title={titles(route.titleKey)} />
+        <PageHeader
+          title={titles(route.titleKey)}
+          actions={
+            Actions ? <Actions session={session} route={route} params={params} /> : undefined
+          }
+        />
         <RouteTabs path={path} session={session} params={params} />
         <Body session={session} route={route} params={params} />
       </>

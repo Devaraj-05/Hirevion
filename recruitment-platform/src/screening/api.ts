@@ -4,8 +4,6 @@ import { apiClient } from "@/data/api";
 /** Screening (PRD §15–18): configuration, results, actions and export. */
 
 type Schemas = components["schemas"];
-export type ScreeningConfig = Schemas["ScreeningConfigResponse"];
-export type ScreeningConfigUpdate = Schemas["ScreeningConfigUpdate"];
 export type ScreeningSummary = Schemas["ScreeningSummary"];
 export type RankedApplication = Schemas["RankedApplication"];
 export type ApplicationScreening = Schemas["ApplicationScreening"];
@@ -24,41 +22,6 @@ function required<T>(data: T | undefined): T {
 }
 
 const job = (id: string) => ({ path: { job_id: id } });
-
-export async function getJobScreeningConfig(jobId: string): Promise<ScreeningConfig> {
-  return required(
-    (await apiClient().GET("/api/v1/jobs/{job_id}/screening-config", { params: job(jobId) })).data,
-  );
-}
-
-export async function saveJobScreeningConfig(
-  jobId: string,
-  body: ScreeningConfigUpdate,
-): Promise<ScreeningConfig> {
-  return required(
-    (
-      await apiClient().PUT("/api/v1/jobs/{job_id}/screening-config", {
-        params: job(jobId),
-        body,
-      })
-    ).data,
-  );
-}
-
-export async function resetJobScreeningConfig(jobId: string): Promise<ScreeningConfig> {
-  return required(
-    (await apiClient().DELETE("/api/v1/jobs/{job_id}/screening-config", { params: job(jobId) }))
-      .data,
-  );
-}
-
-export async function getScreeningDefaults(): Promise<ScreeningConfig> {
-  return required((await apiClient().GET("/api/v1/screening-config")).data);
-}
-
-export async function saveScreeningDefaults(body: ScreeningConfigUpdate): Promise<ScreeningConfig> {
-  return required((await apiClient().PUT("/api/v1/screening-config", { body })).data);
-}
 
 export async function screenJob(jobId: string, applicationIds?: string[]): Promise<number> {
   const { data } = await apiClient().POST("/api/v1/jobs/{job_id}/screen", {

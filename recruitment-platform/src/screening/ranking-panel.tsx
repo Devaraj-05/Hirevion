@@ -37,10 +37,19 @@ import {
   type RankedApplication,
   screenJob,
 } from "./api";
-import { FACTORS } from "./settings-form";
 
 const POLL_MS = 2_000;
 const SETTLE_POLLS = 2;
+/** The factors a ranking is scored on (PRD §17), in the order the evidence shows them. */
+const FACTORS = [
+  "required_skills",
+  "experience",
+  "projects",
+  "preferred_skills",
+  "domain",
+  "education",
+  "location",
+] as const;
 const PAGE_SIZE = 50;
 const STAGE_ACTIONS = ["shortlist", "hold", "review", "reject"] as const;
 const ASSIGN_ACTIONS = ["assign_recruiter", "assign_hiring_manager"] as const;

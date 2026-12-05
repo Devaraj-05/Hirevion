@@ -13,11 +13,14 @@ const NO_ROWS: never[] = [];
 
 /**
  * Pages through a cursor-paginated list. The API only goes forward, so the cursors already
- * visited are kept as a stack for going back. A new query (other filters or sort) starts over.
+ * visited are kept as a stack for going back, and its depth is the page index. A new query
+ * (other filters, sort or page size) starts over. `poll` says, from the page's rows, how often
+ * to read it again (e.g. while some row is still being processed), or false.
  */
 export function useCursorPage<T>(
   queryKey: readonly unknown[],
   fetchPage: (cursor: string | null) => Promise<CursorPage<T>>,
+  poll?: (rows: readonly T[]) => number | false,
 ) {
   const key = JSON.stringify(queryKey);
   const [stack, setStack] = useState<{ key: string; cursors: (string | null)[] }>({
@@ -31,6 +34,7 @@ export function useCursorPage<T>(
     queryKey: [...queryKey, { cursor }],
     queryFn: () => fetchPage(cursor),
     placeholderData: keepPreviousData,
+    refetchInterval: poll ? (current) => poll(current.state.data?.items ?? NO_ROWS) : false,
   });
   const page = query.isPlaceholderData ? undefined : query.data;
 
@@ -40,6 +44,7 @@ export function useCursorPage<T>(
     isFetching: query.isFetching,
     error: query.error,
     refetch: () => void query.refetch(),
+    pageIndex: cursors.length - 1,
     hasNext: Boolean(page?.next_cursor),
     hasPrevious: cursors.length > 1,
     nextPage() {

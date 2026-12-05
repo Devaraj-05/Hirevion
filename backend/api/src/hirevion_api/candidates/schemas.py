@@ -48,6 +48,20 @@ class ResumeDocumentResponse(BaseModel):
     updated_at: datetime
 
 
+class ResumeSummary(BaseModel):
+    """A job's resumes at a glance (C8-24)."""
+
+    files: int
+    """Resumes and ZIP archives: what the job's resume list pages through."""
+    resumes: int
+    ready: int
+    """Read: each is a candidate of the job."""
+    reading: int
+    """Not read yet, or being read."""
+    failed: int
+    """Couldn't be read, or flagged as unsafe."""
+
+
 class CandidateSummary(BaseModel):
     id: UUID
     name: str

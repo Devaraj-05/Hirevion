@@ -39,13 +39,6 @@ export const ROUTES = [
     nav: true,
   }),
   route({
-    path: "/jobs/new",
-    permission: "jobs.create",
-    section: "jobs",
-    titleKey: "jobsNew",
-    owner: "SP-04",
-  }),
-  route({
     path: "/jobs/[id]",
     permission: "jobs.view",
     section: "jobs",

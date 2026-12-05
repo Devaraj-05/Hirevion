@@ -5,7 +5,7 @@ them (ADR-0014)."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, File, Form, Query, Request, UploadFile
@@ -39,7 +39,7 @@ from hirevion_core.access.scope import resource_scope
 from hirevion_core.documents import intake
 from hirevion_core.documents.files import MAX_BYTES
 from hirevion_core.jobs import jobs
-from hirevion_core.jobs.jobs import JobDetail, JobFilters
+from hirevion_core.jobs.jobs import JobCounts, JobDetail, JobFilters
 from hirevion_core.jobs.taxonomy import search_skills
 from hirevion_core.models import (
     Department,
@@ -85,9 +85,21 @@ def document_response(document: Document) -> DocumentResponse:
     )
 
 
-def job_response(detail: JobDetail) -> JobResponse:
+def _standing(counts: JobCounts) -> dict[str, Any]:
+    return {
+        "resumes": counts.resumes,
+        "ranked": counts.ranked,
+        "interviews": counts.interviews,
+        "completed": counts.completed,
+        "selected": counts.selected,
+        "description_status": counts.description_status,
+    }
+
+
+def job_response(detail: JobDetail, counts: JobCounts) -> JobResponse:
     job = detail.job
     return JobResponse(
+        **_standing(counts),
         id=job.id,
         number=job.number,
         reference=reference(job.number),
@@ -164,12 +176,15 @@ async def _summaries(session: AsyncSession, rows: Sequence[Job]) -> list[JobSumm
             recruiter_name=users.get(job.recruiter_id) if job.recruiter_id else None,
             created_at=job.created_at,
             updated_at=job.updated_at,
-            resumes=counts[job.id].resumes,
-            ranked=counts[job.id].ranked,
-            interviews=counts[job.id].interviews,
+            **_standing(counts[job.id]),
         )
         for job in rows
     ]
+
+
+async def _response(session: AsyncSession, detail: JobDetail) -> JobResponse:
+    counts = await jobs.job_counts(session, [detail.job.id])
+    return job_response(detail, counts[detail.job.id])
 
 
 async def _reachable(session: AsyncSession, principal: Principal, job_id: UUID) -> JobDetail:
@@ -181,13 +196,14 @@ async def _detail(session: AsyncSession, principal: Principal, job_id: UUID) -> 
     await session.flush()
     session.expire_all()
     try:
-        return job_response(await _reachable(session, principal, job_id))
+        detail = await _reachable(session, principal, job_id)
     except NotFound:
         # The change put the job where its author can't reach it (another team, someone
         # else's): refused, and rolled back, rather than reported as a job that doesn't exist.
         raise Refused(
             "outside-your-scope", "You can only assign a job to your own teams or to yourself"
         ) from None
+    return await _response(session, detail)
 
 
 # Jobs
@@ -298,7 +314,7 @@ async def job_choices(request: Request, principal: ViewsJobs) -> JobChoices:
 @router.get("/jobs/{job_id}")
 async def get_job(job_id: UUID, request: Request, principal: ViewsJobs) -> JobResponse:
     async with own_tenant(request, principal) as session:
-        return job_response(await _reachable(session, principal, job_id))
+        return await _response(session, await _reachable(session, principal, job_id))
 
 
 @router.patch("/jobs/{job_id}")
