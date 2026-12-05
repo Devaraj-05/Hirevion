@@ -135,7 +135,7 @@ class JdResponse(DocumentResponse):
     extraction: dict[str, Any] | None
 
 
-class JobSummary(BaseModel):
+class JobBase(BaseModel):
     id: UUID
     number: int
     reference: str
@@ -152,7 +152,18 @@ class JobSummary(BaseModel):
     updated_at: datetime
 
 
-class JobResponse(JobSummary):
+class JobSummary(JobBase):
+    """A job in the list, with where it stands (C8-23)."""
+
+    resumes: int
+    """Resumes uploaded to the job (a ZIP counts as the resumes in it)."""
+    ranked: int
+    """Applications with a screening result."""
+    interviews: int
+    """Interviews scheduled for the job, not counting cancelled ones."""
+
+
+class JobResponse(JobBase):
     version: int
     team_id: UUID | None
     team_name: str | None

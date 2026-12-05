@@ -832,9 +832,10 @@
       },
       "scopes": {
         "organization": "Whole organisation",
-        "teams": "Their teams' work"
+        "teams": "Their teams' work",
+        "own": "Only their own work"
       },
-      "scopeHint": "Someone limited to their teams sees only the work of the teams they're in, and their own.",
+      "scopeHint": "Someone limited to their teams sees only the work of the teams they're in, and their own. Someone limited to their own work sees only the jobs they own or manage.",
       "noTeams": "No teams yet.",
       "emptyTitle": "No users match",
       "emptyHint": "Change the filters, or invite someone.",

@@ -309,3 +309,75 @@ async def test_a_count_is_from_1_to_50000_and_not_with_a_list(
     answer = await recruiter.post(f"/api/v1/jobs/{job_id}/screen", json=body)
     assert answer.status_code == 422, answer.text
     assert await queued_for_screening(app_db, acme) == []
+
+
+# Where each job stands (C8-23): the job list counts resumes, ranked ones and interviews.
+
+
+async def add_interview(
+    admin_engine: AsyncEngine, acme: UUID, application_id: UUID, template_id: UUID, status: str
+) -> None:
+    async with admin_engine.begin() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT candidate_id, job_id FROM applications WHERE id = :id"),
+                {"id": application_id},
+            )
+        ).one()
+        number = await conn.scalar(
+            text("SELECT coalesce(max(number), 0) + 1 FROM interviews WHERE organization_id = :o"),
+            {"o": acme},
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO interviews (id, organization_id, number, application_id, "
+                "candidate_id, job_id, template_id, template_version, status, starts_at, "
+                "expires_at, duration_minutes, policy) VALUES (gen_random_uuid(), :org, :number, "
+                ":application, :candidate, :job, :template, 1, :status, now(), "
+                "now() + interval '1 day', 45, '{}'::jsonb)"
+            ),
+            {
+                "org": acme,
+                "number": number,
+                "application": application_id,
+                "candidate": row.candidate_id,
+                "job": row.job_id,
+                "template": template_id,
+                "status": status,
+            },
+        )
+
+
+async def test_the_job_list_says_where_each_job_stands(
+    recruiter: AsyncClient,
+    app_db: Database,
+    acme: UUID,
+    admin_engine: AsyncEngine,
+    make_hiring,
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    async with app_db.tenant(acme) as session:
+        # A ZIP of resumes is not itself a resume.
+        session.add(Document(organization_id=acme, kind="archive", job_id=UUID(job_id)))
+
+    async def counts() -> tuple[int, int, int]:
+        items = (await recruiter.get("/api/v1/jobs")).json()["items"]
+        job = next(item for item in items if item["id"] == job_id)
+        return job["resumes"], job["ranked"], job["interviews"]
+
+    assert await counts() == (2, 0, 0)
+    await screen(recruiter, app_db, acme, job_id)
+    assert await counts() == (2, 2, 0)
+
+    template_id = (await make_hiring(acme)).template_id
+    async with app_db.tenant(acme) as session:
+        first, second = (
+            await session.scalars(
+                select(Application.id)
+                .where(Application.job_id == UUID(job_id))
+                .order_by(Application.created_at)
+            )
+        ).all()
+    await add_interview(admin_engine, acme, first, template_id, "scheduled")
+    await add_interview(admin_engine, acme, second, template_id, "cancelled")
+    assert await counts() == (2, 2, 1)

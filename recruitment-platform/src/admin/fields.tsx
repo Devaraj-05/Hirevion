@@ -83,13 +83,16 @@ export function CheckboxGroup({
   );
 }
 
-/** Whether someone reaches the whole organisation's work or only their teams' (ADR-0014). */
+export type AccessScope = "organization" | "teams" | "own";
+
+/** Whether someone reaches the whole organisation's work, their teams', or only their own
+ * (ADR-0014, ADR-0080). */
 export function AccessChoice({
   value,
   onChange,
 }: {
-  value: "organization" | "teams";
-  onChange: (value: "organization" | "teams") => void;
+  value: AccessScope;
+  onChange: (value: AccessScope) => void;
 }) {
   const t = useTranslations("admin.users");
   const id = useId();
@@ -98,10 +101,10 @@ export function AccessChoice({
       <legend className="mb-1 font-medium text-sm">{t("access")}</legend>
       <RadioGroup
         value={value}
-        onValueChange={(next) => onChange(next as "organization" | "teams")}
+        onValueChange={(next) => onChange(next as AccessScope)}
         className="flex flex-wrap gap-4"
       >
-        {(["organization", "teams"] as const).map((scope) => (
+        {(["organization", "teams", "own"] as const).map((scope) => (
           <div key={scope} className="flex items-center gap-2">
             <RadioItem id={`${id}-${scope}`} value={scope} />
             <Label htmlFor={`${id}-${scope}`} className="font-normal">

@@ -1696,6 +1696,21 @@
         "title": "AuditEntry",
         "type": "object"
       },
+      "Body_import_job": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_job",
+        "type": "object"
+      },
       "Body_put_logo": {
         "properties": {
           "file": {
@@ -9901,6 +9916,7 @@
         "type": "object"
       },
       "JobSummary": {
+        "description": "A job in the list, with where it stands (C8-23).",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -9946,6 +9962,10 @@
             "title": "Id",
             "type": "string"
           },
+          "interviews": {
+            "title": "Interviews",
+            "type": "integer"
+          },
           "location": {
             "anyOf": [
               {
@@ -9959,6 +9979,10 @@
           },
           "number": {
             "title": "Number",
+            "type": "integer"
+          },
+          "ranked": {
+            "title": "Ranked",
             "type": "integer"
           },
           "recruiter_id": {
@@ -9987,6 +10011,10 @@
           "reference": {
             "title": "Reference",
             "type": "string"
+          },
+          "resumes": {
+            "title": "Resumes",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -10039,7 +10067,10 @@
           "recruiter_id",
           "recruiter_name",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "resumes",
+          "ranked",
+          "interviews"
         ],
         "title": "JobSummary",
         "type": "object"
@@ -17297,6 +17328,20 @@
             ],
             "description": "Only these; all of the job's otherwise.",
             "title": "Application Ids"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 50000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rank this many of the job's resumes that aren't ranked yet, oldest first.",
+            "title": "Count"
           }
         },
         "title": "ScreenRequest",
@@ -20707,13 +20752,21 @@
         "additionalProperties": false,
         "properties": {
           "access_scope": {
-            "default": "organization",
-            "enum": [
-              "organization",
-              "teams"
+            "anyOf": [
+              {
+                "enum": [
+                  "organization",
+                  "teams",
+                  "own"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Access Scope",
-            "type": "string"
+            "description": "None: `own` for a recruiter or hiring manager who isn't an admin, otherwise `organization`.",
+            "title": "Access Scope"
           },
           "email": {
             "maxLength": 320,
@@ -20766,10 +20819,11 @@
       "UserResponse": {
         "properties": {
           "access_scope": {
-            "description": "`teams`: only their teams' work, and their own.",
+            "description": "`teams`: only their teams' work, and their own. `own`: only their own.",
             "enum": [
               "organization",
-              "teams"
+              "teams",
+              "own"
             ],
             "title": "Access Scope",
             "type": "string"
@@ -20865,7 +20919,8 @@
               {
                 "enum": [
                   "organization",
-                  "teams"
+                  "teams",
+                  "own"
                 ],
                 "type": "string"
               },
@@ -23580,7 +23635,7 @@
     },
     "/api/v1/candidates/{candidate_id}/data-export": {
       "get": {
-        "description": "Everything held about the candidate as one JSON file (a data-access request).",
+        "description": "Everything held about the candidate as one JSON file (a data-access request), for a\ncandidate the reader's scope reaches (a recruiter limited to their own jobs answers for the\ncandidates who applied to them).",
         "operationId": "export_candidate_data",
         "parameters": [
           {
@@ -28610,6 +28665,78 @@
           }
         },
         "summary": "Job Choices",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/import": {
+      "post": {
+        "description": "Makes a draft job from one description file, titled from the file's name (C8-23). The\nfile is read in the background, and the job fills itself in from it unless it's edited\nfirst. A refused file makes no job.",
+        "operationId": "import_job",
+        "parameters": [
+          {
+            "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_job"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Import Job",
         "tags": [
           "jobs"
         ]

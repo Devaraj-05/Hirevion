@@ -147,6 +147,7 @@ async def _summaries(session: AsyncSession, rows: Sequence[Job]) -> list[JobSumm
     if user_ids:
         found = await session.execute(select(User.id, User.name).where(User.id.in_(user_ids)))
         users = {row.id: row.name for row in found}
+    counts = await jobs.job_counts(session, [job.id for job in rows])
     return [
         JobSummary(
             id=job.id,
@@ -163,6 +164,9 @@ async def _summaries(session: AsyncSession, rows: Sequence[Job]) -> list[JobSumm
             recruiter_name=users.get(job.recruiter_id) if job.recruiter_id else None,
             created_at=job.created_at,
             updated_at=job.updated_at,
+            resumes=counts[job.id].resumes,
+            ranked=counts[job.id].ranked,
+            interviews=counts[job.id].interviews,
         )
         for job in rows
     ]

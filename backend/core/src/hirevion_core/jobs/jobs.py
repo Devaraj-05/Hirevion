@@ -25,8 +25,10 @@ from hirevion_core.documents.files import display_name
 from hirevion_core.documents.intake import DOCUMENTS_TOPIC, BlobStore, submit_jd_file
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
+    Application,
     Department,
     Document,
+    Interview,
     InterviewTemplate,
     Job,
     JobSkill,
@@ -645,6 +647,35 @@ async def apply_jd(
         key=str(job.id),
     )
     return job
+
+
+@dataclass(frozen=True, slots=True)
+class JobCounts:
+    """Where a job stands: resumes uploaded, applications ranked, interviews not cancelled."""
+
+    resumes: int = 0
+    ranked: int = 0
+    interviews: int = 0
+
+
+async def job_counts(session: AsyncSession, job_ids: Sequence[UUID]) -> dict[UUID, JobCounts]:
+    """`JobCounts` for each of `job_ids`, three grouped queries for the lot."""
+    if not job_ids:
+        return {}
+
+    async def grouped(column: Any, *where: ColumnElement[bool]) -> dict[UUID, int]:
+        rows = await session.execute(
+            select(column, func.count()).where(column.in_(job_ids), *where).group_by(column)
+        )
+        return {row[0]: row[1] for row in rows}
+
+    resumes = await grouped(Document.job_id, Document.kind == "resume")
+    ranked = await grouped(Application.job_id, Application.screening_result_id.is_not(None))
+    interviews = await grouped(Interview.job_id, Interview.status != "cancelled")
+    return {
+        job_id: JobCounts(resumes.get(job_id, 0), ranked.get(job_id, 0), interviews.get(job_id, 0))
+        for job_id in job_ids
+    }
 
 
 def jobs_statement(scope: ResourceScope, filters: JobFilters) -> Select[Job]:

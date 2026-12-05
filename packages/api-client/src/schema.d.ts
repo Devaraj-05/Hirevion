@@ -728,7 +728,9 @@ export interface paths {
         };
         /**
          * Export Candidate Data
-         * @description Everything held about the candidate as one JSON file (a data-access request).
+         * @description Everything held about the candidate as one JSON file (a data-access request), for a
+         *     candidate the reader's scope reaches (a recruiter limited to their own jobs answers for the
+         *     candidates who applied to them).
          */
         get: operations["export_candidate_data"];
         put?: never;
@@ -2134,6 +2136,28 @@ export interface paths {
         get: operations["job_choices"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Job
+         * @description Makes a draft job from one description file, titled from the file's name (C8-23). The
+         *     file is read in the background, and the job fills itself in from it unless it's edited
+         *     first. A refused file makes no job.
+         */
+        post: operations["import_job"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5110,6 +5134,14 @@ export interface components {
             /** Via Platform */
             via_platform: boolean;
         };
+        /** Body_import_job */
+        Body_import_job: {
+            /**
+             * File
+             * @description The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image.
+             */
+            file: string;
+        };
         /** Body_put_logo */
         Body_put_logo: {
             /**
@@ -7917,7 +7949,10 @@ export interface components {
              */
             status: "draft" | "open" | "paused" | "closed" | "archived";
         };
-        /** JobSummary */
+        /**
+         * JobSummary
+         * @description A job in the list, with where it stands (C8-23).
+         */
         JobSummary: {
             /**
              * Created At
@@ -7938,16 +7973,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Interviews */
+            interviews: number;
             /** Location */
             location: string | null;
             /** Number */
             number: number;
+            /** Ranked */
+            ranked: number;
             /** Recruiter Id */
             recruiter_id: string | null;
             /** Recruiter Name */
             recruiter_name: string | null;
             /** Reference */
             reference: string;
+            /** Resumes */
+            resumes: number;
             /**
              * Status
              * @enum {string}
@@ -10634,6 +10675,11 @@ export interface components {
              * @description Only these; all of the job's otherwise.
              */
             application_ids?: string[] | null;
+            /**
+             * Count
+             * @description Rank this many of the job's resumes that aren't ranked yet, oldest first.
+             */
+            count?: number | null;
         };
         /** ScreeningConfigResponse */
         ScreeningConfigResponse: {
@@ -11868,10 +11914,9 @@ export interface components {
         UserInvite: {
             /**
              * Access Scope
-             * @default organization
-             * @enum {string}
+             * @description None: `own` for a recruiter or hiring manager who isn't an admin, otherwise `organization`.
              */
-            access_scope: "organization" | "teams";
+            access_scope?: ("organization" | "teams" | "own") | null;
             /** Email */
             email: string;
             /**
@@ -11894,10 +11939,10 @@ export interface components {
         UserResponse: {
             /**
              * Access Scope
-             * @description `teams`: only their teams' work, and their own.
+             * @description `teams`: only their teams' work, and their own. `own`: only their own.
              * @enum {string}
              */
-            access_scope: "organization" | "teams";
+            access_scope: "organization" | "teams" | "own";
             /**
              * Created At
              * Format: date-time
@@ -11938,7 +11983,7 @@ export interface components {
         /** UserUpdate */
         UserUpdate: {
             /** Access Scope */
-            access_scope?: ("organization" | "teams") | null;
+            access_scope?: ("organization" | "teams" | "own") | null;
             /** Name */
             name?: string | null;
             /**
@@ -16726,6 +16771,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobChoices"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_job: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_job"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
