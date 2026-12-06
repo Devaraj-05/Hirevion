@@ -9,6 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { InterviewsTable } from "@/interviews/interviews-table";
 import { SectionTabs } from "@/page/section-tabs";
 import { RankingTab } from "@/screening/ranking-tab";
 import { PipelineStrip } from "@/ui/pipeline-strip";
@@ -19,7 +20,7 @@ import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
 
-const TABS = ["description", "resumes", "ranking"] as const;
+const TABS = ["description", "resumes", "ranking", "interviews"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -33,12 +34,16 @@ export function JobPage({
   canViewCandidates = false,
   canManageCandidates = false,
   canManageInterviews = false,
+  canViewInterviews = false,
+  canReviewInterviews = false,
 }: {
   id: string;
   canEdit: boolean;
   canViewCandidates?: boolean;
   canManageCandidates?: boolean;
   canManageInterviews?: boolean;
+  canViewInterviews?: boolean;
+  canReviewInterviews?: boolean;
 }) {
   const t = useTranslations("jobs");
   const titles = useTranslations("routes");
@@ -50,7 +55,10 @@ export function JobPage({
   const [archiving, setArchiving] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  const tabs: readonly Tab[] = canViewCandidates ? TABS : ["description"];
+  const tabs = TABS.filter(
+    (tab) =>
+      tab === "description" || (tab === "interviews" ? canViewInterviews : canViewCandidates),
+  );
   const asked = search.get("tab");
   const shown: Tab = tabs.find((tab) => tab === asked) ?? "description";
   // A tab is kept mounted once opened, so an upload running in one carries on during a look
@@ -172,11 +180,18 @@ export function JobPage({
                 <DescriptionTab job={current} canEdit={canEdit} active={shown === tab} />
               ) : tab === "resumes" ? (
                 <ResumesTab job={current} canUpload={canManageCandidates} active={shown === tab} />
-              ) : (
+              ) : tab === "ranking" ? (
                 <RankingTab
                   jobId={id}
                   canRank={canManageCandidates}
                   canSchedule={canManageInterviews}
+                  active={shown === tab}
+                />
+              ) : (
+                <InterviewsTable
+                  jobId={id}
+                  canManage={canManageInterviews}
+                  canReview={canReviewInterviews}
                   active={shown === tab}
                 />
               )}

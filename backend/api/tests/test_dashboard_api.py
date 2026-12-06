@@ -35,6 +35,8 @@ EVERYTHING = {
     "completed_interviews": 1,
     "pending_reviews": 1,
     "proctoring_alerts": 8,
+    "selected": 0,
+    "rejected": 0,
 }
 
 
@@ -228,6 +230,8 @@ async def test_the_job_filter_narrows_every_figure(admin: AsyncClient, world: Wo
         "completed_interviews": 0,
         "pending_reviews": 0,
         "proctoring_alerts": 0,
+        "selected": 0,
+        "rejected": 0,
     }
     completed = await figures(admin, job=str(world.completed_job))
     assert (completed["proctoring_alerts"], completed["pending_reviews"]) == (8, 1)
@@ -240,6 +244,8 @@ async def test_a_paused_jobs_rejected_candidate_is_not_active(
 ) -> None:
     paused = await figures(admin, job=str(world.rejected_job))
     assert (paused["open_jobs"], paused["active_candidates"], paused["in_pipeline"]) == (0, 0, 0)
+    # Rejected before any interview: not an interview's result (C8-26).
+    assert paused["rejected"] == 0
 
 
 async def test_department_team_and_recruiter_filters(admin: AsyncClient, world: World) -> None:
@@ -267,6 +273,8 @@ async def test_the_candidate_status_filter(admin: AsyncClient, world: World) -> 
         "completed_interviews": 0,
         "pending_reviews": 0,
         "proctoring_alerts": 0,
+        "selected": 0,
+        "rejected": 0,
     }
     waiting = await figures(admin, candidateStatus="interview_completed")
     assert (waiting["pending_reviews"], waiting["completed_interviews"]) == (1, 1)
@@ -322,6 +330,8 @@ async def test_a_reviewer_sees_only_the_figures_of_what_they_may_read(
         "screened",
         "shortlisted",
         "in_pipeline",
+        "selected",
+        "rejected",
     ):
         assert data[jobs_or_candidates] is None  # no permission to read those
     assert data["interviews_scheduled"] == 0  # only the interviews they review

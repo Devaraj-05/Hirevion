@@ -33,7 +33,6 @@ describe("tabsFor", () => {
       active(tabsFor("/jobs", DEV_SESSIONS.recruiter, new URLSearchParams("status=paused"))),
     ).toEqual(["paused"]);
     expect(active(tabsFor("/jobs", DEV_SESSIONS.recruiter, none))).toEqual(["all"]);
-    expect(active(tabsFor("/interviews", DEV_SESSIONS.recruiter, none))).toEqual(["upcoming"]);
   });
 
   it("links filter tabs through the URL", () => {
@@ -43,7 +42,7 @@ describe("tabsFor", () => {
   });
 
   it("has a label for every tab in both languages", () => {
-    for (const path of ["/jobs", "/interviews"] as const) {
+    for (const path of ["/jobs"] as const) {
       for (const tab of tabsFor(path, DEV_SESSIONS.super_admin, none) ?? []) {
         for (const catalogue of [enIN, enUS]) {
           const section = catalogue.tabs[tab.section] as Record<string, string>;
@@ -53,11 +52,7 @@ describe("tabsFor", () => {
     }
   });
 
-  it("has no templates tab any more (C8-25)", () => {
-    expect(keys(tabsFor("/interviews", DEV_SESSIONS.recruiter, none))).toEqual([
-      "upcoming",
-      "live",
-      "completed",
-    ]);
+  it("gives the Interviews page no status tabs: it filters by job (C8-26)", () => {
+    expect(tabsFor("/interviews", DEV_SESSIONS.recruiter, none)).toBeUndefined();
   });
 });

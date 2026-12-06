@@ -2,135 +2,278 @@
 
 import {
   Badge,
-  DataTable,
-  type DataTableColumn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
-  Input,
-  localViewStore,
+  IconButton,
+  toast,
 } from "@hirevion/ui";
-import { CalendarClock } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CalendarClock, Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { type FormEvent, useMemo, useState } from "react";
-import { Pager } from "@/data/pager";
+import { useState } from "react";
+import { useAdminProblem } from "@/admin/problems";
+import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
-import { useUrlTableState } from "@/data/use-url-table-state";
-import { useTableLabels } from "@/page/use-table-labels";
+import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
+import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
 import {
+  type InterviewStatus,
   type InterviewSummary,
+  interviewActions,
   interviewKeys,
   listInterviews,
   STATUS_TONES,
-  type StatusGroup,
+  sendInvitation,
 } from "./assigned-api";
+import { CancelDialog, RescheduleDialog } from "./interview-dialogs";
+import { scoreBand } from "./report-model";
+import { ResultControl } from "./result-control";
 
-const FILTERS = ["q"] as const;
-const PAGE_SIZE = 25;
-const candidateName = (interview: InterviewSummary) => interview.candidate.name;
+const DASH = "—";
+const POLL_MS = 10_000;
+/** Interviews that are under way: the list reads itself again while one is. */
+const MOVING: ReadonlySet<InterviewStatus> = new Set(["in_progress", "interrupted", "evaluating"]);
+/** Interviews that ended: their evaluation can be opened. */
+const FINISHED: ReadonlySet<InterviewStatus> = new Set(["completed", "evaluating", "evaluated"]);
 
-/** The /interviews tabs (PRD §7): upcoming, live and completed interviews. */
-export function InterviewsTable({ statusGroup }: { statusGroup: StatusGroup }) {
-  const t = useTranslations("interviews.assigned");
+type Asking = { kind: "reschedule" | "cancel"; interview: InterviewSummary } | null;
+
+/**
+ * A job's interviews (PRD §24, §72; C8-26): each candidate with their email, the window, the
+ * interview's status, the AI's score in words and the Result, with a menu of what may still be
+ * done. Without `jobId` it lists every interview the reader reaches, with the job. `canManage`
+ * is `interviews.manage` (resend, reschedule, cancel) and `canReview` `reports.interview.view`
+ * (open the evaluation); the results come from the API, which checks every change again.
+ */
+export function InterviewsTable({
+  jobId,
+  canManage,
+  canReview,
+  active = true,
+}: {
+  jobId?: string | undefined;
+  canManage: boolean;
+  canReview: boolean;
+  /** False while the tab is kept mounted behind another: it doesn't poll then. */
+  active?: boolean;
+}) {
+  const t = useTranslations("interviews.table");
   const statuses = useTranslations("interviews.assigned.statuses");
+  const assigned = useTranslations("interviews.assigned");
   const format = useFormatter();
-  const labels = useTableLabels(candidateName);
-  const { sorting, setSorting, filters, setFilters } = useUrlTableState(FILTERS);
-  const viewStore = useMemo(() => localViewStore(), []);
-  const [search, setSearch] = useState(filters.q ?? "");
-  const query = { status_group: statusGroup, q: filters.q || undefined } as const;
-  const page = useCursorPage([...interviewKeys.list, query], (cursor) =>
-    listInterviews({ ...query, cursor, limit: PAGE_SIZE }),
+  const problems = useAdminProblem();
+  const queryClient = useQueryClient();
+  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const [asking, setAsking] = useState<Asking>(null);
+  const filter = jobId ? { job_id: jobId } : {};
+  const page = useCursorPage(
+    [...interviewKeys.list, filter, pageSize],
+    (cursor) => listInterviews({ ...filter, cursor, limit: pageSize }),
+    (rows) => (active && rows.some((row) => MOVING.has(row.status)) ? POLL_MS : false),
   );
 
-  function submitSearch(event: FormEvent) {
-    event.preventDefault();
-    setFilters({ ...filters, q: search.trim() });
+  function refresh() {
+    void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
+    void queryClient.invalidateQueries({ queryKey: interviewKeys.dashboard });
   }
+  function changed(message: string) {
+    setAsking(null);
+    refresh();
+    toast.success(message, {});
+  }
+  const invite = useMutation({
+    mutationFn: (id: string) => sendInvitation(id),
+    onSuccess: () => changed(assigned("invitationSent")),
+    onError: problems.show,
+  });
 
-  const columns = useMemo<DataTableColumn<InterviewSummary>[]>(
-    () => [
-      {
-        id: "candidate",
-        header: t("candidate"),
-        hideable: false,
-        cell: (interview) => (
-          <Link
-            href={`/interviews/${interview.id}`}
-            aria-label={t("open", { name: interview.candidate.name })}
-            className="grid hover:underline focus-visible:underline"
-          >
-            <span className="font-medium">{interview.candidate.name}</span>
-            <span className="text-muted-foreground text-xs">{interview.reference}</span>
-          </Link>
-        ),
+  const columns: GroupedColumn<InterviewSummary>[] = [
+    {
+      id: "candidate",
+      header: t("candidate"),
+      cell: (row) => (
+        <div className="grid min-w-48">
+          <span className="truncate font-medium">{row.candidate.name}</span>
+          <span className="truncate text-muted-foreground text-xs">
+            {row.candidate_email ?? row.reference}
+          </span>
+        </div>
+      ),
+    },
+    ...(jobId
+      ? []
+      : [
+          {
+            id: "job",
+            header: t("job"),
+            className: "max-w-56 truncate",
+            cell: (row: InterviewSummary) => row.job_title,
+          },
+        ]),
+    {
+      id: "window",
+      header: t("window"),
+      cell: (row) =>
+        format.dateTimeRange(new Date(row.starts_at), new Date(row.expires_at), {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+    },
+    {
+      id: "status",
+      header: t("status"),
+      cell: (row) => <Badge tone={STATUS_TONES[row.status]}>{statuses(row.status)}</Badge>,
+    },
+    {
+      id: "score",
+      header: t("score"),
+      className: "whitespace-nowrap",
+      cell: (row) => {
+        const band = scoreBand(row.overall_score);
+        if (row.overall_score === null || row.overall_score === undefined || !band) return DASH;
+        return (
+          <span className="whitespace-nowrap">
+            <span className="font-medium tabular-nums">
+              {format.number(row.overall_score, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}
+            </span>{" "}
+            <span className="text-muted-foreground text-xs">{t(`bands.${band}`)}</span>
+          </span>
+        );
       },
-      { id: "job", header: t("job"), cell: (interview) => interview.job_title },
-      {
-        id: "window",
-        header: t("window"),
-        cell: (interview) =>
-          format.dateTimeRange(new Date(interview.starts_at), new Date(interview.expires_at), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }),
-      },
-      {
-        id: "duration",
-        header: t("duration"),
-        cell: (interview) => t("minutes", { minutes: interview.duration_minutes }),
-      },
-      {
-        id: "status",
-        header: t("status"),
-        cell: (interview) => (
-          <Badge tone={STATUS_TONES[interview.status]}>{statuses(interview.status)}</Badge>
-        ),
-      },
-    ],
-    [t, statuses, format],
-  );
-
-  return (
-    <div className="flex flex-col gap-4">
-      <form onSubmit={submitSearch} className="max-w-md">
-        <Input
-          type="search"
-          aria-label={t("search")}
-          placeholder={t("search")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
+    },
+    {
+      id: "result",
+      header: t("result"),
+      cell: (row) =>
+        row.hiring_status ? <ResultControl interview={row} onSaved={refresh} /> : DASH,
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("actionsHeader")}</span>,
+      align: "end",
+      className: "w-12",
+      cell: (row) => (
+        <RowMenu
+          interview={row}
+          canManage={canManage}
+          canReview={canReview}
+          onInvite={() => invite.mutate(row.id)}
+          onAsk={(kind) => setAsking({ kind, interview: row })}
         />
-      </form>
-      <DataTable
-        tableId={`interviews-${statusGroup}`}
-        caption={t(`caption.${statusGroup}`)}
-        columns={columns}
-        rows={page.rows}
-        getRowId={(interview) => interview.id}
-        labels={labels}
-        sorting={sorting}
-        onSortingChange={setSorting}
-        filters={filters}
-        onFiltersChange={setFilters}
-        viewStore={viewStore}
-        emptyState={
-          page.isLoading ? null : (
+      ),
+    },
+  ];
+
+  const rows = page.rows;
+  return (
+    <>
+      {page.error && rows.length === 0 ? (
+        <QueryFailed onRetry={page.refetch} />
+      ) : (
+        <GroupedTable
+          caption={t("caption")}
+          columns={columns}
+          rows={rows}
+          getRowId={(row) => row.id}
+          loading={page.isLoading}
+          empty={
             <EmptyState
+              className="border-0 py-6"
               icon={<CalendarClock />}
-              title={query.q ? t("noMatchTitle") : t(`empty.${statusGroup}`)}
-              description={query.q ? t("noMatchHint") : t("emptyHint")}
+              title={jobId ? t("emptyTitle") : t("emptyAllTitle")}
+              description={t("empty")}
             />
-          )
-        }
-        footer={
-          <Pager
-            hasPrevious={page.hasPrevious}
-            hasNext={page.hasNext}
-            onPrevious={page.previousPage}
-            onNext={page.nextPage}
-          />
-        }
-      />
-    </div>
+          }
+          footer={
+            <PageControls
+              pageIndex={page.pageIndex}
+              pageSize={pageSize}
+              rowsOnPage={rows.length}
+              hasPrevious={page.hasPrevious}
+              hasNext={page.hasNext}
+              onPrevious={page.previousPage}
+              onNext={page.nextPage}
+              onPageSize={setPageSize}
+            />
+          }
+        />
+      )}
+      {asking?.kind === "reschedule" ? (
+        <RescheduleDialog
+          interview={asking.interview}
+          onCancel={() => setAsking(null)}
+          onSaved={() => changed(assigned("rescheduledToast"))}
+        />
+      ) : null}
+      {asking?.kind === "cancel" ? (
+        <CancelDialog
+          interview={asking.interview}
+          onCancel={() => setAsking(null)}
+          onSaved={() => changed(assigned("cancelledToast"))}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** What may still be done with one interview; nothing to do means no menu. */
+function RowMenu({
+  interview,
+  canManage,
+  canReview,
+  onInvite,
+  onAsk,
+}: {
+  interview: InterviewSummary;
+  canManage: boolean;
+  canReview: boolean;
+  onInvite: () => void;
+  onAsk: (kind: "reschedule" | "cancel") => void;
+}) {
+  const t = useTranslations("interviews.table");
+  const assigned = useTranslations("interviews.assigned");
+  const can = canManage
+    ? interviewActions(interview.status)
+    : { invite: false, reschedule: false, cancel: false };
+  const evaluate = canReview && FINISHED.has(interview.status);
+  if (!can.invite && !can.reschedule && !can.cancel && !evaluate) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={t("actions", { name: interview.candidate.name })}
+          icon={<Ellipsis aria-hidden />}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {can.invite ? (
+          <DropdownMenuItem onSelect={onInvite}>
+            {interview.status === "scheduled"
+              ? assigned("sendInvitation")
+              : assigned("resendInvitation")}
+          </DropdownMenuItem>
+        ) : null}
+        {can.reschedule ? (
+          <DropdownMenuItem onSelect={() => onAsk("reschedule")}>
+            {assigned("reschedule")}
+          </DropdownMenuItem>
+        ) : null}
+        {can.cancel ? (
+          <DropdownMenuItem onSelect={() => onAsk("cancel")}>{assigned("cancel")}</DropdownMenuItem>
+        ) : null}
+        {evaluate ? (
+          <DropdownMenuItem asChild>
+            <Link href={`/interviews/${interview.id}/review`}>{t("openEvaluation")}</Link>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

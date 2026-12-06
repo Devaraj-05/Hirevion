@@ -1,13 +1,19 @@
 import { AdminDevNotice } from "@/admin/dev-notice";
+import { can } from "@/auth/permissions";
 import type { PageBodyProps } from "@/page/bodies";
-import { InterviewsTable } from "./interviews-table";
+import { InterviewsOverview } from "./interviews-page";
 
-/** The interviews pages' bodies (SP-07a). Development sessions have no account behind them, so
+/** The Interviews page's body (C8-26). Development sessions have no account behind them, so
  * they see the notice instead. */
 
-export async function InterviewsBody({ session, params }: PageBodyProps) {
+export async function InterviewsBody({ session }: PageBodyProps) {
   if (session.source === "dev") return <AdminDevNotice />;
-  const status = params.get("status");
-  const group = status === "live" || status === "completed" ? status : "upcoming";
-  return <InterviewsTable statusGroup={group} />;
+  return (
+    <InterviewsOverview
+      canSeeFigures={can(session, "dashboard.view")}
+      canPickJob={can(session, "jobs.view")}
+      canManage={can(session, "interviews.manage")}
+      canReview={can(session, "reports.interview.view")}
+    />
+  );
 }

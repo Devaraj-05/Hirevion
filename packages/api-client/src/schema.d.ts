@@ -876,8 +876,9 @@ export interface paths {
         /**
          * Get Dashboard
          * @description PRD §10's figures within the reader's scope, under the page's seven filters. What the
-         *     reader may not read is null: jobs need `jobs.view`, candidates `candidates.view`, alerts
-         *     `reports.proctoring.view`; someone who only reviews sees just their own interviews.
+         *     reader may not read is null: jobs need `jobs.view`, candidates and the interviews' results
+         *     `candidates.view`, alerts `reports.proctoring.view`; someone who only reviews sees just their
+         *     own interviews.
          */
         get: operations["get_dashboard"];
         put?: never;
@@ -6162,8 +6163,12 @@ export interface components {
             pending_reviews: number;
             /** Proctoring Alerts */
             proctoring_alerts?: number | null;
+            /** Rejected */
+            rejected?: number | null;
             /** Screened */
             screened?: number | null;
+            /** Selected */
+            selected?: number | null;
             /** Shortlisted */
             shortlisted?: number | null;
         };
@@ -7520,6 +7525,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Hiring Status */
+            hiring_status?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
             /**
              * Id
              * Format: uuid
@@ -7536,6 +7543,8 @@ export interface components {
             job_id: string;
             /** Job Title */
             job_title: string;
+            /** Overall Score */
+            overall_score?: number | null;
             /** Policy */
             policy: {
                 [key: string]: unknown;
@@ -7550,6 +7559,8 @@ export interface components {
             reference: string;
             /** Reschedule Count */
             reschedule_count: number;
+            /** Result Choices */
+            result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
             /** Reviewers */
             reviewers: components["schemas"]["PersonRef"][];
             /** Started At */
@@ -7591,6 +7602,8 @@ export interface components {
              */
             application_id: string;
             candidate: components["schemas"]["PersonRef"];
+            /** Candidate Email */
+            candidate_email: string | null;
             /**
              * Created At
              * Format: date-time
@@ -7603,6 +7616,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Hiring Status */
+            hiring_status?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
             /**
              * Id
              * Format: uuid
@@ -7615,10 +7630,14 @@ export interface components {
             job_id: string;
             /** Job Title */
             job_title: string;
+            /** Overall Score */
+            overall_score?: number | null;
             /** Proctoring Level */
             proctoring_level: string;
             /** Reference */
             reference: string;
+            /** Result Choices */
+            result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
             /**
              * Starts At
              * Format: date-time

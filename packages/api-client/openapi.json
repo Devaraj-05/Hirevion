@@ -4343,6 +4343,17 @@
             ],
             "title": "Proctoring Alerts"
           },
+          "rejected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected"
+          },
           "screened": {
             "anyOf": [
               {
@@ -4353,6 +4364,17 @@
               }
             ],
             "title": "Screened"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
           },
           "shortlisted": {
             "anyOf": [
@@ -8264,6 +8286,28 @@
             "title": "Expires At",
             "type": "string"
           },
+          "hiring_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "under_review",
+                  "shortlisted",
+                  "interview_invited",
+                  "interview_started",
+                  "interview_completed",
+                  "additional_review",
+                  "selected",
+                  "rejected",
+                  "on_hold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiring Status"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -8297,6 +8341,17 @@
             "title": "Job Title",
             "type": "string"
           },
+          "overall_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Score"
+          },
           "policy": {
             "additionalProperties": true,
             "title": "Policy",
@@ -8321,6 +8376,24 @@
           "reschedule_count": {
             "title": "Reschedule Count",
             "type": "integer"
+          },
+          "result_choices": {
+            "items": {
+              "enum": [
+                "under_review",
+                "shortlisted",
+                "interview_invited",
+                "interview_started",
+                "interview_completed",
+                "additional_review",
+                "selected",
+                "rejected",
+                "on_hold"
+              ],
+              "type": "string"
+            },
+            "title": "Result Choices",
+            "type": "array"
           },
           "reviewers": {
             "items": {
@@ -8394,6 +8467,7 @@
           "reference",
           "status",
           "candidate",
+          "candidate_email",
           "job_id",
           "job_title",
           "application_id",
@@ -8407,7 +8481,6 @@
           "third_eye",
           "created_at",
           "updated_at",
-          "candidate_email",
           "template_name",
           "policy",
           "questions",
@@ -8434,6 +8507,17 @@
           "candidate": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "candidate_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Email"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8447,6 +8531,28 @@
             "format": "date-time",
             "title": "Expires At",
             "type": "string"
+          },
+          "hiring_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "under_review",
+                  "shortlisted",
+                  "interview_invited",
+                  "interview_started",
+                  "interview_completed",
+                  "additional_review",
+                  "selected",
+                  "rejected",
+                  "on_hold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiring Status"
           },
           "id": {
             "format": "uuid",
@@ -8462,6 +8568,17 @@
             "title": "Job Title",
             "type": "string"
           },
+          "overall_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Score"
+          },
           "proctoring_level": {
             "title": "Proctoring Level",
             "type": "string"
@@ -8469,6 +8586,24 @@
           "reference": {
             "title": "Reference",
             "type": "string"
+          },
+          "result_choices": {
+            "items": {
+              "enum": [
+                "under_review",
+                "shortlisted",
+                "interview_invited",
+                "interview_started",
+                "interview_completed",
+                "additional_review",
+                "selected",
+                "rejected",
+                "on_hold"
+              ],
+              "type": "string"
+            },
+            "title": "Result Choices",
+            "type": "array"
           },
           "starts_at": {
             "format": "date-time",
@@ -8519,6 +8654,7 @@
           "reference",
           "status",
           "candidate",
+          "candidate_email",
           "job_id",
           "job_title",
           "application_id",
@@ -24337,7 +24473,7 @@
     },
     "/api/v1/dashboard": {
       "get": {
-        "description": "PRD §10's figures within the reader's scope, under the page's seven filters. What the\nreader may not read is null: jobs need `jobs.view`, candidates `candidates.view`, alerts\n`reports.proctoring.view`; someone who only reviews sees just their own interviews.",
+        "description": "PRD §10's figures within the reader's scope, under the page's seven filters. What the\nreader may not read is null: jobs need `jobs.view`, candidates and the interviews' results\n`candidates.view`, alerts `reports.proctoring.view`; someone who only reviews sees just their\nown interviews.",
         "operationId": "get_dashboard",
         "parameters": [
           {

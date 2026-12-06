@@ -4,11 +4,12 @@ someone who can't see candidates (the interviewer role) sees only the interviews
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import idempotency_scope, own_tenant
@@ -37,6 +38,7 @@ from hirevion_api.pagination import Page, PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.routing import api_router
 from hirevion_core.access.scope import ResourceScope, resource_scope
+from hirevion_core.hiring import workflow
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import (
@@ -46,7 +48,15 @@ from hirevion_core.interviews.assignment import (
     InterviewFilters,
 )
 from hirevion_core.interviews.lifecycle import reference
-from hirevion_core.models import Candidate, Interview, InterviewQuestionPlan, Job
+from hirevion_core.models import (
+    Application,
+    Candidate,
+    Evaluation,
+    Interview,
+    InterviewQuestionPlan,
+    Job,
+)
+from hirevion_core.models.interview import ACTIVE_STATUSES
 
 router = api_router(tags=["interviews"])
 
@@ -83,12 +93,79 @@ def _assignment(body: AssignBody, application_ids: list[UUID]) -> Assignment:
     )
 
 
-def _summary(interview: Interview, candidate: Candidate, job: Job) -> InterviewSummary:
+# The results a recruiter gives an interviewed candidate (C8-26), in the order they're offered.
+RESULTS = ("selected", "rejected", "on_hold", "additional_review")
+
+
+@dataclass(frozen=True, slots=True)
+class _Standing:
+    """Where an interview's candidate stands, as far as the reader may see it."""
+
+    hiring_status: str | None = None
+    result_choices: tuple[str, ...] = ()
+    overall_score: float | None = None
+
+
+async def _standings(
+    session: AsyncSession, principal: Principal, rows: list[Interview]
+) -> dict[UUID, _Standing]:
+    """Each interview's hiring status, the results the reader may give and the latest AI score,
+    in two queries for the whole page. No result is offered while the candidate has an interview
+    still to come or under way: the API refuses one then (cancel the interview first)."""
+    can = principal.permissions
+    applications: dict[UUID, tuple[str, bool, bool]] = {}
+    if rows and "candidates.view" in can:
+        interviewed = exists().where(
+            Interview.application_id == Application.id,
+            Interview.status.in_(workflow.FINISHED),
+        )
+        pending = exists().where(
+            Interview.application_id == Application.id,
+            Interview.status.in_(ACTIVE_STATUSES),
+        )
+        found = await session.execute(
+            select(Application.id, Application.hiring_status, interviewed, pending).where(
+                Application.id.in_({row.application_id for row in rows})
+            )
+        )
+        applications = {
+            id_: (status, bool(done), bool(waiting)) for id_, status, done, waiting in found
+        }
+    scores: dict[UUID, float] = {}
+    if rows and "reports.interview.view" in can:
+        latest = await session.execute(
+            select(Evaluation.interview_id, Evaluation.overall_score)
+            .where(
+                Evaluation.interview_id.in_({row.id for row in rows}),
+                Evaluation.status == "ready",
+            )
+            .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
+            .distinct(Evaluation.interview_id)
+        )
+        scores = {id_: float(score) for id_, score in latest if score is not None}
+
+    def standing(row: Interview) -> _Standing:
+        status, interviewed, waiting = applications.get(row.application_id, (None, False, False))
+        choices: tuple[str, ...] = ()
+        if status is not None and not waiting and "candidates.manage" in can:
+            allowed = workflow.allowed_targets(
+                status, can_decide="hiring.decide" in can, has_interview=interviewed
+            )
+            choices = tuple(result for result in RESULTS if result in allowed)
+        return _Standing(status, choices, scores.get(row.id))
+
+    return {row.id: standing(row) for row in rows}
+
+
+def _summary(
+    interview: Interview, candidate: Candidate, job: Job, standing: _Standing
+) -> InterviewSummary:
     return InterviewSummary(
         id=interview.id,
         reference=reference(interview.number),
         status=interview.status,  # type: ignore[arg-type]
         candidate=PersonRef(id=candidate.id, name=candidate.name),
+        candidate_email=candidate.email,
         job_id=job.id,
         job_title=job.title,
         application_id=interview.application_id,
@@ -102,14 +179,16 @@ def _summary(interview: Interview, candidate: Candidate, job: Job) -> InterviewS
         third_eye=str(interview.policy.get("third_eye", "optional")),
         created_at=interview.created_at,
         updated_at=interview.updated_at,
+        hiring_status=standing.hiring_status,  # type: ignore[arg-type]
+        result_choices=list(standing.result_choices),  # type: ignore[arg-type]
+        overall_score=standing.overall_score,
     )
 
 
-def _response(detail: InterviewDetail) -> InterviewResponse:
+def _response(detail: InterviewDetail, standing: _Standing) -> InterviewResponse:
     interview = detail.interview
     return InterviewResponse(
-        **_summary(interview, detail.candidate, detail.job).model_dump(),
-        candidate_email=detail.candidate.email,
+        **_summary(interview, detail.candidate, detail.job, standing).model_dump(),
         template_name=detail.template_name,
         policy=interview.policy,
         questions=interview.questions,
@@ -148,7 +227,9 @@ def _response(detail: InterviewDetail) -> InterviewResponse:
     )
 
 
-async def _summaries(session: AsyncSession, rows: list[Interview]) -> list[InterviewSummary]:
+async def _summaries(
+    session: AsyncSession, principal: Principal, rows: list[Interview]
+) -> list[InterviewSummary]:
     if not rows:
         return []
     candidates = {
@@ -161,7 +242,11 @@ async def _summaries(session: AsyncSession, rows: list[Interview]) -> list[Inter
         row.id: row
         for row in await session.scalars(select(Job).where(Job.id.in_({r.job_id for r in rows})))
     }
-    return [_summary(row, candidates[row.candidate_id], jobs[row.job_id]) for row in rows]
+    standings = await _standings(session, principal, rows)
+    return [
+        _summary(row, candidates[row.candidate_id], jobs[row.job_id], standings[row.id])
+        for row in rows
+    ]
 
 
 async def _reloaded(
@@ -172,7 +257,8 @@ async def _reloaded(
     interview = await assignment.get_interview(
         session, interview_id, scope, reviewer_only=principal.reviewer_only
     )
-    return _response(await assignment.describe(session, interview))
+    standings = await _standings(session, principal, [interview])
+    return _response(await assignment.describe(session, interview), standings[interview.id])
 
 
 @router.get("/interviews")
@@ -205,7 +291,7 @@ async def list_interviews(
             page,
             descending=not upcoming,
         )
-        return Page(items=await _summaries(session, list(rows)), next_cursor=next_cursor)
+        return Page(items=await _summaries(session, principal, list(rows)), next_cursor=next_cursor)
 
 
 @router.post("/interviews", status_code=201)
@@ -263,7 +349,7 @@ async def create_interviews(
             )
         ).all()
         return BulkInterviewResult(
-            created=await _summaries(session, list(created)),
+            created=await _summaries(session, principal, list(created)),
             skipped=[
                 SkippedApplication(
                     application_id=item.application_id, code=item.code, reason=item.reason

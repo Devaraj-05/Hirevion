@@ -202,7 +202,6 @@
     "platformAudit": "Platform audit",
     "platformHealth": "Platform health",
     "account": "Account",
-    "interviewsDetail": "Interview",
     "interviewsReview": "Review"
   },
   "roles": {
@@ -340,11 +339,6 @@
       "paused": "Paused",
       "closed": "Closed",
       "archived": "Archived"
-    },
-    "interviews": {
-      "upcoming": "Upcoming",
-      "live": "Live",
-      "completed": "Completed"
     }
   },
   "placeholder": {
@@ -450,7 +444,8 @@
       "tabs": {
         "description": "Job Description",
         "resumes": "Resumes",
-        "ranking": "Ranking"
+        "ranking": "Ranking",
+        "interviews": "Interviews"
       },
       "loadFailed": "This job couldn't be loaded.",
       "notFound": "This job doesn't exist, or you can't see it.",
@@ -1804,56 +1799,11 @@
   "interviews": {
     "proctoring": {
       "title": "Live monitoring",
-      "unavailable": "Live monitoring isn't available for this interview.",
-      "health": "Devices and connection",
-      "recent": "Recent events",
       "noEvents": "Nothing has been flagged.",
-      "noSession": "The candidate's app hasn't started proctoring yet.",
-      "transcriptTail": "Transcript, latest",
-      "noTranscript": "Nothing has been said yet.",
-      "camera": "Camera",
-      "microphone": "Microphone",
-      "screen": "Screen",
-      "thirdEye": "Third eye",
-      "ai": "AI interviewer",
-      "connection": "Connection",
-      "load": "Candidate's PC: {cpu}% CPU, {fps} frames per second",
-      "counts": "{critical} critical, {warning} warnings, {dismissed} dismissed",
       "seconds": "for {seconds} s",
-      "ongoing": "Ongoing",
       "review": "Review",
       "reason": "Reason",
-      "saveReview": "Save review",
-      "reviewed": "Review saved. The event stays in the report.",
       "reviewedWith": "Reviewed: {reason}",
-      "link": {
-        "connecting": "Connecting",
-        "live": "Live",
-        "reconnecting": "Reconnecting",
-        "unavailable": "Unavailable",
-        "ended": "Interview over"
-      },
-      "device": {
-        "up": "On",
-        "down": "Off",
-        "unknown": "Unknown"
-      },
-      "voice": {
-        "idle": "Waiting",
-        "listening": "Listening",
-        "thinking": "Thinking",
-        "speaking": "Speaking",
-        "waiting": "Waiting",
-        "paused": "Paused",
-        "ended": "Ended",
-        "error": "Error"
-      },
-      "connectionState": {
-        "ok": "Connected",
-        "gap": "Not reporting",
-        "interrupted": "Interrupted",
-        "closed": "Closed"
-      },
       "severity": {
         "INFO": "Info",
         "WARNING": "Warning",
@@ -1913,27 +1863,6 @@
       }
     },
     "assigned": {
-      "candidate": "Candidate",
-      "job": "Job",
-      "window": "Window",
-      "duration": "Duration",
-      "minutes": "{minutes} min",
-      "status": "Status",
-      "open": "Open the interview with {name}",
-      "search": "Search by candidate, job or IV number",
-      "caption": {
-        "upcoming": "Upcoming interviews",
-        "live": "Interviews in progress",
-        "completed": "Completed and closed interviews"
-      },
-      "empty": {
-        "upcoming": "No upcoming interviews",
-        "live": "No interviews in progress",
-        "completed": "No completed interviews yet"
-      },
-      "emptyHint": "Create interviews from a job's ranking: select candidates, then Create interview.",
-      "noMatchTitle": "No interviews match",
-      "noMatchHint": "Try other words, or clear the search.",
       "statuses": {
         "scheduled": "Scheduled",
         "invited": "Invited",
@@ -1946,43 +1875,11 @@
         "cancelled": "Cancelled",
         "abandoned": "Abandoned"
       },
-      "back": "All interviews",
-      "pageTitle": "{reference}: {name}",
-      "notFound": "No such interview",
-      "notFoundHint": "It doesn't exist, or it isn't one you can see.",
-      "loadFailed": "The interview didn't load",
-      "loadFailedHint": "Try again in a moment.",
       "sendInvitation": "Send invitation",
       "resendInvitation": "Resend invitation",
       "invitationSent": "Invitation sent",
       "reschedule": "Reschedule",
       "cancel": "Cancel interview",
-      "overview": "Overview",
-      "template": "Template",
-      "templateVersion": "{name}, version {version}",
-      "rescheduled": "Rescheduled",
-      "rescheduledCount": "{count, plural, one {once} other {# times}}",
-      "cancelReason": "Why it was cancelled",
-      "policy": "Policy",
-      "proctoring": "Proctoring",
-      "thirdEye": "Third eye",
-      "recording": "Recording",
-      "attempts": "Attempts",
-      "attemptsOne": "One attempt · one reconnect within {minutes} min, from the same laptop",
-      "attemptsResume": "Up to {count, plural, one {# reconnect} other {# reconnects}} within {minutes} min",
-      "policyPinned": "Fixed when the interview was created: later changes to the template don't affect it.",
-      "reviewers": "Reviewers",
-      "editReviewers": "Change",
-      "noReviewers": "No reviewers yet.",
-      "emails": "Emails to the candidate",
-      "noEmails": "Nothing sent yet: the interview is scheduled but not invited.",
-      "emailKinds": {
-        "invitation": "Invitation",
-        "reminder": "Reminder",
-        "reschedule": "New window",
-        "cancellation": "Cancellation"
-      },
-      "history": "History",
       "rescheduleTitle": "Reschedule the interview",
       "startsAt": "Window opens",
       "expiresAt": "Window closes",
@@ -1992,59 +1889,7 @@
       "rescheduledToast": "Rescheduled; the candidate has the new window",
       "cancelTitle": "Cancel the interview",
       "cancelHint": "The candidate is told, and goes back to the shortlist.",
-      "cancelledToast": "Interview cancelled",
-      "reviewersTitle": "Who reviews this interview",
-      "saveReviewers": "Save reviewers",
-      "reviewersSaved": "Reviewers saved",
-      "emailAfterName": " · {email}",
-      "windowValue": "{start} – {end} ({zone})",
-      "emailLine": "{kind} · {to} · {when}",
-      "eventReason": "— {reason}",
-      "endReasons": {
-        "left_early": "ended early: the connection dropped and the candidate didn't rejoin",
-        "candidate_ended": "ended early by the candidate",
-        "time_up": "the time ran out",
-        "finished": "all questions asked"
-      },
-      "openReview": "Open the review workspace",
-      "analytics": "Analytics",
-      "prepared": {
-        "title": "Prepared questions",
-        "lead": "{count, plural, one {# question} other {# questions}} prepared from the job and the candidate's resume, at easy, medium and hard. The interviewer asks from these and never repeats one; the candidate doesn't see them.",
-        "pending": "The questions are being prepared from the job and the resume.",
-        "failed": "The questions couldn't be prepared, so the interview uses the question library. They're asked for again when the candidate opens the page before the interview.",
-        "unavailable": "The prepared questions couldn't be loaded.",
-        "fromJob": "From the job",
-        "fromResume": "From the resume: “{quote}”",
-        "fromLibrary": "From the question library",
-        "levels": {
-          "easy": "Easy",
-          "medium": "Medium",
-          "hard": "Hard"
-        }
-      },
-      "codingRow": "Coding",
-      "codingNone": "No coding question",
-      "codingMinutes": "{minutes} min",
-      "codingLanguages": {
-        "python": "Python",
-        "javascript": "JavaScript",
-        "typescript": "TypeScript",
-        "sql": "SQL"
-      },
-      "codingLevels": {
-        "easy": "Easy",
-        "medium": "Medium",
-        "hard": "Hard"
-      },
-      "tabs": {
-        "label": "Interview sections",
-        "overview": "Overview",
-        "answers": "Questions & answers",
-        "integrity": "Integrity",
-        "transcript": "Transcript",
-        "details": "Details"
-      }
+      "cancelledToast": "Interview cancelled"
     },
     "evaluation": {
       "title": "Evaluation",
@@ -2126,75 +1971,6 @@
       "jumpTo": "Jump to {time}",
       "coding": "Coding",
       "codingReviewed": "(the code was read, never run)"
-    },
-    "session": {
-      "coverage": "Skill coverage",
-      "notStarted": "The interview hasn't started yet.",
-      "required": "Required",
-      "covered": "Covered",
-      "notCovered": "Not covered",
-      "asked": "{asked} of {planned} questions asked",
-      "artifacts": "Transcript files",
-      "transcriptStatus": {
-        "none": "The files are written when the interview ends.",
-        "pending": "The files are being written.",
-        "ready": "The files are ready.",
-        "failed": "The files couldn't be written; the team has been alerted."
-      },
-      "artifactKinds": {
-        "json": "Download JSON",
-        "vtt": "Download captions (VTT)",
-        "txt": "Download text"
-      },
-      "transcript": "Transcript",
-      "live": "Live",
-      "connecting": "Connecting…",
-      "noSegments": "Nothing has been said yet.",
-      "speakers": {
-        "ai": "AI",
-        "candidate": "Candidate"
-      },
-      "sources": {
-        "pinned": "Pinned question",
-        "library": "From the question library",
-        "generated": "Generated for a gap in the library",
-        "resume": "From the resume",
-        "follow_up": "Follow-up",
-        "faq": "Final questions",
-        "system": "Interview script"
-      },
-      "sourceResume": "From the resume: “{quote}”",
-      "sourceResumePage": "From the resume, page {page}: “{quote}”",
-      "sourceSkill": " · {skill}",
-      "sourceDifficulty": " · {difficulty}",
-      "loadFailed": "The transcript didn't load. Try again in a moment.",
-      "retry": "Try again",
-      "accommodations": {
-        "title": "Accommodations",
-        "none": "The candidate hasn't asked for any.",
-        "loadFailed": "The requests didn't load. Try again in a moment.",
-        "statuses": {
-          "requested": "Waiting for a decision",
-          "approved": "Approved",
-          "declined": "Declined"
-        },
-        "kinds": {
-          "extended_time": "Extended time",
-          "text_answers": "Typed answers",
-          "breaks": "Breaks",
-          "assistive_technology": "Assistive technology",
-          "relaxed_gaze": "Relaxed gaze checks",
-          "third_eye_waiver": "No phone camera"
-        },
-        "candidateNote": "The candidate wrote: {note}",
-        "approvedKinds": "Approved: {kinds}",
-        "chooseApproved": "Approve",
-        "note": "Note (optional)",
-        "approve": "Approve selected",
-        "decline": "Decline",
-        "approved": "Accommodations approved",
-        "declined": "Request declined"
-      }
     },
     "analytics": {
       "loadFailed": "The analytics couldn't be loaded. Try again in a moment.",
@@ -2439,27 +2215,6 @@
       "answered": "{answered} of {total} questions answered",
       "report": "Report and PDF"
     },
-    "scorecard": {
-      "criteria": "Score per criterion",
-      "criterionBar": "{criterion}: {score} out of 10",
-      "noCriteria": "No answer was scored on the criteria.",
-      "findings": "Strengths and concerns",
-      "strengths": "Strengths",
-      "concerns": "Concerns",
-      "noStrengths": "The evaluation named no strengths.",
-      "noConcerns": "The evaluation named no concerns.",
-      "integrity": "Integrity at a glance",
-      "countsLabel": "Proctoring events by severity",
-      "severity": {
-        "CRITICAL": "Critical",
-        "WARNING": "Warning"
-      },
-      "noEvents": "No warning or critical event.",
-      "seePictures": "See the pictures",
-      "integrityHidden": "Proctoring isn't shown to you.",
-      "times": "×{count}",
-      "first": "first at {minutes} min {seconds} s"
-    },
     "schedule": {
       "title": "{count, plural, one {Schedule an interview} other {Schedule # interviews}}",
       "description": "Everyone chosen gets the same window and length.",
@@ -2515,6 +2270,68 @@
         "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
         "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview."
       }
+    },
+    "table": {
+      "caption": "The job's interviews",
+      "candidate": "Candidate",
+      "job": "Job",
+      "window": "Window",
+      "status": "Interview",
+      "score": "AI score",
+      "result": "Result",
+      "actionsHeader": "Actions",
+      "actions": "Actions for {name}",
+      "bands": {
+        "strong": "Strong",
+        "good": "Good",
+        "mixed": "Mixed",
+        "weak": "Weak"
+      },
+      "results": {
+        "pending": "Pending",
+        "selected": "Selected",
+        "rejected": "Rejected",
+        "on_hold": "On hold",
+        "additional_review": "Additional review"
+      },
+      "resultButton": "Result for {name}: {result}",
+      "resultFor": "Result for {name}",
+      "whys": {
+        "selected": "Why selected?",
+        "rejected": "Why rejected?",
+        "on_hold": "Why on hold?",
+        "additional_review": "Why another review?"
+      },
+      "reasonHint": "Kept with the decision in the audit log.",
+      "reasonMissing": "Give a reason in a few words.",
+      "back": "Back",
+      "save": "Save",
+      "decided": {
+        "selected": "{name}: selected",
+        "rejected": "{name}: rejected",
+        "on_hold": "{name}: on hold",
+        "additional_review": "{name}: sent for another review"
+      },
+      "openEvaluation": "Open evaluation",
+      "emptyTitle": "No interviews for this job yet",
+      "emptyAllTitle": "No interviews yet",
+      "empty": "Schedule interviews from a job's Ranking tab: select candidates, then Schedule interviews."
+    },
+    "overview": {
+      "figures": "Interviews at a glance",
+      "scheduled": "Scheduled",
+      "live": "In progress",
+      "completed": "Completed",
+      "selected": "Selected",
+      "rejected": "Rejected",
+      "job": "Job: {name}",
+      "allJobs": "All jobs",
+      "loadingJob": "Loading the job…",
+      "search": "Search jobs",
+      "jobs": "Jobs",
+      "noJobs": "No jobs match.",
+      "choose": "Choose a job to see its candidates",
+      "chooseHint": "The figures above cover all your jobs until you choose one."
     }
   },
   "reports": {
@@ -2673,7 +2490,7 @@
     "notAllowed": "You aren't authorised to make or reverse a final decision."
   },
   "review": {
-    "back": "Back to the interview",
+    "back": "The job's interviews",
     "pageTitle": "Review: {name} ({reference})",
     "notFound": "This interview doesn't exist, or you can't see it.",
     "notFoundHint": "Check the link, or ask for access.",

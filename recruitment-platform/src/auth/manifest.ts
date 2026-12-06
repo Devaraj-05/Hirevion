@@ -55,14 +55,6 @@ export const ROUTES = [
     nav: true,
   }),
   route({
-    path: "/interviews/[id]",
-    permission: "interviews.view",
-    section: "interviews",
-    titleKey: "interviewsDetail",
-    owner: "SP-07",
-    detail: true,
-  }),
-  route({
     path: "/interviews/[id]/review",
     permission: "reports.interview.view",
     section: "interviews",

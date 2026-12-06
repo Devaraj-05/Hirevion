@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from hirevion_api.interviews.schemas import CodingLanguage, _python
+from hirevion_api.review.schemas import HiringStatus
 
 InterviewStatus = Literal[
     "scheduled",
@@ -84,6 +85,7 @@ class InterviewSummary(BaseModel):
     """IV-0042."""
     status: InterviewStatus
     candidate: PersonRef
+    candidate_email: str | None
     job_id: UUID
     job_title: str
     application_id: UUID
@@ -97,6 +99,16 @@ class InterviewSummary(BaseModel):
     third_eye: str
     created_at: datetime
     updated_at: datetime
+    hiring_status: HiringStatus | None = None
+    """Where the candidate stands for the job (PRD §72); null for a reader without
+    `candidates.view`."""
+    result_choices: list[HiringStatus] = Field(default_factory=list)
+    """The results this reader may give now (C8-26), in the order selected, rejected, on_hold,
+    additional_review; each takes a reason. Selected needs a finished interview and
+    `hiring.decide`; empty without `candidates.manage`."""
+    overall_score: float | None = None
+    """The AI's overall score, 0 to 10, from the latest evaluation that finished; null before
+    one, or for a reader without `reports.interview.view`. The AI makes no hiring call (PRD §6)."""
 
 
 class InterviewEventResponse(BaseModel):
@@ -121,7 +133,6 @@ class InvitationResponse(BaseModel):
 
 
 class InterviewResponse(InterviewSummary):
-    candidate_email: str | None
     template_name: str
     policy: dict[str, Any]
     questions: list[dict[str, Any]]
@@ -185,6 +196,11 @@ class DashboardSummary(BaseModel):
     """Interviews that have ended and wait for a person to decide."""
     proctoring_alerts: int | None = None
     """WARNING and CRITICAL proctoring events of those interviews that no one has reviewed."""
+    selected: int | None = None
+    """Candidates selected after one of the counted interviews (C8-26), each once."""
+    rejected: int | None = None
+    """Candidates rejected with one of the counted interviews (C8-26), each once; a rejection
+    before any interview isn't an interview's result."""
 
 
 class PlannedQuestionBody(BaseModel):

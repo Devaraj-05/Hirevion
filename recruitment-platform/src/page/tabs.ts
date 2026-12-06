@@ -3,10 +3,11 @@ import { can, type Session } from "@/auth/permissions";
 
 /**
  * The tabs of the list sections (PRD §7). A filter tab sets a URL parameter on its section's
- * list; a page tab is a route of its own.
+ * list; a page tab is a route of its own. The Interviews page has none since C8-26: it filters
+ * by job instead.
  */
 
-export type TabbedSection = "jobs" | "interviews";
+export type TabbedSection = "jobs";
 
 interface TabDef {
   key: string;
@@ -41,15 +42,6 @@ const TAB_SETS: readonly TabSet[] = [
       ["paused", "paused"],
       ["closed", "closed"],
       ["archived", "archived"],
-    ]),
-  },
-  {
-    section: "interviews",
-    pages: ["/interviews"],
-    tabs: filterTabs("/interviews", "status", [
-      ["upcoming", null],
-      ["live", "live"],
-      ["completed", "completed"],
     ]),
   },
 ];

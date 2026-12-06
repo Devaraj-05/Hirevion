@@ -9,7 +9,8 @@ page's seven filters, each counted from the data:
   **Candidates Shortlisted:** people with an application whose hiring status is `shortlisted`.
 - **Interviews Scheduled / Live / Completed:** interviews by status. **Pending Reviews:**
   finished interviews waiting for a decision. **Proctoring Alerts:** WARNING and CRITICAL events
-  of those interviews that no one has reviewed yet.
+  of those interviews that no one has reviewed yet. **Selected / Rejected** (C8-26): the
+  applications of those interviews whose hiring status is `selected` or `rejected`, each once.
 
 Filters: *date* is when the job was made, the application came in or the interview's window
 opens, whichever the figure counts; *recruiter*, *team*, *job* and *department* are the job's (the
@@ -238,3 +239,27 @@ async def review_figures(
         )
         figures["proctoring_alerts"] = int(count or 0)
     return figures
+
+
+async def result_figures(
+    session: AsyncSession,
+    scope: ResourceScope,
+    filters: DashboardFilters,
+    *,
+    reviewer_only: UUID | None = None,
+) -> dict[str, int]:
+    """The interviews' results (C8-26): the candidates selected and rejected among the counted
+    interviews' applications, each once however many interviews they had."""
+    counted = interviews_in(scope, filters, reviewer_only).subquery()
+    application = Application.id.distinct()
+    row = (
+        await session.execute(
+            select(
+                func.count(application).filter(Application.hiring_status == "selected"),
+                func.count(application).filter(Application.hiring_status == "rejected"),
+            )
+            .select_from(counted)
+            .join(Application, Application.id == counted.c.application_id)
+        )
+    ).one()
+    return {"selected": int(row[0]), "rejected": int(row[1])}

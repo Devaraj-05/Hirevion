@@ -2,6 +2,7 @@ import { ApiProblem } from "@hirevion/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as interviews from "@/interviews/assigned-api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -12,6 +13,11 @@ vi.mock("@/candidates/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/candidates/api")>()),
   listResumes: vi.fn(async () => ({ items: [], next_cursor: null })),
   getResumeSummary: vi.fn(async () => ({ files: 0, resumes: 0, ready: 0, reading: 0, failed: 0 })),
+}));
+
+vi.mock("@/interviews/assigned-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/interviews/assigned-api")>()),
+  listInterviews: vi.fn(),
 }));
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -126,6 +132,26 @@ describe("JobPage", () => {
     expect(
       await screen.findByText("Resumes you upload here are used only for this job."),
     ).toBeInTheDocument();
+  });
+
+  it("follows the job's interviews on a tab of its own", async () => {
+    resetNavigation("/jobs/j-1", "tab=interviews");
+    vi.mocked(api.getJob).mockResolvedValue(job());
+    vi.mocked(interviews.listInterviews).mockResolvedValue({ items: [], next_cursor: null });
+    renderAdmin(<JobPage id="j-1" canEdit canViewCandidates canViewInterviews />);
+    const tabs = await screen.findByRole("navigation", { name: "Backend Engineer" });
+    expect(within(tabs).getByRole("link", { name: "Interviews" })).toHaveAttribute(
+      "href",
+      "/jobs/j-1?tab=interviews",
+    );
+    expect(within(tabs).getByRole("link", { name: "Interviews" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await screen.findByText("No interviews for this job yet")).toBeInTheDocument();
+    expect(interviews.listInterviews).toHaveBeenCalledWith(
+      expect.objectContaining({ job_id: "j-1" }),
+    );
   });
 
   it("shows only the description to someone who can't see candidates", async () => {

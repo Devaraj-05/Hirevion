@@ -215,6 +215,8 @@ async def test_the_dashboard_counts_interviews(
         "completed_interviews": 0,
         "pending_reviews": 0,
         "proctoring_alerts": 0,
+        "selected": 0,
+        "rejected": 0,
     }
     filtered = (await recruiter.get("/api/v1/dashboard", params={"job": str(uuid7())})).json()
     assert filtered["interviews_scheduled"] == 0
@@ -424,3 +426,89 @@ async def test_the_chosen_length_bounds_the_window_and_the_coding_question(
     )
     assert made.status_code == 201, made.text
     assert made.json()["duration_minutes"] == 20
+
+
+async def test_the_list_says_where_each_candidate_stands_before_the_interview(
+    signed_in, recruiter: AsyncClient, acme: UUID, recruiter_id: UUID, make_hiring, make_user
+) -> None:
+    reviewer = await make_user(acme, roles=["interviewer"])
+    hiring = await make_hiring(acme, recruiter_id=recruiter_id, candidate_email="asha@example.test")
+    made = await create(recruiter, hiring, reviewer_ids=[str(reviewer)])
+    params = {"job_id": str(hiring.job_id)}
+    [row] = (await recruiter.get("/api/v1/interviews", params=params)).json()["items"]
+    assert row["candidate_email"] == "asha@example.test"
+    assert row["hiring_status"] == "interview_invited"
+    # The result waits for the interview: the API refuses one while it's still to come.
+    assert row["result_choices"] == []
+    assert row["overall_score"] is None
+    refused = await recruiter.post(
+        f"/api/v1/applications/{hiring.application_id}/hiring-status",
+        json={"status": "rejected", "reason": "Not a fit"},
+    )
+    assert refused.status_code == 409, refused.text
+    # Once it's cancelled the candidate can be given a result, never Selected, with a reason.
+    cancelled = await recruiter.post(
+        f"/api/v1/interviews/{made['id']}/cancel", json={"reason": "Role on hold"}
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["result_choices"] == ["rejected", "on_hold", "additional_review"]
+    [row] = (await recruiter.get("/api/v1/interviews", params=params)).json()["items"]
+    assert row["result_choices"] == ["rejected", "on_hold", "additional_review"]
+    # An interviewer reads the interview, not where the candidate stands.
+    interviewer = await signed_in(acme, reviewer)
+    [seen] = (await interviewer.get("/api/v1/interviews")).json()["items"]
+    assert seen["hiring_status"] is None and seen["result_choices"] == []
+
+
+async def test_after_the_interview_the_list_has_the_latest_score_and_every_result(
+    signed_in, admin_engine, make_organization, make_completed_interview
+) -> None:
+    from decimal import Decimal
+
+    from sqlalchemy import text
+
+    org = await make_organization("Acme")
+    scene = await make_completed_interview(org)
+    first = uuid7()
+    async with admin_engine.begin() as conn:
+        for evaluation, sequence, kind, status, score in (
+            (first, 1, "initial", "ready", Decimal("6.00")),
+            (uuid7(), 2, "rerun", "ready", Decimal("7.40")),
+            (uuid7(), 3, "rerun", "failed", None),
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO evaluations (id, organization_id, interview_id, sequence, kind, "
+                    "rerun_of, status, prompt_version, rubric_version, evaluation_version, "
+                    "overall_score) VALUES (:id, :org, :interview, :sequence, :kind, :rerun_of, "
+                    ":status, 'p1', 'r1', 'e1', :score)"
+                ),
+                {
+                    "id": evaluation,
+                    "org": org,
+                    "interview": scene.interview_id,
+                    "sequence": sequence,
+                    "kind": kind,
+                    "rerun_of": None if kind == "initial" else first,
+                    "status": status,
+                    "score": score,
+                },
+            )
+    client = await signed_in(org, scene.hiring.recruiter_id)
+    [row] = (await client.get("/api/v1/interviews")).json()["items"]
+    # The latest evaluation that finished; a failed re-run doesn't count.
+    assert row["overall_score"] == 7.4
+    assert row["result_choices"] == ["selected", "rejected", "on_hold", "additional_review"]
+    figures = (await client.get("/api/v1/dashboard")).json()
+    assert (figures["selected"], figures["rejected"]) == (0, 0)
+
+    decided = await client.post(
+        f"/api/v1/applications/{scene.hiring.application_id}/hiring-status",
+        json={"status": "rejected", "reason": "Too little PostgreSQL depth."},
+    )
+    assert decided.status_code == 200, decided.text
+    [row] = (await client.get("/api/v1/interviews")).json()["items"]
+    assert row["hiring_status"] == "rejected"
+    assert row["result_choices"] == ["selected", "on_hold", "additional_review"]
+    figures = (await client.get("/api/v1/dashboard")).json()
+    assert (figures["selected"], figures["rejected"]) == (0, 1)

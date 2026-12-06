@@ -84,17 +84,28 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("Invited", { exact: true }).first()).toBeVisible();
 
-  // It's upcoming, and its page shows the standard interview and the invitation.
+  // The job's Interviews tab follows it: invited, with the result still to give (C8-26).
+  await page
+    .getByRole("navigation", { name: job })
+    .getByRole("link", { name: "Interviews" })
+    .click();
+  const row = page.getByRole("row", { name: new RegExp(CANDIDATE) });
+  await expect(row).toContainText(EMAIL);
+  await expect(row).toContainText("Invited");
+  await expect(row.getByRole("button", { name: /Result for/ })).toHaveCount(0);
+  await expect(row).toContainText("Pending");
+  await noAxeViolations(page);
+
+  // The Interviews page: the job chosen by searching, its figures and the same candidate.
   await page.goto("/interviews");
-  const search = page.getByRole("searchbox", { name: "Search by candidate, job or IV number" });
-  await search.fill(job);
-  await search.press("Enter");
-  const open = page.getByRole("link", { name: `Open the interview with ${CANDIDATE}` });
-  await expect(open).toHaveCount(1);
-  await open.click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(CANDIDATE);
-  await expect(page.getByText(/^Standard interview( d+)?, version d+$/)).toBeVisible();
-  await expect(page.getByText("Invited", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Job: All jobs" }).click();
+  await page.getByRole("searchbox", { name: "Search jobs" }).fill(job);
+  await page
+    .getByRole("group", { name: "Jobs" })
+    .getByRole("button", { name: new RegExp(job) })
+    .click();
+  await expect(page.getByLabel("Interviews at a glance")).toContainText("Scheduled1");
+  await expect(page.getByRole("row", { name: new RegExp(CANDIDATE) })).toContainText("Invited");
   await noAxeViolations(page);
 
   // The invitation, in Mailpit, with §25's eight contents and the set-password link.

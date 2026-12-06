@@ -123,7 +123,7 @@ export function ReviewWorkspace({ id, access }: { id: string; access: ReviewAcce
   return (
     <EvidenceJumpContext.Provider value={jump}>
       <Link
-        href={`/interviews/${id}`}
+        href={`/jobs/${data.job_id}?tab=interviews`}
         className="mb-2 inline-flex items-center gap-1 text-muted-foreground text-sm hover:underline"
       >
         <ArrowLeft className="size-4" aria-hidden />

@@ -19,6 +19,7 @@ from hirevion_core.dashboard import (
     candidate_figures,
     interview_figures,
     job_figures,
+    result_figures,
     review_figures,
 )
 
@@ -41,8 +42,9 @@ async def get_dashboard(
     candidate_status: Annotated[HiringStatus | None, Query(alias="candidateStatus")] = None,
 ) -> DashboardSummary:
     """PRD §10's figures within the reader's scope, under the page's seven filters. What the
-    reader may not read is null: jobs need `jobs.view`, candidates `candidates.view`, alerts
-    `reports.proctoring.view`; someone who only reviews sees just their own interviews."""
+    reader may not read is null: jobs need `jobs.view`, candidates and the interviews' results
+    `candidates.view`, alerts `reports.proctoring.view`; someone who only reviews sees just their
+    own interviews."""
     filters = DashboardFilters(
         date_from=date_from,
         date_to=date_to,
@@ -71,4 +73,5 @@ async def get_dashboard(
             figures |= await job_figures(session, scope, filters)
         if "candidates.view" in can:
             figures |= await candidate_figures(session, scope, filters)
+            figures |= await result_figures(session, scope, filters, reviewer_only=reviewer_only)
     return DashboardSummary(**figures)

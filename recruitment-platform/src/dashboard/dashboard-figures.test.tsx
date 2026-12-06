@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/interviews/assigned-api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
-import { DashboardFigures } from "./dashboard-figures";
+import { DashboardFigures, dashboardQuery } from "./dashboard-figures";
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -95,5 +95,24 @@ describe("DashboardFigures", () => {
     renderAdmin(<DashboardFigures live={false} />);
     expect(api.getDashboard).not.toHaveBeenCalled();
     expect(within(tile("Open jobs")).getByText("no data yet")).toBeInTheDocument();
+  });
+});
+
+describe("dashboardQuery", () => {
+  it("turns the page's filters into the API's, days in the reader's time zone", () => {
+    const query = dashboardQuery(
+      new URLSearchParams("from=2026-10-01&to=2026-10-07&team=t1&candidateStatus=shortlisted"),
+    );
+    expect(query).toEqual({
+      from: new Date("2026-10-01T00:00:00").toISOString(),
+      to: new Date("2026-10-08T00:00:00").toISOString(),
+      team: "t1",
+      candidateStatus: "shortlisted",
+    });
+  });
+
+  it("ignores a date that isn't one", () => {
+    const query = dashboardQuery(new URLSearchParams("from=yesterday&to=2026-13-40"));
+    expect(query).toEqual({ from: undefined, to: undefined });
   });
 });
