@@ -233,11 +233,150 @@ fn a_window_title_rule_fires_when_the_title_appears() {
         pid: 5,
         window_titles: vec!["ChatGPT - Browser".to_owned()],
     });
-    assert_eq!(names(&drafts), [EventName::BlockedProcessDetected]);
-    assert_eq!(drafts[0].details["severity_hint"], "warning");
+    // Its first window also makes it an app the candidate opened (C8-27).
     assert_eq!(
-        drafts[0].details["window_titles"],
+        names(&drafts),
+        [
+            EventName::ApplicationOpened,
+            EventName::BlockedProcessDetected
+        ]
+    );
+    assert_eq!(drafts[1].details["severity_hint"], "warning");
+    assert_eq!(
+        drafts[1].details["window_titles"],
         json!(["ChatGPT - Browser"])
+    );
+}
+
+fn windowed(pid: u32, name: &str) -> ProcessInfo {
+    ProcessInfo {
+        window_titles: vec![format!("{name} window")],
+        ..process(pid, name, "00")
+    }
+}
+
+fn started(at_ms: i64, at_start: bool, process: ProcessInfo) -> Observation {
+    Observation::ProcessStarted {
+        at_ms,
+        at_start,
+        process,
+    }
+}
+
+fn exited(at_ms: i64, pid: u32, name: &str) -> Observation {
+    Observation::ProcessExited {
+        at_ms,
+        pid,
+        name: name.to_owned(),
+    }
+}
+
+#[test]
+fn an_app_with_a_window_opened_during_the_interview_is_reported_without_its_titles() {
+    let mut rules = rules();
+    let drafts = rules.observe(&started(100, false, windowed(40, "notepad.exe")));
+    assert_eq!(names(&drafts), [EventName::ApplicationOpened]);
+    assert_eq!(
+        json!(drafts[0].details),
+        json!({
+            "pid": 40,
+            "name": "notepad.exe",
+            "publisher": null,
+            "start_time": "2026-10-12T05:01:02.120Z",
+            "already_running": false,
+        }),
+        "no window titles, no path"
+    );
+    assert_eq!(drafts[0].started_at_ms, 100);
+    assert!(
+        rules
+            .observe(&started(110, false, process(41, "svchost.exe", "00")))
+            .is_empty(),
+        "a process with no window isn't an app the candidate opened"
+    );
+}
+
+#[test]
+fn a_valid_signature_names_the_publisher() {
+    let mut rules = rules();
+    let signed = ProcessInfo {
+        signature: SignatureInfo {
+            status: hv_monitor::SignatureStatus::Valid,
+            signer: Some("Notepad Corp".to_owned()),
+            ..SignatureInfo::default()
+        },
+        ..windowed(42, "notepad.exe")
+    };
+    let drafts = rules.observe(&started(5, false, signed));
+    assert_eq!(drafts[0].details["publisher"], "Notepad Corp");
+}
+
+#[test]
+fn an_app_running_at_the_start_is_opened_when_it_shows_its_first_window() {
+    let mut rules = rules();
+    assert!(
+        rules
+            .observe(&started(1, true, process(5, "slack.exe", "00")))
+            .is_empty()
+    );
+    let drafts = rules.observe(&Observation::ProcessWindowsChanged {
+        at_ms: 20,
+        pid: 5,
+        window_titles: vec!["Slack".to_owned()],
+    });
+    assert_eq!(names(&drafts), [EventName::ApplicationOpened]);
+    assert_eq!(drafts[0].details["already_running"], true);
+    assert!(
+        rules
+            .observe(&Observation::ProcessWindowsChanged {
+                at_ms: 30,
+                pid: 5,
+                window_titles: vec!["Slack - general".to_owned()],
+            })
+            .is_empty(),
+        "once while it runs"
+    );
+}
+
+#[test]
+fn an_app_that_showed_a_window_is_reported_closed_when_it_exits() {
+    let mut rules = rules();
+    assert!(
+        rules
+            .observe(&started(1, true, windowed(6, "excel.exe")))
+            .is_empty(),
+        "an app open at the start is in the inventory"
+    );
+    rules.observe(&started(10, false, windowed(7, "notepad.exe")));
+    rules.observe(&started(10, false, process(8, "helper.exe", "00")));
+    let closed = rules.observe(&exited(50, 7, "notepad.exe"));
+    assert_eq!(names(&closed), [EventName::ApplicationClosed]);
+    assert_eq!(
+        json!(closed[0].details),
+        json!({ "pid": 7, "name": "notepad.exe", "already_running": false })
+    );
+    assert_eq!(closed[0].started_at_ms, 50);
+    let at_start = rules.observe(&exited(60, 6, "excel.exe"));
+    assert_eq!(names(&at_start), [EventName::ApplicationClosed]);
+    assert_eq!(at_start[0].details["already_running"], true);
+    assert!(rules.observe(&exited(70, 8, "helper.exe")).is_empty());
+    // Opened again: a new run, reported again.
+    let again = rules.observe(&started(80, false, windowed(9, "notepad.exe")));
+    assert_eq!(names(&again), [EventName::ApplicationOpened]);
+}
+
+#[test]
+fn the_interviews_own_windows_are_not_apps() {
+    let mut rules = rules();
+    let own = ProcessInfo {
+        interview_app: true,
+        ..windowed(9, "msedgewebview2.exe")
+    };
+    assert!(rules.observe(&started(5, false, own)).is_empty());
+    assert!(
+        rules
+            .observe(&exited(6, 9, "msedgewebview2.exe"))
+            .is_empty()
     );
 }
 

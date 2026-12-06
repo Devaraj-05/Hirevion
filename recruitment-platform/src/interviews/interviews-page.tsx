@@ -1,26 +1,14 @@
 "use client";
 
-import {
-  Button,
-  EmptyState,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Skeleton,
-} from "@hirevion/ui";
+import { EmptyState, Skeleton } from "@hirevion/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness, ChevronDown } from "lucide-react";
+import { BriefcaseBusiness } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useDeferredValue, useState } from "react";
-import { getJob, listJobs } from "@/jobs/api";
-import { keys as jobKeys } from "@/jobs/queries";
+import { JobPicker } from "@/jobs/job-picker";
 import { Figures } from "@/ui/figures";
 import { getDashboard, interviewKeys } from "./assigned-api";
 import { InterviewsTable } from "./interviews-table";
-
-const PICKER_LIMIT = 20;
 
 /**
  * The Interviews page (C8-26): how the reader's interviews stand (Scheduled, In progress,
@@ -41,6 +29,8 @@ export function InterviewsOverview({
 }) {
   const t = useTranslations("interviews.overview");
   const jobId = useSearchParams().get("job") || undefined;
+  const router = useRouter();
+  const pathname = usePathname();
 
   return (
     <div className="grid gap-6">
@@ -48,7 +38,15 @@ export function InterviewsOverview({
       {canPickJob ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <JobPicker jobId={jobId} />
+            <JobPicker
+              jobId={jobId}
+              allJobs
+              onChoose={(next) =>
+                router.replace(next ? `${pathname}?job=${encodeURIComponent(next)}` : pathname, {
+                  scroll: false,
+                })
+              }
+            />
           </div>
           {jobId ? (
             <InterviewsTable jobId={jobId} canManage={canManage} canReview={canReview} />
@@ -91,84 +89,5 @@ function InterviewFigures({ jobId }: { jobId: string | undefined }) {
         { key: "rejected", label: t("rejected"), value: data.rejected ?? 0 },
       ]}
     />
-  );
-}
-
-/** A searchable menu of the reader's jobs; the choice goes in the address. */
-function JobPicker({ jobId }: { jobId: string | undefined }) {
-  const t = useTranslations("interviews.overview");
-  const router = useRouter();
-  const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const q = useDeferredValue(search.trim());
-  const chosen = useQuery({
-    queryKey: jobKeys.job(jobId ?? ""),
-    queryFn: () => getJob(jobId ?? ""),
-    enabled: Boolean(jobId),
-  });
-  const title = jobId ? (chosen.data?.title ?? t("loadingJob")) : t("allJobs");
-  const jobs = useQuery({
-    queryKey: ["jobs", "list", "picker", q],
-    queryFn: () => listJobs({ ...(q ? { q } : {}), limit: PICKER_LIMIT }),
-    enabled: open,
-    placeholderData: keepPreviousData,
-  });
-
-  function choose(next: string | null) {
-    setOpen(false);
-    setSearch("");
-    router.replace(next ? `${pathname}?job=${encodeURIComponent(next)}` : pathname, {
-      scroll: false,
-    });
-  }
-
-  const items = jobs.data?.items ?? [];
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="secondary" className="max-w-full" aria-label={t("job", { name: title })}>
-          <BriefcaseBusiness className="text-muted-foreground" aria-hidden />
-          <span className="truncate">{title}</span>
-          <ChevronDown className="text-muted-foreground" aria-hidden />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-1.5">
-        <Input
-          type="search"
-          aria-label={t("search")}
-          placeholder={t("search")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="mb-1.5"
-        />
-        <button
-          type="button"
-          onClick={() => choose(null)}
-          aria-current={jobId ? undefined : "true"}
-          className="flex min-h-9 w-full items-center rounded-md px-2.5 text-left text-sm transition-colors hover:bg-surface-muted aria-[current]:font-medium"
-        >
-          {t("allJobs")}
-        </button>
-        <fieldset aria-busy={jobs.isFetching} className="grid max-h-72 min-w-0 overflow-y-auto">
-          <legend className="sr-only">{t("jobs")}</legend>
-          {items.map((job) => (
-            <button
-              key={job.id}
-              type="button"
-              onClick={() => choose(job.id)}
-              aria-current={job.id === jobId ? "true" : undefined}
-              className="grid min-h-11 w-full rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-surface-muted aria-[current]:bg-surface-muted"
-            >
-              <span className="truncate text-sm">{job.title}</span>
-              <span className="text-muted-foreground text-xs tabular-nums">{job.reference}</span>
-            </button>
-          ))}
-          {jobs.isSuccess && items.length === 0 ? (
-            <p className="px-2.5 py-2 text-muted-foreground text-sm">{t("noJobs")}</p>
-          ) : null}
-        </fieldset>
-      </PopoverContent>
-    </Popover>
   );
 }

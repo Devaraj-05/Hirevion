@@ -16,7 +16,7 @@ describe("Sidebar", () => {
   it("lists the pages the session may open, in order", () => {
     resetNavigation();
     renderWithIntl(<Sidebar session={DEV_SESSIONS.recruiter} />);
-    expect(linkNames()).toEqual(["Jobs", "Interviews"]);
+    expect(linkNames()).toEqual(["Jobs", "Interviews", "Evaluation"]);
   });
 
   it("shows the super admin the platform", () => {

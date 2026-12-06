@@ -24,7 +24,7 @@ InterviewStatus = Literal[
     "cancelled",
     "abandoned",
 ]
-StatusGroup = Literal["upcoming", "live", "completed"]
+StatusGroup = Literal["upcoming", "live", "completed", "finished"]
 
 
 class CodingChoiceBody(BaseModel):
@@ -109,6 +109,9 @@ class InterviewSummary(BaseModel):
     overall_score: float | None = None
     """The AI's overall score, 0 to 10, from the latest evaluation that finished; null before
     one, or for a reader without `reports.interview.view`. The AI makes no hiring call (PRD §6)."""
+    started_at: datetime | None = None
+    """When the candidate started; null before (C8-27, moved up from the detail)."""
+    ended_at: datetime | None = None
 
 
 class InterviewEventResponse(BaseModel):
@@ -140,9 +143,7 @@ class InterviewResponse(InterviewSummary):
     events: list[InterviewEventResponse]
     invitations: list[InvitationResponse]
     invited_at: datetime | None
-    started_at: datetime | None
     completed_at: datetime | None
-    ended_at: datetime | None
     cancel_reason: str | None
     reschedule_count: int
 

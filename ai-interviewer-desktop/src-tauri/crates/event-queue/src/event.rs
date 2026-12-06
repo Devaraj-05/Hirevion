@@ -30,6 +30,10 @@ pub enum EventName {
     BlockedProcessDetected,
     /// Every process running when the interview started (ADR-0046).
     ProcessInventory,
+    /// An app with a window opened during the interview, or showed its first window (C8-27).
+    ApplicationOpened,
+    /// An app that had a window closed during the interview (C8-27).
+    ApplicationClosed,
     ExternalDisplayChange,
     // environment
     CaptureExcludedWindow,
@@ -70,6 +74,8 @@ impl EventName {
             Self::WindowMinimized => "WINDOW_MINIMIZED",
             Self::BlockedProcessDetected => "BLOCKED_PROCESS_DETECTED",
             Self::ProcessInventory => "PROCESS_INVENTORY",
+            Self::ApplicationOpened => "APPLICATION_OPENED",
+            Self::ApplicationClosed => "APPLICATION_CLOSED",
             Self::ExternalDisplayChange => "EXTERNAL_DISPLAY_CHANGE",
             Self::CaptureExcludedWindow => "CAPTURE_EXCLUDED_WINDOW",
             Self::RemoteSessionDetected => "REMOTE_SESSION_DETECTED",

@@ -24,6 +24,8 @@ from hirevion_api.interview_session.routes import media
 from hirevion_api.pagination import PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.proctoring.schemas import (
+    ApplicationRow,
+    ApplicationsResponse,
     Counts,
     EvidenceItem,
     EvidenceList,
@@ -50,6 +52,7 @@ from hirevion_core.models import (
     ProctorSession,
 )
 from hirevion_core.proctoring import live
+from hirevion_core.proctoring.applications import interview_applications
 from hirevion_core.proctoring.review import publish_review, review_event
 from hirevion_core.proctoring.store import event_json, status_json
 from hirevion_core.storage.paths import BlobPath
@@ -294,6 +297,42 @@ async def list_proctoring_evidence(
             )
         )
     return EvidenceList(items=items)
+
+
+@router.get("/proctoring/{interview_id}/applications")
+async def list_proctoring_applications(
+    interview_id: UUID, request: Request, principal: Views
+) -> ApplicationsResponse:
+    """The candidate's background apps (C8-27): one row per run of an app, with when it opened
+    and closed, whether it was blocked, and how often the candidate switched to it. Viewing is
+    audited, once per five minutes like the report."""
+    async with own_tenant(request, principal) as session:
+        interview = await _interview(session, principal, interview_id)
+        found = await interview_applications(session, interview)
+        await _record(request, session, principal, "proctoring.applications_viewed", interview.id)
+    return ApplicationsResponse(
+        interview_id=interview_id,
+        monitored_from=found.monitored_from,
+        monitored_to=found.monitored_to,
+        processes_at_start=found.processes_at_start,
+        applications=[
+            ApplicationRow(
+                name=run.name,
+                publisher=run.publisher,
+                opened_at=run.opened_at,
+                already_running=run.already_running,
+                closed_at=run.closed_at,
+                still_open=run.still_open,
+                open_ms=run.open_ms,
+                blocked=run.blocked,
+                category=run.category,
+                category_name=found.category_names.get(run.category) if run.category else None,
+                switches=run.switches,
+                away_ms=run.away_ms,
+            )
+            for run in found.runs
+        ],
+    )
 
 
 @router.post("/proctoring/{interview_id}/events/{event_id}/review")

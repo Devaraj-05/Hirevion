@@ -78,6 +78,9 @@ pub struct DeviceRules {
     minimized: Option<Period>,
     processes: HashMap<u32, (ProcessInfo, bool)>,
     blocked_reported: HashSet<u32>,
+    /// Processes outside the interview that have shown a window, with whether they were
+    /// already running at the start: the apps the recruiter's list follows (C8-27).
+    windowed: HashMap<u32, bool>,
     active: HashMap<DeviceKind, String>,
     disconnected: HashSet<(DeviceKind, String)>,
 }
@@ -97,6 +100,7 @@ impl DeviceRules {
             minimized: None,
             processes: HashMap::new(),
             blocked_reported: HashSet::new(),
+            windowed: HashMap::new(),
             active: HashMap::new(),
             disconnected: HashSet::new(),
         }
@@ -136,8 +140,10 @@ impl DeviceRules {
             } => {
                 self.processes
                     .insert(process.pid, (process.clone(), *at_start));
-                self.check_process(process.pid, *at_ms)
+                // An app open at the start is in the inventory: only later ones are news.
+                self.app_seen(process.pid, *at_ms, !*at_start)
                     .into_iter()
+                    .chain(self.check_process(process.pid, *at_ms))
                     .collect()
             }
             Observation::ProcessWindowsChanged {
@@ -148,15 +154,28 @@ impl DeviceRules {
                 if let Some((process, _)) = self.processes.get_mut(pid) {
                     process.window_titles.clone_from(window_titles);
                 }
-                self.check_process(*pid, *at_ms).into_iter().collect()
+                self.app_seen(*pid, *at_ms, true)
+                    .into_iter()
+                    .chain(self.check_process(*pid, *at_ms))
+                    .collect()
             }
             Observation::ProcessInventory { at_ms, processes } => {
                 vec![native(EventName::ProcessInventory, *at_ms).details(inventory(processes))]
             }
-            Observation::ProcessExited { pid, .. } => {
+            Observation::ProcessExited { at_ms, pid, name } => {
                 self.processes.remove(pid);
                 self.blocked_reported.remove(pid);
-                Vec::new()
+                self.windowed
+                    .remove(pid)
+                    .map(|already_running| {
+                        native(EventName::ApplicationClosed, *at_ms).details(json!({
+                            "pid": pid,
+                            "name": name,
+                            "already_running": already_running,
+                        }))
+                    })
+                    .into_iter()
+                    .collect()
             }
             Observation::FocusChanged(change) => {
                 self.focus(change.at_ms, change.previous.as_ref(), &change.new)
@@ -342,6 +361,35 @@ impl DeviceRules {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// The first time a process outside the interview has a window, it's an app the candidate
+    /// has open: reported as `APPLICATION_OPENED` when `announce` (not for one open at the start,
+    /// which the inventory lists), and followed until it exits. No window titles are sent.
+    fn app_seen(&mut self, pid: u32, at_ms: i64, announce: bool) -> Option<EventDraft> {
+        let (process, at_start) = self.processes.get(&pid)?;
+        if process.interview_app
+            || process.window_titles.is_empty()
+            || self.windowed.contains_key(&pid)
+        {
+            return None;
+        }
+        let already_running = *at_start;
+        let draft = announce.then(|| {
+            native(EventName::ApplicationOpened, at_ms).details(json!({
+                "pid": process.pid,
+                "name": process.name,
+                "publisher": process
+                    .signature
+                    .is_valid()
+                    .then(|| process.signature.signer.clone())
+                    .flatten(),
+                "start_time": process.start_time_ms.map(rfc3339_ms),
+                "already_running": already_running,
+            }))
+        });
+        self.windowed.insert(pid, already_running);
+        draft
     }
 
     fn check_process(&mut self, pid: u32, at_ms: i64) -> Option<EventDraft> {

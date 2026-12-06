@@ -736,6 +736,30 @@ async def test_the_process_list_at_the_start_is_saved_whole_as_evidence(
     }
 
 
+async def test_apps_opened_and_closed_are_kept_as_records(world: World, app_db: Database) -> None:
+    """C8-27 (owner, 2026-12-06): each app with a window that opens or closes during the
+    interview, for the recruiter's list of background apps. A record, never a finding."""
+    await world.open()
+    opened = {
+        "pid": 40,
+        "name": "notepad.exe",
+        "publisher": None,
+        "start_time": "2026-12-06T10:00:01.000Z",
+        "already_running": False,
+    }
+    await world.send(
+        item(1, "APPLICATION_OPENED", at=5, details=opened),
+        item(2, "APPLICATION_CLOSED", at=65, details={"pid": 40, "name": "notepad.exe"}),
+    )
+    async with app_db.tenant(world.org) as session:
+        found = (await session.scalars(select(ProctorEvent).order_by(ProctorEvent.seq))).all()
+    assert [(e.event, e.severity) for e in found] == [
+        ("APPLICATION_OPENED", "INFO"),
+        ("APPLICATION_CLOSED", "INFO"),
+    ]
+    assert found[0].details["name"] == "notepad.exe" and found[0].details["pid"] == 40
+
+
 async def test_once_the_session_is_pinned_the_briefing_shows_its_app_rules(
     world: World, app_db: Database, admin_engine: AsyncEngine
 ) -> None:

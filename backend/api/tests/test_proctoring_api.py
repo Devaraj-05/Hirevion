@@ -14,7 +14,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -797,3 +797,61 @@ async def test_the_process_list_at_the_start_arrives_whole(desk: Desk, app_db: D
             )
         ).all()
     assert len(kept) == 1 and len(kept[0].ref["processes"]) == 300
+
+
+async def test_the_background_apps_say_when_each_opened_and_closed(
+    desk: Desk, app_db: Database, make_user: Any, signed_in: Any
+) -> None:
+    """C8-27 (owner, 2026-12-06): the recruiter's list of the candidate's apps, one row per run,
+    without window titles or paths. Looking at it is audited, like the report."""
+    start = now()
+
+    def at(seconds: int, seq: int, kind: str, **details: Any) -> dict[str, Any]:
+        sent = event(seq, kind, details=details)
+        sent["started_at"] = (start + timedelta(seconds=seconds)).isoformat()
+        return sent
+
+    inventory = [
+        {"name": "excel.exe", "path": r"C:\Users\asha\excel.exe", "window_titles": ["Budget"]},
+        {"name": "svchost.exe", "window_titles": []},
+    ]
+    sent = await desk.events(
+        at(0, 1, "PROCESS_INVENTORY", count=2, processes=inventory),
+        at(60, 2, "APPLICATION_OPENED", pid=40, name="notepad.exe", already_running=False),
+        at(120, 3, "APPLICATION_CLOSED", pid=40, name="notepad.exe", already_running=False),
+        at(
+            150, 4, "BLOCKED_PROCESS_DETECTED", pid=77, name="anydesk.exe", category="remote_access"
+        ),
+    )
+    assert sent.status_code == 200, sent.text
+    org = desk.seed.organization_id
+    browser = await signed_in(org, desk.recruiter)
+    path = f"/api/v1/proctoring/{desk.interview}/applications"
+    found = await browser.get(path)
+    assert found.status_code == 200, found.text
+    body = found.json()
+    assert body["processes_at_start"] == 2
+    assert [row["name"] for row in body["applications"]] == [
+        "excel.exe",
+        "notepad.exe",
+        "anydesk.exe",
+    ]
+    excel, notepad, anydesk = body["applications"]
+    # A blocked app says so, with its category's name for the page.
+    assert anydesk["blocked"] and anydesk["category"] == "remote_access"
+    assert anydesk["category_name"] == "Remote access and control"
+    assert excel["already_running"] and excel["opened_at"] is None and excel["still_open"]
+    assert notepad["open_ms"] == 60_000 and not notepad["still_open"] and not notepad["blocked"]
+    assert "path" not in excel and "Budget" not in found.text and "asha" not in found.text
+
+    interviewer = await make_user(org, roles=["interviewer"])
+    assert (await (await signed_in(org, interviewer)).get(path)).status_code == 403
+    missing = f"/api/v1/proctoring/{uuid4()}/applications"
+    assert (await browser.get(missing)).status_code == 404
+    async with app_db.tenant(org) as session:
+        looked = (
+            await session.scalars(
+                select(AuditLog).where(AuditLog.action == "proctoring.applications_viewed")
+            )
+        ).all()
+    assert len(looked) == 1

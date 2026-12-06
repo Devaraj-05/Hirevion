@@ -12,7 +12,9 @@ export type InterviewStatus = Interview["status"];
 export type InterviewEvent = Schemas["InterviewEventResponse"];
 export type BulkResult = Schemas["BulkInterviewResult"];
 export type DashboardSummary = Schemas["DashboardSummary"];
-export type StatusGroup = "upcoming" | "live" | "completed";
+/** `completed` is every interview that is over, however it ended; `finished` only those held
+ * (completed, evaluating, evaluated: C8-27's Evaluation page). */
+export type StatusGroup = "upcoming" | "live" | "completed" | "finished";
 
 export const STATUS_TONES: Record<InterviewStatus, BadgeTone> = {
   scheduled: "neutral",

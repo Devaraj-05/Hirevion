@@ -182,6 +182,8 @@ def _summary(
         hiring_status=standing.hiring_status,  # type: ignore[arg-type]
         result_choices=list(standing.result_choices),  # type: ignore[arg-type]
         overall_score=standing.overall_score,
+        started_at=interview.started_at,
+        ended_at=interview.ended_at,
     )
 
 
@@ -219,9 +221,7 @@ def _response(detail: InterviewDetail, standing: _Standing) -> InterviewResponse
             for item in detail.invitations
         ],
         invited_at=interview.invited_at,
-        started_at=interview.started_at,
         completed_at=interview.completed_at,
-        ended_at=interview.ended_at,
         cancel_reason=interview.cancel_reason,
         reschedule_count=interview.reschedule_count,
     )
@@ -267,7 +267,8 @@ async def list_interviews(
     principal: Views,
     page: Pages,
     status_group: Annotated[
-        StatusGroup | None, Query(description="The /interviews tab: upcoming, live or completed.")
+        StatusGroup | None,
+        Query(description="Upcoming, live, completed (over, however it ended) or finished (held)."),
     ] = None,
     status: InterviewStatus | None = None,
     job_id: UUID | None = None,

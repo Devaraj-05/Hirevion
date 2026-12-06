@@ -7,7 +7,6 @@ import * as proctoring from "@/interviews/proctoring-api";
 import * as session from "@/interviews/session-api";
 import { renderAdmin, renderWithIntl } from "@/test/render";
 import * as api from "./api";
-import { HiringPanel } from "./hiring-panel";
 import { EventsPanel, NotesPanel, TranscriptPanel } from "./panels";
 import { MediaPlayer } from "./player";
 import { ScoresPanel } from "./scores-panel";
@@ -16,10 +15,6 @@ vi.setConfig({ testTimeout: 20_000 });
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
-  getHiringState: vi.fn(),
-  changeHiringStatus: vi.fn(),
-  addHiringInput: vi.fn(),
-  getPendingReviews: vi.fn(),
   getScores: vi.fn(),
   changeScore: vi.fn(),
   listInterviewNotes: vi.fn(),
@@ -39,120 +34,6 @@ vi.mock("@/interviews/proctoring-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/proctoring-api")>()),
   reviewEvent: vi.fn(),
 }));
-
-const STATE: api.HiringState = {
-  application_id: "app-1",
-  candidate_id: "c-1",
-  job_id: "j-1",
-  job_title: "Backend Engineer",
-  status: "interview_completed",
-  allowed: ["under_review", "shortlisted", "additional_review", "selected", "rejected", "on_hold"],
-  has_interview: true,
-  decision: null,
-  history: [
-    {
-      id: "h-1",
-      from_status: "interview_started",
-      to_status: "interview_completed",
-      source: "system",
-      decision: false,
-      reason: null,
-      actor_id: null,
-      actor_name: null,
-      interview_id: "iv-1",
-      created_at: "2026-10-17T10:00:00Z",
-    },
-  ],
-  inputs: [
-    {
-      id: "in-1",
-      author_id: "u-2",
-      author_name: "Hari Menon",
-      interview_id: "iv-1",
-      recommendation: "hire",
-      ratings: { technical: 4 },
-      rationale: "Fits the team.",
-      created_at: "2026-10-17T11:00:00Z",
-    },
-  ],
-};
-
-beforeEach(() => {
-  vi.mocked(api.getHiringState).mockResolvedValue(STATE);
-});
-
-describe("HiringPanel", () => {
-  it("shows the status, the managers' input and the history", async () => {
-    renderAdmin(<HiringPanel applicationId="app-1" canInput={false} />);
-    expect(
-      await screen.findByText("Interview completed", { selector: "span" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Hari Menon: Yes")).toBeInTheDocument();
-    expect(screen.getByText("Technical 4/5")).toBeInTheDocument();
-    expect(screen.getByText("Fits the team.")).toBeInTheDocument();
-    expect(screen.queryByText("Give your recommendation")).not.toBeInTheDocument();
-  });
-
-  it("asks why for a decision, warns it is final, and moves the status", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.changeHiringStatus).mockResolvedValue({
-      ...STATE,
-      status: "selected",
-      allowed: [],
-      decision: {
-        ...STATE.history[0],
-        id: "h-2",
-        to_status: "selected",
-        decision: true,
-        reason: "Strongest candidate.",
-        actor_name: "Rita Rao",
-        source: "user",
-      } as api.HistoryItem,
-    });
-    renderAdmin(<HiringPanel applicationId="app-1" canInput={false} />);
-    await user.click(await screen.findByRole("button", { name: "Change status" }));
-    const dialog = await screen.findByRole("dialog", { name: "Change the hiring status" });
-    await user.selectOptions(within(dialog).getByLabelText("Move to"), "selected");
-    expect(within(dialog).getByRole("note")).toHaveTextContent("This is the final decision");
-    const decide = within(dialog).getByRole("button", { name: "Make the decision" });
-    expect(decide).toBeDisabled();
-    await user.type(within(dialog).getByLabelText("Why?"), "Strongest candidate.");
-    await user.click(decide);
-    await waitFor(() =>
-      expect(api.changeHiringStatus).toHaveBeenCalledWith("app-1", {
-        status: "selected",
-        reason: "Strongest candidate.",
-      }),
-    );
-    expect(await screen.findByText(/Selected by Rita Rao/)).toBeInTheDocument();
-  });
-
-  it("offers nothing to move to when the reader can't", async () => {
-    vi.mocked(api.getHiringState).mockResolvedValue({ ...STATE, allowed: [] });
-    renderAdmin(<HiringPanel applicationId="app-1" canInput={false} />);
-    await screen.findByText("Hari Menon: Yes");
-    expect(screen.queryByRole("button", { name: "Change status" })).not.toBeInTheDocument();
-  });
-
-  it("takes a hiring manager's recommendation with its reasons", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.addHiringInput).mockResolvedValue(STATE.inputs[0] as api.HiringInput);
-    renderAdmin(<HiringPanel applicationId="app-1" canInput />);
-    await user.selectOptions(await screen.findByLabelText("Recommendation"), "strong_hire");
-    await user.selectOptions(screen.getByLabelText("Technical"), "5");
-    const save = screen.getByRole("button", { name: "Save recommendation" });
-    expect(save).toBeDisabled();
-    await user.type(screen.getByLabelText("Your reasons"), "Great depth.");
-    await user.click(save);
-    await waitFor(() =>
-      expect(api.addHiringInput).toHaveBeenCalledWith("app-1", {
-        recommendation: "strong_hire",
-        ratings: { technical: 5 },
-        rationale: "Great depth.",
-      }),
-    );
-  });
-});
 
 const SCORE = (ai: number | null, value: number | null, reason?: string): api.ScoreValue => ({
   ai,

@@ -55,5 +55,6 @@ test("the development role switcher keeps you on the page", async ({ page }) => 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "You don't have access to this page",
   );
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(1);
+  // Interviews and Evaluation (C8-27).
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(2);
 });

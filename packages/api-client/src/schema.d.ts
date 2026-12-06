@@ -3668,6 +3668,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proctoring/{interview_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Proctoring Applications
+         * @description The candidate's background apps (C8-27): one row per run of an app, with when it opened
+         *     and closed, whether it was blocked, and how often the candidate switched to it. Viewing is
+         *     audited, once per five minutes like the report.
+         */
+        get: operations["list_proctoring_applications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proctoring/{interview_id}/events/{event_id}/review": {
         parameters: {
             query?: never;
@@ -5061,6 +5083,63 @@ export interface components {
              */
             stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
         };
+        /**
+         * ApplicationRow
+         * @description One run of one app the candidate had open (C8-27). No window titles and no path.
+         */
+        ApplicationRow: {
+            /**
+             * Already Running
+             * @description It was running when monitoring started.
+             */
+            already_running: boolean;
+            /**
+             * Away Ms
+             * @description How long those switches lasted in all.
+             */
+            away_ms: number;
+            /** Blocked */
+            blocked: boolean;
+            /**
+             * Category
+             * @description The blocked app's category.
+             */
+            category: string | null;
+            /**
+             * Category Name
+             * @description That category as the platform names it.
+             */
+            category_name?: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Open Ms
+             * @description How long it was open, when both ends are known.
+             */
+            open_ms: number | null;
+            /**
+             * Opened At
+             * @description When it opened or showed its first window; null when it was open at the start, or when only a switch to it was recorded.
+             */
+            opened_at: string | null;
+            /**
+             * Publisher
+             * @description From a valid signature only.
+             */
+            publisher: string | null;
+            /**
+             * Still Open
+             * @description It had a window and was still open at the end.
+             */
+            still_open: boolean;
+            /**
+             * Switches
+             * @description How many times the candidate switched to it.
+             */
+            switches: number;
+        };
         /** ApplicationScreening */
         ApplicationScreening: {
             /**
@@ -5103,6 +5182,25 @@ export interface components {
              * @enum {string}
              */
             stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
+        };
+        /** ApplicationsResponse */
+        ApplicationsResponse: {
+            /** Applications */
+            applications: components["schemas"]["ApplicationRow"][];
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Monitored From */
+            monitored_from: string | null;
+            /** Monitored To */
+            monitored_to: string | null;
+            /**
+             * Processes At Start
+             * @description Every process running at the start, the system's included.
+             */
+            processes_at_start: number | null;
         };
         /** ArtifactLink */
         ArtifactLink: {
@@ -7517,7 +7615,7 @@ export interface components {
             /** Duration Minutes */
             duration_minutes: number;
             /** Ended At */
-            ended_at: string | null;
+            ended_at?: string | null;
             /** Events */
             events: components["schemas"]["InterviewEventResponse"][];
             /**
@@ -7564,7 +7662,7 @@ export interface components {
             /** Reviewers */
             reviewers: components["schemas"]["PersonRef"][];
             /** Started At */
-            started_at: string | null;
+            started_at?: string | null;
             /**
              * Starts At
              * Format: date-time
@@ -7611,6 +7709,8 @@ export interface components {
             created_at: string;
             /** Duration Minutes */
             duration_minutes: number;
+            /** Ended At */
+            ended_at?: string | null;
             /**
              * Expires At
              * Format: date-time
@@ -7638,6 +7738,8 @@ export interface components {
             reference: string;
             /** Result Choices */
             result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
+            /** Started At */
+            started_at?: string | null;
             /**
              * Starts At
              * Format: date-time
@@ -14859,8 +14961,8 @@ export interface operations {
     list_interviews: {
         parameters: {
             query?: {
-                /** @description The /interviews tab: upcoming, live or completed. */
-                status_group?: ("upcoming" | "live" | "completed") | null;
+                /** @description Upcoming, live, completed (over, however it ended) or finished (held). */
+                status_group?: ("upcoming" | "live" | "completed" | "finished") | null;
                 status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
                 job_id?: string | null;
                 candidate_id?: string | null;
@@ -21025,6 +21127,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProctoringReport"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_proctoring_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationsResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

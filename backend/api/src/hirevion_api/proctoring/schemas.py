@@ -283,6 +283,36 @@ class EvidenceList(BaseModel):
     items: list[EvidenceItem]
 
 
+class ApplicationRow(BaseModel):
+    """One run of one app the candidate had open (C8-27). No window titles and no path."""
+
+    name: str
+    publisher: str | None = Field(description="From a valid signature only.")
+    opened_at: datetime | None = Field(
+        description="When it opened or showed its first window; null when it was open at the "
+        "start, or when only a switch to it was recorded."
+    )
+    already_running: bool = Field(description="It was running when monitoring started.")
+    closed_at: datetime | None
+    still_open: bool = Field(description="It had a window and was still open at the end.")
+    open_ms: int | None = Field(description="How long it was open, when both ends are known.")
+    blocked: bool
+    category: str | None = Field(description="The blocked app's category.")
+    category_name: str | None = Field(None, description="That category as the platform names it.")
+    switches: int = Field(description="How many times the candidate switched to it.")
+    away_ms: int = Field(description="How long those switches lasted in all.")
+
+
+class ApplicationsResponse(BaseModel):
+    interview_id: UUID
+    monitored_from: datetime | None
+    monitored_to: datetime | None
+    processes_at_start: int | None = Field(
+        description="Every process running at the start, the system's included."
+    )
+    applications: list[ApplicationRow]
+
+
 class ReviewBody(BaseModel):
     outcome: ReviewOutcome
     reason: str = Field(min_length=1, max_length=1000)

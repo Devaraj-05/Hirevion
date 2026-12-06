@@ -189,7 +189,7 @@ describe("InterviewsTable", () => {
     );
     menu = await screen.findByRole("menu");
     const open = within(menu).getByRole("menuitem", { name: "Open evaluation" });
-    expect(open).toHaveAttribute("href", "/interviews/iv-2/review");
+    expect(open).toHaveAttribute("href", "/evaluation?job=j-1&interview=iv-2");
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
   });
 

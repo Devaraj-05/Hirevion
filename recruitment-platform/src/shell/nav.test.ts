@@ -7,6 +7,7 @@ describe("navRoutes", () => {
     expect(navRoutes(DEV_SESSIONS.recruiter).map((route) => route.path)).toEqual([
       "/jobs",
       "/interviews",
+      "/evaluation",
     ]);
   });
 
@@ -14,12 +15,16 @@ describe("navRoutes", () => {
     expect(navRoutes(DEV_SESSIONS.org_admin).map((route) => route.path)).toEqual([
       "/jobs",
       "/interviews",
+      "/evaluation",
       "/admin/users",
     ]);
   });
 
-  it("gives an interviewer only the interviews", () => {
-    expect(navRoutes(DEV_SESSIONS.interviewer).map((route) => route.path)).toEqual(["/interviews"]);
+  it("gives an interviewer only the interviews and their evaluations", () => {
+    expect(navRoutes(DEV_SESSIONS.interviewer).map((route) => route.path)).toEqual([
+      "/interviews",
+      "/evaluation",
+    ]);
   });
 });
 

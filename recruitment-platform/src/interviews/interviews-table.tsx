@@ -270,7 +270,11 @@ function RowMenu({
         ) : null}
         {evaluate ? (
           <DropdownMenuItem asChild>
-            <Link href={`/interviews/${interview.id}/review`}>{t("openEvaluation")}</Link>
+            <Link
+              href={`/evaluation?job=${encodeURIComponent(interview.job_id)}&interview=${encodeURIComponent(interview.id)}`}
+            >
+              {t("openEvaluation")}
+            </Link>
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>

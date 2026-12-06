@@ -23,7 +23,7 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
   });
 
   it("gives recruiters the hiring work but not administration", () => {
-    for (const path of ["/jobs", "/jobs/0192-job", "/interviews", "/interviews/0192-iv/review"]) {
+    for (const path of ["/jobs", "/jobs/0192-job", "/interviews", "/evaluation"]) {
       expect(opens("recruiter", path)).toBe(true);
     }
     expect(opens("recruiter", "/admin/users")).toBe(false);
@@ -40,7 +40,7 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
 
   it("gives interviewers their interviews and interview reports only", () => {
     expect(opens("interviewer", "/interviews")).toBe(true);
-    expect(opens("interviewer", "/interviews/0192-iv/review")).toBe(true);
+    expect(opens("interviewer", "/evaluation")).toBe(true);
     for (const path of ["/jobs", "/admin/users"]) {
       expect(opens("interviewer", path)).toBe(false);
     }
@@ -68,6 +68,6 @@ describe("routeFor", () => {
 
   it("lists the owner's pages in the navigation (2026-12-05)", () => {
     const sections = ROUTES.filter((route) => route.nav).map((route) => route.section);
-    expect(sections).toEqual(["jobs", "interviews", "admin", "platform"]);
+    expect(sections).toEqual(["jobs", "interviews", "evaluation", "admin", "platform"]);
   });
 });

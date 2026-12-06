@@ -72,6 +72,10 @@ EVENTS: dict[str, EventKind] = _kinds(
     EventKind("BLOCKED_PROCESS_DETECTED", "native", "processes"),
     # Every process running when the interview starts (owner, 2026-11-21; ADR-0046).
     EventKind("PROCESS_INVENTORY", "native", "processes"),
+    # Each app with a window that opens or closes during the interview (owner, 2026-12-06;
+    # C8-27): the recruiter's list of background apps.
+    EventKind("APPLICATION_OPENED", "native", "processes"),
+    EventKind("APPLICATION_CLOSED", "native", "processes"),
     EventKind("EXTERNAL_DISPLAY_CHANGE", "native", "displays"),
     # The environment.
     EventKind("CAPTURE_EXCLUDED_WINDOW", "native"),
@@ -102,6 +106,9 @@ EVENTS: dict[str, EventKind] = _kinds(
     EventKind("TELEMETRY_GAP", "interview", client=False),
 )
 CLIENT_EVENTS = frozenset(name for name, kind in EVENTS.items() if kind.client)
+# What the interview's apps were: kept for the apps list, never a finding, so no count of
+# detections includes them.
+RECORDS = frozenset({"PROCESS_INVENTORY", "APPLICATION_OPENED", "APPLICATION_CLOSED"})
 
 # Keys that could carry what a key typed or what was copied: never stored (PRD §60 forbids key
 # logging). The desktop never sends them; this keeps a faulty or hostile client from filling the

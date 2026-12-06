@@ -9,6 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { InterviewsTable } from "@/interviews/interviews-table";
 import { SectionTabs } from "@/page/section-tabs";
 import { RankingTab } from "@/screening/ranking-tab";
@@ -20,7 +21,7 @@ import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
 
-const TABS = ["description", "resumes", "ranking", "interviews"] as const;
+const TABS = ["description", "resumes", "ranking", "interviews", "evaluation"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -55,9 +56,14 @@ export function JobPage({
   const [archiving, setArchiving] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  const tabs = TABS.filter(
-    (tab) =>
-      tab === "description" || (tab === "interviews" ? canViewInterviews : canViewCandidates),
+  const tabs = TABS.filter((tab) =>
+    tab === "description"
+      ? true
+      : tab === "interviews"
+        ? canViewInterviews
+        : tab === "evaluation"
+          ? canReviewInterviews
+          : canViewCandidates,
   );
   const asked = search.get("tab");
   const shown: Tab = tabs.find((tab) => tab === asked) ?? "description";
@@ -187,13 +193,15 @@ export function JobPage({
                   canSchedule={canManageInterviews}
                   active={shown === tab}
                 />
-              ) : (
+              ) : tab === "interviews" ? (
                 <InterviewsTable
                   jobId={id}
                   canManage={canManageInterviews}
                   canReview={canReviewInterviews}
                   active={shown === tab}
                 />
+              ) : (
+                <FinishedInterviews jobId={id} active={shown === tab} />
               )}
             </div>
           ))}

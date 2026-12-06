@@ -50,6 +50,8 @@ STATUS_GROUPS: dict[str, tuple[str, ...]] = {
         "cancelled",
         "abandoned",
     ),
+    # Interviews that took place: the ones with something to evaluate (C8-27).
+    "finished": ("completed", "evaluating", "evaluated"),
 }
 # Domain events for SP-18's webhooks (PRD §77), queued when an interview reaches a status.
 WEBHOOK_TOPICS = {

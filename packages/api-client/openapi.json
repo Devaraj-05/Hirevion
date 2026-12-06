@@ -1411,6 +1411,127 @@
         "title": "ApplicationResponse",
         "type": "object"
       },
+      "ApplicationRow": {
+        "description": "One run of one app the candidate had open (C8-27). No window titles and no path.",
+        "properties": {
+          "already_running": {
+            "description": "It was running when monitoring started.",
+            "title": "Already Running",
+            "type": "boolean"
+          },
+          "away_ms": {
+            "description": "How long those switches lasted in all.",
+            "title": "Away Ms",
+            "type": "integer"
+          },
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The blocked app's category.",
+            "title": "Category"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That category as the platform names it.",
+            "title": "Category Name"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long it was open, when both ends are known.",
+            "title": "Open Ms"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it opened or showed its first window; null when it was open at the start, or when only a switch to it was recorded.",
+            "title": "Opened At"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From a valid signature only.",
+            "title": "Publisher"
+          },
+          "still_open": {
+            "description": "It had a window and was still open at the end.",
+            "title": "Still Open",
+            "type": "boolean"
+          },
+          "switches": {
+            "description": "How many times the candidate switched to it.",
+            "title": "Switches",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "publisher",
+          "opened_at",
+          "already_running",
+          "closed_at",
+          "still_open",
+          "open_ms",
+          "blocked",
+          "category",
+          "switches",
+          "away_ms"
+        ],
+        "title": "ApplicationRow",
+        "type": "object"
+      },
       "ApplicationScreening": {
         "properties": {
           "application_id": {
@@ -1550,6 +1671,67 @@
           "hiring_manager_id"
         ],
         "title": "ApplicationState",
+        "type": "object"
+      },
+      "ApplicationsResponse": {
+        "properties": {
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicationRow"
+            },
+            "title": "Applications",
+            "type": "array"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "monitored_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitored From"
+          },
+          "monitored_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitored To"
+          },
+          "processes_at_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every process running at the start, the system's included.",
+            "title": "Processes At Start"
+          }
+        },
+        "required": [
+          "interview_id",
+          "monitored_from",
+          "monitored_to",
+          "processes_at_start",
+          "applications"
+        ],
+        "title": "ApplicationsResponse",
         "type": "object"
       },
       "ArtifactLink": {
@@ -8488,9 +8670,7 @@
           "events",
           "invitations",
           "invited_at",
-          "started_at",
           "completed_at",
-          "ended_at",
           "cancel_reason",
           "reschedule_count"
         ],
@@ -8526,6 +8706,18 @@
           "duration_minutes": {
             "title": "Duration Minutes",
             "type": "integer"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
           },
           "expires_at": {
             "format": "date-time",
@@ -8604,6 +8796,18 @@
             },
             "title": "Result Choices",
             "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "starts_at": {
             "format": "date-time",
@@ -25922,7 +26126,7 @@
         "operationId": "list_interviews",
         "parameters": [
           {
-            "description": "The /interviews tab: upcoming, live or completed.",
+            "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
             "in": "query",
             "name": "status_group",
             "required": false,
@@ -25932,7 +26136,8 @@
                   "enum": [
                     "upcoming",
                     "live",
-                    "completed"
+                    "completed",
+                    "finished"
                   ],
                   "type": "string"
                 },
@@ -25940,7 +26145,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The /interviews tab: upcoming, live or completed.",
+              "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
               "title": "Status Group"
             }
           },
@@ -34828,6 +35033,60 @@
           }
         },
         "summary": "Get Proctoring Report",
+        "tags": [
+          "proctoring"
+        ]
+      }
+    },
+    "/api/v1/proctoring/{interview_id}/applications": {
+      "get": {
+        "description": "The candidate's background apps (C8-27): one row per run of an app, with when it opened\nand closed, whether it was blocked, and how often the candidate switched to it. Viewing is\naudited, once per five minutes like the report.",
+        "operationId": "list_proctoring_applications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Proctoring Applications",
         "tags": [
           "proctoring"
         ]

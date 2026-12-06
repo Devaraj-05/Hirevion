@@ -17,6 +17,7 @@ from uuid import UUID
 
 from hirevion_core.engine.completion import CompletionEvaluator
 from hirevion_core.engine.state import InterviewState
+from hirevion_core.proctoring.catalogue import RECORDS
 from hirevion_core.reports.data import InterviewData
 
 # A wait longer than this before an answer is a long pause.
@@ -233,13 +234,13 @@ def skill_rows(
 
 
 def severity_counts(events: Sequence[Any], reviews: dict[Any, Any]) -> dict[str, int]:
-    """Events by severity: neither the process list (a record, not a detection) nor an event a
-    reviewer dismissed counts."""
+    """Events by severity: neither the records of the apps (the process list, the apps opened
+    and closed: not detections) nor an event a reviewer dismissed counts."""
     counts = {"INFO": 0, "WARNING": 0, "CRITICAL": 0}
     for event in events:
         review = reviews.get(event.id)
         dismissed = review is not None and review.outcome in ("false_positive", "not_relevant")
-        if event.event != "PROCESS_INVENTORY" and not dismissed:
+        if event.event not in RECORDS and not dismissed:
             counts[event.severity] = counts.get(event.severity, 0) + 1
     return counts
 

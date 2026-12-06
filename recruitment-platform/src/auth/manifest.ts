@@ -8,7 +8,7 @@ import type { Permission } from "./permissions";
  * it in step with the pages on disk.
  */
 
-export type Section = "jobs" | "interviews" | "account" | "admin" | "platform";
+export type Section = "jobs" | "interviews" | "evaluation" | "account" | "admin" | "platform";
 
 export type RouteTitleKey = keyof (typeof catalogue)["routes"];
 
@@ -55,12 +55,12 @@ export const ROUTES = [
     nav: true,
   }),
   route({
-    path: "/interviews/[id]/review",
+    path: "/evaluation",
     permission: "reports.interview.view",
-    section: "interviews",
-    titleKey: "interviewsReview",
+    section: "evaluation",
+    titleKey: "evaluation",
     owner: "SP-17",
-    detail: true,
+    nav: true,
   }),
   route({
     path: "/account",

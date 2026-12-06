@@ -37,6 +37,8 @@ EVENT_LABELS: dict[str, str] = {
     "EDITOR_PASTE": "Pasted into the code editor",
     "EDITOR_FOCUS_CHANGE": "Left the code editor",
     "PROCESS_INVENTORY": "Apps running when monitoring started",
+    "APPLICATION_OPENED": "App opened",
+    "APPLICATION_CLOSED": "App closed",
     "THIRD_EYE_DISCONNECTED": "Third-eye camera disconnected",
     "THIRD_EYE_RECONNECTED": "Third-eye camera reconnected",
     "TELEMETRY_GAP": "Monitoring data missing",
@@ -69,6 +71,8 @@ EVENT_SECTIONS: dict[str, tuple[str, ...]] = {
     "process_events": (
         "BLOCKED_PROCESS_DETECTED",
         "PROCESS_INVENTORY",
+        "APPLICATION_OPENED",
+        "APPLICATION_CLOSED",
         "REMOTE_SESSION_DETECTED",
         "VM_DETECTED",
         "VIRTUAL_DEVICE_DETECTED",

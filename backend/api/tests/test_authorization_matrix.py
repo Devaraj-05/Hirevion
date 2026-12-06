@@ -176,6 +176,7 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/proctoring/{interview_id}": (("reports.proctoring.view",), False),
     "GET /api/v1/proctoring/{interview_id}/live": (("reports.proctoring.view",), False),
     "GET /api/v1/proctoring/{interview_id}/evidence": (("reports.proctoring.view",), False),
+    "GET /api/v1/proctoring/{interview_id}/applications": (("reports.proctoring.view",), False),
     "POST /api/v1/proctoring/{interview_id}/events/{event_id}/review": (
         ("interviews.manage",),
         False,

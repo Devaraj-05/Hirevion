@@ -1,14 +1,11 @@
 import type { components } from "@hirevion/api-client";
 import { apiClient } from "@/data/api";
 
-/** The live monitoring of an interview (SP-14; PRD §65, §66): a snapshot to start from, then
- * the proctoring websocket; and the recruiter's review of an event. */
+/** An interview's proctoring evidence and the recruiter's review of an event (SP-14; PRD §66,
+ * §67), on the Evaluation page's Proctoring tab (C8-27). */
 
 type Schemas = components["schemas"];
-export type LiveSnapshot = Schemas["LiveSnapshot"];
 export type ProctorEvent = Schemas["ProctorEventItem"];
-export type ProctoringStatus = Schemas["ProctoringStatus"];
-export type Counts = Schemas["Counts"];
 export type ReviewOutcome = Schemas["ReviewBody"]["outcome"];
 export type EvidenceList = Schemas["EvidenceList"];
 export type EvidenceItem = Schemas["EvidenceItem"];
@@ -16,16 +13,6 @@ export type EvidenceItem = Schemas["EvidenceItem"];
 function required<T>(data: T | undefined): T {
   if (data === undefined) throw new Error("The API answered without a body");
   return data;
-}
-
-export async function getLiveSnapshot(id: string): Promise<LiveSnapshot> {
-  return required(
-    (
-      await apiClient().GET("/api/v1/proctoring/{interview_id}/live", {
-        params: { path: { interview_id: id } },
-      })
-    ).data,
-  );
 }
 
 export async function reviewEvent(
@@ -56,14 +43,6 @@ export async function getEvidence(id: string): Promise<EvidenceList> {
   );
 }
 
-/** The websocket of the live dashboard, replaying from the last event id seen. */
-export function proctoringSocketUrl(id: string, after?: string | null): string {
-  const origin = window.location.origin.replace(/^http/, "ws");
-  const query = after ? `?after=${encodeURIComponent(after)}` : "";
-  return `${origin}/api/v1/ws/proctoring/${encodeURIComponent(id)}${query}`;
-}
-
 export const proctoringKeys = {
-  live: (id: string) => ["interviews", "proctoring-live", id] as const,
   evidence: (id: string) => ["interviews", "proctoring-evidence", id] as const,
 };

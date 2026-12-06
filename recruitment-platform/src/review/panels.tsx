@@ -23,13 +23,7 @@ import { type ProctorEvent, type ReviewOutcome, reviewEvent } from "@/interviews
 import { getTranscript, sessionKeys } from "@/interviews/session-api";
 import { getCodingReport, reportKeys } from "@/reports/api";
 import { ReportView } from "@/reports/report-view";
-import {
-  addInterviewNote,
-  getCandidate360,
-  getProctoringEvents,
-  listInterviewNotes,
-  reviewKeys,
-} from "./api";
+import { addInterviewNote, getProctoringEvents, listInterviewNotes, reviewKeys } from "./api";
 import { groupByKind } from "./review-model";
 import { clock, eventOffset } from "./sync";
 
@@ -154,17 +148,19 @@ function EventReview({
 
 /** The proctoring events (PRD §71 "review proctoring events") on the interview's timeline: each
  * can be jumped to and, for a reviewer, confirmed or dismissed with a reason. A dismissed event
- * stays here, marked. */
+ * stays here, marked. Kinds in `hidden` are shown elsewhere (the apps list's records, C8-27). */
 export function EventsPanel({
   id,
   anchor,
   canReview,
   onJump,
+  hidden,
 }: {
   id: string;
   anchor: string | null;
   canReview: boolean;
   onJump: (ms: number) => void;
+  hidden?: ReadonlySet<string>;
 }) {
   const t = useTranslations("review.events");
   const names = useTranslations("interviews.proctoring");
@@ -178,7 +174,9 @@ export function EventsPanel({
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   if (events.isPending) return <Skeleton className="h-32 w-full" />;
-  const rows = events.data?.pages.flatMap((page) => page.events) ?? [];
+  const rows = (events.data?.pages.flatMap((page) => page.events) ?? []).filter(
+    (event) => !hidden?.has(event.event),
+  );
   const nameOf = (kind: string) =>
     names.has(`events.${kind}` as "events.FACE_ABSENT")
       ? names(`events.${kind}` as "events.FACE_ABSENT")
@@ -391,59 +389,6 @@ export function NotesPanel({ id, offset }: { id: string; offset: number }) {
           </ul>
         ) : (
           <p className="text-muted-foreground text-sm">{t("none")}</p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** The screening result (PRD §71 "review screening result"): what the resume screening found for
- * the application this interview belongs to. */
-export function ScreeningPanel({
-  candidateId,
-  applicationId,
-}: {
-  candidateId: string;
-  applicationId: string;
-}) {
-  const t = useTranslations("review.screening");
-  const overview = useQuery({
-    queryKey: reviewKeys.candidate360(candidateId),
-    queryFn: () => getCandidate360(candidateId),
-  });
-  const result = overview.data?.screening.find((item) => item.application_id === applicationId);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-2 text-sm">
-        {overview.isPending ? (
-          <Skeleton className="h-16 w-full" />
-        ) : result ? (
-          <>
-            <p className="font-medium">{t("score", { score: result.score })}</p>
-            {[
-              ["strengths", result.strengths],
-              ["concerns", result.concerns],
-              ["missing", result.missing],
-            ].map(([key, items]) =>
-              (items as string[]).length > 0 ? (
-                <div key={key as string}>
-                  <h3 className="font-medium text-xs uppercase tracking-wide text-muted-foreground">
-                    {t(key as "strengths")}
-                  </h3>
-                  <ul className="list-disc pl-5">
-                    {(items as string[]).map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null,
-            )}
-          </>
-        ) : (
-          <p className="text-muted-foreground">{t("none")}</p>
         )}
       </CardContent>
     </Card>

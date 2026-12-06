@@ -120,6 +120,9 @@ def test_skill_scores_match_without_case_and_evaluation_only_skills_stay() -> No
 def test_the_process_list_is_no_detection_and_dismissed_events_dont_count() -> None:
     events = [
         SimpleNamespace(id=1, event="PROCESS_INVENTORY", severity="INFO"),
+        # The apps opened and closed (C8-27) are records like the list, not detections.
+        SimpleNamespace(id=5, event="APPLICATION_OPENED", severity="INFO"),
+        SimpleNamespace(id=6, event="APPLICATION_CLOSED", severity="INFO"),
         SimpleNamespace(id=2, event="VM_DETECTED", severity="INFO"),
         SimpleNamespace(id=3, event="PHONE_DETECTED", severity="CRITICAL"),
         SimpleNamespace(id=4, event="PHONE_DETECTED", severity="CRITICAL"),

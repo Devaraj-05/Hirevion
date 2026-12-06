@@ -501,6 +501,13 @@ async def test_after_the_interview_the_list_has_the_latest_score_and_every_resul
     assert row["result_choices"] == ["selected", "rejected", "on_hold", "additional_review"]
     figures = (await client.get("/api/v1/dashboard")).json()
     assert (figures["selected"], figures["rejected"]) == (0, 0)
+    # The Evaluation page lists only interviews that ended (C8-27).
+    finished = await client.get("/api/v1/interviews", params={"status_group": "finished"})
+    assert [item["id"] for item in finished.json()["items"]] == [row["id"]]
+    # With when it took place, for the candidate picker and the job's Evaluation tab.
+    assert row["started_at"] is not None and row["ended_at"] is not None
+    upcoming = await client.get("/api/v1/interviews", params={"status_group": "upcoming"})
+    assert upcoming.json()["items"] == []
 
     decided = await client.post(
         f"/api/v1/applications/{scene.hiring.application_id}/hiring-status",

@@ -154,6 +154,27 @@ describe("JobPage", () => {
     );
   });
 
+  it("lists the job's finished interviews on its Evaluation tab, each opening its evaluation", async () => {
+    resetNavigation("/jobs/j-1", "tab=evaluation");
+    vi.mocked(api.getJob).mockResolvedValue(job());
+    vi.mocked(interviews.listInterviews).mockResolvedValue({ items: [], next_cursor: null });
+    renderAdmin(
+      <JobPage id="j-1" canEdit canViewCandidates canViewInterviews canReviewInterviews />,
+    );
+    const tabs = await screen.findByRole("navigation", { name: "Backend Engineer" });
+    expect(within(tabs).getByRole("link", { name: "Evaluation" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await screen.findByText("No finished interviews yet")).toBeInTheDocument();
+    expect(interviews.listInterviews).toHaveBeenCalledWith({
+      job_id: "j-1",
+      status_group: "finished",
+      cursor: null,
+      limit: 25,
+    });
+  });
+
   it("shows only the description to someone who can't see candidates", async () => {
     resetNavigation("/jobs/j-1", "tab=ranking");
     vi.mocked(api.getJob).mockResolvedValue(job());
