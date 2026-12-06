@@ -74,7 +74,9 @@ describe("proxy", () => {
   });
 
   it("answers 403 with the forbidden page when the session lacks the permission", async () => {
-    const response = await proxy(request("/admin/users", "app.hirevion.localhost", "recruiter"));
+    const response = await proxy(
+      request("/recruiters/u-asha", "app.hirevion.localhost", "recruiter"),
+    );
     expect(response.status).toBe(403);
     expect(response.headers.get("x-middleware-rewrite")).toBe(
       "http://localhost:3000/recruiter/forbidden",

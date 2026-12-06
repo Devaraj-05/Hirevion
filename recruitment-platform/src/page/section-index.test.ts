@@ -4,7 +4,8 @@ import inMessages from "../../messages/en-IN.json" with { type: "json" };
 import usMessages from "../../messages/en-US.json" with { type: "json" };
 import { indexed } from "./section-index";
 
-const INDEXED = ["admin", "platform"];
+// Only Platform has a section index; the admin's one page, Recruiters, is in the sidebar (C8-28).
+const INDEXED = ["platform"];
 
 describe("section indexes", () => {
   const pages = ROUTES.filter(

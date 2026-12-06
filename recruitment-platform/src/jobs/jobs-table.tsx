@@ -32,10 +32,13 @@ function readingDescription(job: JobSummary): boolean {
 export function JobsTable({
   canCreate,
   canSeeRecruiters = false,
+  recruiterId,
 }: {
   canCreate: boolean;
   /** The admin (`admin.users.manage`): every recruiter's jobs. */
   canSeeRecruiters?: boolean;
+  /** Only this recruiter's jobs, with no recruiter filter (one recruiter's page, C8-28). */
+  recruiterId?: string;
 }) {
   const t = useTranslations("jobs.table");
   const statuses = useTranslations("jobs.statuses");
@@ -48,7 +51,7 @@ export function JobsTable({
 
   const query = {
     status: (filters.status || undefined) as JobStatus | undefined,
-    recruiter_id: (canSeeRecruiters && filters.recruiter) || undefined,
+    recruiter_id: recruiterId ?? ((canSeeRecruiters && filters.recruiter) || undefined),
     q: filters.q || undefined,
   };
   const page = useCursorPage(
@@ -56,7 +59,7 @@ export function JobsTable({
     (cursor) => listJobs({ ...query, cursor, limit: pageSize }),
     (rows) => (rows.some(readingDescription) ? POLL_MS : false),
   );
-  const filtered = Boolean(query.status || query.recruiter_id || query.q);
+  const filtered = Boolean(query.status || (!recruiterId && query.recruiter_id) || query.q);
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
@@ -123,7 +126,7 @@ export function JobsTable({
             onChange={(event) => setSearch(event.target.value)}
           />
         </form>
-        {canSeeRecruiters ? (
+        {canSeeRecruiters && !recruiterId ? (
           <NativeSelect
             aria-label={t("recruiter")}
             className="w-52"

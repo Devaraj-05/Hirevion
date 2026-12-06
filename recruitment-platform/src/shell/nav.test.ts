@@ -16,7 +16,7 @@ describe("navRoutes", () => {
       "/jobs",
       "/interviews",
       "/evaluation",
-      "/admin/users",
+      "/recruiters",
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { createApiClient } from "@hirevion/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { inviteUser, listUsers } from "./api";
+import { inviteUser, listOrganizations } from "./api";
 
 const requests: Request[] = [];
 
@@ -40,7 +40,7 @@ describe("admin API calls", () => {
   });
 
   it("leave empty filters out of the query", async () => {
-    await listUsers({ q: "", status: "active", cursor: null, limit: 25 });
+    await listOrganizations({ q: "", status: "active", cursor: null, limit: 25 });
     expect(new URL(requests[0]?.url ?? "").search).toBe("?status=active&limit=25");
   });
 });

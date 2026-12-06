@@ -20,14 +20,17 @@ const STAGES = [
 
 /**
  * The job's pipeline: five counts on a hairline track that fills with the accent up to the
- * furthest stage the job has reached. It heads the job's page and, `compact`, each Jobs row.
+ * furthest stage the job has reached. It heads the job's page and, `compact`, each Jobs row;
+ * a recruiter's page (C8-28) sums their jobs and names the group with `label`.
  */
 export function PipelineStrip({
   counts,
   compact = false,
+  label,
 }: {
   counts: PipelineCounts;
   compact?: boolean;
+  label?: string;
 }) {
   const t = useTranslations("ui.pipeline");
   const format = useFormatter();
@@ -35,7 +38,7 @@ export function PipelineStrip({
   return (
     // A named group (the legend) around the counts, so a screen reader says what they are.
     <fieldset className="min-w-0">
-      <legend className="sr-only">{t("label")}</legend>
+      <legend className="sr-only">{label ?? t("label")}</legend>
       <dl className={cn("grid grid-cols-5", compact ? "w-[18.5rem] gap-1.5" : "gap-0")}>
         {STAGES.map(([key, label], index) => {
           const reached = index <= furthest;

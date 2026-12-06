@@ -70,12 +70,20 @@ export const ROUTES = [
     owner: "SP-02a",
   }),
   route({
-    path: "/admin/users",
+    path: "/recruiters",
     permission: "admin.users.manage",
     section: "admin",
-    titleKey: "adminUsers",
+    titleKey: "recruiters",
     owner: "SP-02",
     nav: true,
+  }),
+  route({
+    path: "/recruiters/[id]",
+    permission: "admin.users.manage",
+    section: "admin",
+    titleKey: "recruitersDetail",
+    owner: "SP-02",
+    detail: true,
   }),
   route({
     path: "/platform",

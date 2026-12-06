@@ -7,7 +7,6 @@ import {
   MonitorDown,
   ScrollText,
   Sparkles,
-  Users,
 } from "lucide-react";
 import type messages from "../../messages/en-IN.json";
 
@@ -19,7 +18,6 @@ export type IndexedKey = keyof typeof messages.routeHints;
  * one-line description is `routeHints.<titleKey>` in the messages (C8-13).
  */
 export const INDEX_ICONS: Record<IndexedKey, LucideIcon> = {
-  adminUsers: Users,
   platformOrganizations: Building2,
   platformAi: Sparkles,
   platformSecurity: Lock,

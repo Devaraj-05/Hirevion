@@ -193,7 +193,8 @@
     "jobsDetail": "Job",
     "interviews": "Interviews",
     "evaluation": "Evaluation",
-    "adminUsers": "Users",
+    "recruiters": "Recruiters",
+    "recruitersDetail": "Recruiter",
     "platform": "Platform",
     "platformOrganizations": "Organisations",
     "platformAi": "Platform AI settings",
@@ -825,56 +826,10 @@
       "accommodation-not-offered": "That accommodation isn't offered."
     },
     "users": {
-      "caption": "Users",
-      "invite": "Invite user",
-      "search": "Search by name or email",
       "name": "Name",
-      "roles": "Roles",
-      "teams": "Teams",
-      "status": "Status",
-      "access": "Access",
-      "anyStatus": "Any status",
-      "anyRole": "Any role",
-      "anyTeam": "Any team",
-      "statuses": {
-        "invited": "Invited",
-        "active": "Active",
-        "disabled": "Disabled"
-      },
-      "scopes": {
-        "organization": "Whole organisation",
-        "teams": "Their teams' work",
-        "own": "Only their own work"
-      },
-      "scopeHint": "Someone limited to their teams sees only the work of the teams they're in, and their own. Someone limited to their own work sees only the jobs they own or manage.",
-      "noTeams": "No teams yet.",
-      "emptyTitle": "No users match",
-      "emptyHint": "Change the filters, or invite someone.",
-      "open": "Open {name}",
-      "inviteTitle": "Invite a user",
-      "inviteDescription": "They'll get an email with a link to set their password. The link works once, for 72 hours.",
       "email": "Email",
-      "language": "Email language",
-      "send": "Send invitation",
-      "sent": "Invitation sent to {email}.",
-      "emailRequired": "Enter an email address.",
       "nameRequired": "Enter their name.",
-      "rolesRequired": "Choose at least one role.",
-      "details": "Details",
-      "saveDetails": "Save details",
-      "saveRoles": "Save roles",
-      "disable": "Disable user",
-      "enable": "Enable user",
-      "resend": "Resend invitation",
-      "cancelInvitation": "Cancel invitation",
-      "resent": "A new invitation is on its way to {email}.",
-      "cancelled": "The invitation to {email} is cancelled.",
-      "disabled": "{name} can no longer sign in.",
-      "enabled": "{name} can sign in again.",
-      "saved": "Saved.",
-      "invitedNote": "Invited: hasn't set a password yet.",
-      "disabledNote": "Disabled: can't sign in.",
-      "loading": "Loading…"
+      "emailRequired": "Enter an email address."
     },
     "roles": {
       "newRole": "New role",
@@ -2453,7 +2408,6 @@
     "withheld": "Some figures are left out: your role doesn't include candidates or proctoring."
   },
   "routeHints": {
-    "adminUsers": "Invite people, change their roles, suspend access",
     "platformOrganizations": "Every organisation: create, suspend, set quotas",
     "platformAi": "The AI routes and models the platform runs",
     "platformSecurity": "What the deployment enforces for everyone",
@@ -2482,6 +2436,86 @@
       "perPage": "Rows per page",
       "previous": "Previous",
       "next": "Next"
+    }
+  },
+  "recruiters": {
+    "search": "Search recruiters",
+    "anyStatus": "Any status",
+    "never": "Never",
+    "statuses": {
+      "active": "Active",
+      "invited": "Invited",
+      "disabled": "Deactivated"
+    },
+    "figures": {
+      "label": "All recruiters",
+      "recruiters": "Recruiters",
+      "openJobs": "Open jobs",
+      "resumes": "Resumes",
+      "held": "Interviews held",
+      "selected": "Selected"
+    },
+    "table": {
+      "caption": "Recruiters",
+      "recruiter": "Recruiter",
+      "status": "Status",
+      "jobs": "Jobs",
+      "openOf": "{open} open of {total}",
+      "resumes": "Resumes",
+      "ranked": "Ranked",
+      "interviews": "Interviews",
+      "heldOf": "{held} held of {total}",
+      "results": "Selected · rejected",
+      "resultsCell": "{selected} · {rejected}",
+      "lastActive": "Last active",
+      "actions": "Actions",
+      "actionsFor": "Actions for {name}"
+    },
+    "emptyTitle": "No recruiters yet",
+    "emptyHint": "Invite a recruiter: they upload jobs and resumes, rank them and schedule interviews, and see only their own jobs.",
+    "noMatchTitle": "No recruiters match",
+    "noMatchHint": "Try another name or status.",
+    "actions": {
+      "resend": "Resend invitation",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "done": {
+        "resend": "A new invitation was sent to {email}.",
+        "deactivate": "{name} is deactivated.",
+        "reactivate": "{name} can sign in again."
+      },
+      "confirm": {
+        "title": "Deactivate {name}?",
+        "body": "They are signed out everywhere and can't sign in until you reactivate them. Their jobs, resumes and interviews stay with the organisation.",
+        "cancel": "Cancel",
+        "close": "Close"
+      }
+    },
+    "invite": {
+      "action": "Invite recruiter",
+      "title": "Invite a recruiter",
+      "description": "We email them a link to set their password. It works for a limited time.",
+      "name": "Name",
+      "email": "Work email",
+      "nameRequired": "Enter their name.",
+      "emailRequired": "Enter their work email.",
+      "scope": "As a recruiter, they see only their own jobs and what's in them. You, as the organisation's admin, see everyone's.",
+      "rolesFailed": "The roles couldn't be loaded, so the invitation can't be sent. Try again in a moment.",
+      "send": "Send invitation",
+      "cancel": "Cancel",
+      "close": "Close",
+      "sent": "Invitation sent to {email}."
+    },
+    "page": {
+      "back": "All recruiters",
+      "lastActive": "Last active:",
+      "pipeline": "Where their jobs stand",
+      "jobs": "Jobs",
+      "jobsCount": "{open} open of {total} jobs",
+      "notFound": "This recruiter doesn't exist",
+      "notFoundHint": "They may have been removed, or they aren't a recruiter of this organisation.",
+      "loadFailed": "The recruiter couldn't be loaded",
+      "retry": "Try again"
     }
   }
 }

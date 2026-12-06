@@ -34,6 +34,7 @@ from hirevion_api import (
 from hirevion_api.access.errors import install_access_handlers
 from hirevion_api.access.organization import router as organization_router
 from hirevion_api.access.platform import router as platform_router
+from hirevion_api.access.recruiters import router as recruiters_router
 from hirevion_api.access.roles import router as roles_router
 from hirevion_api.access.structure import router as structure_router
 from hirevion_api.access.users import router as users_router
@@ -223,6 +224,7 @@ def create_app(
     app.include_router(organization_router)
     app.include_router(structure_router)
     app.include_router(users_router)
+    app.include_router(recruiters_router)
     app.include_router(roles_router)
     app.include_router(platform_router)
     app.include_router(jobs_router)

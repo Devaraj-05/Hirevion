@@ -15729,6 +15729,201 @@
         "title": "RecruiterActivity",
         "type": "object"
       },
+      "RecruiterResponse": {
+        "description": "A recruiter and the work on the jobs they own (C8-28).",
+        "properties": {
+          "completed": {
+            "description": "Interviews held.",
+            "title": "Completed",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interviews": {
+            "description": "Interviews not cancelled.",
+            "title": "Interviews",
+            "type": "integer"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "last_active_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they last used the web app; null if they never signed in.",
+            "title": "Last Active At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_jobs": {
+            "title": "Open Jobs",
+            "type": "integer"
+          },
+          "ranked": {
+            "description": "Applications ranked.",
+            "title": "Ranked",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "resumes": {
+            "title": "Resumes",
+            "type": "integer"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "invited",
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "status",
+          "last_active_at",
+          "jobs",
+          "open_jobs",
+          "resumes",
+          "ranked",
+          "interviews",
+          "completed",
+          "selected",
+          "rejected"
+        ],
+        "title": "RecruiterResponse",
+        "type": "object"
+      },
+      "RecruiterTotalsResponse": {
+        "description": "The organisation's recruiters by status, with all their figures added up.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "disabled": {
+            "title": "Disabled",
+            "type": "integer"
+          },
+          "interviews": {
+            "title": "Interviews",
+            "type": "integer"
+          },
+          "invited": {
+            "title": "Invited",
+            "type": "integer"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "open_jobs": {
+            "title": "Open Jobs",
+            "type": "integer"
+          },
+          "ranked": {
+            "title": "Ranked",
+            "type": "integer"
+          },
+          "recruiters": {
+            "title": "Recruiters",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "resumes": {
+            "title": "Resumes",
+            "type": "integer"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recruiters",
+          "active",
+          "invited",
+          "disabled",
+          "jobs",
+          "open_jobs",
+          "resumes",
+          "ranked",
+          "interviews",
+          "completed",
+          "selected",
+          "rejected"
+        ],
+        "title": "RecruiterTotalsResponse",
+        "type": "object"
+      },
+      "RecruitersPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecruiterResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to get the next page; null on the last page.",
+            "title": "Next Cursor"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RecruiterTotalsResponse",
+            "description": "Every recruiter of the organisation, whatever the filters."
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "totals"
+        ],
+        "title": "RecruitersPage",
+        "type": "object"
+      },
       "RedeemBody": {
         "properties": {
           "device": {
@@ -36559,6 +36754,177 @@
         "summary": "Acknowledge Segment",
         "tags": [
           "recordings"
+        ]
+      }
+    },
+    "/api/v1/recruiters": {
+      "get": {
+        "description": "The organisation's recruiters by name, each with their figures, and everyone's totals.",
+        "operationId": "list_recruiters",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "invited",
+                    "active",
+                    "disabled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Part of a name or email.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or email.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "How many items to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` from the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` from the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitersPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Recruiters",
+        "tags": [
+          "recruiters"
+        ]
+      }
+    },
+    "/api/v1/recruiters/{user_id}": {
+      "get": {
+        "description": "One recruiter with their figures; 404 for anyone who isn't one.",
+        "operationId": "get_recruiter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Recruiter",
+        "tags": [
+          "recruiters"
         ]
       }
     },

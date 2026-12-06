@@ -18,15 +18,16 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
   });
 
   it("lets organisation admins administer their organisation", () => {
-    expect(opens("org_admin", "/admin/users")).toBe(true);
-    expect(opens("recruiter", "/admin/users")).toBe(false);
+    expect(opens("org_admin", "/recruiters")).toBe(true);
+    expect(opens("org_admin", "/recruiters/0192-user")).toBe(true);
+    expect(opens("recruiter", "/recruiters")).toBe(false);
   });
 
   it("gives recruiters the hiring work but not administration", () => {
     for (const path of ["/jobs", "/jobs/0192-job", "/interviews", "/evaluation"]) {
       expect(opens("recruiter", path)).toBe(true);
     }
-    expect(opens("recruiter", "/admin/users")).toBe(false);
+    expect(opens("recruiter", "/recruiters")).toBe(false);
   });
 
   it("lets hiring managers view, not create", () => {
@@ -41,7 +42,7 @@ describe("the provisional role matrix (PRD §6; SP-02 makes it authoritative)", 
   it("gives interviewers their interviews and interview reports only", () => {
     expect(opens("interviewer", "/interviews")).toBe(true);
     expect(opens("interviewer", "/evaluation")).toBe(true);
-    for (const path of ["/jobs", "/admin/users"]) {
+    for (const path of ["/jobs", "/recruiters"]) {
       expect(opens("interviewer", path)).toBe(false);
     }
   });

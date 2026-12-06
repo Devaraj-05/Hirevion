@@ -64,6 +64,8 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/users/{user_id}/disable": (("admin.users.manage",), True),
     "POST /api/v1/users/{user_id}/enable": (("admin.users.manage",), True),
     "POST /api/v1/users/{user_id}/invitation": (("admin.users.manage",), True),
+    "GET /api/v1/recruiters": (("admin.users.manage",), False),
+    "GET /api/v1/recruiters/{user_id}": (("admin.users.manage",), False),
     "DELETE /api/v1/users/{user_id}": (("admin.users.manage",), True),
     "GET /api/v1/roles": (("admin.roles.manage", "admin.users.manage"), False),
     "POST /api/v1/roles": (("admin.roles.manage",), True),

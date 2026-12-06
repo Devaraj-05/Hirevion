@@ -15,11 +15,12 @@ const NO_ROWS: never[] = [];
  * Pages through a cursor-paginated list. The API only goes forward, so the cursors already
  * visited are kept as a stack for going back, and its depth is the page index. A new query
  * (other filters, sort or page size) starts over. `poll` says, from the page's rows, how often
- * to read it again (e.g. while some row is still being processed), or false.
+ * to read it again (e.g. while some row is still being processed), or false. `page` is the
+ * whole response shown, for a list that sends more than its rows (the Recruiters' totals).
  */
-export function useCursorPage<T>(
+export function useCursorPage<T, Extra extends object = object>(
   queryKey: readonly unknown[],
-  fetchPage: (cursor: string | null) => Promise<CursorPage<T>>,
+  fetchPage: (cursor: string | null) => Promise<CursorPage<T> & Extra>,
   poll?: (rows: readonly T[]) => number | false,
 ) {
   const key = JSON.stringify(queryKey);
@@ -40,6 +41,7 @@ export function useCursorPage<T>(
 
   return {
     rows: (query.data?.items ?? NO_ROWS) as readonly T[],
+    page: query.data,
     isLoading: query.isPending,
     isFetching: query.isFetching,
     error: query.error,

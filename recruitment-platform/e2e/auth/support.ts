@@ -143,7 +143,7 @@ export async function createJob(
 export async function acceptInvitation(
   browser: Browser,
   email: string,
-  landsOn = "Dashboard",
+  landsOn = "Jobs",
 ): Promise<{ page: Page; context: BrowserContext; password: string }> {
   const context = await browser.newContext();
   const page = await context.newPage();

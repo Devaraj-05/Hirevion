@@ -6,7 +6,6 @@ import { CatalogPanel } from "@/platform/app-catalog/catalog-panel";
 import { ReleasesPanel } from "@/platform/desktop-releases/releases-panel";
 import { HealthPanel, SecurityPanel } from "@/platform/health/health-panel";
 import { OrganizationsPanel } from "@/platform/organizations/organizations-panel";
-import { UsersTable } from "./users/users-table";
 
 /** The administration and platform pages' bodies (SP-02b). Development sessions have no
  * account behind them, so they see a notice instead. */
@@ -34,10 +33,6 @@ export async function PlatformAiBody({ session }: PageBodyProps) {
 /** The platform's app catalogue (D5-2 SP-22). */
 export async function AppCatalogBody({ session }: PageBodyProps) {
   return session.source === "dev" ? <AdminDevNotice /> : <CatalogPanel />;
-}
-
-export async function UsersBody({ session }: PageBodyProps) {
-  return session.source === "dev" ? <AdminDevNotice /> : <UsersTable />;
 }
 
 export async function PlatformOrganizationsBody({ session }: PageBodyProps) {

@@ -4066,6 +4066,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recruiters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recruiters
+         * @description The organisation's recruiters by name, each with their figures, and everyone's totals.
+         */
+        get: operations["list_recruiters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiters/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recruiter
+         * @description One recruiter with their figures; 404 for anyone who isn't one.
+         */
+        get: operations["get_recruiter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/report-exports": {
         parameters: {
             query?: never;
@@ -10140,6 +10180,98 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /**
+         * RecruiterResponse
+         * @description A recruiter and the work on the jobs they own (C8-28).
+         */
+        RecruiterResponse: {
+            /**
+             * Completed
+             * @description Interviews held.
+             */
+            completed: number;
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interviews
+             * @description Interviews not cancelled.
+             */
+            interviews: number;
+            /** Jobs */
+            jobs: number;
+            /**
+             * Last Active At
+             * @description When they last used the web app; null if they never signed in.
+             */
+            last_active_at: string | null;
+            /** Name */
+            name: string;
+            /** Open Jobs */
+            open_jobs: number;
+            /**
+             * Ranked
+             * @description Applications ranked.
+             */
+            ranked: number;
+            /** Rejected */
+            rejected: number;
+            /** Resumes */
+            resumes: number;
+            /** Selected */
+            selected: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "invited" | "active" | "disabled";
+        };
+        /**
+         * RecruiterTotalsResponse
+         * @description The organisation's recruiters by status, with all their figures added up.
+         */
+        RecruiterTotalsResponse: {
+            /** Active */
+            active: number;
+            /** Completed */
+            completed: number;
+            /** Disabled */
+            disabled: number;
+            /** Interviews */
+            interviews: number;
+            /** Invited */
+            invited: number;
+            /** Jobs */
+            jobs: number;
+            /** Open Jobs */
+            open_jobs: number;
+            /** Ranked */
+            ranked: number;
+            /** Recruiters */
+            recruiters: number;
+            /** Rejected */
+            rejected: number;
+            /** Resumes */
+            resumes: number;
+            /** Selected */
+            selected: number;
+        };
+        /** RecruitersPage */
+        RecruitersPage: {
+            /** Items */
+            items: components["schemas"]["RecruiterResponse"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` to get the next page; null on the last page.
+             */
+            next_cursor: string | null;
+            /** @description Every recruiter of the organisation, whatever the filters. */
+            totals: components["schemas"]["RecruiterTotalsResponse"];
         };
         /** RedeemBody */
         RedeemBody: {
@@ -22022,6 +22154,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AckResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_recruiters: {
+        parameters: {
+            query?: {
+                status?: ("invited" | "active" | "disabled") | null;
+                /** @description Part of a name or email. */
+                q?: string | null;
+                /** @description How many items to return. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruitersPage"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_recruiter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

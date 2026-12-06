@@ -279,3 +279,40 @@ class OrganizationAdminInvite(BaseModel):
 
     name: Name
     email: Email
+
+
+class RecruiterResponse(BaseModel):
+    """A recruiter and the work on the jobs they own (C8-28)."""
+
+    id: UUID
+    name: str
+    email: str
+    status: Literal["invited", "active", "disabled"]
+    last_active_at: datetime | None = Field(
+        description="When they last used the web app; null if they never signed in."
+    )
+    jobs: int
+    open_jobs: int
+    resumes: int
+    ranked: int = Field(description="Applications ranked.")
+    interviews: int = Field(description="Interviews not cancelled.")
+    completed: int = Field(description="Interviews held.")
+    selected: int
+    rejected: int
+
+
+class RecruiterTotalsResponse(BaseModel):
+    """The organisation's recruiters by status, with all their figures added up."""
+
+    recruiters: int
+    active: int
+    invited: int
+    disabled: int
+    jobs: int
+    open_jobs: int
+    resumes: int
+    ranked: int
+    interviews: int
+    completed: int
+    selected: int
+    rejected: int
