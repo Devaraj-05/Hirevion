@@ -285,6 +285,7 @@ describe("EvaluationOverview: proctoring", () => {
             category_name: null,
             switches: 0,
             away_ms: 0,
+            background: false,
           },
           {
             name: "chatgpt.exe",
@@ -299,6 +300,38 @@ describe("EvaluationOverview: proctoring", () => {
             category_name: "AI assistants and overlays",
             switches: 2,
             away_ms: 13_000,
+            background: false,
+          },
+          // Apps without a window (C8-29).
+          {
+            name: "Docker Desktop.exe",
+            publisher: "Docker Inc",
+            opened_at: null,
+            already_running: true,
+            closed_at: null,
+            still_open: true,
+            open_ms: 1_920_000,
+            blocked: false,
+            category: null,
+            category_name: null,
+            switches: 0,
+            away_ms: 0,
+            background: true,
+          },
+          {
+            name: "OneDrive.exe",
+            publisher: null,
+            opened_at: at(120),
+            already_running: false,
+            closed_at: at(420),
+            still_open: false,
+            open_ms: 300_000,
+            blocked: false,
+            category: null,
+            category_name: null,
+            switches: 0,
+            away_ms: 0,
+            background: true,
           },
         ],
       });
@@ -362,8 +395,10 @@ describe("EvaluationOverview: proctoring", () => {
   it("lists the apps the candidate had open: when each opened and closed, and which were blocked", async () => {
     resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
     show();
-    const table = await screen.findByRole("table", { name: "Background applications" });
-    const [excel, chatgpt] = within(table).getAllByRole("row").slice(1);
+    const table = await screen.findByRole("table", { name: "Apps with a window" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    const [excel, chatgpt] = rows;
     expect(excel).toHaveTextContent("excel.exe");
     expect(excel).toHaveTextContent("Microsoft Corporation");
     expect(excel).toHaveTextContent("Already running");
@@ -380,6 +415,24 @@ describe("EvaluationOverview: proctoring", () => {
     expect(await screen.findByText("Looking away")).toBeVisible();
     expect(screen.queryByText("App opened")).toBeNull();
     expect(screen.queryByText("APPLICATION_OPENED")).toBeNull();
+  });
+
+  it("lists the apps that ran without a window apart: when each started and stopped (C8-29)", async () => {
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
+    show();
+    const table = await screen.findByRole("table", { name: "Background apps" });
+    const [docker, onedrive] = within(table).getAllByRole("row").slice(1);
+    expect(docker).toHaveTextContent("Docker Desktop.exe");
+    expect(docker).toHaveTextContent("Docker Inc");
+    expect(docker).toHaveTextContent("Already running");
+    expect(docker).toHaveTextContent("Still running");
+    expect(docker).toHaveTextContent("32 min");
+    expect(onedrive).toHaveTextContent("2:00");
+    expect(onedrive).toHaveTextContent("7:00");
+    expect(onedrive).toHaveTextContent("5 min");
+    expect(
+      within(table).getByRole("button", { name: "Play from 2:00: OneDrive.exe started" }),
+    ).toBeVisible();
   });
 
   it("shows each look-away as one row: the screen, the main camera and the side camera", async () => {

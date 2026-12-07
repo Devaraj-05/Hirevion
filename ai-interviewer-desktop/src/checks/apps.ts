@@ -1,4 +1,4 @@
-import type { AppsToClose } from "../native/commands";
+import type { AppsToClose, OpenApps } from "../native/commands";
 
 /**
  * What the apps check before Start asks of the candidate. Owner, 2026-11-21: "ask the candidate
@@ -18,8 +18,9 @@ export function appsVerdict(apps: AppsToClose | "failed" | null): AppsVerdict {
   return found > 0 ? "close" : "clear";
 }
 
-/** The test build's way past apps that hold Start back (debug-only `HV_DESKTOP_ALLOW_OPEN_APPS`;
- * a release build never offers it, and its start command refuses anyway). */
-export function continueAnyway(verdict: AppsVerdict, allowOpenApps: boolean): boolean {
-  return verdict === "close" && allowOpenApps;
+/** A test server's way past apps that hold Start back: the briefing's `open_apps` is
+ * `"allow"` (C8-29, ADR-0088). A production server always says `"close"`, and the native start
+ * command follows the same briefing. */
+export function continueAnyway(verdict: AppsVerdict, openApps: OpenApps): boolean {
+  return verdict === "close" && openApps === "allow";
 }

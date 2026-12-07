@@ -219,6 +219,9 @@ function Applications({
     },
   ];
 
+  const all = apps.data?.applications ?? [];
+  const rowId = (row: ApplicationRow) =>
+    `${row.name}:${row.opened_at ?? ""}:${row.closed_at ?? ""}`;
   return (
     <section aria-labelledby={heading}>
       <SectionHeading id={heading} title={t("title")}>
@@ -232,15 +235,119 @@ function Applications({
       {apps.isError ? (
         <p className="surface-card px-5 py-4 text-muted-foreground text-sm">{t("loadFailed")}</p>
       ) : (
-        <GroupedTable
-          caption={t("title")}
-          columns={columns}
-          rows={apps.data?.applications ?? []}
-          getRowId={(row) => `${row.name}:${row.opened_at ?? ""}:${row.closed_at ?? ""}`}
-          loading={apps.isPending}
-          empty={<p className="text-center text-muted-foreground text-sm">{t("empty")}</p>}
-        />
+        <div className="grid gap-6">
+          <GroupedTable
+            caption={t("windowed")}
+            columns={columns}
+            rows={all.filter((row) => !row.background)}
+            getRowId={rowId}
+            loading={apps.isPending}
+            empty={<p className="text-center text-muted-foreground text-sm">{t("empty")}</p>}
+          />
+          <BackgroundApps
+            rows={all.filter((row) => row.background)}
+            loading={apps.isPending}
+            anchor={anchor}
+            onJump={onJump}
+            getRowId={rowId}
+          />
+        </div>
       )}
+    </section>
+  );
+}
+
+/** The apps that ran without a window (C8-29, owner 2026-12-07: "record every background apps
+ * that are running during the interview"): when each started and stopped, and for how long.
+ * Windows' own processes are left out by the server. */
+function BackgroundApps({
+  rows,
+  loading,
+  anchor,
+  onJump,
+  getRowId,
+}: {
+  rows: ApplicationRow[];
+  loading: boolean;
+  anchor: string | null;
+  onJump: (ms: number) => void;
+  getRowId: (row: ApplicationRow) => string;
+}) {
+  const t = useTranslations("evaluation.apps.background");
+  const duration = useDuration();
+  const heading = useId();
+  const columns: GroupedColumn<ApplicationRow>[] = [
+    {
+      id: "app",
+      header: t("app"),
+      cell: (row) => (
+        <div className="grid min-w-44 gap-1">
+          <span className="break-all font-medium">{row.name}</span>
+          {row.publisher ? (
+            <span className="text-muted-foreground text-xs">{row.publisher}</span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "started",
+      header: t("started"),
+      className: "whitespace-nowrap",
+      cell: (row) =>
+        row.opened_at ? (
+          <Moment
+            at={row.opened_at}
+            anchor={anchor}
+            onJump={onJump}
+            label={(time) => t("jumpStarted", { time, name: row.name })}
+          />
+        ) : row.already_running ? (
+          <span className="text-muted-foreground">{t("alreadyRunning")}</span>
+        ) : (
+          DASH
+        ),
+    },
+    {
+      id: "stopped",
+      header: t("stopped"),
+      className: "whitespace-nowrap",
+      cell: (row) =>
+        row.closed_at ? (
+          <Moment
+            at={row.closed_at}
+            anchor={anchor}
+            onJump={onJump}
+            label={(time) => t("jumpStopped", { time, name: row.name })}
+          />
+        ) : row.still_open ? (
+          <Badge tone="info">{t("stillRunning")}</Badge>
+        ) : (
+          DASH
+        ),
+    },
+    {
+      id: "ran",
+      header: t("ranFor"),
+      className: "whitespace-nowrap tabular-nums",
+      cell: (row) => (row.open_ms === null ? DASH : duration(row.open_ms)),
+    },
+  ];
+  return (
+    <section aria-labelledby={heading} className="grid gap-3">
+      <div className="grid gap-1">
+        <h4 id={heading} className="font-semibold text-[0.9375rem] tracking-tight">
+          {t("title")}
+        </h4>
+        <p className="max-w-3xl text-muted-foreground text-sm">{t("lead")}</p>
+      </div>
+      <GroupedTable
+        caption={t("title")}
+        columns={columns}
+        rows={rows}
+        getRowId={getRowId}
+        loading={loading}
+        empty={<p className="text-center text-muted-foreground text-sm">{t("empty")}</p>}
+      />
     </section>
   );
 }

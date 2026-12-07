@@ -301,6 +301,11 @@ class ApplicationRow(BaseModel):
     category_name: str | None = Field(None, description="That category as the platform names it.")
     switches: int = Field(description="How many times the candidate switched to it.")
     away_ms: int = Field(description="How long those switches lasted in all.")
+    background: bool = Field(
+        False,
+        description="It ran without a window, outside the Windows directory (C8-29); still_open "
+        "then means it was still running at the end.",
+    )
 
 
 class ApplicationsResponse(BaseModel):

@@ -46,6 +46,11 @@ class BriefingResponse(BaseModel):
     # The blocked and allowed app rules (proctoring.md's `app_rules`), or null when the
     # interview doesn't check running apps.
     app_rules: dict[str, Any] | None = None
+    open_apps: Literal["close", "allow"] = Field(
+        "close",
+        description="Whether Start waits until the running apps are closed (`close`), or may go "
+        "on with them open (`allow`, a test server; never in production). C8-29, ADR-0088.",
+    )
 
 
 class CheckItem(BaseModel):

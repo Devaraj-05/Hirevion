@@ -98,6 +98,29 @@ async def desktop_for(client: AsyncClient, seed: Seeded) -> DesktopClient:
     return desktop
 
 
+async def test_the_server_tells_the_desktop_whether_apps_may_stay_open(
+    client: AsyncClient,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C8-29 (owner, 2026-12-07): a test server lets the interview start with Docker and VS Code
+    open; a production server never does."""
+    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
+    desktop = await desktop_for(client, seed)
+    interview = str(seed.interview_id)
+    monkeypatch.delenv("HV_INTERVIEW_OPEN_APPS", raising=False)
+    monkeypatch.setenv("HV_ENVIRONMENT", "development")
+    assert (await desktop.briefing(interview))["open_apps"] == "allow"
+    monkeypatch.setenv("HV_INTERVIEW_OPEN_APPS", "close")
+    assert (await desktop.briefing(interview))["open_apps"] == "close"
+    monkeypatch.setenv("HV_INTERVIEW_OPEN_APPS", "allow")
+    monkeypatch.setenv("HV_ENVIRONMENT", "production")
+    assert (await desktop.briefing(interview))["open_apps"] == "close"
+
+
 async def test_the_contract_before_and_at_the_start_of_a_voice_interview(
     client: AsyncClient,
     app_db: Database,

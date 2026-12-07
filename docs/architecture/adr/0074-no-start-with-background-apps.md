@@ -34,7 +34,7 @@ Nothing outside the page enforced it.
 4. **A failed look:**
    - The check looks once more by itself. If it fails again, the candidate is asked to close apps themselves and may go on.
    - At Start, two failed looks let the interview start, since a failed look isn't an open app; the inventory and the monitor still report.
-5. **The test build's switch:**
+5. **The test build's switch** (replaced by ADR-0088, C8-29: the server's `open_apps` decides, and production is always strict):
    - In a debug build only, `HV_DESKTOP_ALLOW_OPEN_APPS=1` shows "Continue anyway (test build)" and lets Start through (`allow_open_apps`, false in release whatever the variable says, tested).
    - It exists so the owner can keep testing with VS Code and Docker open; the owner tests the rule itself at the end of the build.
 6. **The e2e stub** models a candidate closing apps:

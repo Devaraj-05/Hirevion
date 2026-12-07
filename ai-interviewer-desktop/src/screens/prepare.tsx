@@ -154,6 +154,7 @@ export function PrepareScreen({
                   interviewId={interviewId}
                   thirdEye={phoneMode}
                   appRules={briefing.app_rules ?? null}
+                  openApps={briefing.open_apps ?? "close"}
                   onPassed={(id, payload, waitingForPhone) => {
                     setCheckId(id);
                     setRecheck(waitingForPhone ? payload : null);

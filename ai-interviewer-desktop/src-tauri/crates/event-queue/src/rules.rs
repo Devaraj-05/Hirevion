@@ -67,6 +67,29 @@ struct Period {
 /// Apps listed per absence, at most.
 const APPS_LISTED: usize = 20;
 
+/// A background app is reported once it has run this long, so a process that lives a moment, or
+/// one that shows its window a moment after it starts, isn't one (C8-29).
+pub const BACKGROUND_SETTLE_MS: i64 = 5_000;
+/// A background app is closed this long after its last process exits; one of its processes
+/// returning within it (an updater, a helper restarting) keeps it running.
+pub const BACKGROUND_GRACE_MS: i64 = 60_000;
+/// Background apps followed, at most.
+pub const BACKGROUND_MAX: usize = 300;
+
+/// An app running without a window, followed by its name (C8-29, ADR-0088).
+#[derive(Debug)]
+struct Background {
+    /// The first process seen: its name as shown, pid, publisher and start time.
+    first: ProcessInfo,
+    first_ms: i64,
+    pids: HashSet<u32>,
+    already_running: bool,
+    /// The server knows of it: reported opened, or in the inventory (running at the start).
+    known: bool,
+    /// When its last process exited, while the close waits for the grace.
+    gone_since: Option<i64>,
+}
+
 /// Turns monitor observations into event drafts.
 #[derive(Debug)]
 pub struct DeviceRules {
@@ -81,6 +104,10 @@ pub struct DeviceRules {
     /// Processes outside the interview that have shown a window, with whether they were
     /// already running at the start: the apps the recruiter's list follows (C8-27).
     windowed: HashMap<u32, bool>,
+    /// Apps without a window, by lower-case name (C8-29).
+    background: HashMap<String, Background>,
+    /// Names (lower case) of apps that showed a window: never background apps.
+    windowed_names: HashSet<String>,
     active: HashMap<DeviceKind, String>,
     disconnected: HashSet<(DeviceKind, String)>,
 }
@@ -101,6 +128,8 @@ impl DeviceRules {
             processes: HashMap::new(),
             blocked_reported: HashSet::new(),
             windowed: HashMap::new(),
+            background: HashMap::new(),
+            windowed_names: HashSet::new(),
             active: HashMap::new(),
             disconnected: HashSet::new(),
         }
@@ -140,6 +169,7 @@ impl DeviceRules {
             } => {
                 self.processes
                     .insert(process.pid, (process.clone(), *at_start));
+                self.background_started(process, *at_ms, *at_start);
                 // An app open at the start is in the inventory: only later ones are news.
                 self.app_seen(process.pid, *at_ms, !*at_start)
                     .into_iter()
@@ -154,6 +184,13 @@ impl DeviceRules {
                 if let Some((process, _)) = self.processes.get_mut(pid) {
                     process.window_titles.clone_from(window_titles);
                 }
+                if !window_titles.is_empty()
+                    && let Some((process, _)) = self.processes.get(pid)
+                    && !process.interview_app
+                {
+                    let name = process.name.to_lowercase();
+                    self.window_shown(name);
+                }
                 self.app_seen(*pid, *at_ms, true)
                     .into_iter()
                     .chain(self.check_process(*pid, *at_ms))
@@ -165,6 +202,12 @@ impl DeviceRules {
             Observation::ProcessExited { at_ms, pid, name } => {
                 self.processes.remove(pid);
                 self.blocked_reported.remove(pid);
+                if let Some(app) = self.background.get_mut(&name.to_lowercase())
+                    && app.pids.remove(pid)
+                    && app.pids.is_empty()
+                {
+                    app.gone_since = Some(*at_ms);
+                }
                 self.windowed
                     .remove(pid)
                     .map(|already_running| {
@@ -289,6 +332,7 @@ impl DeviceRules {
             drafts.push(minimized_draft(minimized, now_ms, true));
             minimized.chunk_start = now_ms;
         }
+        drafts.extend(self.background_tick(now_ms, false));
         drafts
     }
 
@@ -303,6 +347,99 @@ impl DeviceRules {
         {
             drafts.push(minimized_draft(&minimized, now_ms, false));
         }
+        drafts.extend(self.background_tick(now_ms, true));
+        self.background.clear();
+        drafts
+    }
+
+    /// A process that may be a background app: outside the interview, with a path outside the
+    /// Windows directory, and of an app that hasn't shown a window.
+    fn background_started(&mut self, process: &ProcessInfo, at_ms: i64, at_start: bool) {
+        if process.interview_app {
+            return;
+        }
+        let name = process.name.to_lowercase();
+        if !process.window_titles.is_empty() {
+            self.window_shown(name);
+            return;
+        }
+        if self.windowed_names.contains(&name)
+            || process.path.as_deref().is_none_or(in_windows_directory)
+        {
+            return;
+        }
+        if let Some(app) = self.background.get_mut(&name) {
+            app.pids.insert(process.pid);
+            app.gone_since = None;
+            return;
+        }
+        if self.background.len() < BACKGROUND_MAX {
+            self.background.insert(
+                name,
+                Background {
+                    first: process.clone(),
+                    first_ms: at_ms,
+                    pids: HashSet::from([process.pid]),
+                    already_running: at_start,
+                    known: at_start,
+                    gone_since: None,
+                },
+            );
+        }
+    }
+
+    /// An app showed a window: it's followed as an app with a window, not in the background
+    /// (one already reported keeps its run, so its close is reported too).
+    fn window_shown(&mut self, name: String) {
+        if self.background.get(&name).is_some_and(|app| !app.known) {
+            self.background.remove(&name);
+        }
+        self.windowed_names.insert(name);
+    }
+
+    /// Background apps that have run long enough are reported opened; ones gone for the grace
+    /// (or, when `ending`, at all) are reported closed. A short run is never reported.
+    fn background_tick(&mut self, now_ms: i64, ending: bool) -> Vec<EventDraft> {
+        let mut drafts = Vec::new();
+        let mut done = Vec::new();
+        for (key, app) in &mut self.background {
+            if let Some(gone) = app.gone_since {
+                if !app.known {
+                    done.push(key.clone());
+                } else if ending || now_ms - gone >= BACKGROUND_GRACE_MS {
+                    drafts.push(native(EventName::ApplicationClosed, gone).details(json!({
+                        "name": app.first.name,
+                        "already_running": app.already_running,
+                        "background": true,
+                    })));
+                    done.push(key.clone());
+                }
+            } else if !app.known && !ending && now_ms - app.first_ms >= BACKGROUND_SETTLE_MS {
+                app.known = true;
+                let process = &app.first;
+                drafts.push(
+                    native(EventName::ApplicationOpened, app.first_ms).details(json!({
+                        "pid": process.pid,
+                        "name": process.name,
+                        "publisher": process
+                            .signature
+                            .is_valid()
+                            .then(|| process.signature.signer.clone())
+                            .flatten(),
+                        "start_time": process.start_time_ms.map(rfc3339_ms),
+                        "already_running": false,
+                        "background": true,
+                    })),
+                );
+            }
+        }
+        for key in done {
+            self.background.remove(&key);
+        }
+        drafts.sort_by(|a, b| {
+            (a.started_at_ms, a.details["name"].as_str())
+                .cmp(&(b.started_at_ms, b.details["name"].as_str()))
+        });
         drafts
     }
 
@@ -436,7 +573,7 @@ fn inventory(processes: &[ProcessInfo]) -> serde_json::Value {
     let mut size = 256; // the envelope: count, truncated, brackets
     let mut truncated = false;
     for process in processes {
-        let entry = json!({
+        let mut entry = json!({
             "name": cut(&process.name),
             "path": process.path.as_deref().map(cut),
             "publisher": process
@@ -451,6 +588,11 @@ fn inventory(processes: &[ProcessInfo]) -> serde_json::Value {
                 .map(|title| cut(title))
                 .collect::<Vec<_>>(),
         });
+        // The interview's own processes, so the server leaves them out of the background apps
+        // (C8-29); only when true, to keep the list small.
+        if process.interview_app {
+            entry["interview_app"] = json!(true);
+        }
         size += entry.to_string().len() + 1;
         if listed.len() == INVENTORY_MAX || size > INVENTORY_BUDGET_BYTES {
             truncated = true;
@@ -463,6 +605,13 @@ fn inventory(processes: &[ProcessInfo]) -> serde_json::Value {
         details["truncated"] = json!(true);
     }
     details
+}
+
+/// A path under the Windows directory (`X:\Windows\…`): Windows' own processes.
+fn in_windows_directory(path: &str) -> bool {
+    path.to_lowercase()
+        .get(1..)
+        .is_some_and(|rest| rest.starts_with(":\\windows\\"))
 }
 
 /// Whether a period that ends at `at_ms` lasted longer than `threshold_ms` in all.

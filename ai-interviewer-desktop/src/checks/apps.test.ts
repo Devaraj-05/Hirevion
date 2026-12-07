@@ -32,11 +32,11 @@ describe("appsVerdict", () => {
   });
 });
 
-describe("the test build's way past the apps check (C8-17)", () => {
-  it("is offered only with the switch, and only while apps hold Start back", () => {
-    expect(continueAnyway("close", true)).toBe(true);
-    expect(continueAnyway("close", false)).toBe(false);
-    expect(continueAnyway("advise", true)).toBe(false);
-    expect(continueAnyway("clear", true)).toBe(false);
+describe("a test server's way past the apps check (C8-29)", () => {
+  it("is offered only when the server allows open apps, and only while apps hold Start back", () => {
+    expect(continueAnyway("close", "allow")).toBe(true);
+    expect(continueAnyway("close", "close")).toBe(false);
+    expect(continueAnyway("advise", "allow")).toBe(false);
+    expect(continueAnyway("clear", "allow")).toBe(false);
   });
 });

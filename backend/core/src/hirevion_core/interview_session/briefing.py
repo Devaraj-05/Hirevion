@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
+from hirevion_core.interview_session.open_apps import OpenApps
 from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 from hirevion_core.models import (
     Accommodation,
@@ -115,6 +116,9 @@ class Briefing:
     extra: dict[str, Any] = field(default_factory=dict)
     app_rules: dict[str, Any] | None = None
     """The apps to close before Start (C8-6), or None when the interview doesn't check them."""
+    open_apps: OpenApps = "close"
+    """Whether Start waits for those apps to close (`close`) or may go on (`allow`, a test
+    server; C8-29, ADR-0088)."""
 
 
 def app_rules_to_close(policy: dict[str, Any]) -> dict[str, Any] | None:
@@ -208,7 +212,9 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
     return [NoticeItem(p, notice_text(p, locale), required) for p, required in wanted]
 
 
-async def briefing(session: AsyncSession, interview: Interview) -> Briefing:
+async def briefing(
+    session: AsyncSession, interview: Interview, *, open_apps: OpenApps = "close"
+) -> Briefing:
     settings = await session.scalar(
         select(OrganizationSettings.interview_briefing).where(
             OrganizationSettings.organization_id == interview.organization_id
@@ -240,6 +246,7 @@ async def briefing(session: AsyncSession, interview: Interview) -> Briefing:
         support_email=support,
         duration_minutes=round(duration_minutes(interview)),
         app_rules=app_rules_to_close(await _proctoring_policy(session, interview)),
+        open_apps=open_apps,
     )
 
 

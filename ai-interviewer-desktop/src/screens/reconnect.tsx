@@ -76,7 +76,8 @@ export function ReconnectScreen({
     setFailure(null);
     try {
       const briefing = await commands.briefing(interviewId);
-      if (briefing.app_rules) {
+      // A test server lets the candidate rejoin with apps open (C8-29).
+      if (briefing.app_rules && briefing.open_apps !== "allow") {
         const apps = await commands.appsToClose(briefing.app_rules);
         const closeFirst = appsVerdict(apps) === "close";
         setAppsOpen(closeFirst);

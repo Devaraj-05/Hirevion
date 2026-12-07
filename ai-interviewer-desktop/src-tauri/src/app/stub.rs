@@ -396,7 +396,9 @@ impl Stub {
                           "with": [{ "match": "publisher", "value": "OpenAI" }] }
                     ],
                     "allowed": []
-                }
+                },
+                // Strict, as production is (C8-29): the stub's candidate closes the apps.
+                "open_apps": "close"
             }),
             InterviewAction::SystemChecks => {
                 serde_json::to_value(self.submit(body.unwrap_or(&Value::Null)))

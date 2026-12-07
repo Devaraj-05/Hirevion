@@ -2,10 +2,16 @@
 each app opened and closed, which were blocked and how often the candidate switched to them.
 
 Folded from what the desktop records:
-- the process list at the start (`PROCESS_INVENTORY`): the apps with a window then;
-- `APPLICATION_OPENED` and `APPLICATION_CLOSED`: each app with a window, by its pid;
+- the process list at the start (`PROCESS_INVENTORY`): the apps with a window then, and the
+  background apps (C8-29);
+- `APPLICATION_OPENED` and `APPLICATION_CLOSED`: each app with a window, by its pid; with
+  `background: true`, an app without a window, by its name (C8-29, ADR-0088);
 - `BLOCKED_PROCESS_DETECTED`: a blocked app, with its category;
 - `APPLICATION_FOCUS_CHANGE`: the apps the candidate switched to, and for how long.
+
+A background app is a process without a window, outside the Windows directory and not the
+interview's own. One that is also in the main list (it had a window, was blocked or switched to)
+isn't repeated as a background app.
 
 No window title and no path is returned: they can carry private text or the user's name."""
 
@@ -59,6 +65,8 @@ class AppRun:
     """How many times the candidate switched away from the interview to it."""
     away_ms: int
     """How long those switches lasted in all."""
+    background: bool = False
+    """An app that ran without a window (C8-29)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,10 +100,21 @@ class _Run:
     """Its windowed processes still open, by pid."""
     open_at_start: int = 0
     """Its windowed processes in the start list (which has no pids) not yet closed."""
+    background: bool = False
+    """A background app's run, followed by name only (C8-29)."""
 
 
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _in_background(process: Mapping[str, Any]) -> bool:
+    """A start-list process that is a background app: no window, a path outside the Windows
+    directory (`X:\\Windows\\…`), and not the interview's own."""
+    path = _text(process.get("path"))
+    if path is None or process.get("window_titles") or process.get("interview_app") is True:
+        return False
+    return not path.lower()[1:].startswith(":\\windows\\")
 
 
 def _pid(details: Mapping[str, Any]) -> int | None:
@@ -127,7 +146,7 @@ def fold(
         return run
 
     def latest(name: str) -> _Run | None:
-        named = [run for run in runs if run.name == name]
+        named = [run for run in runs if run.name == name and not run.background]
         return named[-1] if named else None
 
     def current(pid: int | None, name: str) -> _Run | None:
@@ -136,12 +155,38 @@ def fold(
             known = by_pid.get(pid)
             if known is not None and known.closed_at is None:
                 return known
-        open_runs = [run for run in runs if run.name == name and run.closed_at is None]
+        open_runs = [
+            run for run in runs if run.name == name and run.closed_at is None and not run.background
+        ]
+        return open_runs[-1] if open_runs else None
+
+    def running(name: str) -> _Run | None:
+        """A background app's run that hasn't closed, by name in any case."""
+        key = name.lower()
+        open_runs = [
+            run
+            for run in runs
+            if run.background and run.closed_at is None and run.name.lower() == key
+        ]
         return open_runs[-1] if open_runs else None
 
     for process in inventory or []:
         name = _text(process.get("name"))
-        if name is None or not process.get("window_titles"):
+        if name is None:
+            continue
+        if _in_background(process):
+            if running(name) is None:
+                add(
+                    _Run(
+                        name=name,
+                        first_seen=None,
+                        publisher=_text(process.get("publisher")),
+                        already_running=True,
+                        background=True,
+                    )
+                )
+            continue
+        if not process.get("window_titles"):
             continue
         run = current(None, name) or add(
             _Run(
@@ -163,7 +208,31 @@ def fold(
         name = _text(details.get("name"))
         pid = _pid(details)
         already = details.get("already_running") is True
-        if event.event == "APPLICATION_OPENED" and name is not None:
+        if (
+            event.event in ("APPLICATION_OPENED", "APPLICATION_CLOSED")
+            and details.get("background") is True
+        ):
+            if name is not None:
+                found = running(name)
+                if event.event == "APPLICATION_OPENED" and found is None:
+                    add(
+                        _Run(
+                            name=name,
+                            first_seen=event.started_at,
+                            publisher=_text(details.get("publisher")),
+                            opened_at=event.started_at,
+                            already_running=already,
+                            background=True,
+                        )
+                    )
+                elif event.event == "APPLICATION_CLOSED":
+                    if found is None:
+                        # Closed with no start on record: it ran before monitoring began.
+                        found = add(
+                            _Run(name=name, first_seen=None, already_running=True, background=True)
+                        )
+                    found.closed_at = event.started_at
+        elif event.event == "APPLICATION_OPENED" and name is not None:
             opening = current(pid, name)
             if opening is None:
                 opening = add(
@@ -234,9 +303,13 @@ def fold(
         seen = run.first_seen or monitored_from
         return (0 if seen is None else 1, seen or datetime.min, run.order)
 
+    # An app in the main list isn't repeated as a background app.
+    listed = {run.name.lower() for run in runs if not run.background}
     result = []
     for run in sorted(runs, key=key):
-        still_open = run.windowed and run.closed_at is None
+        if run.background and run.name.lower() in listed:
+            continue
+        still_open = (run.windowed or run.background) and run.closed_at is None
         end = run.closed_at or (monitored_to if still_open else None)
         result.append(
             AppRun(
@@ -251,6 +324,7 @@ def fold(
                 category=run.category,
                 switches=run.switches,
                 away_ms=run.away_ms,
+                background=run.background,
             )
         )
     return result

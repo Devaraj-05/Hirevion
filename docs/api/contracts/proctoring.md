@@ -110,5 +110,9 @@ Body:
 - 2026-12-06, C8-27 (ADR-0084): `APPLICATION_OPENED` and `APPLICATION_CLOSED` (INFO, check `processes`) follow each app with a visible window outside the interview's own processes.
   - **`APPLICATION_OPENED`** is sent when such an app starts during the interview, or when an app already running shows its first window. Its `details` are `{ "pid", "name", "publisher" (from a valid signature only, else null), "start_time", "already_running" }`.
   - **`APPLICATION_CLOSED`** is sent when an app that had a window exits, including one open at the start. Its `details` are `{ "pid", "name", "already_running" }`.
+- 2026-12-07, C8-29 (ADR-0088): the same two events follow background apps (no window, an executable outside the Windows directory, not the interview's own), by name, with `"background": true` in `details`.
+  - **`APPLICATION_OPENED`** once such an app, started during the interview, has run for 5 s: `{ "pid", "name", "publisher", "start_time", "already_running": false, "background": true }`, at the time it started. Apps running at the start are in the inventory instead.
+  - **`APPLICATION_CLOSED`** a minute after its last process exits (sooner when the interview ends), at the time of that exit: `{ "name", "already_running", "background": true }`. A process of the same app returning within the minute cancels it.
+  - The start inventory's entries carry `"interview_app": true` for the interview's own processes.
   - **Privacy:** neither event carries window titles or the path.
   - **Use:** the server keeps both as records for the recruiter's list of background apps, never as findings.

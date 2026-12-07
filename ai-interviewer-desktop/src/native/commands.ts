@@ -28,8 +28,6 @@ export interface AppInfo {
   debug: boolean;
   /** The debug-only stub backend: the eye check reads canned looks (C8-16). */
   stub: boolean;
-  /** The test build's switch past open apps (C8-17, debug-only `HV_DESKTOP_ALLOW_OPEN_APPS`). */
-  allow_open_apps: boolean;
 }
 
 export interface ReleaseState {
@@ -306,7 +304,12 @@ export interface Briefing {
   third_eye: "off" | "optional" | "required";
   /** The blocked and allowed app rules (proctoring.md), or null when apps aren't checked. */
   app_rules?: AppRules | null;
+  /** Whether Start waits for the running apps to close (`close`) or may go on with them open
+   * (`allow`, a test server; never production). Missing from a server before C8-29: `close`. */
+  open_apps?: OpenApps;
 }
+
+export type OpenApps = "close" | "allow";
 
 /** proctoring.md's `app_rules`, passed back to Rust as they came. */
 export interface AppRules {

@@ -5465,6 +5465,12 @@ export interface components {
              * @description How long those switches lasted in all.
              */
             away_ms: number;
+            /**
+             * Background
+             * @description It ran without a window, outside the Windows directory (C8-29); still_open then means it was still running at the end.
+             * @default false
+             */
+            background: boolean;
             /** Blocked */
             blocked: boolean;
             /**
@@ -5705,6 +5711,13 @@ export interface components {
             /** Mandatory Checks */
             mandatory_checks: string[];
             notice: components["schemas"]["Notice"];
+            /**
+             * Open Apps
+             * @description Whether Start waits until the running apps are closed (`close`), or may go on with them open (`allow`, a test server; never in production). C8-29, ADR-0088.
+             * @default close
+             * @enum {string}
+             */
+            open_apps: "close" | "allow";
             /** Support Email */
             support_email?: string | null;
             /**

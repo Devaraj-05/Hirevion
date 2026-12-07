@@ -15,8 +15,6 @@ pub struct AppInfoView {
     pub debug: bool,
     /// The debug-only stub backend (`HV_DESKTOP_STUB=1`): the eye check reads canned looks.
     pub stub: bool,
-    /// The test build's switch for the apps check (C8-17): Start may go on with apps open.
-    pub allow_open_apps: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

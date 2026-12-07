@@ -11,7 +11,7 @@ import { shownToCandidate } from "../../checks/shown";
 import { playTestTone, speakerResult } from "../../checks/speaker";
 import { webview2Result } from "../../checks/thresholds";
 import type { CheckResult } from "../../checks/types";
-import { type AppRules, type AppsToClose, commands } from "../../native/commands";
+import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
 import { onlyThirdEyeFailed, type ThirdEyeMode } from "../../third-eye/pairing";
 import { Notice, PillButton } from "../../ui/kit";
 import { type ErrorKey, errorKey } from "../errors";
@@ -63,12 +63,16 @@ export function ChecksStep({
   interviewId,
   thirdEye,
   appRules,
+  openApps,
   onPassed,
   onError,
 }: {
   interviewId: string;
   thirdEye: ThirdEyeMode;
   appRules: AppRules | null;
+  /** The server's word on open apps (C8-29): `allow` (a test server) lets the candidate go on
+   * with them open; the native start command follows the same briefing. */
+  openApps: OpenApps;
   /** `waitingForPhone`: it failed only on a required third eye, which the phone step sets up
    * and then sends this check again. */
   onPassed: (systemCheckId: string, payload: SystemCheckPayload, waitingForPhone: boolean) => void;
@@ -90,8 +94,6 @@ export function ChecksStep({
   const passed = useRef<{ id: string; payload: SystemCheckPayload; phone: boolean } | null>(null);
   const [apps, setApps] = useState<AppsLook>(null);
   const [checkingApps, setCheckingApps] = useState(false);
-  // The test build's way past open apps (C8-17, debug-only HV_DESKTOP_ALLOW_OPEN_APPS).
-  const [allowOpenApps, setAllowOpenApps] = useState(false);
   // The sound question and the apps to close appear under the results: bring them into view.
   useEffect(() => {
     if (phase === "speaker") showAboveBar(question.current);
@@ -117,7 +119,6 @@ export function ChecksStep({
     looking.current = { at: Date.now(), look: lookAtApps(appRules) };
     const info = await commands.appInfo().catch(() => null);
     appVersion.current = info?.version ?? "unknown";
-    setAllowOpenApps(info?.allow_open_apps === true);
     const native = nativeResults();
     const web: CheckResult[] = [webview2Result(navigator.userAgent), await network()];
     setResults([...web]);
@@ -271,7 +272,7 @@ export function ChecksStep({
                 {p("appsContinue")}
               </PillButton>
             ) : null}
-            {continueAnyway(verdict, allowOpenApps) ? (
+            {continueAnyway(verdict, openApps) ? (
               <PillButton variant="quiet" onClick={done}>
                 {p("appsContinueTest")}
               </PillButton>

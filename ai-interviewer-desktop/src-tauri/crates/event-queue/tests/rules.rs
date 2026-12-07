@@ -608,3 +608,177 @@ fn the_process_list_is_bounded_on_the_device_and_names_only_verified_publishers(
     // Its signature isn't valid: no publisher.
     assert_eq!(first["publisher"], serde_json::Value::Null);
 }
+
+#[test]
+fn the_process_list_marks_the_interviews_own_processes() {
+    let mut rules = rules();
+    let own = ProcessInfo {
+        interview_app: true,
+        ..process(12, "msedgewebview2.exe", "cc")
+    };
+    let drafts = rules.observe(&Observation::ProcessInventory {
+        at_ms: 1,
+        processes: vec![own, process(13, "svc.exe", "dd")],
+    });
+    let listed = &drafts[0].details["processes"];
+    assert_eq!(listed[0]["interview_app"], true);
+    assert!(listed[1].get("interview_app").is_none(), "only when true");
+}
+
+// Background apps (C8-29, owner 2026-12-07: "record every background apps that are running
+// during the interview"): processes without a window, outside the Windows directory.
+
+fn ticks(rules: &mut DeviceRules, now_ms: i64) -> Vec<EventDraft> {
+    rules.tick(now_ms)
+}
+
+#[test]
+fn a_background_app_started_during_the_interview_is_reported_once_it_has_run_a_moment() {
+    let mut rules = rules();
+    assert!(
+        rules
+            .observe(&started(1_000, false, process(50, "helper.exe", "00")))
+            .is_empty()
+    );
+    assert!(ticks(&mut rules, 3_000).is_empty(), "not after two seconds");
+    let opened = ticks(&mut rules, 6_000);
+    assert_eq!(names(&opened), [EventName::ApplicationOpened]);
+    assert_eq!(opened[0].started_at_ms, 1_000, "when it started");
+    assert_eq!(
+        json!(opened[0].details),
+        json!({
+            "pid": 50,
+            "name": "helper.exe",
+            "publisher": null,
+            "start_time": "2026-10-12T05:01:02.120Z",
+            "already_running": false,
+            "background": true,
+        })
+    );
+    // Another process of the same app is the same app.
+    assert!(
+        rules
+            .observe(&started(7_000, false, process(51, "Helper.exe", "00")))
+            .is_empty()
+    );
+    assert!(ticks(&mut rules, 20_000).is_empty());
+}
+
+#[test]
+fn a_background_app_closes_a_minute_after_its_last_process_exits() {
+    let mut rules = rules();
+    rules.observe(&started(1_000, false, process(50, "helper.exe", "00")));
+    rules.observe(&started(1_000, false, process(51, "helper.exe", "00")));
+    ticks(&mut rules, 6_000);
+    assert!(rules.observe(&exited(9_000, 50, "helper.exe")).is_empty());
+    assert!(rules.observe(&exited(10_000, 51, "helper.exe")).is_empty());
+    assert!(ticks(&mut rules, 30_000).is_empty(), "within the minute");
+    let closed = ticks(&mut rules, 70_001);
+    assert_eq!(names(&closed), [EventName::ApplicationClosed]);
+    assert_eq!(
+        closed[0].started_at_ms, 10_000,
+        "when its last process exited"
+    );
+    assert_eq!(
+        json!(closed[0].details),
+        json!({ "name": "helper.exe", "already_running": false, "background": true })
+    );
+    assert!(ticks(&mut rules, 200_000).is_empty(), "once");
+}
+
+#[test]
+fn a_process_of_the_same_app_returning_within_the_minute_cancels_the_close() {
+    let mut rules = rules();
+    rules.observe(&started(1_000, false, process(50, "updater.exe", "00")));
+    ticks(&mut rules, 6_000);
+    rules.observe(&exited(10_000, 50, "updater.exe"));
+    rules.observe(&started(20_000, false, process(52, "updater.exe", "00")));
+    assert!(
+        ticks(&mut rules, 80_000).is_empty(),
+        "no close, no second open"
+    );
+    rules.observe(&exited(90_000, 52, "updater.exe"));
+    // The interview ends before the minute is up: the close is sent then.
+    let closed = rules.finish(100_000);
+    assert_eq!(names(&closed), [EventName::ApplicationClosed]);
+    assert_eq!(closed[0].started_at_ms, 90_000);
+}
+
+#[test]
+fn a_background_app_running_at_the_start_is_in_the_inventory_and_reported_when_it_closes() {
+    let mut rules = rules();
+    rules.observe(&started(1, true, process(60, "Docker Desktop.exe", "00")));
+    assert!(ticks(&mut rules, 10_000).is_empty(), "the inventory has it");
+    rules.observe(&exited(20_000, 60, "Docker Desktop.exe"));
+    let closed = ticks(&mut rules, 81_000);
+    assert_eq!(names(&closed), [EventName::ApplicationClosed]);
+    assert_eq!(closed[0].details["already_running"], true);
+    assert_eq!(closed[0].details["background"], true);
+}
+
+#[test]
+fn windows_own_processes_unknown_paths_the_interview_and_short_runs_are_left_out() {
+    let mut rules = rules();
+    let system = ProcessInfo {
+        path: Some(r"C:\WINDOWS\System32\svchost.exe".to_owned()),
+        ..process(70, "svchost.exe", "00")
+    };
+    let no_path = ProcessInfo {
+        path: None,
+        ..process(71, "Registry", "00")
+    };
+    let own = ProcessInfo {
+        interview_app: true,
+        ..process(72, "msedgewebview2.exe", "00")
+    };
+    for process in [system, no_path, own] {
+        rules.observe(&started(1_000, false, process));
+    }
+    // A process that ran for a second.
+    rules.observe(&started(
+        1_000,
+        false,
+        process(73, "setup-helper.exe", "00"),
+    ));
+    rules.observe(&exited(2_000, 73, "setup-helper.exe"));
+    assert!(ticks(&mut rules, 10_000).is_empty());
+    assert!(ticks(&mut rules, 100_000).is_empty());
+    assert!(rules.finish(200_000).is_empty());
+}
+
+#[test]
+fn an_app_with_a_window_is_not_also_a_background_app() {
+    let mut rules = rules();
+    let opened = rules.observe(&started(1_000, false, windowed(40, "notepad.exe")));
+    assert_eq!(names(&opened), [EventName::ApplicationOpened]);
+    rules.observe(&started(1_500, false, process(41, "notepad.exe", "00")));
+    // One that shows its window a moment after it starts.
+    rules.observe(&started(2_000, false, process(42, "slack.exe", "00")));
+    let slack = rules.observe(&Observation::ProcessWindowsChanged {
+        at_ms: 3_000,
+        pid: 42,
+        window_titles: vec!["Slack".to_owned()],
+    });
+    assert_eq!(names(&slack), [EventName::ApplicationOpened]);
+    assert!(slack[0].details.get("background").is_none());
+    assert!(ticks(&mut rules, 10_000).is_empty());
+}
+
+#[test]
+fn at_most_300_background_apps_are_followed() {
+    let mut rules = rules();
+    for n in 0..310 {
+        rules.observe(&started(
+            1_000,
+            false,
+            process(n, &format!("tool{n}.exe"), "00"),
+        ));
+    }
+    let opened = ticks(&mut rules, 10_000);
+    assert_eq!(opened.len(), 300);
+    assert!(
+        opened
+            .iter()
+            .all(|d| d.event == EventName::ApplicationOpened)
+    );
+}

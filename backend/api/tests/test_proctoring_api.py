@@ -814,14 +814,17 @@ async def test_the_background_apps_say_when_each_opened_and_closed(
     inventory = [
         {"name": "excel.exe", "path": r"C:\Users\asha\excel.exe", "window_titles": ["Budget"]},
         {"name": "svchost.exe", "window_titles": []},
+        # A background app (C8-29): no window, outside the Windows directory.
+        {"name": "Docker Desktop.exe", "path": r"C:\Users\asha\Docker.exe", "window_titles": []},
     ]
     sent = await desk.events(
-        at(0, 1, "PROCESS_INVENTORY", count=2, processes=inventory),
+        at(0, 1, "PROCESS_INVENTORY", count=3, processes=inventory),
         at(60, 2, "APPLICATION_OPENED", pid=40, name="notepad.exe", already_running=False),
         at(120, 3, "APPLICATION_CLOSED", pid=40, name="notepad.exe", already_running=False),
         at(
             150, 4, "BLOCKED_PROCESS_DETECTED", pid=77, name="anydesk.exe", category="remote_access"
         ),
+        at(90, 5, "APPLICATION_OPENED", pid=300, name="OneDrive.exe", background=True),
     )
     assert sent.status_code == 200, sent.text
     org = desk.seed.organization_id
@@ -830,13 +833,17 @@ async def test_the_background_apps_say_when_each_opened_and_closed(
     found = await browser.get(path)
     assert found.status_code == 200, found.text
     body = found.json()
-    assert body["processes_at_start"] == 2
-    assert [row["name"] for row in body["applications"]] == [
-        "excel.exe",
-        "notepad.exe",
-        "anydesk.exe",
+    assert body["processes_at_start"] == 3
+    assert [(row["name"], row["background"]) for row in body["applications"]] == [
+        ("excel.exe", False),
+        ("Docker Desktop.exe", True),
+        ("notepad.exe", False),
+        ("OneDrive.exe", True),
+        ("anydesk.exe", False),
     ]
-    excel, notepad, anydesk = body["applications"]
+    excel, docker, notepad, onedrive, anydesk = body["applications"]
+    assert docker["already_running"] and docker["still_open"] and docker["opened_at"] is None
+    assert onedrive["opened_at"] is not None and onedrive["still_open"]
     # A blocked app says so, with its category's name for the page.
     assert anydesk["blocked"] and anydesk["category"] == "remote_access"
     assert anydesk["category_name"] == "Remote access and control"

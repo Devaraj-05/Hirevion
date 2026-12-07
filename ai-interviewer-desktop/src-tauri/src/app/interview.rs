@@ -14,7 +14,7 @@ use hv_event_queue::{AppRules, holds_start};
 
 use super::commands::scan_apps;
 use super::error::{CommandError, CommandResult};
-use super::state::{AppState, Backend};
+use super::state::{AppCheck, AppState, Backend};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -200,15 +200,27 @@ pub async fn interview_request(
     Ok(answer)
 }
 
-/// The interview's app rules from its briefing; none when it doesn't check apps.
+/// The interview's apps check from its briefing: its app rules, and whether the server lets
+/// Start go on with apps open (`open_apps: "allow"`, a test server; C8-29, ADR-0088). None when
+/// the interview doesn't check apps.
+fn app_check(briefing: &serde_json::Value) -> Option<AppCheck> {
+    if briefing["app_rules"].is_null() {
+        return None;
+    }
+    let rules = serde_json::from_value::<AppRules>(briefing["app_rules"].clone()).ok()?;
+    Some(AppCheck {
+        rules,
+        allow_open: briefing["open_apps"] == "allow",
+    })
+}
+
 fn note_app_rules(state: &AppState, interview_id: &str, briefing: &serde_json::Value) {
-    let rules = serde_json::from_value::<AppRules>(briefing["app_rules"].clone()).ok();
     if let Ok(mut known) = state.app_rules.lock() {
-        match rules {
-            Some(rules) if !briefing["app_rules"].is_null() => {
-                known.insert(interview_id.to_owned(), rules);
+        match app_check(briefing) {
+            Some(check) => {
+                known.insert(interview_id.to_owned(), check);
             }
-            _ => {
+            None => {
                 known.remove(interview_id);
             }
         }
@@ -216,20 +228,21 @@ fn note_app_rules(state: &AppState, interview_id: &str, briefing: &serde_json::V
 }
 
 /// Start refuses while any app still runs (owner, 2026-12-02; C8-17, ADR-0074), so the rule
-/// holds whatever the page shows. A look that fails twice lets Start go on: a failed look isn't
-/// an open app, and the monitor reports what runs during the interview.
+/// holds whatever the page shows, unless the server allows open apps (C8-29). A look that fails
+/// twice lets Start go on: a failed look isn't an open app, and the monitor reports what runs
+/// during the interview.
 async fn apps_closed(state: &AppState, interview_id: &str) -> CommandResult<()> {
-    let rules = state
+    let check = state
         .app_rules
         .lock()
         .ok()
         .and_then(|known| known.get(interview_id).cloned());
-    let Some(rules) = rules else {
+    let Some(check) = check.filter(|check| !check.allow_open) else {
         return Ok(());
     };
     for _ in 0..2 {
-        if let Ok(apps) = scan_apps(state, &rules).await {
-            if holds_start(&apps) && !state.info.allow_open_apps {
+        if let Ok(apps) = scan_apps(state, &check.rules).await {
+            if holds_start(&apps) {
                 return Err(CommandError::new("apps-open", None));
             }
             return Ok(());
@@ -317,6 +330,22 @@ mod tests {
             workspace_draft_path("x/y", question).unwrap_err().code,
             "invalid-interview"
         );
+    }
+
+    #[test]
+    fn the_briefing_says_whether_start_waits_for_the_apps_to_close() {
+        // C8-29 (owner, 2026-12-07): the server decides; production always waits.
+        let rules = serde_json::json!({ "blocked": [], "allowed": [] });
+        let allow = serde_json::json!({ "app_rules": rules, "open_apps": "allow" });
+        let check = app_check(&allow).expect("apps are checked");
+        assert!(check.allow_open);
+        let close = serde_json::json!({ "app_rules": rules, "open_apps": "close" });
+        assert!(!app_check(&close).expect("checked").allow_open);
+        // A server from before C8-29 says nothing: Start waits.
+        let older = serde_json::json!({ "app_rules": rules });
+        assert!(!app_check(&older).expect("checked").allow_open);
+        let unchecked = serde_json::json!({ "app_rules": null, "open_apps": "allow" });
+        assert!(app_check(&unchecked).is_none());
     }
 
     #[test]

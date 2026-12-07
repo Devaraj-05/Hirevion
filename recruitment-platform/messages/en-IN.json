@@ -2191,8 +2191,9 @@
       "hours": "{hours} h {minutes} min"
     },
     "apps": {
-      "title": "Background applications",
-      "lead": "Every app with a window during the interview: when it opened and closed, and whether the policy blocks it. Window titles and file paths are never kept.",
+      "title": "Applications",
+      "lead": "Every app that ran during the interview: when it opened and closed, and whether the policy blocks it. Window titles and file paths are never kept.",
+      "windowed": "Apps with a window",
       "atStart": "{count, plural, one {# process was running at the start} other {# processes were running at the start}}, the system's own included.",
       "app": "Application",
       "opened": "Opened",
@@ -2206,7 +2207,20 @@
       "jumpOpened": "Play from {time}: {name} opened",
       "jumpClosed": "Play from {time}: {name} closed",
       "empty": "No other app had a window during the interview.",
-      "loadFailed": "The applications couldn't be loaded. Try again in a moment."
+      "loadFailed": "The applications couldn't be loaded. Try again in a moment.",
+      "background": {
+        "title": "Background apps",
+        "lead": "Apps that ran without a window, Windows' own processes left out: when each started and stopped.",
+        "app": "Application",
+        "started": "Started",
+        "stopped": "Stopped",
+        "ranFor": "Ran for",
+        "alreadyRunning": "Already running",
+        "stillRunning": "Still running",
+        "jumpStarted": "Play from {time}: {name} started",
+        "jumpStopped": "Play from {time}: {name} stopped",
+        "empty": "No app ran in the background during the interview."
+      }
     },
     "footage": {
       "title": "Footage",

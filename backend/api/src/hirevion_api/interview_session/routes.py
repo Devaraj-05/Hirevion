@@ -45,6 +45,7 @@ from hirevion_core.interview_session.attempts import TAKEN, attempt_of
 from hirevion_core.interview_session.briefing import briefing
 from hirevion_core.interview_session.conductor import Conductor, MediaUnavailable, SessionView
 from hirevion_core.interview_session.media import MediaControl
+from hirevion_core.interview_session.open_apps import load_open_apps_settings, open_apps_policy
 from hirevion_core.interview_session.preparation import CheckReport, ConsentAnswer
 from hirevion_core.interviews.lifecycle import By
 from hirevion_core.interviews.plan import ensure_plan
@@ -159,7 +160,9 @@ async def interview_briefing(
     async with get_db(request).tenant(principal.organization_id) as session:
         interview = await _load_open(session, request, interview_id, principal)
         await ensure_plan(session, interview)  # lost or failed: asked for again (C8-10)
-        result = await briefing(session, interview)
+        result = await briefing(
+            session, interview, open_apps=open_apps_policy(load_open_apps_settings())
+        )
     return BriefingResponse(
         instructions=result.instructions,
         mandatory_checks=result.mandatory_checks,
@@ -176,6 +179,7 @@ async def interview_briefing(
         duration_minutes=result.duration_minutes,
         support_email=result.support_email,
         app_rules=result.app_rules,
+        open_apps=result.open_apps,
     )
 
 

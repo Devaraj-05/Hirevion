@@ -448,7 +448,7 @@
       "appsAgain": "Check again",
       "appsContinue": "Continue",
       "appsFailed": "We couldn't check the apps on your computer. Close every other app before you start: anything left open is recorded and can be reported to the hiring team.",
-      "appsContinueTest": "Continue anyway (test build)"
+      "appsContinueTest": "Continue anyway (test server)"
     },
     "terms": {
       "title": "Terms and Conditions",

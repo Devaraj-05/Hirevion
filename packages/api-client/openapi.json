@@ -1424,6 +1424,12 @@
             "title": "Away Ms",
             "type": "integer"
           },
+          "background": {
+            "default": false,
+            "description": "It ran without a window, outside the Windows directory (C8-29); still_open then means it was still running at the end.",
+            "title": "Background",
+            "type": "boolean"
+          },
           "blocked": {
             "title": "Blocked",
             "type": "boolean"
@@ -2086,6 +2092,16 @@
           },
           "notice": {
             "$ref": "#/components/schemas/Notice"
+          },
+          "open_apps": {
+            "default": "close",
+            "description": "Whether Start waits until the running apps are closed (`close`), or may go on with them open (`allow`, a test server; never in production). C8-29, ADR-0088.",
+            "enum": [
+              "close",
+              "allow"
+            ],
+            "title": "Open Apps",
+            "type": "string"
           },
           "support_email": {
             "anyOf": [

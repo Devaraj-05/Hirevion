@@ -215,3 +215,122 @@ def test_a_blocked_app_at_the_start_that_shows_a_window_is_the_same_row() -> Non
         ]
     )
     assert run.blocked and run.opened_at == at(120) and run.closed_at == at(180)
+
+
+# Background apps (C8-29, owner 2026-12-07: "record every background apps that are running
+# during the interview"): processes without a window, outside the Windows directory.
+
+
+def background(rows_: list) -> list:
+    return [run for run in rows_ if run.background]
+
+
+def test_background_apps_at_the_start_come_from_the_inventory_one_row_per_name() -> None:
+    inventory = [
+        {
+            "name": "Docker Desktop.exe",
+            "path": r"C:\Program Files\Docker\Docker Desktop.exe",
+            "publisher": "Docker Inc",
+            "window_titles": [],
+        },
+        {
+            "name": "com.docker.backend.exe",
+            "path": r"C:\Program Files\Docker\backend.exe",
+            "window_titles": [],
+        },
+        {
+            "name": "com.docker.backend.exe",
+            "path": r"C:\Program Files\Docker\backend.exe",
+            "window_titles": [],
+        },
+        # Windows' own processes, ones with no path and the interview's own are left out.
+        {"name": "svchost.exe", "path": r"C:\WINDOWS\system32\svchost.exe", "window_titles": []},
+        {"name": "Registry", "path": None, "window_titles": []},
+        {
+            "name": "msedgewebview2.exe",
+            "path": r"C:\Program Files (x86)\Microsoft\Edge.exe",
+            "window_titles": [],
+            "interview_app": True,
+        },
+    ]
+    found = rows([], inventory)
+    assert [run.name for run in found] == ["Docker Desktop.exe", "com.docker.backend.exe"]
+    docker = found[0]
+    assert docker.background and docker.already_running and docker.opened_at is None
+    assert docker.publisher == "Docker Inc"
+    assert docker.still_open and docker.closed_at is None
+    assert docker.open_ms == int((END - T0).total_seconds() * 1000)
+    assert not docker.blocked and docker.switches == 0
+
+
+def test_a_background_app_opened_and_closed_during_the_interview() -> None:
+    found = rows(
+        [
+            opened(1, 60, 300, "OneDrive.exe", publisher="Microsoft Corporation", background=True),
+            event(2, "APPLICATION_CLOSED", 200, name="OneDrive.exe", background=True),
+        ]
+    )
+    (run,) = found
+    assert run.background and not run.already_running
+    assert run.opened_at == at(60) and run.closed_at == at(200) and run.open_ms == 140_000
+    assert not run.still_open and run.publisher == "Microsoft Corporation"
+
+
+def test_a_background_app_running_at_the_start_can_close() -> None:
+    inventory = [{"name": "Docker Desktop.exe", "path": r"D:\Apps\Docker.exe", "window_titles": []}]
+    closing = event(
+        1,
+        "APPLICATION_CLOSED",
+        90,
+        name="Docker Desktop.exe",
+        already_running=True,
+        background=True,
+    )
+    (run,) = rows([closing], inventory)
+    assert run.background and run.already_running
+    assert run.closed_at == at(90) and run.open_ms == 90_000 and not run.still_open
+
+
+def test_a_background_app_started_again_is_a_second_run() -> None:
+    found = rows(
+        [
+            opened(1, 10, 300, "helper.exe", background=True),
+            event(2, "APPLICATION_CLOSED", 20, name="helper.exe", background=True),
+            opened(3, 30, 301, "helper.exe", background=True),
+        ]
+    )
+    assert [(r.opened_at, r.closed_at, r.still_open) for r in found] == [
+        (at(10), at(20), False),
+        (at(30), None, True),
+    ]
+
+
+def test_background_events_never_touch_the_windowed_rows() -> None:
+    found = rows(
+        [
+            opened(1, 10, 40, "notepad.exe"),
+            event(2, "APPLICATION_CLOSED", 20, name="notepad.exe", background=True),
+        ]
+    )
+    (run,) = found
+    assert not run.background and run.still_open and run.closed_at is None
+
+
+def test_an_app_in_the_main_list_isnt_repeated_as_a_background_app() -> None:
+    inventory = [
+        {"name": "Code.exe", "path": r"C:\VS Code\Code.exe", "window_titles": ["main.py"]},
+        {"name": "code.exe", "path": r"C:\VS Code\Code.exe", "window_titles": []},
+        {"name": "anydesk.exe", "path": r"C:\AnyDesk\anydesk.exe", "window_titles": []},
+        {"name": "Spotify.exe", "path": r"C:\Spotify\Spotify.exe", "window_titles": []},
+    ]
+    found = rows(
+        [
+            event(
+                1, "BLOCKED_PROCESS_DETECTED", 5, pid=9, name="anydesk.exe", already_running=True
+            ),
+            event(2, "APPLICATION_FOCUS_CHANGE", 50, apps=["Spotify.exe"], duration_ms=4_000),
+        ],
+        inventory,
+    )
+    assert sorted(run.name for run in found) == ["Code.exe", "Spotify.exe", "anydesk.exe"]
+    assert background(found) == []

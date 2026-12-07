@@ -329,6 +329,7 @@ async def list_proctoring_applications(
                 category_name=found.category_names.get(run.category) if run.category else None,
                 switches=run.switches,
                 away_ms=run.away_ms,
+                background=run.background,
             )
             for run in found.runs
         ],
