@@ -28,6 +28,7 @@ from hirevion_api import (
     health,
     integrations,
     organization_security,
+    organization_sso,
     platform_admin,
     proctoring_admin,
     public_api,
@@ -41,6 +42,7 @@ from hirevion_api.access.structure import router as structure_router
 from hirevion_api.access.users import router as users_router
 from hirevion_api.auth.csrf import CsrfMiddleware
 from hirevion_api.auth.router import router as auth_router
+from hirevion_api.auth.sso_routes import router as sso_router
 from hirevion_api.candidate360.routes import router as candidate360_router
 from hirevion_api.candidate_auth.routes import router as candidate_auth_router
 from hirevion_api.candidates.routes import router as candidates_router
@@ -92,8 +94,10 @@ from hirevion_core.identity.breach import (
     LocalListChecker,
     aiohttp_range_fetcher,
 )
+from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.passwords import PasswordPolicy
 from hirevion_core.identity.settings import IdentitySettings, load_identity_settings
+from hirevion_core.identity.sso_config import dns_txt
 from hirevion_core.integrations.crypto import IntegrationSettings
 from hirevion_core.interview_session.media import MediaControl, build_media
 from hirevion_core.mail.runner import run_workers
@@ -202,6 +206,10 @@ def create_app(
     # ATS integrations (ADR-0064): the credentials key, and a transport tests can replace.
     app.state.integrations = IntegrationSettings()
     app.state.integration_transport = None
+    # Single sign-on (ADR-0087): the OpenID client (its discovery and key caches) and the DNS
+    # lookup that verifies domains; tests replace both.
+    app.state.oidc = OidcClient(allow_private=identity_settings.sso_allow_private)
+    app.state.txt_resolver = dns_txt
     # What the middleware enforces, for Platform → Security (ADR-0061).
     app.state.api_settings = settings
     app.state.media = media
@@ -222,6 +230,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(clock.router)
     app.include_router(auth_router)
+    app.include_router(sso_router)
     app.include_router(organization_router)
     app.include_router(structure_router)
     app.include_router(users_router)
@@ -241,6 +250,7 @@ def create_app(
     app.include_router(audit_logs.router)
     app.include_router(branding.router)
     app.include_router(organization_security.router)
+    app.include_router(organization_sso.router)
     app.include_router(platform_admin.router)
     app.include_router(api_keys.router)
     app.include_router(public_api.router)

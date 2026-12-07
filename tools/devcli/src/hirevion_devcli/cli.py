@@ -24,9 +24,10 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Column, Table
 
-from hirevion_core.access.errors import Unavailable
+from hirevion_core.access.errors import Invalid, Unavailable
 from hirevion_core.db.migrate import migrate as migrate_database
 from hirevion_core.identity.bootstrap import (
+    SEED_ORGANIZATION_NAME,
     AccountExists,
     ProductionRefused,
     seed_emails,
@@ -54,7 +55,7 @@ from .backup import (
 from .checks import CheckResult
 from .envfile import generate_local_secrets, init_env, parse_env, sync_env
 from .hosts import HOSTS_PATH, ensure_hosts
-from .identity import invite_super_admin, reset_rate_limits, seed, work
+from .identity import connect_local_sso, invite_super_admin, reset_rate_limits, seed, work
 from .livekit import (
     Grants,
     build_token,
@@ -193,13 +194,16 @@ def doctor() -> None:
 @app.command()
 def up(
     obs: Annotated[bool, typer.Option("--obs", help="Also start Grafana and GlitchTip.")] = False,
+    sso: Annotated[
+        bool, typer.Option("--sso", help="Also start Keycloak, a local single sign-on provider.")
+    ] = False,
 ) -> None:
     """Start the local stack and wait until every service is healthy."""
     root = repo_root()
     _require_env(root)
     command = compose_command(
         root,
-        select_profiles(obs),
+        select_profiles(obs, sso),
         "up",
         "--detach",
         "--wait",
@@ -389,6 +393,45 @@ def reset_limits_command() -> None:
         raise typer.Exit(code=1)
     removed = asyncio.run(reset_rate_limits())
     console.print(f"Cleared {removed} rate-limit and lockout entries.")
+
+
+KEYCLOAK_REALM = Path("infrastructure/local/keycloak/hirevion-dev-realm.json")
+KEYCLOAK_ISSUER = "http://127.0.0.1:8180/realms/hirevion-dev"
+KEYCLOAK_CLIENT = "hirevion-web"
+
+
+@app.command("sso-dev")
+def sso_dev_command() -> None:
+    """Connect the seeded organisation to the local Keycloak (`hv up --sso`; development only)."""
+    root = repo_root()
+    values = _require_env(root)
+    environment = os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT", "development")
+    if environment == "production":
+        console.print("Refusing to connect the local Keycloak with HV_ENVIRONMENT=production.")
+        raise typer.Exit(code=1)
+    realm = json.loads((root / KEYCLOAK_REALM).read_text(encoding="utf-8"))
+    client = next(c for c in realm["clients"] if c["clientId"] == KEYCLOAK_CLIENT)
+    try:
+        asyncio.run(
+            connect_local_sso(environment, KEYCLOAK_ISSUER, KEYCLOAK_CLIENT, client["secret"])
+        )
+    except LookupError:
+        console.print("Seed the development organisation first: `uv run hv seed-identity`.")
+        raise typer.Exit(code=1) from None
+    except Unavailable:
+        console.print("Set HV_SSO_KEY in .env (`uv run hv env-sync`), then run this again.")
+        raise typer.Exit(code=1) from None
+    except Invalid:
+        console.print(f"Keycloak isn't answering at {KEYCLOAK_ISSUER}: `uv run hv up --sso`.")
+        raise typer.Exit(code=1) from None
+    console.print(f"{SEED_ORGANIZATION_NAME} signs in with Keycloak ({KEYCLOAK_ISSUER}).")
+    for user in realm["users"]:
+        groups = ", ".join(group.strip("/") for group in user.get("groups", []))
+        password = user["credentials"][0]["value"]
+        console.print(f"{user['email']}  password {password}  ({groups})")
+    console.print(
+        "For `hv api`, set HV_SSO_ALLOW_PRIVATE=true in .env (Keycloak is on this PC, over http)."
+    )
 
 
 RESUMES_DIR = Path("tools/devcli/.cache/resumes")

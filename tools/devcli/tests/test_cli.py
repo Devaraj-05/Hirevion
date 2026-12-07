@@ -132,6 +132,51 @@ def test_totp_is_only_for_the_seeded_admins_and_never_in_production(
     assert refused.exit_code == 1 and "production" in refused.output
 
 
+def sso_repo(root: Path, env: str) -> None:
+    identity_repo(root, env)
+    realm = Path(__file__).parents[3] / "infrastructure" / "local" / "keycloak"
+    target = root / "infrastructure" / "local" / "keycloak"
+    target.mkdir(parents=True)
+    for file in realm.glob("*.json"):
+        (target / file.name).write_text(file.read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def test_sso_dev_connects_the_seeded_organisation_to_the_local_keycloak(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sso_repo(tmp_path, "HV_ENVIRONMENT=development\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    seen: dict[str, str] = {}
+
+    async def connect(environment: str, issuer: str, client_id: str, client_secret: str) -> str:
+        seen.update(environment=environment, issuer=issuer, client_id=client_id)
+        seen["secret"] = client_secret
+        return "0190-connection"
+
+    monkeypatch.setattr(cli, "connect_local_sso", connect)
+    result = runner.invoke(app, ["sso-dev"])
+    assert result.exit_code == 0, result.output
+    assert seen == {
+        "environment": "development",
+        "issuer": "http://127.0.0.1:8180/realms/hirevion-dev",
+        "client_id": "hirevion-web",
+        "secret": "dev-only-hirevion-web-client-secret",
+    }
+    assert "sso.admin@acme-sso.example.test" in result.output
+    assert "sso.recruiter@acme-sso.example.test" in result.output
+    assert "HV_SSO_ALLOW_PRIVATE" in result.output
+
+
+def test_sso_dev_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sso_repo(tmp_path, "HV_ENVIRONMENT=production\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    result = runner.invoke(app, ["sso-dev"])
+    assert result.exit_code == 1
+    assert "production" in result.output
+
+
 def test_reset_limits_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     identity_repo(tmp_path, "HV_ENVIRONMENT=production\n")
     monkeypatch.chdir(tmp_path)

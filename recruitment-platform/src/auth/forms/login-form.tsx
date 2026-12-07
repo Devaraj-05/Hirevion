@@ -6,15 +6,27 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { signIn } from "@/auth/api";
+import { type SsoStartResult, signIn, startSso } from "@/auth/api";
 import { MfaEnrolment } from "@/auth/forms/mfa-enrolment";
 import { MfaStep } from "@/auth/forms/mfa-step";
 import { safeNext } from "@/auth/next-path";
+import type { SsoReason } from "@/auth/sso-reasons";
 import { z } from "@/config/zod";
+
+const SSO_MESSAGE = {
+  failed: "failed",
+  expired: "expired",
+  cancelled: "cancelled",
+  "no-account": "noAccount",
+  disabled: "disabled",
+  domain: "domain",
+} as const satisfies Record<SsoReason, string>;
 
 interface LoginFormProps {
   /** Where to go once signed in (checked: only a path on this site). */
   next: string;
+  /** Single sign-on sent the visitor back without signing them in, for this reason. */
+  ssoError?: SsoReason | null;
   /** Navigation, injectable for tests. A full load, so the proxy sees the new cookie. */
   onSignedIn?: (target: string) => void;
 }
@@ -23,7 +35,7 @@ function navigate(target: string): void {
   window.location.assign(target);
 }
 
-export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
+export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: LoginFormProps) {
   const t = useTranslations("auth.login");
   const schema = useMemo(
     () =>
@@ -37,7 +49,10 @@ export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
   });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    ssoError ? t(`sso.${SSO_MESSAGE[ssoError]}`) : null,
+  );
+  const [redirecting, setRedirecting] = useState(false);
   const [second, setSecond] = useState<{ challenge: string; enrolment: boolean } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
 
@@ -61,6 +76,20 @@ export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
       setError(t("locked", { minutes: Math.ceil(result.retryAfter / 60) }));
     } else if (result.reason === "locked") setError(t("lockedSoon"));
     else setError(t("unavailable"));
+  }
+
+  /** Home-realm discovery: the organisation's own sign-in, found by the email's domain. */
+  async function singleSignOn() {
+    setError(null);
+    if (!(await form.trigger("email"))) return;
+    setRedirecting(true);
+    const result: SsoStartResult = await startSso(form.getValues("email").trim(), safeNext(next));
+    if (result.ok) {
+      onSignedIn(result.redirectUrl);
+      return;
+    }
+    setRedirecting(false);
+    setError(result.reason === "none" ? t("sso.none") : t("sso.unavailable"));
   }
 
   if (second) {
@@ -102,8 +131,16 @@ export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
         label={t("password")}
         render={(field) => <Input type="password" autoComplete="current-password" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
+      <Button type="submit" disabled={form.formState.isSubmitting || redirecting}>
         {t("submit")}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={form.formState.isSubmitting || redirecting}
+        onClick={singleSignOn}
+      >
+        {t("sso.use")}
       </Button>
       <Link href="/forgot-password" className="text-accent text-sm hover:underline">
         {t("forgot")}

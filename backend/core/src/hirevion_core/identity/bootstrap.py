@@ -5,12 +5,15 @@
 - `seed_identity`: a development organisation with one real user per role, sharing the
   `HV_SEED_PASSWORD` from `.env`. It refuses to run in production. The seeded admins get
   two-step sign-in with a secret derived from that password (`hv totp` prints their code).
+- `seed_sso`: connects that organisation to the local Keycloak (`hv up --sso`, `hv sso-dev`,
+  ADR-0087), so single sign-on can be tried end to end without a real provider.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -18,17 +21,29 @@ from uuid import UUID
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.access.actor import Actor
 from hirevion_core.access.scope import default_scope
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.mfa import seal_secret
+from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.passwords import hash_password
-from hirevion_core.identity.permissions import ORGANIZATION_ROLES
+from hirevion_core.identity.permissions import ORGANIZATION_ROLES, permissions_for
 from hirevion_core.identity.roles import ensure_system_roles
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.identity.sso_config import ConnectionInput, save_connection
 from hirevion_core.identity.tokens import issue_token
 from hirevion_core.identity.totp import SECRET_BYTES, code_at, step_at
-from hirevion_core.models import Department, Organization, Role, Team, TeamMember, User, UserRole
+from hirevion_core.models import (
+    Department,
+    Organization,
+    Role,
+    Team,
+    TeamMember,
+    User,
+    UserRole,
+    VerifiedDomain,
+)
 
 SEED_ORGANIZATION_SLUG = "acme-dev"
 SEED_ORGANIZATION_NAME = "Acme Talent (dev)"
@@ -37,6 +52,10 @@ SEED_TEAM = "Platform hiring"
 SEED_SUPER_ADMIN_EMAIL = "super@hirevion.example.test"
 # The seeded roles that must use two-step sign-in by default (ADR-0086).
 SEED_MFA_ROLES = frozenset({"org_admin", "super_admin"})
+# The local Keycloak's synthetic realm (infrastructure/local/keycloak): its users' email domain,
+# and the group whose members become organisation admins; everyone else joins as a recruiter.
+SEED_SSO_DOMAIN = "acme-sso.example.test"
+SEED_SSO_ADMIN_GROUP = "hirevion-admins"
 # The same synthetic names as the web app's development sessions.
 SEED_NAMES = {
     "super_admin": "Sam Platform",
@@ -229,3 +248,65 @@ async def _seed_structure(session: AsyncSession, organization_id: UUID) -> None:
     recruiter = await session.scalar(select(User.id).where(User.email == seed_email("recruiter")))
     if recruiter is not None and await session.get(TeamMember, (team.id, recruiter)) is None:
         session.add(TeamMember(organization_id=organization_id, team_id=team.id, user_id=recruiter))
+
+
+async def seed_sso(
+    admin: Database,
+    db: Database,
+    *,
+    environment: str,
+    settings: IdentitySettings,
+    oidc: OidcClient,
+    issuer: str,
+    client_id: str,
+    client_secret: str,
+) -> UUID:
+    """Connects the development organisation (`seed_identity` first) to a local provider, as its
+    admin would: the admins group maps to org_admin, the default role is recruiter, and the
+    realm's email domain counts as verified (a `.test` domain has no DNS to prove it). Running
+    it again updates the same connection. Returns the connection's id."""
+    if environment == "production":
+        raise ProductionRefused
+    async with admin.unscoped() as session:
+        organization_id = await session.scalar(
+            select(Organization.id).where(Organization.slug == SEED_ORGANIZATION_SLUG)
+        )
+    if organization_id is None:
+        raise LookupError("the development organisation isn't seeded (hv seed-identity)")
+    async with db.tenant(organization_id) as session:
+        admin_id = await session.scalar(
+            select(User.id).where(User.email == seed_email("org_admin"))
+        )
+        if admin_id is None:
+            raise LookupError("the development organisation has no admin (hv seed-identity)")
+        roles = {key: id_ for key, id_ in (await session.execute(select(Role.key, Role.id))).all()}
+        actor = Actor(admin_id, organization_id, frozenset(permissions_for(["org_admin"])))
+        connection = await save_connection(
+            session,
+            actor,
+            ConnectionInput(
+                provider="oidc",
+                name="Keycloak (local)",
+                client_id=client_id,
+                client_secret=client_secret,
+                issuer=issuer,
+                default_role_id=roles["recruiter"],
+                role_claim="groups",
+                role_mapping={SEED_SSO_ADMIN_GROUP: roles["org_admin"]},
+            ),
+            settings=settings,
+            oidc=oidc,
+        )
+        domain = await session.scalar(
+            select(VerifiedDomain).where(VerifiedDomain.domain == SEED_SSO_DOMAIN)
+        )
+        if domain is None:
+            domain = VerifiedDomain(
+                organization_id=organization_id,
+                domain=SEED_SSO_DOMAIN,
+                verification_token=secrets.token_urlsafe(24),
+                created_by=admin_id,
+            )
+            session.add(domain)
+        domain.verified_at = domain.verified_at or datetime.now(UTC)
+        return connection.id

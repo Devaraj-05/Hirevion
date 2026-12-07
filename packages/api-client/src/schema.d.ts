@@ -579,6 +579,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/sso/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sso Callback
+         * @description The provider's redirect back: signs in (or confirms) and sends the browser on.
+         */
+        get: operations["sso_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sso
+         * @description Finds the organisation's identity provider from the email's verified domain.
+         */
+        post: operations["start_sso"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sso Step Up
+         * @description Confirms a sensitive change by signing in at the provider again (409 `sso-not-linked`
+         *     for someone who doesn't sign in with single sign-on).
+         */
+        post: operations["start_sso_step_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/step-up": {
         parameters: {
             query?: never;
@@ -3066,6 +3127,104 @@ export interface paths {
          */
         put: operations["put_organization_security"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Organization Sso */
+        get: operations["get_organization_sso"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/sso/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Organization Sso Connection
+         * @description Creates or replaces the connection, after reading the provider's discovery document.
+         */
+        put: operations["put_organization_sso_connection"];
+        post?: never;
+        /**
+         * Delete Organization Sso Connection
+         * @description Removes the connection; people it signed in keep their accounts but lose the link.
+         */
+        delete: operations["delete_organization_sso_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/sso/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Organization Sso Domain
+         * @description Adds a domain; publish the TXT record the answer names, then verify it.
+         */
+        post: operations["post_organization_sso_domain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/sso/domains/{domain_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Organization Sso Domain */
+        delete: operations["delete_organization_sso_domain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/sso/domains/{domain_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Organization Sso Domain
+         * @description Looks the TXT record up; 409 `domain-unverified` while it isn't there.
+         */
+        post: operations["verify_organization_sso_domain"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6649,6 +6808,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** DomainIn */
+        DomainIn: {
+            /** Domain */
+            domain: string;
         };
         /** DownloadRelease */
         DownloadRelease: {
@@ -11527,7 +11691,24 @@ export interface components {
              * @description The user's system roles, by key.
              */
             roles: string[];
+            sign_in?: components["schemas"]["SessionSignIn"];
             user: components["schemas"]["SessionUser"];
+        };
+        /**
+         * SessionSignIn
+         * @description How the user can confirm a sensitive change (D4-2, ADR-0087).
+         */
+        SessionSignIn: {
+            /**
+             * Password
+             * @description The user has a password (accounts made by single sign-on have none).
+             */
+            password: boolean;
+            /**
+             * Sso
+             * @description The user can confirm through their organisation's single sign-on instead.
+             */
+            sso: boolean;
         };
         /** SessionState */
         SessionState: {
@@ -11812,6 +11993,134 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+        };
+        /** SsoConnectionIn */
+        SsoConnectionIn: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Client Secret
+             * @description Write-only. Leave it out to keep the stored secret.
+             */
+            client_secret?: string | null;
+            /**
+             * Default Role Id
+             * @description New accounts' role when no mapping matches (Recruiter if null).
+             */
+            default_role_id?: string | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Issuer
+             * @description The provider's issuer URL (`oidc` only).
+             */
+            issuer?: string | null;
+            /**
+             * Jit Enabled
+             * @description Make an account the first time someone signs in.
+             * @default true
+             */
+            jit_enabled: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Provider
+             * @description `entra` (Microsoft Entra ID, one tenant) or `oidc` (any OpenID provider).
+             * @enum {string}
+             */
+            provider: "entra" | "oidc";
+            /**
+             * Role Claim
+             * @description The ID-token claim the mapping reads.
+             */
+            role_claim?: string | null;
+            /**
+             * Role Mapping
+             * @description A value of `role_claim` → one of this organisation's roles.
+             */
+            role_mapping?: {
+                [key: string]: string;
+            };
+            /**
+             * Tenant Id
+             * @description The Entra directory (tenant) ID (`entra` only).
+             */
+            tenant_id?: string | null;
+        };
+        /** SsoConnectionOut */
+        SsoConnectionOut: {
+            /** Client Id */
+            client_id: string;
+            /** Default Role Id */
+            default_role_id: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issuer */
+            issuer: string;
+            /** Jit Enabled */
+            jit_enabled: boolean;
+            /** Name */
+            name: string;
+            /** Provider */
+            provider: string;
+            /** Role Claim */
+            role_claim: string | null;
+            /** Role Mapping */
+            role_mapping: {
+                [key: string]: string;
+            };
+            /** Tenant Id */
+            tenant_id: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SsoRedirect */
+        SsoRedirect: {
+            /**
+             * Redirect Url
+             * @description The provider's sign-in page; send the browser there.
+             */
+            redirect_url: string;
+        };
+        /** SsoSettings */
+        SsoSettings: {
+            /**
+             * Callback Url
+             * @description The redirect URI to register with the provider for this connection.
+             */
+            callback_url: string;
+            connection: components["schemas"]["SsoConnectionOut"] | null;
+            /** Domains */
+            domains: components["schemas"]["VerifiedDomainOut"][];
+        };
+        /** SsoStartRequest */
+        SsoStartRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Next
+             * @description The path to return to once signed in.
+             */
+            next?: string | null;
+        };
+        /** SsoStepUpRequest */
+        SsoStepUpRequest: {
+            /**
+             * Next
+             * @description The path to return to once confirmed.
+             */
+            next?: string | null;
         };
         /** Stage */
         Stage: {
@@ -12558,6 +12867,28 @@ export interface components {
              * @description Replaces their teams.
              */
             team_ids?: string[] | null;
+        };
+        /** VerifiedDomainOut */
+        VerifiedDomainOut: {
+            /** Domain */
+            domain: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Txt Name
+             * @description Where the TXT record that proves the domain goes.
+             */
+            txt_name: string;
+            /**
+             * Txt Value
+             * @description What that TXT record must say.
+             */
+            txt_value: string;
+            /** Verified At */
+            verified_at: string | null;
         };
         /** VideoInfo */
         VideoInfo: {
@@ -13794,6 +14125,130 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sso_callback: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_sso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoRedirect"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_sso_step_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoStepUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoRedirect"];
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {
@@ -20088,6 +20543,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationSecurity"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_organization_sso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoSettings"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_organization_sso_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoConnectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnectionOut"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_organization_sso_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_organization_sso_domain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifiedDomainOut"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_organization_sso_domain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_organization_sso_domain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifiedDomainOut"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

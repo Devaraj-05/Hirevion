@@ -1,13 +1,21 @@
-"""`hv create-super-admin`, `hv seed-identity`, `hv worker` and `hv reset-limits` (SP-02)."""
+"""`hv create-super-admin`, `hv seed-identity`, `hv worker` and `hv reset-limits` (SP-02), and
+`hv sso-dev` (D4-2)."""
 
 from __future__ import annotations
 
 import asyncio
+from uuid import UUID
 
 from redis.asyncio import Redis
 
 from hirevion_core.db.session import create_database
-from hirevion_core.identity.bootstrap import SeedResult, create_super_admin, seed_identity
+from hirevion_core.identity.bootstrap import (
+    SeedResult,
+    create_super_admin,
+    seed_identity,
+    seed_sso,
+)
+from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.settings import load_identity_settings
 from hirevion_core.mail.runner import run_workers
 from hirevion_core.ratelimit import reset_limits
@@ -34,6 +42,29 @@ async def seed(password: str, environment: str) -> SeedResult:
             password=password,
             environment=environment,
             settings=load_identity_settings(),
+        )
+    finally:
+        await db.dispose()
+        await admin.dispose()
+
+
+async def connect_local_sso(
+    environment: str, issuer: str, client_id: str, client_secret: str
+) -> UUID:
+    """Connects the seeded organisation to the local Keycloak; returns the connection's id."""
+    core = load_core_settings()
+    admin, db = create_database(core, "admin"), create_database(core, "app")
+    try:
+        return await seed_sso(
+            admin,
+            db,
+            environment=environment,
+            settings=load_identity_settings(),
+            # The local Keycloak is on this PC, over plain http.
+            oidc=OidcClient(allow_private=True),
+            issuer=issuer,
+            client_id=client_id,
+            client_secret=client_secret,
         )
     finally:
         await db.dispose()

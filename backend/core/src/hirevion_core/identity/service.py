@@ -153,6 +153,8 @@ class SessionView:
     roles: list[str]
     custom_roles: list[str]
     permissions: list[str]
+    # Accounts made by single sign-on have no password (D4-2, ADR-0087).
+    has_password: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -661,6 +663,7 @@ class AuthService:
             roles=grants.role_keys,
             custom_roles=grants.custom_roles,
             permissions=grants.permissions,
+            has_password=user.password_hash is not None,
         )
 
     async def list_sessions(self, context: SessionContext) -> list[SessionSummary]:

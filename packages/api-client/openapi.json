@@ -5023,6 +5023,21 @@
         "title": "DocumentResponse",
         "type": "object"
       },
+      "DomainIn": {
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "minLength": 3,
+            "title": "Domain",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "title": "DomainIn",
+        "type": "object"
+      },
       "DownloadRelease": {
         "properties": {
           "arch": {
@@ -18930,6 +18945,9 @@
             "title": "Roles",
             "type": "array"
           },
+          "sign_in": {
+            "$ref": "#/components/schemas/SessionSignIn"
+          },
           "user": {
             "$ref": "#/components/schemas/SessionUser"
           }
@@ -18941,6 +18959,27 @@
           "permissions"
         ],
         "title": "SessionResponse",
+        "type": "object"
+      },
+      "SessionSignIn": {
+        "description": "How the user can confirm a sensitive change (D4-2, ADR-0087).",
+        "properties": {
+          "password": {
+            "description": "The user has a password (accounts made by single sign-on have none).",
+            "title": "Password",
+            "type": "boolean"
+          },
+          "sso": {
+            "description": "The user can confirm through their organisation's single sign-on instead.",
+            "title": "Sso",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "password",
+          "sso"
+        ],
+        "title": "SessionSignIn",
         "type": "object"
       },
       "SessionState": {
@@ -19638,6 +19677,315 @@
           "requested_at"
         ],
         "title": "SnapshotRequest",
+        "type": "object"
+      },
+      "SsoConnectionIn": {
+        "properties": {
+          "client_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Write-only. Leave it out to keep the stored secret.",
+            "title": "Client Secret"
+          },
+          "default_role_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New accounts' role when no mapping matches (Recruiter if null).",
+            "title": "Default Role Id"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The provider's issuer URL (`oidc` only).",
+            "title": "Issuer"
+          },
+          "jit_enabled": {
+            "default": true,
+            "description": "Make an account the first time someone signs in.",
+            "title": "Jit Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "description": "`entra` (Microsoft Entra ID, one tenant) or `oidc` (any OpenID provider).",
+            "enum": [
+              "entra",
+              "oidc"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "role_claim": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ID-token claim the mapping reads.",
+            "title": "Role Claim"
+          },
+          "role_mapping": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "description": "A value of `role_claim` → one of this organisation's roles.",
+            "title": "Role Mapping",
+            "type": "object"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Entra directory (tenant) ID (`entra` only).",
+            "title": "Tenant Id"
+          }
+        },
+        "required": [
+          "provider",
+          "name",
+          "client_id"
+        ],
+        "title": "SsoConnectionIn",
+        "type": "object"
+      },
+      "SsoConnectionOut": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "default_role_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Role Id"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "jit_enabled": {
+            "title": "Jit Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "role_claim": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Claim"
+          },
+          "role_mapping": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Role Mapping",
+            "type": "object"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "issuer",
+          "tenant_id",
+          "client_id",
+          "enabled",
+          "jit_enabled",
+          "default_role_id",
+          "role_claim",
+          "role_mapping",
+          "updated_at"
+        ],
+        "title": "SsoConnectionOut",
+        "type": "object"
+      },
+      "SsoRedirect": {
+        "properties": {
+          "redirect_url": {
+            "description": "The provider's sign-in page; send the browser there.",
+            "title": "Redirect Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_url"
+        ],
+        "title": "SsoRedirect",
+        "type": "object"
+      },
+      "SsoSettings": {
+        "properties": {
+          "callback_url": {
+            "description": "The redirect URI to register with the provider for this connection.",
+            "title": "Callback Url",
+            "type": "string"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SsoConnectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedDomainOut"
+            },
+            "title": "Domains",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connection",
+          "domains",
+          "callback_url"
+        ],
+        "title": "SsoSettings",
+        "type": "object"
+      },
+      "SsoStartRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The path to return to once signed in.",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "SsoStartRequest",
+        "type": "object"
+      },
+      "SsoStepUpRequest": {
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The path to return to once confirmed.",
+            "title": "Next"
+          }
+        },
+        "title": "SsoStepUpRequest",
         "type": "object"
       },
       "Stage": {
@@ -21863,6 +22211,50 @@
         "title": "UserUpdate",
         "type": "object"
       },
+      "VerifiedDomainOut": {
+        "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "txt_name": {
+            "description": "Where the TXT record that proves the domain goes.",
+            "title": "Txt Name",
+            "type": "string"
+          },
+          "txt_value": {
+            "description": "What that TXT record must say.",
+            "title": "Txt Value",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "verified_at",
+          "txt_name",
+          "txt_value"
+        ],
+        "title": "VerifiedDomainOut",
+        "type": "object"
+      },
       "VideoInfo": {
         "properties": {
           "fps": {
@@ -23975,6 +24367,198 @@
           }
         },
         "summary": "Revoke Session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/callback": {
+      "get": {
+        "description": "The provider's redirect back: signs in (or confirms) and sends the browser on.",
+        "operationId": "sso_callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Sso Callback",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/start": {
+      "post": {
+        "description": "Finds the organisation's identity provider from the email's verified domain.",
+        "operationId": "start_sso",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SsoStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoRedirect"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Start Sso",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/step-up": {
+      "post": {
+        "description": "Confirms a sensitive change by signing in at the provider again (409 `sso-not-linked`\nfor someone who doesn't sign in with single sign-on).",
+        "operationId": "start_sso_step_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SsoStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoRedirect"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Start Sso Step Up",
         "tags": [
           "auth"
         ]
@@ -33217,6 +33801,284 @@
           }
         },
         "summary": "Put Organization Security",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/sso": {
+      "get": {
+        "operationId": "get_organization_sso",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Organization Sso",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/sso/connection": {
+      "delete": {
+        "description": "Removes the connection; people it signed in keep their accounts but lose the link.",
+        "operationId": "delete_organization_sso_connection",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Delete Organization Sso Connection",
+        "tags": [
+          "organization"
+        ]
+      },
+      "put": {
+        "description": "Creates or replaces the connection, after reading the provider's discovery document.",
+        "operationId": "put_organization_sso_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SsoConnectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoConnectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Put Organization Sso Connection",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/sso/domains": {
+      "post": {
+        "description": "Adds a domain; publish the TXT record the answer names, then verify it.",
+        "operationId": "post_organization_sso_domain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Post Organization Sso Domain",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/sso/domains/{domain_id}": {
+      "delete": {
+        "operationId": "delete_organization_sso_domain",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Delete Organization Sso Domain",
+        "tags": [
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/sso/domains/{domain_id}/verify": {
+      "post": {
+        "description": "Looks the TXT record up; 409 `domain-unverified` while it isn't there.",
+        "operationId": "verify_organization_sso_domain",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Verify Organization Sso Domain",
         "tags": [
           "organization"
         ]

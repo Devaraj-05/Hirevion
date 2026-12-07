@@ -6,13 +6,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { stepUp } from "@/auth/api";
+import { startSsoStepUp, stepUp } from "@/auth/api";
+import type { SignInMethods } from "@/auth/permissions";
 import { z } from "@/config/zod";
 
 /**
  * Step-up (ADR-0014): role changes, invitations and other sensitive changes are refused with
  * `step-up-required` unless the password was confirmed in the last few minutes. `useStepUp()`
  * wraps such a call: on that refusal it asks for the password, then tries the call once more.
+ * Someone who signs in with single sign-on (ADR-0087) can confirm there instead: the browser goes
+ * to their organisation's sign-in and comes back to this page, where they make the change again.
  */
 
 type WithStepUp = <T>(call: () => Promise<T>) => Promise<T>;
@@ -30,7 +33,22 @@ export function useStepUp(): WithStepUp {
   return withStepUp;
 }
 
-export function StepUpProvider({ children }: { children: ReactNode }) {
+const PASSWORD_ONLY: SignInMethods = { password: true, sso: false };
+
+function navigate(target: string): void {
+  window.location.assign(target);
+}
+
+export function StepUpProvider({
+  children,
+  methods = PASSWORD_ONLY,
+  onRedirect = navigate,
+}: {
+  children: ReactNode;
+  methods?: SignInMethods | undefined;
+  /** Navigation to the provider, injectable for tests. */
+  onRedirect?: (target: string) => void;
+}) {
   const [pending, setPending] = useState<Pending | null>(null);
 
   const withStepUp = useCallback<WithStepUp>(async (call) => {
@@ -50,6 +68,8 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
       {children}
       {pending ? (
         <StepUpDialog
+          methods={methods}
+          onRedirect={onRedirect}
           onConfirmed={() => {
             pending.confirmed();
             setPending(null);
@@ -65,9 +85,13 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
 }
 
 function StepUpDialog({
+  methods,
+  onRedirect,
   onConfirmed,
   onCancelled,
 }: {
+  methods: SignInMethods;
+  onRedirect: (target: string) => void;
   onConfirmed: () => void;
   onCancelled: () => void;
 }) {
@@ -81,6 +105,31 @@ function StepUpDialog({
     defaultValues: { password: "" },
   });
   const [failure, setFailure] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
+  const ssoOnly = methods.sso && !methods.password;
+
+  async function singleSignOn() {
+    setFailure(null);
+    setRedirecting(true);
+    const result = await startSsoStepUp(`${window.location.pathname}${window.location.search}`);
+    if (result.ok) {
+      onRedirect(result.redirectUrl);
+      return;
+    }
+    setRedirecting(false);
+    setFailure(t("ssoUnavailable"));
+  }
+
+  const ssoButton = methods.sso ? (
+    <Button
+      type="button"
+      variant={ssoOnly ? "primary" : "secondary"}
+      disabled={redirecting}
+      onClick={singleSignOn}
+    >
+      {t("sso")}
+    </Button>
+  ) : null;
 
   async function submit(values: z.infer<typeof schema>) {
     setFailure(null);
@@ -102,30 +151,51 @@ function StepUpDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancelled())}>
-      <DialogContent title={t("title")} description={t("description")} closeLabel={t("close")}>
-        <Form form={form} onSubmit={submit}>
-          <FormField
-            control={form.control}
-            name="password"
-            label={t("password")}
-            render={(field) => (
-              <Input type="password" autoComplete="current-password" autoFocus {...field} />
-            )}
-          />
-          {failure ? (
-            <p role="alert" className="text-danger text-sm">
-              {failure}
-            </p>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onCancelled}>
-              {t("cancel")}
-            </Button>
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {t("confirm")}
-            </Button>
+      <DialogContent
+        title={ssoOnly ? t("ssoTitle") : t("title")}
+        description={ssoOnly ? t("ssoDescription") : t("description")}
+        closeLabel={t("close")}
+      >
+        {ssoOnly ? (
+          <div className="flex flex-col gap-3">
+            {failure ? (
+              <p role="alert" className="text-danger text-sm">
+                {failure}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onCancelled}>
+                {t("cancel")}
+              </Button>
+              {ssoButton}
+            </div>
           </div>
-        </Form>
+        ) : (
+          <Form form={form} onSubmit={submit}>
+            <FormField
+              control={form.control}
+              name="password"
+              label={t("password")}
+              render={(field) => (
+                <Input type="password" autoComplete="current-password" autoFocus {...field} />
+              )}
+            />
+            {failure ? (
+              <p role="alert" className="text-danger text-sm">
+                {failure}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onCancelled}>
+                {t("cancel")}
+              </Button>
+              {ssoButton}
+              <Button type="submit" disabled={form.formState.isSubmitting || redirecting}>
+                {t("confirm")}
+              </Button>
+            </div>
+          </Form>
+        )}
       </DialogContent>
     </Dialog>
   );

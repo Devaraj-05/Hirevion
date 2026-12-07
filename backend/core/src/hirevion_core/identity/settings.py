@@ -39,6 +39,23 @@ class IdentitySettings(BaseSettings):
     mfa_key: SecretStr = SecretStr("")
     mfa_challenge_minutes: int = 5
     mfa_issuer: str = "Hirevion"
+    # Single sign-on (D4-2, ADR-0087): the key that seals client secrets (32 random bytes,
+    # base64; `hv env-sync` makes one); providers on plain http or private addresses (the local
+    # Keycloak only, never in production); more origins than `web_origin` a sign-in may return
+    # to (comma-separated; the local e2e gateway); how long a sign-in at the provider may take.
+    sso_key: SecretStr = SecretStr("")
+    sso_allow_private: bool = False
+    sso_extra_origins: str = ""
+    sso_flow_minutes: int = 10
+
+    @property
+    def sso_origins(self) -> frozenset[str]:
+        extra = (origin.strip().rstrip("/") for origin in self.sso_extra_origins.split(","))
+        return frozenset({self.web_origin.rstrip("/"), *(origin for origin in extra if origin)})
+
+    @property
+    def sso_flow_window(self) -> timedelta:
+        return timedelta(minutes=self.sso_flow_minutes)
 
     @property
     def session_idle(self) -> timedelta:

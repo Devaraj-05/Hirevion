@@ -37,8 +37,13 @@ const sessionSchema = z
     custom_roles: z.array(z.string()).default([]),
     // A permission this build doesn't know grants nothing, so it is dropped rather than refused.
     permissions: z.array(z.string()).transform((list) => list.filter(isPermission)),
+    sign_in: z.object({ password: z.boolean(), sso: z.boolean() }).optional(),
   })
-  .transform(({ custom_roles, ...session }) => ({ ...session, customRoles: custom_roles }));
+  .transform(({ custom_roles, sign_in, ...session }) => ({
+    ...session,
+    customRoles: custom_roles,
+    ...(sign_in === undefined ? {} : { signIn: sign_in }),
+  }));
 
 export async function resolveSession(
   cookies: Readonly<Record<string, string>>,

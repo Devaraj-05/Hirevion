@@ -91,6 +91,14 @@ export interface Session {
   permissions: readonly Permission[];
   /** "api" for a real sign-in; "dev" for a development fixture, which has no account behind it. */
   source: "api" | "dev";
+  /** How the user confirms sensitive changes (ADR-0087): a password, single sign-on, or both.
+   * Absent for development fixtures and older APIs, which mean a password only. */
+  signIn?: SignInMethods;
+}
+
+export interface SignInMethods {
+  password: boolean;
+  sso: boolean;
 }
 
 export function isRole(value: unknown): value is Role {

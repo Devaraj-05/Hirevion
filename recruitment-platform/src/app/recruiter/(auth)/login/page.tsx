@@ -5,6 +5,7 @@ import { signInAsDevRole } from "@/auth/dev-actions";
 import { LoginForm } from "@/auth/forms/login-form";
 import { safeNext } from "@/auth/next-path";
 import { ROLES } from "@/auth/permissions";
+import { isSsoReason } from "@/auth/sso-reasons";
 import { devToolsEnabled } from "@/config/environment";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,6 +22,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const roles = await getTranslations("roles");
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
+  const ssoError = isSsoReason(params.sso) ? params.sso : null;
   const notice = params.reset === "1" ? t("resetDone") : params.set === "1" ? t("setDone") : null;
 
   return (
@@ -31,7 +33,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           {notice}
         </p>
       ) : null}
-      <LoginForm next={next} />
+      <LoginForm next={next} ssoError={ssoError} />
       {devToolsEnabled() ? (
         <section
           aria-labelledby="dev-sign-in"

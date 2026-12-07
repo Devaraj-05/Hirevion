@@ -54,6 +54,12 @@ def test_up_with_obs_adds_the_obs_profile(repo: Path, calls: list[list[str]]) ->
     assert "obs" in calls[0]
 
 
+def test_up_with_sso_adds_the_keycloak_profile(repo: Path, calls: list[list[str]]) -> None:
+    assert runner.invoke(cli.app, ["up", "--sso"]).exit_code == 0
+    assert "sso" in calls[0]
+    assert "obs" not in calls[0]
+
+
 def test_up_requires_env(repo: Path, calls: list[list[str]]) -> None:
     (repo / ".env").unlink()
     assert runner.invoke(cli.app, ["up"]).exit_code == 1

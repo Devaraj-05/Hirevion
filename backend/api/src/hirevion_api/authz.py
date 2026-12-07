@@ -55,6 +55,11 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/auth/login/mfa": "public",
     "POST /api/v1/auth/login/mfa/enrolment": "public",
     "POST /api/v1/auth/login/mfa/enrolment/confirm": "public",
+    # Single sign-on (ADR-0087): discovery and the provider's redirect back come before any
+    # session; the step-up start needs the session it confirms.
+    "POST /api/v1/auth/sso/start": "public",
+    "GET /api/v1/auth/sso/callback": "public",
+    "POST /api/v1/auth/sso/step-up": "self",
     "POST /api/v1/auth/password/forgot": "public",
     "POST /api/v1/auth/password/reset": "public",
     "POST /api/v1/auth/password/set": "public",

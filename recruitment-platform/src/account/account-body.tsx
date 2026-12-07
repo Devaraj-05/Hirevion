@@ -59,9 +59,21 @@ export async function AccountBody({ session }: PageBodyProps) {
           </div>
         </CardContent>
       </Card>
-      <PasswordCard email={session.user.email} />
+      {session.signIn?.password === false ? (
+        // Made by single sign-on (ADR-0087): no password here, and the email is the provider's.
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("signIn.title")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground text-sm">{t("signIn.sso")}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <PasswordCard email={session.user.email} />
+      )}
       <MfaCard />
-      <EmailCard email={session.user.email} />
+      {session.signIn?.password === false ? null : <EmailCard email={session.user.email} />}
       <SessionsCard />
     </div>
   );

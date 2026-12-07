@@ -668,6 +668,17 @@
         "enrolIntro": "Your organisation requires a second step when you sign in. Scan this QR code with an authenticator app, such as Microsoft Authenticator or Google Authenticator, then enter the code it shows.",
         "turnOn": "Turn on",
         "saved": "I've saved them, continue"
+      },
+      "sso": {
+        "use": "Use single sign-on",
+        "none": "Single sign-on isn't set up for this email address. Sign in with your password.",
+        "unavailable": "Single sign-on isn't available right now. Try again in a moment.",
+        "failed": "Single sign-on didn't work. Try again, or ask your organisation administrator.",
+        "expired": "That sign-in took too long or was already used. Try again.",
+        "cancelled": "Single sign-on was cancelled.",
+        "noAccount": "There's no Hirevion account for you in this organisation. Ask your administrator to invite you.",
+        "disabled": "Your account can't sign in. Ask your administrator.",
+        "domain": "Your email address's domain isn't set up for this organisation's single sign-on. Ask your administrator."
       }
     },
     "forgot": {
@@ -785,6 +796,10 @@
       "offTitle": "Turn off two-step verification?",
       "offBody": "Signing in will need only your password, and your recovery codes will stop working.",
       "loadFailed": "Two-step verification couldn't be loaded. Try again in a moment."
+    },
+    "signIn": {
+      "title": "Signing in",
+      "sso": "You sign in with your organisation's single sign-on, so there's no Hirevion password. Your email address is managed there too."
     }
   },
   "stepUp": {
@@ -798,7 +813,11 @@
     "wrong": "That password is incorrect.",
     "locked": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "lockedSoon": "Too many attempts. Try again in a few minutes.",
-    "unavailable": "We couldn't check your password. Try again in a moment."
+    "unavailable": "We couldn't check your password. Try again in a moment.",
+    "ssoTitle": "Confirm it's you",
+    "ssoDescription": "For your security, sign in again with your organisation's single sign-on before making this change. You'll come back to this page; then make the change again.",
+    "sso": "Confirm with single sign-on",
+    "ssoUnavailable": "Single sign-on isn't available right now. Try again in a moment."
   },
   "admin": {
     "common": {

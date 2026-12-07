@@ -32,10 +32,12 @@ from hirevion_api.auth.schemas import (
     SessionItem,
     SessionOrganization,
     SessionResponse,
+    SessionSignIn,
     SessionUser,
     StepUpRequest,
     TokenPasswordRequest,
 )
+from hirevion_api.auth.sso_routes import Sso
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import client_ip
 from hirevion_api.problems import ProblemError
@@ -273,7 +275,7 @@ async def logout(
 
 
 @router.get("/auth/session")
-async def get_session(auth: Auth, context: CurrentSession) -> SessionResponse:
+async def get_session(auth: Auth, sso: Sso, context: CurrentSession) -> SessionResponse:
     """Who is signed in, their organisation, roles and permissions (401 when nobody is)."""
     view = await auth.session_view(context)
     return SessionResponse(
@@ -290,6 +292,7 @@ async def get_session(auth: Auth, context: CurrentSession) -> SessionResponse:
         roles=view.roles,
         custom_roles=view.custom_roles,
         permissions=view.permissions,
+        sign_in=SessionSignIn(password=view.has_password, sso=await sso.has_sso(context)),
     )
 
 

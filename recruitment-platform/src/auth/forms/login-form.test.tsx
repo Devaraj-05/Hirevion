@@ -1,7 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { confirmSignInEnrolment, signIn, startSignInEnrolment, verifySignIn } from "@/auth/api";
+import {
+  confirmSignInEnrolment,
+  signIn,
+  startSignInEnrolment,
+  startSso,
+  verifySignIn,
+} from "@/auth/api";
 import { renderWithIntl } from "@/test/render";
 import { LoginForm } from "./login-form";
 
@@ -10,6 +16,7 @@ vi.mock("@/auth/api", () => ({
   verifySignIn: vi.fn(),
   startSignInEnrolment: vi.fn(),
   confirmSignInEnrolment: vi.fn(),
+  startSso: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -17,6 +24,7 @@ beforeEach(() => {
   vi.mocked(verifySignIn).mockReset();
   vi.mocked(startSignInEnrolment).mockReset();
   vi.mocked(confirmSignInEnrolment).mockReset();
+  vi.mocked(startSso).mockReset();
 });
 
 async function submit(next: string, onSignedIn = vi.fn()) {
@@ -159,5 +167,48 @@ describe("LoginForm's second step (ADR-0086)", () => {
     expect(onSignedIn).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "I've saved them, continue" }));
     expect(onSignedIn).toHaveBeenCalledWith("/jobs");
+  });
+
+  describe("single sign-on (ADR-0087)", () => {
+    it("sends the visitor to their organisation's sign-in, found by the email's domain", async () => {
+      vi.mocked(startSso).mockResolvedValue({
+        ok: true,
+        redirectUrl: "https://idp.example.test/auth?state=s",
+      });
+      const user = userEvent.setup();
+      const onSignedIn = vi.fn();
+      renderWithIntl(<LoginForm next="/interviews" onSignedIn={onSignedIn} />);
+      await user.type(screen.getByLabelText("Email"), " grace@acme-sso.example.test ");
+      await user.click(screen.getByRole("button", { name: "Use single sign-on" }));
+      expect(startSso).toHaveBeenCalledWith("grace@acme-sso.example.test", "/interviews");
+      expect(onSignedIn).toHaveBeenCalledWith("https://idp.example.test/auth?state=s");
+      expect(signIn).not.toHaveBeenCalled();
+    });
+
+    it("asks for the email first", async () => {
+      const user = userEvent.setup();
+      renderWithIntl(<LoginForm next="/jobs" />);
+      await user.click(screen.getByRole("button", { name: "Use single sign-on" }));
+      expect(screen.getByText("Enter your email address.")).toBeInTheDocument();
+      expect(startSso).not.toHaveBeenCalled();
+    });
+
+    it("says when the address has no single sign-on", async () => {
+      vi.mocked(startSso).mockResolvedValue({ ok: false, reason: "none" });
+      const user = userEvent.setup();
+      renderWithIntl(<LoginForm next="/jobs" />);
+      await user.type(screen.getByLabelText("Email"), "ravi@acme.example.test");
+      await user.click(screen.getByRole("button", { name: "Use single sign-on" }));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Single sign-on isn't set up for this email address. Sign in with your password.",
+      );
+    });
+
+    it("explains why single sign-on sent the visitor back", () => {
+      renderWithIntl(<LoginForm next="/jobs" ssoError="no-account" />);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "There's no Hirevion account for you in this organisation. Ask your administrator to invite you.",
+      );
+    });
   });
 });

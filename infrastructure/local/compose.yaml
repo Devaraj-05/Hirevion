@@ -3,7 +3,8 @@
 # - Secrets and settings are interpolated from the root .env (`--env-file`); nothing secret lives here.
 # - Host ports bind to 127.0.0.1, except LiveKit's media ports, which a phone on the LAN must reach.
 # - Images are pinned by digest; bump them deliberately.
-# - Profiles: core (data services), edge (Caddy HTTPS), media (LiveKit), obs (Grafana, GlitchTip).
+# - Profiles: core (data services), edge (Caddy HTTPS), media (LiveKit), obs (Grafana, GlitchTip),
+#   sso (Keycloak, a local single sign-on provider for `hv sso-dev`; never deployed).
 name: hirevion
 
 x-healthcheck: &healthcheck-timing
@@ -235,6 +236,33 @@ services:
       timeout: 10s
       retries: 20
       start_period: 90s
+    restart: unless-stopped
+
+  # A local OpenID Connect provider for single sign-on (D4-2, ADR-0087). It imports the synthetic
+  # hirevion-dev realm (infrastructure/local/keycloak) on every start and keeps no data.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    profiles: [sso]
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      # The browser and the API both reach it here, so the issuer is the same for both.
+      KC_HOSTNAME: http://127.0.0.1:8180
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8180"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl or wget; bash talks to the management port directly.
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
     restart: unless-stopped
 
 volumes:

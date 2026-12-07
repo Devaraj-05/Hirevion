@@ -11,6 +11,7 @@ dependencies = [
     "asyncpg>=0.30",
     "azure-storage-blob>=12.30",
     "charset-normalizer>=3.4",
+    "dnspython>=2.7",
     "jinja2>=3.1",
     "livekit-api>=1.0",
     "lxml>=5.3",

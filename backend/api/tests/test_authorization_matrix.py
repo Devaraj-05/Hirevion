@@ -250,6 +250,15 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/auth/mfa/recovery-codes": (("account.manage",), True),
     "GET /api/v1/organization/security": (("admin.security.manage",), False),
     "PUT /api/v1/organization/security": (("admin.security.manage",), True),
+    "GET /api/v1/organization/sso": (("admin.security.manage",), False),
+    "PUT /api/v1/organization/sso/connection": (("admin.security.manage",), True),
+    "DELETE /api/v1/organization/sso/connection": (("admin.security.manage",), True),
+    "POST /api/v1/organization/sso/domains": (("admin.security.manage",), True),
+    "POST /api/v1/organization/sso/domains/{domain_id}/verify": (
+        ("admin.security.manage",),
+        False,
+    ),
+    "DELETE /api/v1/organization/sso/domains/{domain_id}": (("admin.security.manage",), True),
     # D5-4a SP-22: the audit-log viewer.
     "GET /api/v1/audit-logs": (("admin.audit.view",), False),
     "GET /api/v1/audit-logs/verify": (("admin.audit.view",), False),

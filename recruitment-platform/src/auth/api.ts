@@ -262,6 +262,40 @@ export async function stepUp(password: string): Promise<StepUpResult> {
   }
 }
 
+/** Where single sign-on sends the browser (D4-2, ADR-0087), or why it can't: `none` when the
+ * address's domain has no single sign-on, or the account doesn't sign in with it. */
+export type SsoStartResult =
+  | { ok: true; redirectUrl: string }
+  | { ok: false; reason: "none" }
+  | { ok: false; reason: "unavailable" };
+
+function ssoStarted(redirectUrl: string | undefined): SsoStartResult {
+  return redirectUrl ? { ok: true, redirectUrl } : { ok: false, reason: "unavailable" };
+}
+
+/** Home-realm discovery: the organisation's sign-in page for this email's domain. */
+export async function startSso(email: string, next: string): Promise<SsoStartResult> {
+  try {
+    const { data } = await apiClient().POST("/api/v1/auth/sso/start", { body: { email, next } });
+    return ssoStarted(data?.redirect_url);
+  } catch (error) {
+    if (isApiProblem(error) && error.status === 404) return { ok: false, reason: "none" };
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/** Confirms a sensitive change by signing in at the organisation's provider again; the
+ * browser comes back to `next`. */
+export async function startSsoStepUp(next: string): Promise<SsoStartResult> {
+  try {
+    const { data } = await apiClient().POST("/api/v1/auth/sso/step-up", { body: { next } });
+    return ssoStarted(data?.redirect_url);
+  } catch (error) {
+    if (isApiProblem(error) && error.status === 409) return { ok: false, reason: "none" };
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
 export async function listSessions(): Promise<SessionItem[]> {
   const { data } = await apiClient().GET("/api/v1/auth/sessions");
   return data ?? [];

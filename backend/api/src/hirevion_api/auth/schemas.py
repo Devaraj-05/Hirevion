@@ -40,6 +40,17 @@ class SessionOrganization(BaseModel):
     logo_url: str | None
 
 
+class SessionSignIn(BaseModel):
+    """How the user can confirm a sensitive change (D4-2, ADR-0087)."""
+
+    password: bool = Field(
+        description="The user has a password (accounts made by single sign-on have none)."
+    )
+    sso: bool = Field(
+        description="The user can confirm through their organisation's single sign-on instead."
+    )
+
+
 class SessionResponse(BaseModel):
     """The signed-in session (ADR-0012). `organization` is null for platform super admins."""
 
@@ -50,6 +61,7 @@ class SessionResponse(BaseModel):
         default_factory=list, description="The user's custom roles, by name."
     )
     permissions: list[Permission]
+    sign_in: SessionSignIn = Field(default_factory=lambda: SessionSignIn(password=True, sso=False))
 
 
 class SessionItem(BaseModel):

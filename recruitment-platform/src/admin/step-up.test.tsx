@@ -3,14 +3,15 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { stepUp } from "@/auth/api";
+import { startSsoStepUp, stepUp } from "@/auth/api";
+import type { SignInMethods } from "@/auth/permissions";
 import { renderWithIntl } from "@/test/render";
 import { StepUpProvider, useStepUp } from "./step-up";
 
 // Dialogs typed into by userEvent take longer than the default 5 s when the whole suite runs.
 vi.setConfig({ testTimeout: 15_000 });
 
-vi.mock("@/auth/api", () => ({ stepUp: vi.fn() }));
+vi.mock("@/auth/api", () => ({ stepUp: vi.fn(), startSsoStepUp: vi.fn() }));
 
 function problem(code: string, status = 403) {
   return new ApiProblem({ type: `urn:hirevion:problem:${code}`, title: code, status, code });
@@ -37,10 +38,14 @@ function Harness({ call }: { call: () => Promise<string> }) {
   );
 }
 
-function setup(call: () => Promise<string>) {
+function setup(
+  call: () => Promise<string>,
+  methods?: SignInMethods,
+  onRedirect: (target: string) => void = vi.fn(),
+) {
   const user = userEvent.setup();
   renderWithIntl(
-    <StepUpProvider>
+    <StepUpProvider methods={methods} onRedirect={onRedirect}>
       <Harness call={call} />
     </StepUpProvider>,
   );
@@ -49,6 +54,7 @@ function setup(call: () => Promise<string>) {
 
 beforeEach(() => {
   vi.mocked(stepUp).mockReset();
+  vi.mocked(startSsoStepUp).mockReset();
 });
 
 describe("step-up", () => {
@@ -110,5 +116,49 @@ describe("step-up", () => {
     await user.click(screen.getByRole("button", { name: "Change roles" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("refused: forbidden"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  describe("with single sign-on (ADR-0087)", () => {
+    const refused = () => Promise.reject(problem("step-up-required"));
+
+    it("offers the organisation's sign-in beside the password", async () => {
+      vi.mocked(startSsoStepUp).mockResolvedValue({
+        ok: true,
+        redirectUrl: "https://idp.example.test/auth?prompt=login",
+      });
+      const onRedirect = vi.fn();
+      const user = setup(refused, { password: true, sso: true }, onRedirect);
+
+      await user.click(screen.getByRole("button", { name: "Change roles" }));
+      await screen.findByRole("dialog", { name: "Confirm your password" });
+      expect(screen.getByLabelText("Password")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Confirm with single sign-on" }));
+
+      expect(startSsoStepUp).toHaveBeenCalledWith("/");
+      expect(onRedirect).toHaveBeenCalledWith("https://idp.example.test/auth?prompt=login");
+      expect(stepUp).not.toHaveBeenCalled();
+    });
+
+    it("asks only for the organisation's sign-in when there's no password", async () => {
+      vi.mocked(startSsoStepUp).mockResolvedValue({ ok: false, reason: "unavailable" });
+      const user = setup(refused, { password: false, sso: true });
+
+      await user.click(screen.getByRole("button", { name: "Change roles" }));
+      await screen.findByRole("dialog", { name: "Confirm it's you" });
+      expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Confirm with single sign-on" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Single sign-on isn't available right now. Try again in a moment.",
+      );
+    });
+
+    it("doesn't offer it to someone who signs in with a password only", async () => {
+      const user = setup(refused);
+      await user.click(screen.getByRole("button", { name: "Change roles" }));
+      await screen.findByRole("dialog", { name: "Confirm your password" });
+      expect(
+        screen.queryByRole("button", { name: "Confirm with single sign-on" }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

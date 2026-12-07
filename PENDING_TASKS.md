@@ -274,7 +274,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - Exit: a reused token is refused; revoking kicks the old device; a locked phone is flagged within 10 s.
 - [ ] **D4 SP-19 Enterprise identity** (includes TOTP MFA, moved from SP-02). Depends on: SP-02. See MASTER §14 SP-19. Split into five parts (2026-12-06), each security-critical:
   - [x] D4-1 (ADR-0086): TOTP two-step sign-in. RFC 6238 codes, each step used once; secrets sealed with AES-256-GCM under `HV_MFA_KEY`; ten single-use recovery codes; no session until the second step, wrong codes counting towards the lockout; set-up at sign-in when required, or in Account (step-up, session rotated); required for Platform users always and for organisation admins by default (`GET/PUT /organization/security`, API only); seeded admins enrolled from the seed password, `hv totp`. Plan: `docs/superpowers/plans/2026-12-06-d4-1-totp-mfa.md`. Done 2026-12-07.
-  - [ ] D4-2: OIDC SSO (Entra ID and generic OIDC) against Keycloak in the local stack; home-realm discovery by verified domain; just-in-time provisioning with role mapping.
+  - [x] D4-2 (ADR-0087): OIDC single sign-on. One connection per organisation (Entra ID pinned to its tenant, or any OIDC provider; `GET /organization/sso`, `PUT/DELETE /organization/sso/connection`, API only, step-up); our own PKCE client with strict ID-token checks and SSRF-safe fetches; client secrets sealed under `HV_SSO_KEY`; domains verified by DNS TXT (`dnspython`); home-realm discovery from the sign-in page; browser-bound single-use flow state; linking by subject, else by email in a verified domain; just-in-time provisioning with the role mapping; no Hirevion TOTP for SSO sign-ins; step-up through the provider; a local Keycloak (`hv up --sso`, `hv sso-dev`) and its e2e spec. Plan: `docs/superpowers/plans/2026-12-07-d4-2-oidc-sso.md`. Done 2026-12-07. Owner hands-on: a live Entra ID test with a real tenant and app registration.
   - [ ] D4-3: SAML 2.0, with signature-wrapping attacks refused.
   - [ ] D4-4: SCIM 2.0, passing the compliance tests.
   - [ ] D4-5: passkeys (WebAuthn) and the SSO-only mode.
@@ -366,7 +366,7 @@ pnpm --filter @hirevion/ai-interviewer-desktop tauri dev       # the candidate a
 - **C5 (SP-14) and D5 (SP-22):** proctoring presets become editable policies.
 - **A5 (SP-17):** done (ADR-0023): pipeline-board moves, all thirteen Candidate 360 tabs, the five reports, the review workspace and the hiring workflow. C6 (SP-16) filled the coding report and the Candidate 360 Coding tab; for SP-18: the `report.ready` notification; for SP-22: retention of `report_exports` and an audit-log viewer.
 - **A4 (SP-18):** skipped by product-owner decision, 2026-10-25; the notification centre isn't built and A1's scheduler loop stays.
-- **D4 (SP-19):** MFA, moved from SP-02; done as D4-1 (ADR-0086). Open from it: an admin resetting another user's two-step sign-in, rotating `HV_MFA_KEY`, step-up by code.
+- **D4 (SP-19):** MFA, moved from SP-02; done as D4-1 (ADR-0086). Open from it: an admin resetting another user's two-step sign-in, rotating `HV_MFA_KEY`, step-up by code. OIDC SSO done as D4-2 (ADR-0087). Open from it: a live Entra ID test (owner), a configuration page (none by the owner's choice, ADR-0079), single logout at the provider, rotating `HV_SSO_KEY`.
 - **D5 (SP-22):**
   - server-backed saved views;
   - a people search beyond 2,000 users;

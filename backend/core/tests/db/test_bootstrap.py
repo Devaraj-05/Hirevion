@@ -12,16 +12,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.bootstrap import (
+    SEED_SSO_DOMAIN,
     AccountExists,
     ProductionRefused,
     create_super_admin,
     seed_emails,
     seed_identity,
+    seed_sso,
     seed_totp_code,
 )
+from hirevion_core.identity.fake_idp import FakeIdp
+from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.passwords import PasswordPolicy
 from hirevion_core.identity.service import AuthService, LoginOk, MfaChallenge
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.identity.sso_config import get_connection, list_domains, open_client_secret
 from hirevion_core.identity.tokens import lookup_token
 from hirevion_core.ids import uuid7
 from hirevion_core.models import Role, User, UserRole
@@ -31,6 +36,7 @@ pytestmark = pytest.mark.db
 SETTINGS = IdentitySettings(
     web_origin="https://app.hirevion.localhost",
     mfa_key=SecretStr(base64.b64encode(b"seed test key, 32 bytes long....").decode()),
+    sso_key=SecretStr(base64.b64encode(b"sso seed key, 32 bytes long.....").decode()),
 )
 SEED_PASSWORD = "seed-password-for-local-dev"  # noqa: S105 (a test input)
 
@@ -135,3 +141,58 @@ async def test_seeding_adds_a_department_and_a_team_with_the_recruiter_once(
     assert [(r.department, r.team, r.members) for r in rows] == [
         ("Engineering", "Platform hiring", ["recruiter@acme.example.test"])
     ]
+
+
+async def test_the_local_sso_seed_connects_the_seeded_organisation_to_the_provider(
+    app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    admin = Database(admin_engine)
+    seeded = await seed_identity(admin, app_db, password=SEED_PASSWORD, environment="development")
+    idp = FakeIdp()
+    oidc = OidcClient(allow_private=True, transport=idp.transport())
+    arguments = {
+        "environment": "development",
+        "settings": SETTINGS,
+        "oidc": oidc,
+        "issuer": idp.issuer,
+        "client_id": idp.client_id,
+        "client_secret": idp.client_secret,
+    }
+    first = await seed_sso(admin, app_db, **arguments)  # type: ignore[arg-type]
+    again = await seed_sso(admin, app_db, **arguments)  # type: ignore[arg-type]
+
+    assert first == again
+    async with app_db.tenant(seeded.organization_id) as session:
+        connection = await get_connection(session)
+        domains = await list_domains(session)
+        roles = {key: id_ for key, id_ in (await session.execute(select(Role.key, Role.id))).all()}
+    assert connection is not None and connection.id == first
+    assert (connection.provider, connection.issuer, connection.client_id) == (
+        "oidc",
+        idp.issuer,
+        idp.client_id,
+    )
+    assert open_client_secret(SETTINGS, connection.id, connection.client_secret) == (
+        idp.client_secret
+    )
+    assert connection.role_claim == "groups"
+    assert connection.role_mapping == {"hirevion-admins": str(roles["org_admin"])}
+    assert connection.default_role_id == roles["recruiter"]
+    assert [(d.domain, d.verified_at is not None) for d in domains] == [(SEED_SSO_DOMAIN, True)]
+
+
+async def test_the_local_sso_seed_never_runs_in_production(
+    app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    idp = FakeIdp()
+    with pytest.raises(ProductionRefused):
+        await seed_sso(
+            Database(admin_engine),
+            app_db,
+            environment="production",
+            settings=SETTINGS,
+            oidc=OidcClient(allow_private=True, transport=idp.transport()),
+            issuer=idp.issuer,
+            client_id=idp.client_id,
+            client_secret=idp.client_secret,
+        )
