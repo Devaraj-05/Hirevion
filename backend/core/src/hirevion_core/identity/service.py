@@ -14,16 +14,26 @@ from typing import Any, Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
-from sqlalchemy import Row, text, update
+from sqlalchemy import Row, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.access.errors import Unavailable
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.grants import load_grants
 from hirevion_core.identity.lockout import Lockout
+from hirevion_core.identity.mfa import (
+    hash_recovery_code,
+    mfa_policy,
+    mfa_required,
+    new_recovery_codes,
+    normalise_recovery_code,
+    open_secret,
+    seal_secret,
+)
 from hirevion_core.identity.passwords import (
     PasswordPolicy,
     PasswordProblem,
@@ -39,13 +49,31 @@ from hirevion_core.identity.sessions import (
     revoke_session,
 )
 from hirevion_core.identity.settings import IdentitySettings
-from hirevion_core.identity.tokens import TokenPurpose, claim_token, issue_token, lookup_token
+from hirevion_core.identity.tokens import (
+    TokenPurpose,
+    TokenRef,
+    claim_token,
+    issue_token,
+    lookup_token,
+)
+from hirevion_core.identity.totp import (
+    encode_secret,
+    generate_secret,
+    provisioning_uri,
+    qr_svg,
+    verify,
+)
 from hirevion_core.mail.render import MailTemplate
 from hirevion_core.mail.sender import queue_mail
-from hirevion_core.models import Organization, User
+from hirevion_core.models import MfaRecoveryCode, Organization, OrganizationSettings, User
 
 PasswordOutcome = PasswordProblem | Literal["wrong_current", "invalid_token"]
 EmailChangeOutcome = Literal["ok", "wrong_password", "unavailable"]
+# Why a two-step action was refused (D4-1, ADR-0086).
+MfaRefusal = Literal[
+    "invalid_challenge", "invalid_code", "enrolment_required", "already_enabled", "not_started"
+]
+MfaMethod = Literal["totp", "recovery_code"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +89,44 @@ class LoginRefused:
     the email is locked out."""
 
     retry_after: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class MfaChallenge:
+    """The password was right and a second step is needed: a code or, with `enrolment`,
+    setting two-step sign-in up first. `token` names this sign-in for a few minutes."""
+
+    token: str
+    enrolment: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MfaSetup:
+    """What an authenticator app needs: the secret (base32), as a URI and as a QR code."""
+
+    secret: str
+    otpauth_uri: str
+    qr_svg: str
+
+
+@dataclass(frozen=True, slots=True)
+class MfaEnabled:
+    """Two-step sign-in is on: the recovery codes (shown this once) and the new session."""
+
+    recovery_codes: list[str]
+    login: LoginOk
+
+
+@dataclass(frozen=True, slots=True)
+class MfaStatus:
+    enabled: bool
+    enabled_at: datetime | None
+    required: bool
+    recovery_codes_left: int
+
+
+class _WrongCode(Exception):
+    """Raised inside a transaction to undo it (the claimed challenge) when a code is wrong."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +190,10 @@ class AuthService:
 
     async def login(
         self, email: str, password: str, *, ip: str | None, user_agent: str | None
-    ) -> LoginOk | LoginRefused:
+    ) -> LoginOk | LoginRefused | MfaChallenge:
+        """Signs in with a password. When the user has two-step sign-in, or must have it, a
+        right password makes no session: it returns a challenge for the second step, and the
+        lockout isn't reset until that step passes (ADR-0086)."""
         email = email.strip()
         locked = await self._lockout.retry_after(email)
         if locked is not None:
@@ -163,7 +232,6 @@ class AuthService:
                         )
             return LoginRefused(wait)
 
-        await self._lockout.reset(email)
         now = _utcnow()
         async with self._db.tenant(row.organization_id) as session:
             if needs_rehash:
@@ -172,20 +240,397 @@ class AuthService:
                     .where(User.id == row.user_id)
                     .values(password_hash=await hash_password_in_thread(password))
                 )
-            token, csrf, web_session = await create_session(
-                session,
-                user_id=row.user_id,
-                organization_id=row.organization_id,
-                ip=ip,
-                user_agent=user_agent,
-                settings=self._settings,
-                now=now,
-            )
+            user = await session.get_one(User, row.user_id)
+            enabled = user.totp_enabled_at is not None
+            if enabled or await self._mfa_required(session, user):
+                challenge = await issue_token(
+                    session,
+                    organization_id=user.organization_id,
+                    user_id=user.id,
+                    purpose="mfa_challenge",
+                    ttl=self._settings.mfa_challenge_window,
+                    now=now,
+                )
+                return MfaChallenge(challenge, enrolment=not enabled)
+            login = await self._new_session(session, user, ip, user_agent, now)
             await self._record(
                 session, row.organization_id, row.user_id, "auth.login.succeeded", ip, user_agent
             )
+        await self._lockout.reset(email)
+        return login
+
+    # Two-step sign-in (D4-1 SP-19, ADR-0086)
+
+    async def login_mfa(
+        self,
+        challenge: str,
+        *,
+        code: str | None,
+        recovery_code: str | None,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> LoginOk | LoginRefused | MfaRefusal:
+        """The second step: a code from the authenticator app, or a recovery code. Wrong ones
+        count towards the sign-in lockout; a code's step, or a recovery code, works once."""
+        now = _utcnow()
+        found = await self._challenged(challenge, now)
+        if found is None:
+            return "invalid_challenge"
+        ref, user = found
+        locked = await self._lockout.retry_after(user.email)
+        if locked is not None:
+            return LoginRefused(locked)
+        if user.totp_enabled_at is None or user.totp_secret is None:
+            return "enrolment_required"
+        try:
+            async with self._db.tenant(ref.organization_id) as session:
+                if await claim_token(session, ref, now=now) is None:
+                    return "invalid_challenge"
+                method = await self._spend_second_step(session, user, code, recovery_code, now)
+                if method is None:
+                    raise _WrongCode
+                login = await self._new_session(session, user, ip, user_agent, now)
+                await self._record(
+                    session,
+                    user.organization_id,
+                    user.id,
+                    "auth.login.succeeded",
+                    ip,
+                    user_agent,
+                    {"mfa": method},
+                )
+                if method == "recovery_code":
+                    await self._record(
+                        session,
+                        user.organization_id,
+                        user.id,
+                        "auth.mfa.recovery_code_used",
+                        ip,
+                        user_agent,
+                        {"left": await self._codes_left(session, user.id)},
+                    )
+        except _WrongCode:
+            return await self._second_step_failed(user, ip, user_agent)
+        await self._lockout.reset(user.email)
+        return login
+
+    async def login_enrolment(
+        self, challenge: str, *, ip: str | None, user_agent: str | None
+    ) -> MfaSetup | LoginRefused | MfaRefusal:
+        """Starts setting two-step sign-in up during a sign-in that needs it."""
+        found = await self._challenged(challenge, _utcnow())
+        if found is None:
+            return "invalid_challenge"
+        _, user = found
+        locked = await self._lockout.retry_after(user.email)
+        if locked is not None:
+            return LoginRefused(locked)
+        if user.totp_enabled_at is not None:
+            return "already_enabled"
+        return await self._new_setup(user)
+
+    async def login_enrolment_confirm(
+        self, challenge: str, code: str, *, ip: str | None, user_agent: str | None
+    ) -> MfaEnabled | LoginRefused | MfaRefusal:
+        """Confirms the set-up with its first code: two-step sign-in is on, the recovery codes
+        are returned once, and the sign-in finishes."""
+        now = _utcnow()
+        found = await self._challenged(challenge, now)
+        if found is None:
+            return "invalid_challenge"
+        ref, user = found
+        locked = await self._lockout.retry_after(user.email)
+        if locked is not None:
+            return LoginRefused(locked)
+        if user.totp_enabled_at is not None:
+            return "already_enabled"
+        if user.totp_secret is None:
+            return "not_started"
+        try:
+            async with self._db.tenant(ref.organization_id) as session:
+                if await claim_token(session, ref, now=now) is None:
+                    return "invalid_challenge"
+                codes = await self._enable(session, user, code, now)
+                await self._record(
+                    session, user.organization_id, user.id, "auth.mfa.enabled", ip, user_agent
+                )
+                login = await self._new_session(session, user, ip, user_agent, now)
+                await self._record(
+                    session,
+                    user.organization_id,
+                    user.id,
+                    "auth.login.succeeded",
+                    ip,
+                    user_agent,
+                    {"mfa": "totp"},
+                )
+        except _WrongCode:
+            return await self._second_step_failed(user, ip, user_agent)
+        await self._lockout.reset(user.email)
+        return MfaEnabled(codes, login)
+
+    async def mfa_status(self, context: SessionContext) -> MfaStatus:
+        async with self._db.tenant(context.organization_id) as session:
+            user = await session.get_one(User, context.user_id)
+            return MfaStatus(
+                enabled=user.totp_enabled_at is not None,
+                enabled_at=user.totp_enabled_at,
+                required=await self._mfa_required(session, user),
+                recovery_codes_left=await self._codes_left(session, user.id),
+            )
+
+    async def start_mfa_setup(self, context: SessionContext) -> MfaSetup | MfaRefusal:
+        """A new secret for Account's set-up; it applies once confirmed with a code."""
+        user, _ = await self._user_and_organization(context.organization_id, context.user_id)
+        if user.totp_enabled_at is not None:
+            return "already_enabled"
+        return await self._new_setup(user)
+
+    async def confirm_mfa_setup(
+        self, context: SessionContext, code: str, *, ip: str | None, user_agent: str | None
+    ) -> MfaEnabled | MfaRefusal:
+        """Turns two-step sign-in on from Account. Every session ends (they were made without
+        it) and this browser gets a new one."""
+        user, _ = await self._user_and_organization(context.organization_id, context.user_id)
+        if user.totp_enabled_at is not None:
+            return "already_enabled"
+        if user.totp_secret is None:
+            return "not_started"
+        now = _utcnow()
+        try:
+            async with self._db.tenant(context.organization_id) as session:
+                codes = await self._enable(session, user, code, now)
+                await revoke_all_sessions(session, user_id=user.id, except_session=None, now=now)
+                login = await self._new_session(session, user, ip, user_agent, now)
+                await self._record(
+                    session, user.organization_id, user.id, "auth.mfa.enabled", ip, user_agent
+                )
+        except _WrongCode:
+            async with self._db.tenant(context.organization_id) as session:
+                await self._record(
+                    session, user.organization_id, user.id, "auth.mfa.failed", ip, user_agent
+                )
+            return "invalid_code"
+        return MfaEnabled(codes, login)
+
+    async def disable_mfa(
+        self, context: SessionContext, *, ip: str | None, user_agent: str | None
+    ) -> Literal["ok", "required"]:
+        """Turns two-step sign-in off, unless the user must have it."""
+        async with self._db.tenant(context.organization_id) as session:
+            user = await session.get_one(User, context.user_id)
+            enabled = user.totp_enabled_at is not None
+            if enabled and await self._mfa_required(session, user):
+                return "required"
+            await session.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(totp_secret=None, totp_enabled_at=None, totp_last_step=None)
+            )
+            await session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
+            if enabled:
+                await self._record(
+                    session, user.organization_id, user.id, "auth.mfa.disabled", ip, user_agent
+                )
+        return "ok"
+
+    async def regenerate_recovery_codes(
+        self, context: SessionContext, *, ip: str | None, user_agent: str | None
+    ) -> list[str] | None:
+        """Ten new recovery codes that replace the old ones; None while it isn't on."""
+        async with self._db.tenant(context.organization_id) as session:
+            user = await session.get_one(User, context.user_id)
+            if user.totp_enabled_at is None:
+                return None
+            codes = await self._replace_codes(session, user, _utcnow())
+            await self._record(
+                session,
+                user.organization_id,
+                user.id,
+                "auth.mfa.recovery_codes_regenerated",
+                ip,
+                user_agent,
+            )
+        return codes
+
+    async def _challenged(self, challenge: str, now: datetime) -> tuple[TokenRef, User] | None:
+        """The sign-in a challenge names, while it is unused and unexpired and the account can
+        still sign in."""
+        ref = await lookup_token(self._db, challenge, "mfa_challenge", now=now)
+        if ref is None:
+            return None
+        async with self._db.tenant(ref.organization_id) as session:
+            user = await session.get_one(User, ref.user_id)
+            organization = await session.get_one(Organization, ref.organization_id)
+        if user.status != "active" or organization.status != "active":
+            return None
+        return ref, user
+
+    async def _mfa_required(self, session: AsyncSession, user: User) -> bool:
+        grants = await load_grants(session, user.id)
+        settings = await session.get(OrganizationSettings, user.organization_id)
+        return mfa_required(
+            organization_id=user.organization_id,
+            role_keys=grants.role_keys,
+            policy=mfa_policy(settings.security if settings is not None else None),
+        )
+
+    async def _new_setup(self, user: User) -> MfaSetup:
+        """The pending set-up's secret, or a new one. Starting again (a second tab, a retried
+        request) shows the same secret, so the app scanned and the code checked agree; the
+        user's row is locked so two first starts can't each keep a different one."""
+        async with self._db.tenant(user.organization_id) as session:
+            stored = await session.scalar(
+                select(User.totp_secret)
+                .where(User.id == user.id, User.totp_enabled_at.is_(None))
+                .with_for_update()
+            )
+            secret = self._pending_secret(user.id, stored)
+            if secret is None:
+                secret = generate_secret()
+                await session.execute(
+                    update(User)
+                    .where(User.id == user.id, User.totp_enabled_at.is_(None))
+                    .values(
+                        totp_secret=seal_secret(self._settings, user.id, secret),
+                        totp_last_step=None,
+                    )
+                )
+        uri = provisioning_uri(secret, account=user.email, issuer=self._settings.mfa_issuer)
+        return MfaSetup(encode_secret(secret), uri, qr_svg(uri))
+
+    def _pending_secret(self, user_id: UUID, sealed: bytes | None) -> bytes | None:
+        if sealed is None:
+            return None
+        try:
+            return open_secret(self._settings, user_id, sealed)
+        except Unavailable:
+            # Sealed under an earlier key: start over with a new secret.
+            return None
+
+    async def _enable(
+        self, session: AsyncSession, user: User, code: str, now: datetime
+    ) -> list[str]:
+        """Checks the set-up's first code and turns two-step sign-in on; raises `_WrongCode`."""
+        if user.totp_secret is None:
+            raise _WrongCode
+        step = verify(
+            open_secret(self._settings, user.id, user.totp_secret), code, now=now, last_step=None
+        )
+        if step is None:
+            raise _WrongCode
+        enabled = await session.scalar(
+            update(User)
+            .where(
+                User.id == user.id,
+                User.totp_enabled_at.is_(None),
+                # The secret the code was checked against, not one a later set-up replaced.
+                User.totp_secret == user.totp_secret,
+            )
+            .values(totp_enabled_at=now, totp_last_step=step)
+            .returning(User.id)
+        )
+        if enabled is None:
+            raise _WrongCode
+        return await self._replace_codes(session, user, now)
+
+    async def _spend_second_step(
+        self,
+        session: AsyncSession,
+        user: User,
+        code: str | None,
+        recovery_code: str | None,
+        now: datetime,
+    ) -> MfaMethod | None:
+        """Uses the code (its step, so it can't be replayed) or the recovery code; None if it
+        isn't right. Both updates are conditional, so two requests can't spend the same one."""
+        if code is not None and user.totp_secret is not None:
+            secret = open_secret(self._settings, user.id, user.totp_secret)
+            step = verify(secret, code, now=now, last_step=user.totp_last_step)
+            if step is None:
+                return None
+            spent = await session.scalar(
+                update(User)
+                .where(
+                    User.id == user.id,
+                    or_(User.totp_last_step.is_(None), User.totp_last_step < step),
+                )
+                .values(totp_last_step=step)
+                .returning(User.id)
+            )
+            return "totp" if spent is not None else None
+        if recovery_code is not None and normalise_recovery_code(recovery_code) is not None:
+            used = await session.scalar(
+                update(MfaRecoveryCode)
+                .where(
+                    MfaRecoveryCode.user_id == user.id,
+                    MfaRecoveryCode.code_hash == hash_recovery_code(recovery_code),
+                    MfaRecoveryCode.used_at.is_(None),
+                )
+                .values(used_at=now)
+                .returning(MfaRecoveryCode.id)
+            )
+            return "recovery_code" if used is not None else None
+        return None
+
+    async def _second_step_failed(
+        self, user: User, ip: str | None, user_agent: str | None
+    ) -> Literal["invalid_code"] | LoginRefused:
+        wait = await self._lockout.record_failure(user.email)
+        async with self._db.tenant(user.organization_id) as session:
+            await self._record(
+                session, user.organization_id, user.id, "auth.mfa.failed", ip, user_agent
+            )
+            if wait is not None:
+                await self._record(
+                    session, user.organization_id, user.id, "auth.lockout.started", ip, user_agent
+                )
+        return "invalid_code" if wait is None else LoginRefused(wait)
+
+    async def _replace_codes(self, session: AsyncSession, user: User, now: datetime) -> list[str]:
+        await session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
+        codes = new_recovery_codes()
+        session.add_all(
+            MfaRecoveryCode(
+                organization_id=user.organization_id,
+                user_id=user.id,
+                code_hash=hash_recovery_code(code),
+                created_at=now,
+            )
+            for code in codes
+        )
+        await session.flush()
+        return codes
+
+    async def _codes_left(self, session: AsyncSession, user_id: UUID) -> int:
+        return int(
+            await session.scalar(
+                select(func.count())
+                .select_from(MfaRecoveryCode)
+                .where(MfaRecoveryCode.user_id == user_id, MfaRecoveryCode.used_at.is_(None))
+            )
+            or 0
+        )
+
+    async def _new_session(
+        self,
+        session: AsyncSession,
+        user: User,
+        ip: str | None,
+        user_agent: str | None,
+        now: datetime,
+    ) -> LoginOk:
+        token, csrf, web_session = await create_session(
+            session,
+            user_id=user.id,
+            organization_id=user.organization_id,
+            ip=ip,
+            user_agent=user_agent,
+            settings=self._settings,
+            now=now,
+        )
         context = SessionContext(
-            web_session.id, row.user_id, row.organization_id, web_session.csrf_hash
+            web_session.id, user.id, user.organization_id, web_session.csrf_hash
         )
         return LoginOk(token, csrf, context)
 
@@ -613,6 +1058,12 @@ __all__ = [
     "EmailChangeOutcome",
     "LoginOk",
     "LoginRefused",
+    "MfaChallenge",
+    "MfaEnabled",
+    "MfaMethod",
+    "MfaRefusal",
+    "MfaSetup",
+    "MfaStatus",
     "OrganizationView",
     "PasswordOutcome",
     "SessionSummary",

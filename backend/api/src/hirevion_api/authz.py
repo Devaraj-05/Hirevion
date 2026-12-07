@@ -52,6 +52,9 @@ UNGUARDED: dict[str, str] = {
     # organisation's current logo, content-addressed.
     "GET /api/v1/branding/logos/{sha256}": "public",
     "POST /api/v1/auth/login": "public",
+    "POST /api/v1/auth/login/mfa": "public",
+    "POST /api/v1/auth/login/mfa/enrolment": "public",
+    "POST /api/v1/auth/login/mfa/enrolment/confirm": "public",
     "POST /api/v1/auth/password/forgot": "public",
     "POST /api/v1/auth/password/reset": "public",
     "POST /api/v1/auth/password/set": "public",

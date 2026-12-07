@@ -74,7 +74,7 @@ from hirevion_core.models.skill import Skill, SkillAlias
 from hirevion_core.models.team import Team, TeamMember
 from hirevion_core.models.third_eye import ThirdEyePairing
 from hirevion_core.models.usage_event import UsageEvent
-from hirevion_core.models.user import User
+from hirevion_core.models.user import MfaRecoveryCode, User
 from hirevion_core.models.web_session import WebSession
 
 __all__ = [
@@ -128,6 +128,7 @@ __all__ = [
     "JobSkill",
     "JobVersion",
     "LegalHold",
+    "MfaRecoveryCode",
     "Organization",
     "OrganizationSettings",
     "OutboxEvent",

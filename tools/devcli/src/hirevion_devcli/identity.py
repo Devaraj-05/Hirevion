@@ -28,7 +28,13 @@ async def seed(password: str, environment: str) -> SeedResult:
     core = load_core_settings()
     admin, db = create_database(core, "admin"), create_database(core, "app")
     try:
-        return await seed_identity(admin, db, password=password, environment=environment)
+        return await seed_identity(
+            admin,
+            db,
+            password=password,
+            environment=environment,
+            settings=load_identity_settings(),
+        )
     finally:
         await db.dispose()
         await admin.dispose()

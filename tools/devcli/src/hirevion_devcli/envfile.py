@@ -27,8 +27,9 @@ GENERATED_KEYS: dict[str, int] = {
     # The password of the development users `hv seed-identity` creates (15+ characters).
     "HV_SEED_PASSWORD": 24,
 }
-# Values that must be standard base64 (Azure storage keys): number of random bytes.
-GENERATED_BASE64_KEYS: dict[str, int] = {"AZURE_STORAGE_KEY": 64}
+# Values that must be standard base64: number of random bytes. Azure storage keys, and the
+# AES-256 key that seals two-step sign-in secrets (D4-1, ADR-0086).
+GENERATED_BASE64_KEYS: dict[str, int] = {"AZURE_STORAGE_KEY": 64, "HV_MFA_KEY": 32}
 # Signing keys: base64 PKCS #8 P-256 private keys (the candidate tokens' key, ADR-0021).
 GENERATED_SIGNING_KEYS: tuple[str, ...] = ("HV_CANDIDATE_TOKEN_KEY",)
 _PLACEHOLDER = re.compile(r"^(<.*>|changeme|replace[-_ ]?me|your[-_ ].*)$", re.IGNORECASE)

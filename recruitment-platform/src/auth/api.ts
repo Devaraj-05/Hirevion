@@ -9,9 +9,21 @@ import { fieldErrors } from "@/data/problems";
 
 export type SignInResult =
   | { ok: true }
+  /** The password was right; the second step names this sign-in by `challenge` (ADR-0086). */
+  | { ok: false; reason: "mfa"; challenge: string; enrolment: boolean }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "locked"; retryAfter: number | null }
   | { ok: false; reason: "unavailable" };
+
+/** Why a two-step answer wasn't accepted: a wrong code, or a sign-in that must start again. */
+export type MfaFailure =
+  | { ok: false; reason: "invalid" }
+  | { ok: false; reason: "expired" }
+  | { ok: false; reason: "locked"; retryAfter: number | null }
+  | { ok: false; reason: "unavailable" };
+
+export type MfaSetup = components["schemas"]["MfaSetupResponse"];
+export type MfaStatus = components["schemas"]["MfaStatusResponse"];
 
 export type PasswordResult =
   | { ok: true }
@@ -31,13 +43,121 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     await apiClient().POST("/api/v1/auth/login", { body: { email, password } });
     return { ok: true };
   } catch (error) {
-    if (isApiProblem(error) && error.status === 401) return { ok: false, reason: "invalid" };
-    if (isApiProblem(error) && error.status === 429) {
-      const retry = error.raw.retry_after;
-      return { ok: false, reason: "locked", retryAfter: typeof retry === "number" ? retry : null };
+    if (isApiProblem(error) && error.status === 401) {
+      const challenge = error.raw.challenge;
+      if (
+        typeof challenge === "string" &&
+        (error.code === "mfa-required" || error.code === "mfa-enrolment-required")
+      ) {
+        return {
+          ok: false,
+          reason: "mfa",
+          challenge,
+          enrolment: error.code === "mfa-enrolment-required",
+        };
+      }
+      return { ok: false, reason: "invalid" };
     }
+    if (isApiProblem(error) && error.status === 429) return locked(error.raw.retry_after);
     return { ok: false, reason: "unavailable" };
   }
+}
+
+function locked(retry: unknown): { ok: false; reason: "locked"; retryAfter: number | null } {
+  return { ok: false, reason: "locked", retryAfter: typeof retry === "number" ? retry : null };
+}
+
+function mfaFailure(error: unknown): MfaFailure {
+  if (!isApiProblem(error)) return { ok: false, reason: "unavailable" };
+  if (error.status === 429) return locked(error.raw.retry_after);
+  if (error.code === "invalid-code" || error.status === 422)
+    return { ok: false, reason: "invalid" };
+  if (error.status === 401 || error.status === 409) return { ok: false, reason: "expired" };
+  return { ok: false, reason: "unavailable" };
+}
+
+/** The second step of a sign-in: a code from the authenticator app, or a recovery code. */
+export async function verifySignIn(
+  challenge: string,
+  answer: { code: string } | { recoveryCode: string },
+): Promise<{ ok: true } | MfaFailure> {
+  const body =
+    "code" in answer
+      ? { challenge, code: answer.code }
+      : { challenge, recovery_code: answer.recoveryCode };
+  try {
+    await apiClient().POST("/api/v1/auth/login/mfa", { body });
+    return { ok: true };
+  } catch (error) {
+    return mfaFailure(error);
+  }
+}
+
+/** Starts setting two-step verification up during a sign-in that needs it. */
+export async function startSignInEnrolment(
+  challenge: string,
+): Promise<{ ok: true; setup: MfaSetup } | MfaFailure> {
+  try {
+    const { data } = await apiClient().POST("/api/v1/auth/login/mfa/enrolment", {
+      body: { challenge },
+    });
+    return { ok: true, setup: data as MfaSetup };
+  } catch (error) {
+    return mfaFailure(error);
+  }
+}
+
+/** Confirms the set-up with its first code; the sign-in finishes and the recovery codes come
+ * back this once. */
+export async function confirmSignInEnrolment(
+  challenge: string,
+  code: string,
+): Promise<{ ok: true; recoveryCodes: string[] } | MfaFailure> {
+  try {
+    const { data } = await apiClient().POST("/api/v1/auth/login/mfa/enrolment/confirm", {
+      body: { challenge, code },
+    });
+    return { ok: true, recoveryCodes: data?.recovery_codes ?? [] };
+  } catch (error) {
+    return mfaFailure(error);
+  }
+}
+
+/** The signed-in user's two-step verification. */
+export async function getMfaStatus(): Promise<MfaStatus> {
+  const { data } = await apiClient().GET("/api/v1/auth/mfa");
+  return data as MfaStatus;
+}
+
+/** A new secret to set up two-step verification (steps up: wrap in `withStepUp`). */
+export async function startMfaSetup(): Promise<MfaSetup> {
+  const { data } = await apiClient().POST("/api/v1/auth/mfa/totp");
+  return data as MfaSetup;
+}
+
+/** Turns two-step verification on; the session is replaced and the recovery codes come back
+ * this once. A wrong code answers `invalid`. */
+export async function confirmMfaSetup(
+  code: string,
+): Promise<{ ok: true; recoveryCodes: string[] } | { ok: false; reason: "invalid" }> {
+  try {
+    const { data } = await apiClient().POST("/api/v1/auth/mfa/totp/confirm", { body: { code } });
+    return { ok: true, recoveryCodes: data?.recovery_codes ?? [] };
+  } catch (error) {
+    if (isApiProblem(error) && error.status === 422) return { ok: false, reason: "invalid" };
+    throw error;
+  }
+}
+
+/** Turns two-step verification off (steps up). */
+export async function disableMfa(): Promise<void> {
+  await apiClient().DELETE("/api/v1/auth/mfa/totp");
+}
+
+/** Ten new recovery codes; the old ones stop working (steps up). */
+export async function regenerateRecoveryCodes(): Promise<string[]> {
+  const { data } = await apiClient().POST("/api/v1/auth/mfa/recovery-codes");
+  return data?.recovery_codes ?? [];
 }
 
 /** Ends the API session. Failures are ignored: the browser signs out regardless. */

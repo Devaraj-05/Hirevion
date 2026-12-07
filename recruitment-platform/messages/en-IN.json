@@ -650,7 +650,25 @@
       "setDone": "Your password is set. Sign in to continue.",
       "devTitle": "Development sign-in",
       "devIntro": "Choose a role to continue as. These fixture sessions exist only in development.",
-      "continueAs": "Continue as {role}"
+      "continueAs": "Continue as {role}",
+      "mfa": {
+        "title": "Two-step verification",
+        "codeIntro": "Enter the 6-digit code from your authenticator app.",
+        "recoveryIntro": "Enter one of the recovery codes you saved. Each one works once.",
+        "recovery": "Recovery code",
+        "recoveryRequired": "Enter a recovery code.",
+        "verify": "Verify",
+        "useRecovery": "Use a recovery code",
+        "useCode": "Use a code from your app",
+        "expired": "This sign-in has expired. Sign in again.",
+        "locked": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+        "lockedSoon": "Too many attempts. Try again in a few minutes.",
+        "unavailable": "Sign-in isn't available right now. Try again in a moment.",
+        "enrolTitle": "Set up two-step verification",
+        "enrolIntro": "Your organisation requires a second step when you sign in. Scan this QR code with an authenticator app, such as Microsoft Authenticator or Google Authenticator, then enter the code it shows.",
+        "turnOn": "Turn on",
+        "saved": "I've saved them, continue"
+      }
     },
     "forgot": {
       "title": "Reset your password",
@@ -747,6 +765,26 @@
       "title": "No account behind development sign-in",
       "body": "Development sessions are fixtures without an account. Sign in as one of the seeded users to manage an account.",
       "signIn": "Go to sign in"
+    },
+    "mfa": {
+      "title": "Two-step verification",
+      "intro": "A code from an authenticator app on your phone, asked for after your password.",
+      "on": "On",
+      "off": "Off",
+      "since": "Turned on {date}.",
+      "codesLeft": "{count, plural, one {# recovery code left.} other {# recovery codes left.}}",
+      "offIntro": "Signing in needs only your password.",
+      "required": "Your organisation requires two-step verification for your role.",
+      "setUp": "Set up",
+      "setupIntro": "Scan this QR code with an authenticator app, such as Microsoft Authenticator or Google Authenticator, then enter the code it shows. Your other sessions will be signed out.",
+      "turnOn": "Turn on",
+      "cancel": "Cancel",
+      "done": "Done",
+      "newCodes": "New recovery codes",
+      "turnOff": "Turn off",
+      "offTitle": "Turn off two-step verification?",
+      "offBody": "Signing in will need only your password, and your recovery codes will stop working.",
+      "loadFailed": "Two-step verification couldn't be loaded. Try again in a moment."
     }
   },
   "stepUp": {
@@ -829,7 +867,8 @@
       "name": "Name",
       "email": "Email",
       "nameRequired": "Enter their name.",
-      "emailRequired": "Enter an email address."
+      "emailRequired": "Enter an email address.",
+      "send": "Send invitation"
     },
     "roles": {
       "newRole": "New role",
@@ -2517,5 +2556,16 @@
       "loadFailed": "The recruiter couldn't be loaded",
       "retry": "Try again"
     }
+  },
+  "mfa": {
+    "qr": "QR code for your authenticator app",
+    "keyIntro": "Can't scan it? Enter this key in the app instead:",
+    "code": "Verification code",
+    "codeRequired": "Enter the 6-digit code.",
+    "invalid": "That code isn't right. Check it and try again.",
+    "codesTitle": "Save your recovery codes",
+    "codesIntro": "If you lose your phone, each of these codes signs you in once. Keep them somewhere safe: they won't be shown again.",
+    "copy": "Copy codes",
+    "copied": "Copied"
   }
 }

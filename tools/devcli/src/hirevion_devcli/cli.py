@@ -24,8 +24,15 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Column, Table
 
+from hirevion_core.access.errors import Unavailable
 from hirevion_core.db.migrate import migrate as migrate_database
-from hirevion_core.identity.bootstrap import AccountExists, ProductionRefused, seed_emails
+from hirevion_core.identity.bootstrap import (
+    AccountExists,
+    ProductionRefused,
+    seed_emails,
+    seed_mfa_emails,
+    seed_totp_code,
+)
 from hirevion_core.settings import load_core_settings
 from hirevion_core.storage.service import ensure_storage, load_storage_settings
 
@@ -339,10 +346,37 @@ def seed_identity_command() -> None:
     except ProductionRefused:
         console.print("Refusing to seed development users in production.")
         raise typer.Exit(code=1) from None
+    except Unavailable:
+        console.print("Set HV_MFA_KEY in .env (`uv run hv env-sync`), then seed again.")
+        raise typer.Exit(code=1) from None
     created = set(result.created)
     for email in seed_emails():
         console.print(f"{email}  {'created' if email in created else 'already there'}")
     console.print("They sign in with the HV_SEED_PASSWORD from .env.")
+    console.print(f"Two-step codes for {', '.join(seed_mfa_emails())}: `uv run hv totp <email>`.")
+
+
+@app.command("totp")
+def totp_command(
+    email: Annotated[str, typer.Argument(help="A seeded admin's email address.")],
+) -> None:
+    """Print a seeded admin's current two-step sign-in code (development only, ADR-0086)."""
+    values = _require_env(repo_root())
+    environment = os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT", "development")
+    if environment == "production":
+        console.print("Refusing to print sign-in codes with HV_ENVIRONMENT=production.")
+        raise typer.Exit(code=1)
+    admins = {email.lower() for email in seed_mfa_emails()}
+    if email.strip().lower() not in admins:
+        console.print(f"Only a seeded admin has a derived code: {', '.join(sorted(admins))}.")
+        raise typer.Exit(code=1)
+    password = os.environ.get("HV_SEED_PASSWORD") or values.get("HV_SEED_PASSWORD", "")
+    if len(password) < 15:
+        console.print("Set HV_SEED_PASSWORD (15+ characters) in .env, e.g. `uv run hv env-sync`.")
+        raise typer.Exit(code=1)
+    now = datetime.now(UTC)
+    left = 30 - int(now.timestamp()) % 30
+    console.print(f"{seed_totp_code(password, email, now)}  (expires in {left} s)")
 
 
 @app.command("reset-limits")

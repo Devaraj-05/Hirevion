@@ -24,6 +24,7 @@ function made(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSumma
     reference: "IV-0001",
     status: "invited",
     candidate: { id: "c-1", name: "Asha Rao" },
+    candidate_email: "asha@example.test",
     job_id: "j-1",
     job_title: "Backend Engineer",
     application_id: "a-1",

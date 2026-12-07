@@ -1,14 +1,22 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { signIn } from "@/auth/api";
+import { confirmSignInEnrolment, signIn, startSignInEnrolment, verifySignIn } from "@/auth/api";
 import { renderWithIntl } from "@/test/render";
 import { LoginForm } from "./login-form";
 
-vi.mock("@/auth/api", () => ({ signIn: vi.fn() }));
+vi.mock("@/auth/api", () => ({
+  signIn: vi.fn(),
+  verifySignIn: vi.fn(),
+  startSignInEnrolment: vi.fn(),
+  confirmSignInEnrolment: vi.fn(),
+}));
 
 beforeEach(() => {
   vi.mocked(signIn).mockReset();
+  vi.mocked(verifySignIn).mockReset();
+  vi.mocked(startSignInEnrolment).mockReset();
+  vi.mocked(confirmSignInEnrolment).mockReset();
 });
 
 async function submit(next: string, onSignedIn = vi.fn()) {
@@ -58,5 +66,98 @@ describe("LoginForm", () => {
     expect(await screen.findByText("Enter your email address.")).toBeInTheDocument();
     expect(screen.getByText("Enter your password.")).toBeInTheDocument();
     expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("LoginForm's second step (ADR-0086)", () => {
+  const challenge = { ok: false, reason: "mfa", challenge: "c-1", enrolment: false } as const;
+
+  it("asks for the code after the password, then signs in", async () => {
+    vi.mocked(signIn).mockResolvedValue(challenge);
+    vi.mocked(verifySignIn).mockResolvedValue({ ok: true });
+    const onSignedIn = await submit("/jobs?status=open");
+    const user = userEvent.setup();
+    const code = await screen.findByLabelText("Verification code");
+    expect(code).toHaveAttribute("autocomplete", "one-time-code");
+    expect(code).toHaveAttribute("inputmode", "numeric");
+    expect(onSignedIn).not.toHaveBeenCalled();
+    await user.type(code, "123 456");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(verifySignIn).toHaveBeenCalledWith("c-1", { code: "123456" });
+    expect(onSignedIn).toHaveBeenCalledWith("/jobs?status=open");
+  });
+
+  it("takes a recovery code instead", async () => {
+    vi.mocked(signIn).mockResolvedValue(challenge);
+    vi.mocked(verifySignIn).mockResolvedValue({ ok: true });
+    const onSignedIn = await submit("/jobs");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Use a recovery code" }));
+    await user.type(screen.getByLabelText("Recovery code"), "k7mq2-x9tfa");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(verifySignIn).toHaveBeenCalledWith("c-1", { recoveryCode: "k7mq2-x9tfa" });
+    expect(onSignedIn).toHaveBeenCalledWith("/jobs");
+  });
+
+  it("says when the code is wrong, and checks it is six digits first", async () => {
+    vi.mocked(signIn).mockResolvedValue(challenge);
+    vi.mocked(verifySignIn).mockResolvedValue({ ok: false, reason: "invalid" });
+    const onSignedIn = await submit("/jobs");
+    const user = userEvent.setup();
+    const code = await screen.findByLabelText("Verification code");
+    await user.type(code, "12");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByText("Enter the 6-digit code.")).toBeInTheDocument();
+    expect(verifySignIn).not.toHaveBeenCalled();
+    await user.clear(code);
+    await user.type(code, "654321");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That code isn't right. Check it and try again.");
+    expect(alert).toHaveFocus();
+    expect(onSignedIn).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the password when the sign-in has expired", async () => {
+    vi.mocked(signIn).mockResolvedValue(challenge);
+    vi.mocked(verifySignIn).mockResolvedValue({ ok: false, reason: "expired" });
+    await submit("/jobs");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Verification code"), "654321");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This sign-in has expired. Sign in again.",
+    );
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+  });
+
+  it("sets two-step verification up when it is required, then shows the recovery codes", async () => {
+    vi.mocked(signIn).mockResolvedValue({ ...challenge, enrolment: true });
+    vi.mocked(startSignInEnrolment).mockResolvedValue({
+      ok: true,
+      setup: {
+        secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+        otpauth_uri: "otpauth://totp/Hirevion:olivia?secret=JBSWY3DPEHPK3PXP",
+        qr_svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      },
+    });
+    const codes = ["abcde-fghjk", "mnpqr-stuvw"];
+    vi.mocked(confirmSignInEnrolment).mockResolvedValue({ ok: true, recoveryCodes: codes });
+    const onSignedIn = await submit("/jobs");
+    const user = userEvent.setup();
+
+    const qr = await screen.findByRole("img", { name: "QR code for your authenticator app" });
+    expect(qr.getAttribute("src")).toMatch(/^data:image\/svg\+xml,/);
+    expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
+    expect(startSignInEnrolment).toHaveBeenCalledWith("c-1");
+
+    await user.type(screen.getByLabelText("Verification code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(confirmSignInEnrolment).toHaveBeenCalledWith("c-1", "123456");
+    expect(await screen.findByRole("heading", { name: "Save your recovery codes" })).toBeVisible();
+    for (const code of codes) expect(screen.getByText(code)).toBeInTheDocument();
+    expect(onSignedIn).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "I've saved them, continue" }));
+    expect(onSignedIn).toHaveBeenCalledWith("/jobs");
   });
 });

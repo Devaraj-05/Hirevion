@@ -27,6 +27,7 @@ from hirevion_api import (
     governance,
     health,
     integrations,
+    organization_security,
     platform_admin,
     proctoring_admin,
     public_api,
@@ -239,6 +240,7 @@ def create_app(
     app.include_router(ai_admin.router)
     app.include_router(audit_logs.router)
     app.include_router(branding.router)
+    app.include_router(organization_security.router)
     app.include_router(platform_admin.router)
     app.include_router(api_keys.router)
     app.include_router(public_api.router)

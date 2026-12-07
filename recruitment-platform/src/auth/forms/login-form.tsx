@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { signIn } from "@/auth/api";
+import { MfaEnrolment } from "@/auth/forms/mfa-enrolment";
+import { MfaStep } from "@/auth/forms/mfa-step";
 import { safeNext } from "@/auth/next-path";
 import { z } from "@/config/zod";
 
@@ -36,6 +38,7 @@ export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
     defaultValues: { email: "", password: "" },
   });
   const [error, setError] = useState<string | null>(null);
+  const [second, setSecond] = useState<{ challenge: string; enrolment: boolean } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,11 +52,30 @@ export function LoginForm({ next, onSignedIn = navigate }: LoginFormProps) {
       onSignedIn(safeNext(next));
       return;
     }
+    if (result.reason === "mfa") {
+      setSecond({ challenge: result.challenge, enrolment: result.enrolment });
+      return;
+    }
     if (result.reason === "invalid") setError(t("invalid"));
     else if (result.reason === "locked" && result.retryAfter !== null) {
       setError(t("locked", { minutes: Math.ceil(result.retryAfter / 60) }));
     } else if (result.reason === "locked") setError(t("lockedSoon"));
     else setError(t("unavailable"));
+  }
+
+  if (second) {
+    const done = () => onSignedIn(safeNext(next));
+    // A sign-in that expired starts again from the password, saying why.
+    const expired = () => {
+      setSecond(null);
+      form.resetField("password");
+      setError(t("mfa.expired"));
+    };
+    return second.enrolment ? (
+      <MfaEnrolment challenge={second.challenge} onSignedIn={done} onExpired={expired} />
+    ) : (
+      <MfaStep challenge={second.challenge} onSignedIn={done} onExpired={expired} />
+    );
   }
 
   return (

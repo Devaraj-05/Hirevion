@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Sequence
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request, Response
@@ -20,7 +21,14 @@ from hirevion_api.auth.schemas import (
     EmailVerifyRequest,
     ForgotPasswordRequest,
     LoginRequest,
+    MfaChallengeCodeRequest,
+    MfaChallengeRequest,
+    MfaCodeRequest,
+    MfaLoginRequest,
+    MfaSetupResponse,
+    MfaStatusResponse,
     PasswordChangeRequest,
+    RecoveryCodesResponse,
     SessionItem,
     SessionOrganization,
     SessionResponse,
@@ -28,14 +36,26 @@ from hirevion_api.auth.schemas import (
     StepUpRequest,
     TokenPasswordRequest,
 )
+from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import client_ip
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce, rate_limited
 from hirevion_api.routing import api_router
-from hirevion_core.identity.service import LoginRefused, PasswordOutcome
+from hirevion_core.identity.service import (
+    LoginOk,
+    LoginRefused,
+    MfaChallenge,
+    MfaEnabled,
+    MfaRefusal,
+    MfaSetup,
+    PasswordOutcome,
+)
 from hirevion_core.ratelimit import RateRule
 
 router = api_router(tags=["auth"])
+
+ManagesAccount = Annotated[Principal, requires("account.manage")]
+ManagesAccountSteppedUp = Annotated[Principal, requires("account.manage", step_up=True)]
 
 # Sign-in and token routes refuse requests when Valkey is down (fail closed).
 # Per IP it allows for an office behind one address; per email, the lockout does the rest.
@@ -46,6 +66,8 @@ FORGOT_BY_EMAIL = RateRule("forgot-email", 5, 3600, fail_closed=True)
 TOKENS_BY_IP = RateRule("auth-token-ip", 20, 60, fail_closed=True)
 # Step-up already needs a session, and wrong passwords count towards the sign-in lockout.
 STEP_UP_BY_IP = RateRule("step-up-ip", 30, 60, fail_closed=True)
+# Two-step sign-in's codes; wrong ones also count towards the per-email lockout.
+MFA_BY_IP = RateRule("mfa-ip", 30, 60, fail_closed=True)
 
 _INVALID_CREDENTIALS = ("invalid-credentials", "Email or password is incorrect")
 _INVALID_TOKEN = (
@@ -95,7 +117,149 @@ async def login(body: LoginRequest, request: Request, response: Response, auth: 
         if result.retry_after is not None:
             raise _locked(result)
         raise ProblemError(401, *_INVALID_CREDENTIALS)
+    if isinstance(result, MfaChallenge):
+        # No session yet: the second step names this sign-in by `challenge` (ADR-0086).
+        if result.enrolment:
+            raise ProblemError(
+                401,
+                "mfa-enrolment-required",
+                "Set up two-step verification to continue",
+                challenge=result.token,
+            )
+        raise ProblemError(
+            401,
+            "mfa-required",
+            "Enter the code from your authenticator app",
+            challenge=result.token,
+        )
     set_session_cookies(response, result.session_token, result.csrf_token)
+
+
+def _mfa_refused(outcome: MfaRefusal | LoginRefused, *, code_status: int = 401) -> ProblemError:
+    if isinstance(outcome, LoginRefused):
+        return _locked(outcome)
+    match outcome:
+        case "invalid_challenge":
+            return ProblemError(
+                401, "mfa-challenge-invalid", "This sign-in has expired", "Sign in again."
+            )
+        case "invalid_code":
+            return ProblemError(
+                code_status, "invalid-code", "That code isn't right", "Check it and try again."
+            )
+        case "enrolment_required":
+            return ProblemError(
+                409, "mfa-enrolment-required", "Set up two-step verification to continue"
+            )
+        case "already_enabled":
+            return ProblemError(409, "mfa-already-enabled", "Two-step verification is already on")
+        case "not_started":
+            return ProblemError(
+                409, "mfa-enrolment-not-started", "Start setting up two-step verification first"
+            )
+
+
+def _setup(setup: MfaSetup) -> MfaSetupResponse:
+    return MfaSetupResponse(secret=setup.secret, otpauth_uri=setup.otpauth_uri, qr_svg=setup.qr_svg)
+
+
+@router.post("/auth/login/mfa", status_code=204, dependencies=[Depends(rate_limited(MFA_BY_IP))])
+async def login_mfa(
+    body: MfaLoginRequest, request: Request, response: Response, auth: Auth
+) -> None:
+    """The second step of a sign-in: a code or a recovery code. Wrong ones count towards the
+    sign-in lockout; each code and recovery code works once."""
+    result = await auth.login_mfa(
+        body.challenge, code=body.code, recovery_code=body.recovery_code, **_where(request)
+    )
+    if not isinstance(result, LoginOk):
+        raise _mfa_refused(result)
+    set_session_cookies(response, result.session_token, result.csrf_token)
+
+
+@router.post("/auth/login/mfa/enrolment", dependencies=[Depends(rate_limited(MFA_BY_IP))])
+async def login_mfa_enrolment(
+    body: MfaChallengeRequest, request: Request, auth: Auth
+) -> MfaSetupResponse:
+    """Starts setting up two-step verification during a sign-in that needs it."""
+    result = await auth.login_enrolment(body.challenge, **_where(request))
+    if not isinstance(result, MfaSetup):
+        raise _mfa_refused(result)
+    return _setup(result)
+
+
+@router.post("/auth/login/mfa/enrolment/confirm", dependencies=[Depends(rate_limited(MFA_BY_IP))])
+async def login_mfa_enrolment_confirm(
+    body: MfaChallengeCodeRequest, request: Request, response: Response, auth: Auth
+) -> RecoveryCodesResponse:
+    """Confirms the set-up with its first code and finishes the sign-in; the recovery codes
+    are returned this once."""
+    result = await auth.login_enrolment_confirm(body.challenge, body.code, **_where(request))
+    if not isinstance(result, MfaEnabled):
+        raise _mfa_refused(result)
+    set_session_cookies(response, result.login.session_token, result.login.csrf_token)
+    return RecoveryCodesResponse(recovery_codes=result.recovery_codes)
+
+
+@router.get("/auth/mfa")
+async def get_mfa(auth: Auth, principal: ManagesAccount) -> MfaStatusResponse:
+    """The signed-in user's two-step verification."""
+    status = await auth.mfa_status(principal.context)
+    return MfaStatusResponse(
+        enabled=status.enabled,
+        enabled_at=status.enabled_at,
+        required=status.required,
+        recovery_codes_left=status.recovery_codes_left,
+    )
+
+
+@router.post("/auth/mfa/totp")
+async def start_mfa(auth: Auth, principal: ManagesAccountSteppedUp) -> MfaSetupResponse:
+    """A new secret to set up two-step verification; it applies once confirmed with a code."""
+    result = await auth.start_mfa_setup(principal.context)
+    if not isinstance(result, MfaSetup):
+        raise _mfa_refused(result)
+    return _setup(result)
+
+
+@router.post("/auth/mfa/totp/confirm", dependencies=[Depends(rate_limited(MFA_BY_IP))])
+async def confirm_mfa(
+    body: MfaCodeRequest,
+    request: Request,
+    response: Response,
+    auth: Auth,
+    principal: ManagesAccount,
+) -> RecoveryCodesResponse:
+    """Turns two-step verification on. Every session ends and this browser gets a new one; the
+    recovery codes are returned this once."""
+    result = await auth.confirm_mfa_setup(principal.context, body.code, **_where(request))
+    if not isinstance(result, MfaEnabled):
+        raise _mfa_refused(result, code_status=422)
+    set_session_cookies(response, result.login.session_token, result.login.csrf_token)
+    return RecoveryCodesResponse(recovery_codes=result.recovery_codes)
+
+
+@router.delete("/auth/mfa/totp", status_code=204)
+async def disable_mfa(request: Request, auth: Auth, principal: ManagesAccountSteppedUp) -> None:
+    """Turns two-step verification off; refused while the user must have it."""
+    if await auth.disable_mfa(principal.context, **_where(request)) == "required":
+        raise ProblemError(
+            409,
+            "mfa-required",
+            "Two-step verification is required",
+            "Your organisation requires it for your role.",
+        )
+
+
+@router.post("/auth/mfa/recovery-codes")
+async def regenerate_recovery_codes(
+    request: Request, auth: Auth, principal: ManagesAccountSteppedUp
+) -> RecoveryCodesResponse:
+    """Ten new recovery codes; the old ones stop working."""
+    codes = await auth.regenerate_recovery_codes(principal.context, **_where(request))
+    if codes is None:
+        raise ProblemError(409, "mfa-not-enabled", "Two-step verification isn't on")
+    return RecoveryCodesResponse(recovery_codes=codes)
 
 
 @router.post("/auth/logout", status_code=204)

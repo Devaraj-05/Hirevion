@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.settings import repo_env_file
 
 
 class IdentitySettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HV_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="HV_", extra="ignore", hide_input_in_errors=True)
 
     session_idle_minutes: int = 30
     session_absolute_hours: int = 12
@@ -32,6 +33,12 @@ class IdentitySettings(BaseSettings):
     lockout_max_seconds: int = 3600
     # How long a confirmed password unlocks sensitive changes (step-up, ADR-0014).
     step_up_minutes: int = 10
+    # Two-step sign-in (D4-1, ADR-0086): the key that seals TOTP secrets (32 random bytes,
+    # base64; `hv env-sync` makes one), how long the code step may take, and the issuer
+    # authenticator apps show.
+    mfa_key: SecretStr = SecretStr("")
+    mfa_challenge_minutes: int = 5
+    mfa_issuer: str = "Hirevion"
 
     @property
     def session_idle(self) -> timedelta:
@@ -40,6 +47,10 @@ class IdentitySettings(BaseSettings):
     @property
     def step_up_window(self) -> timedelta:
         return timedelta(minutes=self.step_up_minutes)
+
+    @property
+    def mfa_challenge_window(self) -> timedelta:
+        return timedelta(minutes=self.mfa_challenge_minutes)
 
     @property
     def session_absolute(self) -> timedelta:

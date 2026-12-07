@@ -818,6 +818,7 @@ dependencies = [
     { name = "python-docx" },
     { name = "pyyaml" },
     { name = "redis" },
+    { name = "segno" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "tzdata" },
 ]
@@ -849,6 +850,7 @@ requires-dist = [
     { name = "python-docx", specifier = ">=1.1" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "redis", specifier = ">=5.2" },
+    { name = "segno", specifier = ">=1.6" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
     { name = "tzdata", specifier = ">=2025.2" },
 ]

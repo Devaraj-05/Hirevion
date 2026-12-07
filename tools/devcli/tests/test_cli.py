@@ -1,9 +1,11 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+from hirevion_core.identity.bootstrap import seed_totp_code
 from hirevion_devcli import cli
 from hirevion_devcli.cli import app
 
@@ -98,6 +100,36 @@ def test_seed_identity_needs_a_seed_password(
     result = runner.invoke(app, ["seed-identity"])
     assert result.exit_code == 1
     assert "HV_SEED_PASSWORD" in result.output
+
+
+def test_totp_prints_a_seeded_admins_current_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identity_repo(tmp_path, "HV_ENVIRONMENT=development\nHV_SEED_PASSWORD=a-local-seed-password\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("HV_SEED_PASSWORD", raising=False)
+    address = "Org-Admin@acme.example.test"
+    before = seed_totp_code("a-local-seed-password", address, datetime.now(UTC))
+    result = runner.invoke(app, ["totp", address])
+    after = seed_totp_code("a-local-seed-password", address, datetime.now(UTC))
+    assert result.exit_code == 0, result.output
+    # The step may turn while the command runs.
+    assert result.output.split()[0] in {before, after}
+
+
+def test_totp_is_only_for_the_seeded_admins_and_never_in_production(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identity_repo(tmp_path, "HV_ENVIRONMENT=development\nHV_SEED_PASSWORD=a-local-seed-password\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("HV_SEED_PASSWORD", raising=False)
+    other = runner.invoke(app, ["totp", "someone@acme.example.test"])
+    assert other.exit_code == 1 and "seeded admin" in other.output
+    identity_repo(tmp_path, "HV_ENVIRONMENT=production\nHV_SEED_PASSWORD=a-local-seed-password\n")
+    refused = runner.invoke(app, ["totp", "org-admin@acme.example.test"])
+    assert refused.exit_code == 1 and "production" in refused.output
 
 
 def test_reset_limits_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

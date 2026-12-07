@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createHmac, randomUUID } from "node:crypto";
+import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type Browser,
@@ -92,7 +94,8 @@ export async function newSignedInAdmin(page: Page): Promise<{ email: string; pas
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page).toHaveURL(/\/login\?set=1$/);
   await signIn(page, email, password);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await passSecondStep(page, email);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
   return { email, password };
 }
 
@@ -108,10 +111,30 @@ export async function confirmPassword(page: Page, password: string): Promise<voi
   await expect(dialog).toBeHidden();
 }
 
+/** Invites a recruiter from Recruiters; the first change of a session steps up. */
+export async function inviteRecruiter(
+  page: Page,
+  email: string,
+  { stepUp }: { stepUp: boolean },
+): Promise<string> {
+  // Named after the address, so each invitee is unique however many runs the database has seen.
+  const name = `E2E ${email.split("@")[0]}`;
+  await page.goto("/recruiters");
+  await page.getByRole("button", { name: "Invite recruiter" }).click();
+  const sheet = page.getByRole("dialog", { name: "Invite a recruiter" });
+  await sheet.getByLabel("Name", { exact: true }).fill(name);
+  await sheet.getByLabel("Work email").fill(email);
+  await sheet.getByRole("button", { name: "Send invitation" }).click();
+  if (stepUp) await confirmPassword(page, seedPassword());
+  await expect(sheet).toBeHidden();
+  return name;
+}
+
 /** Signs in on a fresh page at /login and waits for Jobs, where the app lands (C8-22). */
 export async function signedIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
   await signIn(page, email, password);
+  await passSecondStep(page, email);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
 }
 
@@ -154,6 +177,120 @@ export async function acceptInvitation(
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page).toHaveURL(/\/login\?set=1$/);
   await signIn(page, email, password);
+  await passSecondStep(page, email);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(landsOn);
   return { page, context, password };
+}
+
+// Two-step sign-in (D4-1, ADR-0086). Admins must use it, so the suite computes their codes: the
+// seeded admins' secrets derive from the seed password (`hv totp`), and admins set up during a
+// test keep theirs here, in this worker. The API accepts each step once, and two workers may
+// sign the same admin in, so the steps used are shared through a locked file.
+
+const secrets = new Map<string, Buffer>();
+const STEPS = join(tmpdir(), "hirevion-e2e-totp-steps.json");
+const STEPS_LOCK = `${STEPS}.lock`;
+const STEP_MS = 30_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A seeded admin's secret, as `hv seed-identity` derives it. */
+export function seedTotpSecret(email: string): Buffer {
+  return createHmac("sha256", seedPassword())
+    .update(`hirevion-dev-totp:${email.trim().toLowerCase()}`)
+    .digest()
+    .subarray(0, 20);
+}
+
+function base32(text: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const char of text.replace(/[\s=]/g, "").toUpperCase()) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  }
+  const bytes: number[] = [];
+  for (let at = 0; at + 8 <= bits.length; at += 8)
+    bytes.push(Number.parseInt(bits.slice(at, at + 8), 2));
+  return Buffer.from(bytes);
+}
+
+function codeAt(secret: Buffer, step: number): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const digest = createHmac("sha1", secret).update(counter).digest();
+  const offset = (digest.at(-1) ?? 0) & 0x0f;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+async function withStepsLock<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      closeSync(openSync(STEPS_LOCK, "wx"));
+      break;
+    } catch {
+      // A worker that died holding the lock leaves it behind; take it over after a while.
+      if (attempt === 400) unlinkSync(STEPS_LOCK);
+      await sleep(50);
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    unlinkSync(STEPS_LOCK);
+  }
+}
+
+/** Keeps the key a set-up showed (base32, spaces allowed), for `nextCode`. */
+export function rememberSecret(email: string, key: string): void {
+  secrets.set(email.trim().toLowerCase(), base32(key));
+}
+
+/** A code for `email` in a step this suite hasn't used yet (waiting for one if it must). */
+export async function nextCode(email: string): Promise<string> {
+  const key = email.trim().toLowerCase();
+  const secret = secrets.get(key) ?? seedTotpSecret(key);
+  return withStepsLock(async () => {
+    let used: Record<string, number> = {};
+    try {
+      used = JSON.parse(readFileSync(STEPS, "utf8")) as Record<string, number>;
+    } catch {
+      used = {};
+    }
+    let now = Math.floor(Date.now() / STEP_MS);
+    const step = Math.max(now, (used[key] ?? 0) + 1);
+    // The API takes one step either side of its clock.
+    while (step > now + 1) {
+      await sleep(500);
+      now = Math.floor(Date.now() / STEP_MS);
+    }
+    used[key] = step;
+    writeFileSync(STEPS, JSON.stringify(used));
+    return codeAt(secret, step);
+  });
+}
+
+/**
+ * After the password: answers two-step verification if the page asks for it, setting it up
+ * first when the account must have it (the key is read off the page and kept for later).
+ */
+export async function passSecondStep(page: Page, email: string): Promise<void> {
+  const code = page.getByLabel("Verification code");
+  const setUp = page.getByRole("heading", { name: "Set up two-step verification" });
+  const asked = code.or(setUp).first();
+  await Promise.race([
+    asked.waitFor(),
+    page.waitForURL((url) => !url.pathname.startsWith("/login")),
+  ]);
+  if (!(await asked.isVisible())) return;
+  if (await setUp.isVisible()) {
+    const key = page.locator("section code").first();
+    await expect(key).toBeVisible();
+    rememberSecret(email, (await key.textContent()) ?? "");
+    await code.fill(await nextCode(email));
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await page.getByRole("button", { name: "I've saved them, continue" }).click();
+    return;
+  }
+  await code.fill(await nextCode(email));
+  await page.getByRole("button", { name: "Verify" }).click();
 }

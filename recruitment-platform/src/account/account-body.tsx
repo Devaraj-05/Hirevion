@@ -5,10 +5,12 @@ import { getTranslations } from "next-intl/server";
 import type { PageBodyProps } from "@/page/bodies";
 import { LanguageSwitcher } from "@/shell/language-switcher";
 import { EmailCard } from "./email-card";
+import { MfaCard } from "./mfa-card";
 import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 
-/** The signed-in user's own account: profile, password, email and devices. */
+/** The signed-in user's own account: profile, password, two-step verification, email and
+ * devices. */
 export async function AccountBody({ session }: PageBodyProps) {
   const t = await getTranslations("account");
   if (session.source === "dev") {
@@ -58,6 +60,7 @@ export async function AccountBody({ session }: PageBodyProps) {
         </CardContent>
       </Card>
       <PasswordCard email={session.user.email} />
+      <MfaCard />
       <EmailCard email={session.user.email} />
       <SessionsCard />
     </div>

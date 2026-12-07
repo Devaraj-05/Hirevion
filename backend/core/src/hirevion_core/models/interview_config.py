@@ -219,6 +219,9 @@ class OrganizationSettings(Base):
     ai: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     # Branding (D5-4b): the name candidates see, the accent colour and the current logo's hash.
     branding: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    # Sign-in security (D4-1): `mfa` is who must use two-step sign-in (`optional`, `admins`,
+    # the default, or `everyone`).
+    security: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     # The template scheduling uses when none is chosen and the job has none (C8-25): made on
     # first use from the interview defaults.
     standard_template_id: Mapped[UUID | None] = mapped_column(

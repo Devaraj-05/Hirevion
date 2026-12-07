@@ -272,7 +272,12 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [x] **D3 SP-13 Third-eye.** Depends on: C3, D2. See MASTER §14 SP-13. Plan: `docs/superpowers/plans/2026-10-12-sp-13-third-eye.md`.
   - Also (moved from D2): LiveKit Egress of the conversation audio and the third-eye video.
   - Exit: a reused token is refused; revoking kicks the old device; a locked phone is flagged within 10 s.
-- [ ] **D4 SP-19 Enterprise identity** (includes TOTP MFA, moved from SP-02). Depends on: SP-02. See MASTER §14 SP-19.
+- [ ] **D4 SP-19 Enterprise identity** (includes TOTP MFA, moved from SP-02). Depends on: SP-02. See MASTER §14 SP-19. Split into five parts (2026-12-06), each security-critical:
+  - [x] D4-1 (ADR-0086): TOTP two-step sign-in. RFC 6238 codes, each step used once; secrets sealed with AES-256-GCM under `HV_MFA_KEY`; ten single-use recovery codes; no session until the second step, wrong codes counting towards the lockout; set-up at sign-in when required, or in Account (step-up, session rotated); required for Platform users always and for organisation admins by default (`GET/PUT /organization/security`, API only); seeded admins enrolled from the seed password, `hv totp`. Plan: `docs/superpowers/plans/2026-12-06-d4-1-totp-mfa.md`. Done 2026-12-07.
+  - [ ] D4-2: OIDC SSO (Entra ID and generic OIDC) against Keycloak in the local stack; home-realm discovery by verified domain; just-in-time provisioning with role mapping.
+  - [ ] D4-3: SAML 2.0, with signature-wrapping attacks refused.
+  - [ ] D4-4: SCIM 2.0, passing the compliance tests.
+  - [ ] D4-5: passkeys (WebAuthn) and the SSO-only mode.
   - Exit: Keycloak logins work; SCIM compliance passes; SAML signature wrapping is refused.
 - [x] **D5 SP-22 Administration and governance.** Done 2026-12-01 (D5-1 to D5-4d, ADR-0056 to ADR-0062). Depends on: A5, C5. See MASTER §14 SP-22.
   - [x] D5-1 (owner, 2026-11-26; ADR-0056): retention per PRD §84 class (organisation-set, audited; audit logs kept at least a year and never pruned), the sweep every 6 hours (holds respected, each deletion audited), legal holds on a candidate or an interview, a data-subject export walked from the schema (secrets left out, files listed), and erasure under a step-up (refused under a hold); Administration → Retention and the request actions. Done 2026-12-01.
@@ -361,7 +366,7 @@ pnpm --filter @hirevion/ai-interviewer-desktop tauri dev       # the candidate a
 - **C5 (SP-14) and D5 (SP-22):** proctoring presets become editable policies.
 - **A5 (SP-17):** done (ADR-0023): pipeline-board moves, all thirteen Candidate 360 tabs, the five reports, the review workspace and the hiring workflow. C6 (SP-16) filled the coding report and the Candidate 360 Coding tab; for SP-18: the `report.ready` notification; for SP-22: retention of `report_exports` and an audit-log viewer.
 - **A4 (SP-18):** skipped by product-owner decision, 2026-10-25; the notification centre isn't built and A1's scheduler loop stays.
-- **D4 (SP-19):** MFA, moved from SP-02.
+- **D4 (SP-19):** MFA, moved from SP-02; done as D4-1 (ADR-0086). Open from it: an admin resetting another user's two-step sign-in, rotating `HV_MFA_KEY`, step-up by code.
 - **D5 (SP-22):**
   - server-backed saved views;
   - a people search beyond 2,000 users;

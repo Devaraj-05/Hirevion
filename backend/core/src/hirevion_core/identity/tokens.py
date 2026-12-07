@@ -19,7 +19,7 @@ from hirevion_core.db.session import Database
 from hirevion_core.identity.sessions import hash_token, new_token
 from hirevion_core.models import AuthToken
 
-TokenPurpose = Literal["set_password", "reset_password", "verify_email"]
+TokenPurpose = Literal["set_password", "reset_password", "verify_email", "mfa_challenge"]
 
 
 @dataclass(frozen=True, slots=True)

@@ -13,8 +13,9 @@ test("a recruiter signs in, comes back to the page they wanted, and signs out", 
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.goto("/jobs");
-  await expect(page).toHaveURL(/\/login\?next=/);
+  // Jobs is home, so it needs no `next`; any other page comes back to itself.
+  await page.goto("/interviews");
+  await expect(page).toHaveURL(/\/login\?next=%2Finterviews$/);
 });
 
 test("a wrong password is refused without saying which part was wrong", async ({ page }) => {

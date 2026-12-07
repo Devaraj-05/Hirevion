@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field, WithJsonSchema
+from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
 from hirevion_core.identity.permissions import PERMISSIONS
 
@@ -86,3 +86,58 @@ class EmailChangeRequest(BaseModel):
 
 class EmailVerifyRequest(BaseModel):
     token: Token
+
+
+# Two-step sign-in (D4-1 SP-19, ADR-0086).
+
+# Six digits, optionally read in two halves ("123 456").
+Code = Annotated[str, Field(min_length=6, max_length=7, pattern=r"^\d{3} ?\d{3}$")]
+RecoveryCode = Annotated[str, Field(min_length=10, max_length=32)]
+
+
+class MfaLoginRequest(BaseModel):
+    """The second step of a sign-in: a code from the authenticator app or a recovery code."""
+
+    challenge: Token
+    code: Code | None = None
+    recovery_code: RecoveryCode | None = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> MfaLoginRequest:
+        if (self.code is None) == (self.recovery_code is None):
+            raise ValueError("give either a code or a recovery code")
+        return self
+
+
+class MfaChallengeRequest(BaseModel):
+    challenge: Token
+
+
+class MfaChallengeCodeRequest(BaseModel):
+    challenge: Token
+    code: Code
+
+
+class MfaCodeRequest(BaseModel):
+    code: Code
+
+
+class MfaSetupResponse(BaseModel):
+    """What an authenticator app needs. Shown only to the user setting it up."""
+
+    secret: str = Field(description="The secret in base32, to type in by hand.")
+    otpauth_uri: str
+    qr_svg: str = Field(
+        description="The URI as a QR code: a self-contained SVG, shown as an image."
+    )
+
+
+class RecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str] = Field(description="Shown this once; each works once.")
+
+
+class MfaStatusResponse(BaseModel):
+    enabled: bool
+    enabled_at: datetime | None
+    required: bool = Field(description="Whether the user must keep it on.")
+    recovery_codes_left: int

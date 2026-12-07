@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { emailedLink, formAlert, newSignedInAdmin, signIn, uniqueEmail } from "./support";
+import {
+  emailedLink,
+  formAlert,
+  newSignedInAdmin,
+  passSecondStep,
+  signIn,
+  uniqueEmail,
+} from "./support";
 
 // Each test changes its own fresh account (invited with `hv create-super-admin`, first password
 // set through the emailed-link page), so the seeded users stay as they are.
@@ -28,6 +35,7 @@ test("a forgotten password is reset from the emailed link", async ({ page, conte
   await signIn(page, email, password);
   await expect(formAlert(page)).toHaveText("Email or password is incorrect.");
   await signIn(page, email, next);
+  await passSecondStep(page, email);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
 });
 
@@ -55,6 +63,7 @@ test("signing out everywhere else ends the other browser's session", async ({ pa
   const elsewhere = await other.newPage();
   await elsewhere.goto("/login");
   await signIn(elsewhere, email, password);
+  await passSecondStep(elsewhere, email);
   await expect(elsewhere.getByRole("heading", { level: 1 })).toHaveText("Jobs");
 
   await page.goto("/account");
@@ -62,7 +71,7 @@ test("signing out everywhere else ends the other browser's session", async ({ pa
   await page.getByRole("button", { name: "Sign out everywhere else" }).click();
   await expect(page.getByRole("button", { name: /^Sign out .+ on .+$/ })).toHaveCount(0);
 
-  await elsewhere.goto("/jobs");
-  await expect(elsewhere).toHaveURL(/\/login\?next=%2Fjobs$/);
+  await elsewhere.goto("/interviews");
+  await expect(elsewhere).toHaveURL(/\/login\?next=%2Finterviews$/);
   await other.close();
 });

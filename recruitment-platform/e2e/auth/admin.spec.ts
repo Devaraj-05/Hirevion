@@ -4,7 +4,9 @@ import {
   acceptInvitation,
   confirmPassword,
   formAlert,
+  inviteRecruiter,
   ORG_ADMIN,
+  passSecondStep,
   SUPER_ADMIN,
   seedPassword,
   signedIn,
@@ -20,21 +22,6 @@ const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 async function noAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
-}
-
-/** Invites a recruiter from Recruiters; the first change of a session steps up. */
-async function invite(page: Page, email: string, { stepUp }: { stepUp: boolean }): Promise<string> {
-  // Named after the address, so each invitee is unique however many runs the database has seen.
-  const name = `E2E ${email.split("@")[0]}`;
-  await page.goto("/recruiters");
-  await page.getByRole("button", { name: "Invite recruiter" }).click();
-  const sheet = page.getByRole("dialog", { name: "Invite a recruiter" });
-  await sheet.getByLabel("Name", { exact: true }).fill(name);
-  await sheet.getByLabel("Work email").fill(email);
-  await sheet.getByRole("button", { name: "Send invitation" }).click();
-  if (stepUp) await confirmPassword(page, seedPassword());
-  await expect(sheet).toBeHidden();
-  return name;
 }
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
@@ -53,7 +40,7 @@ test("an organisation admin invites a recruiter, who joins and sees only their p
   await page.keyboard.press("Escape");
 
   const email = uniqueEmail("recruiter");
-  await invite(page, email, { stepUp: true });
+  await inviteRecruiter(page, email, { stepUp: true });
 
   const invitee = await acceptInvitation(browser, email);
   await expect(nav(invitee.page).getByRole("link", { name: "Jobs" })).toBeVisible();
@@ -66,7 +53,7 @@ test("an organisation admin invites a recruiter, who joins and sees only their p
 test("deactivating a recruiter ends the session they have open", async ({ page, browser }) => {
   await signedIn(page, ORG_ADMIN, seedPassword());
   const email = uniqueEmail("leaver");
-  const name = await invite(page, email, { stepUp: true });
+  const name = await inviteRecruiter(page, email, { stepUp: true });
   const leaver = await acceptInvitation(browser, email);
 
   await page.goto("/recruiters");
@@ -78,8 +65,8 @@ test("deactivating a recruiter ends the session they have open", async ({ page, 
   await confirm.getByRole("button", { name: "Deactivate" }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Deactivated");
 
-  await leaver.page.goto("/jobs");
-  await expect(leaver.page).toHaveURL(/\/login\?next=%2Fjobs$/);
+  await leaver.page.goto("/interviews");
+  await expect(leaver.page).toHaveURL(/\/login\?next=%2Finterviews$/);
   await leaver.context.close();
 });
 
@@ -114,8 +101,8 @@ test("a super admin creates an organisation, then suspends and reactivates it", 
   await suspend.getByRole("button", { name: "Suspend" }).click();
   await expect(suspend).toBeHidden();
 
-  await firstAdmin.page.goto("/jobs");
-  await expect(firstAdmin.page).toHaveURL(/\/login\?next=%2Fjobs$/);
+  await firstAdmin.page.goto("/interviews");
+  await expect(firstAdmin.page).toHaveURL(/\/login\?next=%2Finterviews$/);
   await signIn(firstAdmin.page, adminEmail, firstAdmin.password);
   await expect(formAlert(firstAdmin.page)).toHaveText("Email or password is incorrect.");
 
@@ -123,6 +110,8 @@ test("a super admin creates an organisation, then suspends and reactivates it", 
   await page.getByRole("menuitem", { name: "Reactivate" }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Active");
   await signIn(firstAdmin.page, adminEmail, firstAdmin.password);
-  await expect(firstAdmin.page.getByRole("heading", { level: 1 })).toHaveText("Jobs");
+  await passSecondStep(firstAdmin.page, adminEmail);
+  // Back to the page they were sent from.
+  await expect(firstAdmin.page.getByRole("heading", { level: 1 })).toHaveText("Interviews");
   await firstAdmin.context.close();
 });

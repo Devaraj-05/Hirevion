@@ -1,8 +1,18 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKeyConstraint,
+    Index,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,3 +44,30 @@ class User(IdMixin, TenantMixin, TimestampMixin, Base):
     email_verified_at: Mapped[datetime | None]
     password_changed_at: Mapped[datetime | None]
     access_scope: Mapped[str] = mapped_column(Text, server_default="organization")
+    # Two-step sign-in (D4-1, ADR-0086): the TOTP secret sealed under HV_MFA_KEY, when it was
+    # confirmed (null while a set-up awaits its first code), and the last step used, so a code
+    # can't be used twice.
+    totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    totp_enabled_at: Mapped[datetime | None]
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class MfaRecoveryCode(IdMixin, TenantMixin, Base):
+    """A recovery code for two-step sign-in (D4-1): only its SHA-256 is stored; it works once."""
+
+    __tablename__ = "mfa_recovery_codes"
+    __table_args__ = (
+        CheckConstraint("octet_length(code_hash) = 32", name="code_hash"),
+        ForeignKeyConstraint(
+            ["organization_id", "user_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("user_id", "code_hash"),
+        Index("ix_mfa_recovery_codes_user_id", "user_id"),
+    )
+
+    user_id: Mapped[UUID]
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    used_at: Mapped[datetime | None]

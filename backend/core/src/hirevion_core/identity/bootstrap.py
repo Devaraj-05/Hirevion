@@ -3,26 +3,31 @@
 - `create_super_admin`: the first platform user, invited with a set-password link (no password
   ever goes on a command line).
 - `seed_identity`: a development organisation with one real user per role, sharing the
-  `HV_SEED_PASSWORD` from `.env`. It refuses to run in production.
+  `HV_SEED_PASSWORD` from `.env`. It refuses to run in production. The seeded admins get
+  two-step sign-in with a secret derived from that password (`hv totp` prints their code).
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.scope import default_scope
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
+from hirevion_core.identity.mfa import seal_secret
 from hirevion_core.identity.passwords import hash_password
 from hirevion_core.identity.permissions import ORGANIZATION_ROLES
 from hirevion_core.identity.roles import ensure_system_roles
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.tokens import issue_token
+from hirevion_core.identity.totp import SECRET_BYTES, code_at, step_at
 from hirevion_core.models import Department, Organization, Role, Team, TeamMember, User, UserRole
 
 SEED_ORGANIZATION_SLUG = "acme-dev"
@@ -30,6 +35,8 @@ SEED_ORGANIZATION_NAME = "Acme Talent (dev)"
 SEED_DEPARTMENT = "Engineering"
 SEED_TEAM = "Platform hiring"
 SEED_SUPER_ADMIN_EMAIL = "super@hirevion.example.test"
+# The seeded roles that must use two-step sign-in by default (ADR-0086).
+SEED_MFA_ROLES = frozenset({"org_admin", "super_admin"})
 # The same synthetic names as the web app's development sessions.
 SEED_NAMES = {
     "super_admin": "Sam Platform",
@@ -61,6 +68,11 @@ def seed_email(role: str) -> str:
 def seed_emails() -> list[str]:
     """Every seeded account: one per organisation role, then the platform super admin."""
     return [seed_email(role) for role in ORGANIZATION_ROLES] + [SEED_SUPER_ADMIN_EMAIL]
+
+
+def seed_mfa_emails() -> list[str]:
+    """The seeded accounts that have two-step sign-in (`hv totp` prints their codes)."""
+    return [seed_email("org_admin"), SEED_SUPER_ADMIN_EMAIL]
 
 
 async def _exists(db: Database, email: str) -> bool:
@@ -111,11 +123,51 @@ async def create_super_admin(
     return f"{settings.web_origin.rstrip('/')}/set-password/{token}"
 
 
+def seed_totp_secret(password: str, email: str) -> bytes:
+    """A seeded admin's two-step secret, derived from `HV_SEED_PASSWORD` (D4-1, ADR-0086), so
+    `hv totp` and the end-to-end tests can compute the codes without reading the database."""
+    message = f"hirevion-dev-totp:{email.strip().lower()}".encode()
+    return hmac.new(password.encode(), message, hashlib.sha256).digest()[:SECRET_BYTES]
+
+
+def seed_totp_code(password: str, email: str, now: datetime) -> str:
+    """The seeded admin's current code."""
+    return code_at(seed_totp_secret(password, email), step_at(now))
+
+
+async def _enrol_seeded_admin(
+    db: Database, settings: IdentitySettings, email: str, password: str, now: datetime
+) -> None:
+    async with db.unscoped() as session:
+        found = (
+            await session.execute(
+                text("SELECT user_id, organization_id FROM auth_user_by_email(:email)"),
+                {"email": email},
+            )
+        ).first()
+    if found is None:
+        return
+    sealed = seal_secret(settings, found.user_id, seed_totp_secret(password, email))
+    async with db.tenant(found.organization_id) as session:
+        await session.execute(
+            update(User)
+            .where(User.id == found.user_id, User.totp_enabled_at.is_(None))
+            .values(totp_secret=sealed, totp_enabled_at=now, totp_last_step=None)
+        )
+
+
 async def seed_identity(
-    admin: Database, db: Database, *, password: str, environment: str
+    admin: Database,
+    db: Database,
+    *,
+    password: str,
+    environment: str,
+    settings: IdentitySettings | None = None,
 ) -> SeedResult:
     """Creates what's missing of the development organisation and its users. `admin` (the
-    migration role) creates the organisation, which the application role can't."""
+    migration role) creates the organisation, which the application role can't. With
+    `settings` (and its `HV_MFA_KEY`), the seeded admins get two-step sign-in, as admins must
+    have it (ADR-0086)."""
     if environment == "production":
         raise ProductionRefused
     async with admin.unscoped() as session:
@@ -152,6 +204,10 @@ async def seed_identity(
             await session.flush()
             await _grant(session, owner, user.id, role)
         created.append(email)
+    if settings is not None:
+        for _, role, email in accounts:
+            if role in SEED_MFA_ROLES:
+                await _enrol_seeded_admin(db, settings, email, password, now)
     async with db.tenant(organization_id) as session:
         await _seed_structure(session, organization_id)
     return SeedResult(organization_id=organization_id, created=created)

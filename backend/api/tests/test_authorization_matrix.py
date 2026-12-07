@@ -242,6 +242,14 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "PUT /api/v1/organization/branding": (("admin.branding.manage",), False),
     "PUT /api/v1/organization/branding/logo": (("admin.branding.manage",), False),
     "DELETE /api/v1/organization/branding/logo": (("admin.branding.manage",), False),
+    # D4-1 SP-19: two-step sign-in, and who must use it.
+    "GET /api/v1/auth/mfa": (("account.manage",), False),
+    "POST /api/v1/auth/mfa/totp": (("account.manage",), True),
+    "POST /api/v1/auth/mfa/totp/confirm": (("account.manage",), False),
+    "DELETE /api/v1/auth/mfa/totp": (("account.manage",), True),
+    "POST /api/v1/auth/mfa/recovery-codes": (("account.manage",), True),
+    "GET /api/v1/organization/security": (("admin.security.manage",), False),
+    "PUT /api/v1/organization/security": (("admin.security.manage",), True),
     # D5-4a SP-22: the audit-log viewer.
     "GET /api/v1/audit-logs": (("admin.audit.view",), False),
     "GET /api/v1/audit-logs/verify": (("admin.audit.view",), False),

@@ -9,17 +9,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin
 
-AUTH_TOKEN_PURPOSES = ("set_password", "reset_password", "verify_email")
+AUTH_TOKEN_PURPOSES = ("set_password", "reset_password", "verify_email", "mfa_challenge")
 
 
 class AuthToken(IdMixin, TenantMixin, Base):
-    """A single-use emailed link: set a first password, reset one, or verify a new email.
-    Only the SHA-256 of the token is stored."""
+    """A single-use token: an emailed link to set a first password, reset one or verify a new
+    email, or the second step of a sign-in (`mfa_challenge`, D4-1). Only its SHA-256 is stored."""
 
     __tablename__ = "auth_tokens"
     __table_args__ = (
         CheckConstraint(
-            "purpose IN ('set_password', 'reset_password', 'verify_email')", name="purpose"
+            "purpose IN ('set_password', 'reset_password', 'verify_email', 'mfa_challenge')",
+            name="purpose",
         ),
         ForeignKeyConstraint(
             ["organization_id", "user_id"],
