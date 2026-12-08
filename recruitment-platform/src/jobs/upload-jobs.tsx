@@ -7,7 +7,7 @@ import { CircleAlert, CircleCheck, LoaderCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileDrop } from "@/ui/file-drop";
 import { getJob, importJob, type Job } from "./api";
 import { keys } from "./queries";
@@ -49,15 +49,44 @@ export function useUploadSheet() {
   };
 }
 
-/** The Jobs page's header action. */
+/** Files chosen with an Upload job button, on their way to the sheet that sends them. The
+ * button sits in the page header and the sheet with the list, so they meet here. */
+let receiver: ((files: File[]) => void) | null = null;
+let waiting: File[] = [];
+
+function handOver(files: File[]) {
+  if (receiver) receiver(files);
+  else waiting = [...waiting, ...files];
+}
+
+/** Upload job (the header's, and the empty list's): opens the file manager straight away; the
+ * files chosen open the sheet, which sends them and follows each one. */
 export function UploadJobsButton() {
   const t = useTranslations("jobs.upload");
   const sheet = useUploadSheet();
+  const picker = useRef<HTMLInputElement>(null);
   return (
-    <Button onClick={sheet.open}>
-      <Plus className="size-4" aria-hidden />
-      {t("action")}
-    </Button>
+    <>
+      <Button onClick={() => picker.current?.click()}>
+        <Plus className="size-4" aria-hidden />
+        {t("action")}
+      </Button>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        accept={DESCRIPTION_ACCEPT}
+        aria-label={t("picker")}
+        hidden
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length === 0) return;
+          handOver(files);
+          sheet.open();
+        }}
+      />
+    </>
   );
 }
 
@@ -76,6 +105,19 @@ export function UploadJobsSheet() {
   const sheet = useUploadSheet();
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const sendChosen = useRef<(files: File[]) => void>(() => {});
+  useEffect(() => {
+    sendChosen.current = (files) => void send(files);
+  });
+  useEffect(() => {
+    receiver = (files) => sendChosen.current(files);
+    const early = waiting;
+    waiting = [];
+    if (early.length > 0) sendChosen.current(early);
+    return () => {
+      receiver = null;
+    };
+  }, []);
 
   function update(id: string, changes: Partial<Upload>) {
     setUploads((previous) =>

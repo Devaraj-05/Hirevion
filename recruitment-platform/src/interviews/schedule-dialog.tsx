@@ -11,10 +11,13 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { type JobStatus, setJobStatus } from "@/jobs/api";
+import { keys as jobKeys } from "@/jobs/queries";
+import { TRANSITIONS } from "@/jobs/status";
 import { getInterviewDefaults } from "./api";
 import {
   assignInterviews,
@@ -48,21 +51,39 @@ function lengthFrom(minutes: number | undefined): number {
   return LENGTHS.find((one) => one === minutes) ?? FALLBACK_LENGTH;
 }
 
+/** The job the candidates applied to, when the dialog is opened from it. */
+export interface ScheduleJob {
+  id: string;
+  status: JobStatus;
+  /** Whether the reader may change the job's status (`jobs.create`). */
+  canOpen: boolean;
+}
+
+/** Interviews are only for open jobs (the API skips the rest as `job-not-open`). A draft or
+ * paused job is opened first, by a reader who may; any other can't have interviews. */
+function jobState(job: ScheduleJob | undefined): "open" | "opens" | "resumes" | "blocked" {
+  if (!job || job.status === "open") return "open";
+  if (!job.canOpen || !TRANSITIONS[job.status].includes("open")) return "blocked";
+  return job.status === "paused" ? "resumes" : "opens";
+}
+
 /**
  * "Schedule interviews" (PRD §24, C8-25): the chosen candidates, one window, the length, the
  * coding question and whether to send the invitations now. The organisation's standard
- * interview is used, so no template is chosen. Then it says what was scheduled and who was left
- * out, and why.
+ * interview is used, so no template is chosen. A draft or paused job is opened first. Then it
+ * says what was scheduled and who was left out, and why.
  */
 export function ScheduleDialog({
   applicationIds,
   names = {},
+  job,
   onDone,
   onCancel,
 }: {
   applicationIds: string[];
   /** Candidates' names by application, to say who was left out. */
   names?: Record<string, string>;
+  job?: ScheduleJob;
   onDone: (result: BulkResult) => void;
   onCancel: () => void;
 }) {
@@ -92,6 +113,7 @@ export function ScheduleDialog({
     staleTime: 5 * 60_000,
   });
   const length = chosenLength ?? lengthFrom(defaults.data?.duration_minutes);
+  const state = jobState(job);
 
   const opens = Date.parse(startsAt);
   const closes = Date.parse(expiresAt);
@@ -112,8 +134,11 @@ export function ScheduleDialog({
       : null;
 
   const schedule = useMutation({
-    mutationFn: () =>
-      assignInterviews({
+    mutationFn: async () => {
+      if (job && (state === "opens" || state === "resumes")) {
+        queryClient.setQueryData(jobKeys.job(job.id), await setJobStatus(job.id, "open"));
+      }
+      return assignInterviews({
         application_ids: applicationIds,
         starts_at: localToIso(startsAt),
         expires_at: localToIso(expiresAt),
@@ -127,7 +152,8 @@ export function ScheduleDialog({
               difficulty: level,
             }
           : OFF,
-      }),
+      });
+    },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
@@ -140,7 +166,7 @@ export function ScheduleDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (windowError || minutesError) return;
+    if (windowError || minutesError || state === "blocked") return;
     schedule.mutate();
   }
 
@@ -294,15 +320,36 @@ export function ScheduleDialog({
                 {invite ? t("inviteHint") : t("laterHint")}
               </p>
             </div>
+            {job && state !== "open" ? (
+              <p className="flex gap-2 rounded-xl bg-warning-subtle px-4 py-3 text-sm">
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                <span>
+                  {state === "blocked"
+                    ? job.status === "draft" || job.status === "paused"
+                      ? t(`jobState.ask.${job.status}`)
+                      : t("jobState.closed")
+                    : t(`jobState.${state}`)}
+                </span>
+              </p>
+            ) : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={onCancel}>
                 {t("cancel")}
               </Button>
               <Button
                 type="submit"
-                disabled={schedule.isPending || Boolean(windowError) || Boolean(minutesError)}
+                disabled={
+                  schedule.isPending ||
+                  state === "blocked" ||
+                  Boolean(windowError) ||
+                  Boolean(minutesError)
+                }
               >
-                {invite ? t("submitInvite") : t("submitSchedule")}
+                {state === "opens" || state === "resumes"
+                  ? t(`submit.${state}.${invite ? "invite" : "schedule"}`)
+                  : invite
+                    ? t("submitInvite")
+                    : t("submitSchedule")}
               </Button>
             </div>
           </form>

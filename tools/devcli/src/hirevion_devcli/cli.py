@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+import aiosmtplib
 import segno
 import typer
 from azure.storage.blob import BlobServiceClient
@@ -34,6 +35,7 @@ from hirevion_core.identity.bootstrap import (
     seed_mfa_emails,
     seed_totp_code,
 )
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.settings import load_core_settings
 from hirevion_core.storage.service import ensure_storage, load_storage_settings
 
@@ -77,6 +79,7 @@ from .load import (
     load_test,
     route_budgets,
 )
+from .mail_check import describe_smtp, send_test_mail
 from .smoke import run_smoke
 from .stack import ALL_PROFILES, compose_command, select_profiles
 from .trust import LOCAL_CA_PATH, export_ca_command, trust_ca_command
@@ -842,6 +845,31 @@ def worker() -> None:
         asyncio.run(work())
     except KeyboardInterrupt:
         console.print("Stopped.")
+
+
+@app.command("mail-test")
+def mail_test(
+    to: Annotated[str, typer.Argument(help="Where to send the test email.")],
+) -> None:
+    """Send one test email through the SMTP server in .env (HV_SMTP_*, HV_MAIL_FROM)."""
+    if "@" not in to.strip("@") or any(char.isspace() for char in to):
+        console.print(f"{escape(to)} isn't an email address.")
+        raise typer.Exit(code=2)
+    _require_env(repo_root())
+    settings = load_mail_settings()
+    server = describe_smtp(settings)
+    try:
+        asyncio.run(send_test_mail(to, settings))
+    except aiosmtplib.SMTPAuthenticationError:
+        console.print(
+            f"The server refused the sign-in ({escape(server)}). Check HV_SMTP_USERNAME and "
+            "HV_SMTP_PASSWORD; Gmail and Outlook need an app password, not the account's own."
+        )
+        raise typer.Exit(code=1) from None
+    except (aiosmtplib.SMTPException, OSError) as error:
+        console.print(f"Couldn't send through {escape(server)}: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    console.print(f"Sent a test email to {escape(to)} through {escape(server)}.")
 
 
 @app.command()

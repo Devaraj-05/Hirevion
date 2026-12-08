@@ -139,8 +139,12 @@ describe("JobsTable", () => {
     vi.mocked(api.listJobs).mockResolvedValue({ items: [], next_cursor: null });
     renderAdmin(<JobsTable canCreate />);
     expect(await screen.findByRole("heading", { name: "No jobs yet" })).toBeInTheDocument();
+    const picker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     await user.click(screen.getByRole("button", { name: "Upload job" }));
-    expect(router.replace).toHaveBeenCalledWith("/jobs?upload=1", { scroll: false });
+    // The button opens the file manager straight away; the sheet follows the files chosen.
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    picker.mockRestore();
   });
 
   it("says when the jobs could not be loaded", async () => {
@@ -151,12 +155,50 @@ describe("JobsTable", () => {
 });
 
 describe("Upload job", () => {
-  it("opens the sheet from the header", async () => {
+  beforeEach(() => {
+    vi.mocked(api.importJob).mockReset();
+    vi.mocked(api.getJob).mockReset();
+  });
+
+  it("opens the file manager from the header, then the sheet with the files chosen", async () => {
     const user = userEvent.setup();
     resetNavigation("/jobs", "status=open");
-    renderAdmin(<UploadJobsButton />);
+    vi.mocked(api.importJob).mockResolvedValue(
+      job({ id: "j-9", reference: "JOB-0009", title: "backend", description_status: "parsing" }),
+    );
+    vi.mocked(api.getJob).mockResolvedValue(job({ id: "j-9", description_status: "parsing" }));
+    renderAdmin(
+      <>
+        <UploadJobsButton />
+        <UploadJobsSheet />
+      </>,
+    );
+    const picker = vi.spyOn(HTMLInputElement.prototype, "click");
     await user.click(screen.getByRole("button", { name: "Upload job" }));
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    picker.mockRestore();
+
+    await user.upload(screen.getByLabelText("Job description files to upload"), [
+      new File(["%PDF"], "backend.pdf", { type: "application/pdf" }),
+    ]);
     expect(router.replace).toHaveBeenCalledWith("/jobs?status=open&upload=1", { scroll: false });
+    await waitFor(() => expect(api.importJob).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.importJob).mock.calls[0]?.[0].name).toBe("backend.pdf");
+  });
+
+  it("sends nothing when the file manager is closed without a choice", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs");
+    renderAdmin(
+      <>
+        <UploadJobsButton />
+        <UploadJobsSheet />
+      </>,
+    );
+    await user.upload(screen.getByLabelText("Job description files to upload"), []);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(api.importJob).not.toHaveBeenCalled();
   });
 
   it("makes one job per file and follows each until it is read", async () => {

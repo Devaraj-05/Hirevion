@@ -20,6 +20,7 @@ import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { STATUS_TONES } from "@/interviews/assigned-api";
 import { ScheduleDialog } from "@/interviews/schedule-dialog";
+import type { JobStatus } from "@/jobs/api";
 import { Figures } from "@/ui/figures";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
@@ -95,16 +96,21 @@ const required = (row: RankedApplication) => {
  * A job's Ranking tab (PRD §16–18, C8-25): rank a number of the job's read resumes, follow the
  * run, read the ranked candidates a page at a time with their evidence, and schedule
  * interviews for those chosen. `canRank` is `candidates.manage`; `canSchedule` is
- * `interviews.manage`; the API checks both again.
+ * `interviews.manage`; `canOpenJob` is `jobs.create`, so a draft job is opened as the interviews
+ * are scheduled. The API checks each again.
  */
 export function RankingTab({
   jobId,
+  jobStatus = "open",
+  canOpenJob = false,
   canRank,
   canSchedule,
   pollMs = POLL_MS,
   active = true,
 }: {
   jobId: string;
+  jobStatus?: JobStatus;
+  canOpenJob?: boolean;
   canRank: boolean;
   canSchedule: boolean;
   pollMs?: number;
@@ -368,6 +374,7 @@ export function RankingTab({
         <ScheduleDialog
           applicationIds={[...scheduling.keys()]}
           names={Object.fromEntries(scheduling)}
+          job={{ id: jobId, status: jobStatus, canOpen: canOpenJob }}
           onCancel={() => setScheduling(null)}
           onDone={() => {
             setScheduling(null);

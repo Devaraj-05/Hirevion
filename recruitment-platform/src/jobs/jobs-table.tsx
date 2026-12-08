@@ -1,7 +1,7 @@
 "use client";
 
-import { Badge, Button, EmptyState, Input, NativeSelect } from "@hirevion/ui";
-import { Briefcase, LoaderCircle, Plus } from "lucide-react";
+import { Badge, EmptyState, Input, NativeSelect } from "@hirevion/ui";
+import { Briefcase, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
@@ -14,7 +14,7 @@ import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, type JobSummary, listJobs } from "./api";
 import { keys, useJobChoices } from "./queries";
 import { STATUS_TONES } from "./status";
-import { DESCRIPTION_FINAL, UploadJobsSheet, useUploadSheet } from "./upload-jobs";
+import { DESCRIPTION_FINAL, UploadJobsButton, UploadJobsSheet } from "./upload-jobs";
 
 const FILTERS = ["status", "recruiter", "q"] as const;
 const ANY = "";
@@ -43,7 +43,6 @@ export function JobsTable({
   const t = useTranslations("jobs.table");
   const statuses = useTranslations("jobs.statuses");
   const format = useFormatter();
-  const sheet = useUploadSheet();
   const { filters, setFilters } = useUrlTableState(FILTERS);
   const choices = useJobChoices();
   const [search, setSearch] = useState(filters.q ?? "");
@@ -157,14 +156,7 @@ export function JobsTable({
               icon={<Briefcase />}
               title={filtered ? t("noMatchTitle") : t("emptyTitle")}
               description={filtered ? t("noMatchHint") : t("emptyHint")}
-              action={
-                canCreate && !filtered ? (
-                  <Button onClick={sheet.open}>
-                    <Plus className="size-4" aria-hidden />
-                    {t("upload")}
-                  </Button>
-                ) : undefined
-              }
+              action={canCreate && !filtered ? <UploadJobsButton /> : undefined}
             />
           }
           footer={

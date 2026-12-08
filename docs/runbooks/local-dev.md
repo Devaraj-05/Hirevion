@@ -271,6 +271,16 @@ How accounts, sessions and the sign-in lookups work is in
    (`https://mail.hirevion.localhost`). `hv api` sends them itself; with `HV_API_RUN_WORKERS=false`
    run `uv run hv worker` alongside it. A message that fails five times moves to the
    `hv:dead:mail` stream.
+   **Real inboxes, free.** Point `HV_SMTP_*` at any SMTP account instead of Mailpit; nothing
+   paid is needed. For Gmail: turn on 2-Step Verification, make an app password, then set
+   `HV_SMTP_HOST=smtp.gmail.com`, `HV_SMTP_PORT=587`, `HV_SMTP_STARTTLS=true`,
+   `HV_SMTP_USERNAME` (the address), `HV_SMTP_PASSWORD` (the app password) and
+   `HV_MAIL_FROM="Hirevion <the same address>"` in `.env`. `uv run hv mail-test <address>` sends
+   one email through it and says what went wrong (a refused sign-in, an unreachable server)
+   without printing the password; then restart `hv api`, whose workers send every email.
+   Gmail's free accounts send about 500 emails a day. Candidates' addresses come from their
+   resumes, so on this setting invitations reach real people: use resumes with your own
+   addresses while testing.
 4. **Another super admin.** `uv run hv create-super-admin --email you@example.test --name "You"`
    prints a one-time set-password link, valid for 72 hours (`HV_SET_PASSWORD_TOKEN_HOURS`).
 5. **Locked out.** Five wrong passwords (at sign-in or when confirming a change) lock the email

@@ -377,8 +377,7 @@
       "pipeline": "Pipeline",
       "anyRecruiter": "All recruiters",
       "reading": "Reading the description…",
-      "meta": "{reference} · {recruiter}",
-      "upload": "Upload job"
+      "meta": "{reference} · {recruiter}"
     },
     "statuses": {
       "draft": "Draft",
@@ -603,10 +602,11 @@
     "upload": {
       "action": "Upload job",
       "title": "Upload jobs",
-      "description": "Each file becomes a draft job that fills itself in from its description.",
+      "description": "Each file becomes a draft job that fills itself in from its description. Add more here, or drop them in.",
       "close": "Close",
       "done": "Done",
       "zone": "Job description files",
+      "picker": "Job description files to upload",
       "hint": "PDF, Word (.doc, .docx), RTF, OpenDocument, HTML, text or an image, up to 10 MB each",
       "list": "Uploads",
       "queued": "Waiting",
@@ -2043,6 +2043,25 @@
       "laterHint": "The interviews are scheduled; you send the invitations later.",
       "submitInvite": "Schedule and invite",
       "submitSchedule": "Schedule",
+      "submit": {
+        "opens": {
+          "invite": "Open job, schedule and invite",
+          "schedule": "Open job and schedule"
+        },
+        "resumes": {
+          "invite": "Resume job, schedule and invite",
+          "schedule": "Resume job and schedule"
+        }
+      },
+      "jobState": {
+        "opens": "This job is a draft. Interviews are only for open jobs, so it will be opened first.",
+        "resumes": "This job is paused. Interviews are only for open jobs, so it will be resumed first.",
+        "ask": {
+          "draft": "This job is a draft. Interviews are only for open jobs; ask the job's recruiter to open it.",
+          "paused": "This job is paused. Interviews are only for open jobs; ask the job's recruiter to resume it."
+        },
+        "closed": "This job is closed, so no interviews can be scheduled for it."
+      },
       "cancel": "Cancel",
       "done": "Done",
       "scheduled": "{count, plural, =0 {No interviews scheduled} one {# interview scheduled} other {# interviews scheduled}}",

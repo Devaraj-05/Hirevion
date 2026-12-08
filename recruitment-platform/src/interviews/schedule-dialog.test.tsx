@@ -1,6 +1,9 @@
+import { ApiProblem } from "@hirevion/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as jobsApi from "@/jobs/api";
+import { job } from "@/jobs/test-data";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as defaultsApi from "./api";
@@ -12,6 +15,10 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("./assigned-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./assigned-api")>()),
   assignInterviews: vi.fn(),
+}));
+vi.mock("@/jobs/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/jobs/api")>()),
+  setJobStatus: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -164,5 +171,99 @@ describe("ScheduleDialog", () => {
     expect(screen.getByText("Meera Iyer: has no email address to invite")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe("Scheduling for a job that isn't open", () => {
+  beforeEach(() => {
+    vi.mocked(api.assignInterviews).mockReset();
+    vi.mocked(jobsApi.setJobStatus).mockReset();
+  });
+
+  function openFor(status: jobsApi.JobStatus, canOpen = true) {
+    renderAdmin(
+      <ScheduleDialog
+        applicationIds={["a-1"]}
+        names={NAMES}
+        job={{ id: "j-1", status, canOpen }}
+        onDone={vi.fn()}
+        onCancel={() => {}}
+      />,
+    );
+  }
+
+  it("opens a draft job first, then schedules", async () => {
+    const order: string[] = [];
+    vi.mocked(jobsApi.setJobStatus).mockImplementation(async () => {
+      order.push("open");
+      return job({ id: "j-1", status: "open" });
+    });
+    vi.mocked(api.assignInterviews).mockImplementation(async () => {
+      order.push("schedule");
+      return { created: [made()], skipped: [] };
+    });
+    openFor("draft");
+    const dialog = await screen.findByRole("dialog", { name: "Schedule an interview" });
+    expect(
+      within(dialog).getByText(
+        "This job is a draft. Interviews are only for open jobs, so it will be opened first.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Open job, schedule and invite" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("1 interview scheduled");
+    expect(jobsApi.setJobStatus).toHaveBeenCalledWith("j-1", "open");
+    expect(order).toEqual(["open", "schedule"]);
+  });
+
+  it("resumes a paused job first", async () => {
+    vi.mocked(jobsApi.setJobStatus).mockResolvedValue(job({ id: "j-1", status: "open" }));
+    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [made()], skipped: [] });
+    openFor("paused");
+    const dialog = await screen.findByRole("dialog", { name: "Schedule an interview" });
+    await userEvent.click(within(dialog).getByLabelText("Send the invitations now"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Resume job and schedule" }));
+    await waitFor(() => expect(api.assignInterviews).toHaveBeenCalled());
+    expect(jobsApi.setJobStatus).toHaveBeenCalledWith("j-1", "open");
+  });
+
+  it("schedules nothing when the job can't be opened yet", async () => {
+    vi.mocked(jobsApi.setJobStatus).mockRejectedValue(
+      new ApiProblem({
+        type: "about:blank",
+        title: "Add what an open job needs first",
+        status: 422,
+        code: "job-incomplete",
+        detail: "required skills",
+      }),
+    );
+    openFor("draft");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Open job, schedule and invite" }),
+    );
+    await waitFor(() => expect(jobsApi.setJobStatus).toHaveBeenCalled());
+    expect(api.assignInterviews).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Schedule an interview" })).toBeInTheDocument();
+  });
+
+  it("can't schedule for a closed job, or one the reader can't open", async () => {
+    openFor("closed");
+    const dialog = await screen.findByRole("dialog", { name: "Schedule an interview" });
+    expect(
+      within(dialog).getByText("This job is closed, so no interviews can be scheduled for it."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+  });
+
+  it("asks for the job to be opened when the reader can't open it", async () => {
+    openFor("draft", false);
+    const dialog = await screen.findByRole("dialog", { name: "Schedule an interview" });
+    expect(
+      within(dialog).getByText(
+        "This job is a draft. Interviews are only for open jobs; ask the job's recruiter to open it.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
   });
 });

@@ -189,6 +189,8 @@ export function JobPage({
               ) : tab === "ranking" ? (
                 <RankingTab
                   jobId={id}
+                  jobStatus={current.status}
+                  canOpenJob={canEdit}
                   canRank={canManageCandidates}
                   canSchedule={canManageInterviews}
                   active={shown === tab}

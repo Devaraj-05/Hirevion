@@ -229,6 +229,18 @@ describe("RankingTab", () => {
     expect(screen.queryByRole("region", { name: /selected/ })).not.toBeInTheDocument();
   });
 
+  it("tells the dialog the job is a draft, so scheduling opens it first", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<RankingTab jobId="j-1" jobStatus="draft" canOpenJob canRank canSchedule />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select Asha Rao" }));
+    const bar = screen.getByRole("region", { name: "1 selected" });
+    await user.click(within(bar).getByRole("button", { name: "Schedule interviews" }));
+    const dialog = await screen.findByRole("dialog", { name: "Schedule an interview" });
+    expect(
+      within(dialog).getByRole("button", { name: "Open job, schedule and invite" }),
+    ).toBeInTheDocument();
+  });
+
   it("selects a whole page, and clears it", async () => {
     const user = userEvent.setup();
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
