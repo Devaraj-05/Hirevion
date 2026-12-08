@@ -131,7 +131,7 @@ The recruiter and admin web app (C8-22 to C8-28) is an Operate surface: recruite
 
 It refuses the category's grey admin template: no card grids of KPIs, no dense blue-link tables, no sidebar full of sections nobody uses. The sidebar has four items at most: Jobs, Interviews, Evaluation, and Recruiters for the admin. A job is a document you work through, left to right, through its tabs: Job Description, Resumes, Ranking, Interviews, Evaluation.
 
-The tokens live in `src/app/globals.css` and override `@hirevion/ui`'s defaults for this app only. The shared components keep their API, so the desktop app, the candidate portal and Third-Eye are unchanged. Web-only building blocks are in `src/ui/`.
+The tokens live in `src/app/globals.css` and override the defaults of the shared UI package (@hirevion/ui, in `../packages/ui`) for this app only. The shared components keep their API, so the desktop app, the candidate portal and Third-Eye are unchanged. Web-only building blocks are in `src/ui/`.
 
 ## Colors
 
@@ -226,7 +226,7 @@ Depth is quiet:
 
 ### Buttons
 
-`@hirevion/ui` `Button` is 36 px tall with 8 px radius.
+The shared UI package's `Button` is 36 px tall with 8 px radius.
 - **primary:** system blue. One per view: Upload job, Invite recruiter, Send invitation, Schedule interviews.
 - **secondary:** a white field with a hairline.
 - **ghost:** for Cancel and row menus.
