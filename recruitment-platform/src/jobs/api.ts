@@ -78,6 +78,22 @@ export async function importJob(file: File, key: string): Promise<Job> {
   );
 }
 
+/** Makes a draft job from a pasted description (C8-31): titled from its first line until it's
+ * read, then it fills itself in as a file's does. */
+export async function importJobText(text: string, key: string): Promise<Job> {
+  const form = new FormData();
+  form.append("text", text);
+  return required(
+    (
+      await apiClient().POST("/api/v1/jobs/import", {
+        params: { header: idempotent(key) },
+        body: {},
+        bodySerializer: () => form,
+      })
+    ).data,
+  );
+}
+
 /** Where a stored file is downloaded from: the API answers with a short-lived signed link. */
 export function downloadHref(documentId: string): string {
   return `/api/v1/documents/${documentId}/download`;

@@ -466,6 +466,57 @@ async def test_a_persons_edit_wins_over_the_file(
     assert (await recruiter.get(f"/api/v1/jobs/{imported['id']}/jd")).json()["status"] == "parsed"
 
 
+async def import_text(client: AsyncClient, text: str, key: str | None = None) -> Any:
+    return await client.post(
+        "/api/v1/jobs/import",
+        data={"text": text},
+        headers={"Idempotency-Key": key} if key else {},
+    )
+
+
+async def test_a_job_is_created_from_pasted_text_and_fills_itself_in(
+    recruiter: AsyncClient,
+    services: DocumentServices,
+    blobs: MemoryBlobs,
+    acme: UUID,
+    audit_count,
+) -> None:
+    answer = await import_text(recruiter, "\n\n  " + JD)
+    assert answer.status_code == 201, answer.text
+    imported = answer.json()
+    # Titled from its first line until it is read.
+    assert (imported["title"], imported["status"]) == ("Senior Python Engineer", "draft")
+    assert imported["latest_document"]["filename"] is None
+    assert imported["latest_document"]["content_type"] == "text/plain"
+    assert blobs.blobs == {}  # pasted text is kept with the document, not as a file
+    assert await audit_count(acme, "job.imported") == 1
+
+    await process_document(services, acme, UUID(imported["latest_document"]["id"]))
+    job = (await recruiter.get(f"/api/v1/jobs/{imported['id']}")).json()
+    assert [(s["name"], s["importance"]) for s in job["skills"]] == [("Python", "required")]
+    assert job["jd_document_id"] == imported["latest_document"]["id"]
+
+
+async def test_a_long_first_line_makes_a_short_title(recruiter: AsyncClient) -> None:
+    line = "We are hiring a backend engineer to build payment systems " * 4
+    answer = await import_text(recruiter, line + "\nPython, Kafka")
+    assert answer.status_code == 201, answer.text
+    title = answer.json()["title"]
+    assert len(title) <= 80
+    assert line.startswith(title)
+    assert not title.endswith(" ")
+
+
+async def test_pasting_nothing_creates_no_job(recruiter: AsyncClient) -> None:
+    blank = await import_text(recruiter, "   \n  ")
+    assert (blank.status_code, blank.json()["code"]) == (422, "description-required")
+    neither = await recruiter.post("/api/v1/jobs/import", data={})
+    assert (neither.status_code, neither.json()["code"]) == (422, "description-required")
+    too_long = await import_text(recruiter, "a" * 100_001)
+    assert (too_long.status_code, too_long.json()["code"]) == (422, "too-long")
+    assert (await recruiter.get("/api/v1/jobs")).json()["items"] == []
+
+
 async def test_a_description_for_an_ordinary_job_still_waits_for_review(
     recruiter: AsyncClient, services: DocumentServices, acme: UUID
 ) -> None:

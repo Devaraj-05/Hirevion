@@ -14,7 +14,7 @@ import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, type JobSummary, listJobs } from "./api";
 import { keys, useJobChoices } from "./queries";
 import { STATUS_TONES } from "./status";
-import { DESCRIPTION_FINAL, UploadJobsButton, UploadJobsSheet } from "./upload-jobs";
+import { DESCRIPTION_FINAL, NewJobButtons, UploadJobsSheet } from "./upload-jobs";
 
 const FILTERS = ["status", "recruiter", "q"] as const;
 const ANY = "";
@@ -156,7 +156,7 @@ export function JobsTable({
               icon={<Briefcase />}
               title={filtered ? t("noMatchTitle") : t("emptyTitle")}
               description={filtered ? t("noMatchHint") : t("emptyHint")}
-              action={canCreate && !filtered ? <UploadJobsButton /> : undefined}
+              action={canCreate && !filtered ? <NewJobButtons /> : undefined}
             />
           }
           footer={

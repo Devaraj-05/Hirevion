@@ -1887,15 +1887,31 @@
       "Body_import_job": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image.",
-            "title": "File",
-            "type": "string"
+            "title": "File"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job description, pasted.",
+            "title": "Text"
           }
         },
-        "required": [
-          "file"
-        ],
         "title": "Body_import_job",
         "type": "object"
       },
@@ -30533,7 +30549,7 @@
     },
     "/api/v1/jobs/import": {
       "post": {
-        "description": "Makes a draft job from one description file, titled from the file's name (C8-23). The\nfile is read in the background, and the job fills itself in from it unless it's edited\nfirst. A refused file makes no job.",
+        "description": "Makes a draft job from one description, a file (C8-23) or pasted text (C8-31), titled\nfrom the file's name or the text's first line. It's read in the background, and the job\nfills itself in from it unless it's edited first. A refused description makes no job.",
         "operationId": "import_job",
         "parameters": [
           {
@@ -30562,8 +30578,7 @@
                 "$ref": "#/components/schemas/Body_import_job"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {

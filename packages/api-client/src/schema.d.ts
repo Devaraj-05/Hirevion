@@ -2362,9 +2362,9 @@ export interface paths {
         put?: never;
         /**
          * Import Job
-         * @description Makes a draft job from one description file, titled from the file's name (C8-23). The
-         *     file is read in the background, and the job fills itself in from it unless it's edited
-         *     first. A refused file makes no job.
+         * @description Makes a draft job from one description, a file (C8-23) or pasted text (C8-31), titled
+         *     from the file's name or the text's first line. It's read in the background, and the job
+         *     fills itself in from it unless it's edited first. A refused description makes no job.
          */
         post: operations["import_job"];
         delete?: never;
@@ -5632,7 +5632,12 @@ export interface components {
              * File
              * @description The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image.
              */
-            file: string;
+            file?: string | null;
+            /**
+             * Text
+             * @description The job description, pasted.
+             */
+            text?: string | null;
         };
         /** Body_put_logo */
         Body_put_logo: {
@@ -18154,7 +18159,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_import_job"];
             };

@@ -258,23 +258,31 @@ async def import_job(
     principal: ManagesJobs,
     idem: Idempotent,
     file: Annotated[
-        UploadFile,
+        UploadFile | None,
         File(
             description="The job description: PDF, Word, RTF, OpenDocument, HTML, text or an image."
         ),
-    ],
+    ] = None,
+    text: Annotated[str | None, Form(description="The job description, pasted.")] = None,
 ) -> JobResponse:
-    """Makes a draft job from one description file, titled from the file's name (C8-23). The
-    file is read in the background, and the job fills itself in from it unless it's edited
-    first. A refused file makes no job."""
+    """Makes a draft job from one description, a file (C8-23) or pasted text (C8-31), titled
+    from the file's name or the text's first line. It's read in the background, and the job
+    fills itself in from it unless it's edited first. A refused description makes no job."""
     async with own_tenant(request, principal) as session:
         actor = principal.actor(request)
 
         async def create() -> JobResponse:
-            data = await file.read(MAX_BYTES + 1)
-            job, _ = await jobs.import_job(
-                session, actor, data, file.filename or "", get_storage(request)
-            )
+            if file is not None:
+                data = await file.read(MAX_BYTES + 1)
+                job, _ = await jobs.import_job(
+                    session, actor, data, file.filename or "", get_storage(request)
+                )
+            elif text is not None and text.strip():
+                job, _ = await jobs.import_job_text(session, actor, text)
+            else:
+                raise Invalid(
+                    "description-required", "Upload a file or paste the description", field="file"
+                )
             return await _detail(session, principal, job.id)
 
         return await idem.run(

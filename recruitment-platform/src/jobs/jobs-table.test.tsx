@@ -7,7 +7,7 @@ import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { JobsTable } from "./jobs-table";
 import { job } from "./test-data";
-import { UploadJobsButton, UploadJobsSheet } from "./upload-jobs";
+import { PasteJobButton, UploadJobsButton, UploadJobsSheet } from "./upload-jobs";
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -16,6 +16,7 @@ vi.mock("./api", async (importOriginal) => ({
   listJobs: vi.fn(),
   getJobChoices: vi.fn(),
   importJob: vi.fn(),
+  importJobText: vi.fn(),
   getJob: vi.fn(),
 }));
 
@@ -157,6 +158,7 @@ describe("JobsTable", () => {
 describe("Upload job", () => {
   beforeEach(() => {
     vi.mocked(api.importJob).mockReset();
+    vi.mocked(api.importJobText).mockReset();
     vi.mocked(api.getJob).mockReset();
   });
 
@@ -226,7 +228,7 @@ describe("Upload job", () => {
     );
     renderAdmin(<UploadJobsSheet />);
 
-    const dialog = await screen.findByRole("dialog", { name: "Upload jobs" });
+    const dialog = await screen.findByRole("dialog", { name: "New jobs" });
     await user.upload(within(dialog).getByLabelText("Choose files"), [
       new File(["%PDF"], "backend.pdf", { type: "application/pdf" }),
       new File(["MZ"], "notes.txt", { type: "text/plain" }),
@@ -243,5 +245,82 @@ describe("Upload job", () => {
       { timeout: 5_000 },
     );
     expect(opened).toHaveAttribute("href", "/jobs/j-9");
+  });
+});
+
+describe("Paste a job description", () => {
+  beforeEach(() => {
+    vi.mocked(api.importJobText).mockReset();
+    vi.mocked(api.getJob).mockReset();
+  });
+
+  it("opens the sheet ready to paste", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "status=open");
+    renderAdmin(<PasteJobButton />);
+    await user.click(screen.getByRole("button", { name: "Paste description" }));
+    expect(router.replace).toHaveBeenCalledWith("/jobs?status=open&upload=paste", {
+      scroll: false,
+    });
+  });
+
+  it("makes a job from the pasted text and follows it until it is read", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "upload=paste");
+    vi.mocked(api.importJobText).mockResolvedValue(
+      job({ id: "j-9", title: "Senior Backend Engineer", description_status: "parsing" }),
+    );
+    vi.mocked(api.getJob).mockResolvedValue(
+      job({ id: "j-9", title: "Senior Backend Engineer", description_status: "parsed" }),
+    );
+    renderAdmin(<UploadJobsSheet />);
+    const dialog = await screen.findByRole("dialog", { name: "New jobs" });
+    expect(within(dialog).getByRole("radio", { name: "Paste text" })).toBeChecked();
+    const text = within(dialog).getByLabelText("Job description");
+    await user.type(text, "Senior Backend Engineer{Enter}{Enter}Python, Kafka, five years");
+    await user.click(within(dialog).getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(api.importJobText).toHaveBeenCalledTimes(1));
+    const [sent, key] = vi.mocked(api.importJobText).mock.calls[0] ?? [];
+    expect(sent).toBe("Senior Backend Engineer\n\nPython, Kafka, five years");
+    expect(key).toEqual(expect.any(String));
+    // The box empties for the next description; the job is followed in the list.
+    expect(text).toHaveValue("");
+    expect(
+      await within(dialog).findByRole("link", { name: "Open Senior Backend Engineer" }),
+    ).toHaveAttribute("href", "/jobs/j-9");
+  });
+
+  it("asks for the text before sending, and says why text was refused", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "upload=paste");
+    vi.mocked(api.importJobText).mockRejectedValue(
+      new ApiProblem({
+        type: "about:blank",
+        title: "Use at most 100,000 characters",
+        status: 422,
+        code: "too-long",
+      }),
+    );
+    renderAdmin(<UploadJobsSheet />);
+    const dialog = await screen.findByRole("dialog", { name: "New jobs" });
+    await user.click(within(dialog).getByRole("button", { name: "Create job" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Paste the job description first.");
+    expect(api.importJobText).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText("Job description"), "Backend engineer");
+    await user.click(within(dialog).getByRole("button", { name: "Create job" }));
+    expect(
+      await within(dialog).findByText("Not sent: the text is longer than 100,000 characters"),
+    ).toBeInTheDocument();
+  });
+
+  it("switches between files and pasted text in the address", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs", "upload=1");
+    renderAdmin(<UploadJobsSheet />);
+    const dialog = await screen.findByRole("dialog", { name: "New jobs" });
+    expect(within(dialog).getByRole("radio", { name: "Upload files" })).toBeChecked();
+    expect(within(dialog).getByLabelText("Choose files")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("radio", { name: "Paste text" }));
+    expect(router.replace).toHaveBeenCalledWith("/jobs?upload=paste", { scroll: false });
   });
 });

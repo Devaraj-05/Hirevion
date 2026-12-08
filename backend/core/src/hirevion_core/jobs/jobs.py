@@ -22,7 +22,12 @@ from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, job_scope_clause
 from hirevion_core.db.search import like_escape
 from hirevion_core.documents.files import display_name
-from hirevion_core.documents.intake import DOCUMENTS_TOPIC, BlobStore, submit_jd_file
+from hirevion_core.documents.intake import (
+    DOCUMENTS_TOPIC,
+    BlobStore,
+    submit_jd_file,
+    submit_jd_text,
+)
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
     Application,
@@ -437,6 +442,31 @@ def title_from_filename(filename: str) -> str:
     name = display_name(filename) or ""
     stem = name.rsplit(".", 1)[0] if "." in name.strip(".") else name
     return " ".join(stem.replace("_", " ").split())[:TITLE_MAX] or UNTITLED
+
+
+# A pasted description's first line is the job's title until it is read: a heading, mostly.
+PASTED_TITLE_MAX = 80
+
+
+def title_from_text(text: str) -> str:
+    """A job's first title, from pasted text: its first line that has words, cut at a word
+    when it is long. The description fills in the real title once it is read."""
+    line = next((" ".join(row.split()) for row in text.splitlines() if row.strip()), "")
+    if len(line) > PASTED_TITLE_MAX:
+        cut = line[: PASTED_TITLE_MAX + 1]
+        line = cut[: cut.rfind(" ")] if " " in cut else cut[:PASTED_TITLE_MAX]
+    return line.rstrip(" ,.;:-") or UNTITLED
+
+
+async def import_job_text(session: AsyncSession, actor: Actor, text: str) -> tuple[Job, Document]:
+    """A draft job made from a pasted description, as `import_job` makes one from a file
+    (C8-31): titled from its first line, filled in once the text is read. Text that is refused
+    (empty, too long) leaves no job: the caller's transaction rolls back."""
+    job = await create_job(
+        session, actor, JobChanges(title=title_from_text(text)), reason="imported"
+    )
+    document = await submit_jd_text(session, actor, job.id, text)
+    return job, document
 
 
 async def import_job(

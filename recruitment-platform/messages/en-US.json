@@ -601,8 +601,19 @@
     },
     "upload": {
       "action": "Upload job",
-      "title": "Upload jobs",
-      "description": "Each file becomes a draft job that fills itself in from its description. Add more here, or drop them in.",
+      "pasteAction": "Paste description",
+      "title": "New jobs",
+      "description": "Each file, or each description you paste, becomes a draft job that fills itself in once it's read.",
+      "how": "How to add the job description",
+      "modes": {
+        "files": "Upload files",
+        "paste": "Paste text"
+      },
+      "text": "Job description",
+      "textHint": "Paste the whole description. The job is named from its first line until it's read.",
+      "pasteRequired": "Paste the job description first.",
+      "create": "Create job",
+      "pasted": "Pasted description",
       "close": "Close",
       "done": "Done",
       "zone": "Job description files",
@@ -622,7 +633,8 @@
         "too-large": "the file is larger than 10 MB",
         "unsupported-type": "this isn't a kind of file we read",
         "archive-bomb": "the file expands to an unreasonable size",
-        "unreadable": "the file can't be read"
+        "unreadable": "the file can't be read",
+        "too-long": "the text is longer than 100,000 characters"
       }
     },
     "edit": {
