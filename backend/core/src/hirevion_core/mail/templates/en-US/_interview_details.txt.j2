@@ -7,7 +7,7 @@ Complete the interview at any time within this window.
 How to take the interview
 1. Download the Hirevion AI Interview app for Windows: {{ download_link }}
 2. Install it. It installs for you alone, so you don't need administrator rights.
-3. Open it and sign in with this email address ({{ email }}).
+3. Open it and {% if account_action == "credentials" %}sign in with the username and password above{% else %}sign in with your email address ({{ email }}) and your password{% endif %}.
 
 System requirements
 {% for line in requirements.split("\n") %}- {{ line }}

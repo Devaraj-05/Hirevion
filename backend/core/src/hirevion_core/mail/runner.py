@@ -89,7 +89,10 @@ async def run_workers(
             # The PRD section 96 gauges: probes, queues, the outbox (ADR-0069).
             health_sampler(app_db, redis, storage).run_forever(stop),
             MailConsumer(
-                redis, SmtpSender(mail_settings), web_origin=mail_settings.web_origin
+                redis,
+                SmtpSender(mail_settings),
+                web_origin=mail_settings.web_origin,
+                settings=mail_settings,
             ).run_forever(stop),
             InterviewScheduler(app_db, load_identity_settings()).run_forever(stop),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).

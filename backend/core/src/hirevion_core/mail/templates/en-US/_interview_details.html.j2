@@ -7,9 +7,9 @@
 <p>Complete the interview at any time within this window.</p>
 <h2 style="font-size:16px;margin:20px 0 8px">How to take the interview</h2>
 <ol>
-  <li><a href="{{ download_link }}">Download the Hirevion AI Interview app for Windows</a>.</li>
+  <li><a href="{{ download_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:6px">Download the Hirevion AI Interview app for Windows</a></li>
   <li>Install it. It installs for you alone, so you don't need administrator rights.</li>
-  <li>Open it and sign in with this email address ({{ email }}).</li>
+  <li>Open it and {% if account_action == "credentials" %}sign in with the username and password above{% else %}sign in with your email address ({{ email }}) and your password{% endif %}.</li>
 </ol>
 <h2 style="font-size:16px;margin:20px 0 8px">System requirements</h2>
 <ul>{% for line in requirements.split("\n") %}<li>{{ line }}</li>{% endfor %}</ul>

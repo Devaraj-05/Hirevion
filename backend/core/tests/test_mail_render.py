@@ -124,7 +124,28 @@ def test_an_interview_invitation_holds_all_eight_contents(locale: str) -> None:
 def test_an_active_account_is_told_to_sign_in_rather_than_set_a_password() -> None:
     context = {**INTERVIEW, "account_action": "sign_in"}
     text = render("interview_invitation", "en-IN", context).text
-    assert "Set your password" not in text and "already set" in text
+    assert "Set your password" not in text
+    assert "Sign in with your email address (asha@example.test) and your password" in text
+
+
+@pytest.mark.parametrize("locale", ["en-IN", "en-US"])
+def test_the_invitation_gives_the_username_and_password(locale: str) -> None:
+    """Owner, 2026-12-10: download the app from the link, then sign in with the username (the
+    email address) and the password in the email (C8-34)."""
+    context = {
+        **INTERVIEW,
+        "account_action": "credentials",
+        "password": "Xk7p-Rm4q-Tw9z-Hn3c",
+        "account_link": "https://candidate.hirevion.localhost/forgot-password",
+    }
+    mail = render("interview_invitation", locale, context)
+    text = " ".join(mail.text.split())
+    assert "Username: asha@example.test" in text
+    assert "Password: Xk7p-Rm4q-Tw9z-Hn3c" in text
+    assert "Download the Hirevion AI Interview app for Windows" in text
+    assert "sign in with the username and password above" in text
+    assert "/invitation/" not in text
+    assert "Xk7p-Rm4q-Tw9z-Hn3c" in mail.html and "asha@example.test" in mail.html
 
 
 def test_the_reminder_says_whether_the_window_opens_or_closes() -> None:

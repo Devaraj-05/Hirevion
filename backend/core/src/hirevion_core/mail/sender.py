@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.branding import brand
 from hirevion_core.mail.render import MailTemplate, RenderedMail
-from hirevion_core.mail.settings import MailSettings
+from hirevion_core.mail.sealing import seal
+from hirevion_core.mail.settings import MailSettings, load_mail_settings
 from hirevion_core.outbox import publish_event
 
 MAIL_TOPIC = "mail"
@@ -30,24 +31,23 @@ async def queue_mail(
     to: str,
     locale: str,
     context: Mapping[str, str],
+    sealed: Mapping[str, str] | None = None,
+    settings: MailSettings | None = None,
 ) -> UUID:
     """Writes the email to the outbox in the caller's transaction: it goes out only if that
     commits. The payload may hold a single-use link; the consumer deletes it once sent. It
     carries the organisation's brand as it is now (ADR-0060), the logo as a path the consumer
-    makes absolute."""
+    makes absolute. `sealed` values (a candidate's password) join the context sealed under
+    `HV_MAIL_KEY`, and only the consumer opens them (ADR-0091)."""
     look = await brand(session, organization_id)
-    return await publish_event(
-        session,
-        organization_id,
-        MAIL_TOPIC,
-        {
-            "template": template,
-            "to": to,
-            "locale": locale,
-            "context": dict(context),
-            "brand": look.as_payload(),
-        },
-    )
+    values = dict(context)
+    payload: dict[str, object] = {"template": template, "to": to, "locale": locale}
+    if sealed:
+        keys = settings or load_mail_settings()
+        values.update({name: seal(keys, to, value) for name, value in sealed.items()})
+        payload["sealed"] = sorted(sealed)
+    payload.update({"context": values, "brand": look.as_payload()})
+    return await publish_event(session, organization_id, MAIL_TOPIC, payload)
 
 
 class SmtpSender:

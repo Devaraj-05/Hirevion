@@ -28,11 +28,13 @@ GENERATED_KEYS: dict[str, int] = {
     "HV_SEED_PASSWORD": 24,
 }
 # Values that must be standard base64: number of random bytes. Azure storage keys, and the
-# AES-256 key that seals two-step sign-in secrets (D4-1, ADR-0086).
+# AES-256 keys that seal two-step sign-in secrets (D4-1, ADR-0086), single sign-on client secrets
+# (D4-2, ADR-0087) and a candidate's password in a queued email (C8-34, ADR-0091).
 GENERATED_BASE64_KEYS: dict[str, int] = {
     "AZURE_STORAGE_KEY": 64,
     "HV_MFA_KEY": 32,
     "HV_SSO_KEY": 32,
+    "HV_MAIL_KEY": 32,
 }
 # Signing keys: base64 PKCS #8 P-256 private keys (the candidate tokens' key, ADR-0021).
 GENERATED_SIGNING_KEYS: tuple[str, ...] = ("HV_CANDIDATE_TOKEN_KEY",)

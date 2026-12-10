@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope
+from hirevion_core.candidate_access.accounts import ensure_account, issue_candidate_token
 from hirevion_core.candidate_portal import notices, requests
 from hirevion_core.candidate_portal.auth import PortalAuthService, PortalLoginOk
 from hirevion_core.candidate_portal.interviews import portal_interviews
@@ -32,8 +33,11 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import Assignment
+from hirevion_core.mail.sealing import unseal
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.models import (
     Accommodation,
+    Candidate,
     CandidateAccount,
     CandidateRequest,
     CandidateWebSession,
@@ -101,11 +105,39 @@ async def _mailed_token(admin_engine: AsyncEngine, to: str, segment: str) -> str
     raise AssertionError(f"no {segment} link mailed to {to}")
 
 
+async def _link_token(app_db: Database, org: UUID, email: str) -> str:
+    """A set-password link for the candidate's account, as an account invited before C8-34 or
+    "Forgot password?" gets one; invitations now carry a password instead (ADR-0091)."""
+    async with app_db.tenant(org) as session:
+        account = (
+            await session.scalars(select(CandidateAccount).where(CandidateAccount.email == email))
+        ).one()
+        return await issue_candidate_token(
+            session, account, "set_password", ttl=timedelta(hours=168), now=datetime.now(UTC)
+        )
+
+
+async def _emailed_password(admin_engine: AsyncEngine, to: str) -> str:
+    """The password the newest invitation to `to` carried, opened from its seal."""
+    async with admin_engine.connect() as conn:
+        payload = await conn.scalar(
+            text(
+                "SELECT payload FROM outbox_events WHERE topic = 'mail' AND payload->>'to' = :to "
+                "AND payload->'context'->>'account_action' = 'credentials' "
+                "ORDER BY created_at DESC, id DESC LIMIT 1"
+            ),
+            {"to": to},
+        )
+    assert payload is not None, f"no password was emailed to {to}"
+    return unseal(load_mail_settings(), to, payload["context"]["password"])
+
+
 async def _activated(
     app_db: Database, valkey: Redis, admin_engine: AsyncEngine, make_hiring: Any, org: UUID
 ) -> tuple[Any, UUID, str]:
+    """An invited candidate who then set their own password (`PASSWORD`) from a link."""
     hiring, interview_id, email = await _invited(app_db, make_hiring, org)
-    token = await _mailed_token(admin_engine, email, "/invitation/")
+    token = await _link_token(app_db, org, email)
     assert (
         await _service(app_db, valkey).set_password(token, PASSWORD, ip=None, user_agent=None)
         is None
@@ -125,12 +157,12 @@ async def _account(app_db: Database, org: UUID, candidate_id: UUID) -> Candidate
 # The invitation's link, sign-in and sessions
 
 
-async def test_the_invitation_link_sets_the_password_once_and_verifies_the_email(
+async def test_a_set_password_link_sets_the_password_once_and_verifies_the_email(
     app_db: Database, valkey: Redis, admin_engine: AsyncEngine, make_organization, make_hiring
 ) -> None:
     org = await make_organization("Acme")
     hiring, _, email = await _invited(app_db, make_hiring, org)
-    token = await _mailed_token(admin_engine, email, "/invitation/")
+    token = await _link_token(app_db, org, email)
     service = _service(app_db, valkey)
 
     assert await service.set_password(token, "too short", ip=None, user_agent=None) == ["too_short"]
@@ -204,13 +236,15 @@ async def test_a_wrong_password_and_an_unknown_email_get_the_same_refusal_and_lo
     assert isinstance(still, LoginRefused) and still.retry_after
 
 
-async def test_an_invited_account_cant_sign_in_before_setting_a_password(
-    app_db: Database, valkey: Redis, make_organization, make_hiring
+async def test_an_invited_candidate_signs_in_with_the_emailed_password_only(
+    app_db: Database, valkey: Redis, admin_engine: AsyncEngine, make_organization, make_hiring
 ) -> None:
     org = await make_organization("Acme")
     _, _, email = await _invited(app_db, make_hiring, org)
-    result = await _service(app_db, valkey).login(email, PASSWORD, ip=None, user_agent=None)
-    assert result == LoginRefused(None)
+    service = _service(app_db, valkey)
+    assert await service.login(email, PASSWORD, ip=None, user_agent=None) == LoginRefused(None)
+    password = await _emailed_password(admin_engine, email)
+    assert isinstance(await service.login(email, password, ip=None, user_agent=None), PortalLoginOk)
 
 
 async def test_a_reset_ends_portal_sessions_and_desktop_sign_ins(
@@ -239,9 +273,16 @@ async def test_a_reset_ends_portal_sessions_and_desktop_sign_ins(
 async def test_forgetting_before_activation_mails_a_fresh_invitation_link(
     app_db: Database, valkey: Redis, admin_engine: AsyncEngine, make_organization, make_hiring
 ) -> None:
+    """An account invited before C8-34 is still `invited` with a link: "Forgot password?" mails a
+    fresh one."""
     org = await make_organization("Acme")
-    _, _, email = await _invited(app_db, make_hiring, org)
-    first = await _mailed_token(admin_engine, email, "/invitation/")
+    email = f"cand-{uuid7().hex[-10:]}@example.test"
+    hiring = await make_hiring(org, candidate_email=email)
+    async with app_db.tenant(org) as session:
+        candidate = await session.get_one(Candidate, hiring.candidate_id)
+        account = await ensure_account(session, candidate, locale="en-IN")
+        assert account.status == "invited"
+    first = await _link_token(app_db, org, email)
     await _service(app_db, valkey).request_reset(email, ip=None, user_agent=None)
     fresh = await _mailed_token(admin_engine, email, "/invitation/")
     assert fresh != first

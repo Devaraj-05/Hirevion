@@ -1,2 +1,7 @@
-{% if account_action == "set_password" %}<p><a href="{{ account_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Set your password</a></p>
-<p style="font-size:13px;color:#475569">Or paste this link into your browser: {{ account_link }}. It works once and expires in {{ link_hours }} hours.</p>{% else %}<p>Sign in with the password you already set. <a href="{{ account_link }}">Forgotten it? Reset it here.</a></p>{% endif %}
+{% if account_action == "credentials" %}<p style="margin:16px 0 6px;font-weight:600">Your sign-in for the Hirevion AI Interview app</p>
+<table role="presentation" style="border-collapse:collapse;margin:0 0 8px;background:#f5f5f7;border-radius:8px">
+  <tr><td style="padding:8px 16px 2px 12px;color:#475569">Username</td><td style="padding:8px 12px 2px 0">{{ email }}</td></tr>
+  <tr><td style="padding:2px 16px 8px 12px;color:#475569">Password</td><td style="padding:2px 12px 8px 0;font-family:Consolas,Menlo,monospace;font-size:15px;letter-spacing:0.5px">{{ password }}</td></tr>
+</table>
+<p style="font-size:13px;color:#475569">This password was made for you alone, so keep this email private. <a href="{{ account_link }}">Forgotten it later? Reset it here.</a></p>{% elif account_action == "set_password" %}<p><a href="{{ account_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Set your password</a></p>
+<p style="font-size:13px;color:#475569">Or paste this link into your browser: {{ account_link }}. It works once and expires in {{ link_hours }} hours.</p>{% else %}<p>Sign in with your email address ({{ email }}) and your password: the one in your invitation email, or the one you set. <a href="{{ account_link }}">Forgotten it? Reset it here.</a></p>{% endif %}

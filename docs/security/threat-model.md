@@ -186,7 +186,7 @@
 
 ## SP-07a Interviews and invitations
 
-**Assets:** interviews and their pinned policies; candidates' email addresses; set-password links; the invitation contents; the scheduler's cross-organisation view.
+**Assets:** interviews and their pinned policies; candidates' email addresses; the passwords invitations carry (ADR-0091) and set-password links; the invitation contents; the scheduler's cross-organisation view.
 
 **Trust boundaries:** recruiter browser → API; API → outbox → mail consumer → SMTP → candidate inbox; the scheduler's SECURITY DEFINER listing across organisations.
 
@@ -243,6 +243,8 @@
 | Spoofing | A recruiter's cookie, or a candidate's, used on the other side | Separate `__Host-` cookie names; only portal routes read the candidate's; CSRF pairs and allowed origins chosen by path; the candidate host's gateway reaches only `/api/v1/portal/*` |
 | Spoofing | Password guessing or stuffing on the portal | argon2id; identical refusals for unknown emails after the same work; the desktop's lockout key, so both doors share one budget; per-IP and per-email limits that fail closed |
 | Spoofing | Someone else follows a forwarded invitation link | Single-use, hashed, expiring links; a newer email revokes older links; setting the password only proves control of the inbox, which the invitation already assumes |
+| Spoofing | Someone else signs in with the password a forwarded invitation carries (ADR-0091) | A random 16-character password per candidate, only its hash stored; the desktop asks for an emailed code on a new computer (on by default); the next invitation replaces it; the candidate can set their own at any time |
+| Information disclosure | The invitation's password is read where the email waits (outbox row, stream, dead letters) | Sealed with AES-256-GCM under `HV_MAIL_KEY`, bound to the recipient's address; only the mail consumer opens it, to write the email; never logged |
 | Tampering | Cross-site requests from another site using the candidate's cookie | Double-submit CSRF token that must belong to the session, plus the portal Origin; SameSite=Lax |
 | Tampering | A request about another candidate's interview | The interview must belong to the signed-in candidate (404 otherwise); details are filtered to what each kind takes |
 | Repudiation | "I never asked to delete my data" / "nobody answered" | Audit entries for sign-in, failures, lockout, password set and reset, requests created and every status change with who made it; the emailed acknowledgement |

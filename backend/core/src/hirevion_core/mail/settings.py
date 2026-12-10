@@ -17,6 +17,9 @@ class MailSettings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     smtp_starttls: bool = False
     mail_from: str = "Hirevion <no-reply@hirevion.localhost>"
+    # AES-256 (32 bytes, base64; generated): seals a secret in a queued email, such as a
+    # candidate's password, until the consumer writes the email (ADR-0091).
+    mail_key: SecretStr = SecretStr("")
     # Where the web app (and, behind its gateway, the API) is reached: logo URLs in emails.
     web_origin: str = "https://app.hirevion.localhost"
 

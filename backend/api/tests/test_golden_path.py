@@ -2,10 +2,11 @@
 
 One organisation's whole hiring story through the real API, in order: a job, its description
 read and applied, resumes uploaded and parsed, screening with evidence, a shortlist, a template
-with coding, strict proctoring and the third eye, an invitation; the candidate sets a password
-from the emailed link, signs in like the desktop (with the emailed device code), asks for text
-answers and is granted them, and the interview simulator answers a voice-and-coding interview
-while sending the desktop's proctoring events and recording segments; then the evaluation, the
+with coding, strict proctoring and the third eye, an invitation; the candidate signs in like the
+desktop with the username and password the invitation carried (and the emailed device code),
+asks for text answers and is granted them, and the interview simulator answers a
+voice-and-coding interview while sending the desktop's proctoring events and recording
+segments; then the evaluation, the
 reports, the candidate's own report as a PDF, the recruiter's decision, the audit trail (§97,
 the hash chain verified), analytics, and a data-rights request handled.
 
@@ -43,6 +44,8 @@ from hirevion_core.documents.scan import FakeScanner
 from hirevion_core.evaluation.service import evaluate_interview
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session.media import FakeMedia
+from hirevion_core.mail.sealing import unseal
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.screening.runner import handle_screening_event
 from hirevion_core.storage.service import StorageService, ensure_storage, load_storage_settings
 from hirevion_interview_simulator.client import DesktopClient
@@ -57,7 +60,6 @@ pytestmark = pytest.mark.db
 BASE = "http://api.hirevion.localhost"
 ORIGIN = "https://app.hirevion.localhost"
 IDENTITY = IdentitySettings(hibp_enabled=False, web_origin=ORIGIN)
-PASSWORD = "a long golden path passphrase"  # noqa: S105 (a test password)
 PHONE = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
@@ -311,30 +313,23 @@ async def test_the_golden_path(
         ok(await recruiter.post(f"/api/v1/interviews/{interview_id}/invitation"))
     email = PEOPLE["Asha Rao"][0]
 
-    # 6. The candidate sets a password from the emailed link and signs in like the desktop.
-    link = found_token(await outbox_payloads(admin_engine, org), email, "account_link")
-    token = link.rstrip("/").rsplit("/", 1)[-1]
+    # 6. The candidate signs in like the desktop with the username (their email address) and the
+    # password the invitation carried, sealed until the email was written (C8-34).
+    sealed = found_token(await outbox_payloads(admin_engine, org), email, "password")
+    password = unseal(load_mail_settings(), email, sealed)
     async with (
         AsyncClient(
             transport=ASGITransport(app=api, raise_app_exceptions=False), base_url=BASE
         ) as http,
         httpx.AsyncClient() as uploader,
     ):
-        ok(
-            await http.post(
-                "/api/v1/portal/auth/password/set",
-                json={"token": token, "password": PASSWORD},
-                headers={"origin": "https://candidate.hirevion.localhost"},
-            ),
-            204,
-        )
         desktop = DesktopClient(http, base_url=BASE)
 
         async def emailed_code(_: str) -> str:
             payloads = await outbox_payloads(admin_engine, org)
             return found_token(payloads, email, "code")
 
-        await desktop.login(email, PASSWORD, code=emailed_code)
+        await desktop.login(email, password, code=emailed_code)
 
         # Text answers, asked for by the candidate and granted by the recruiter.
         asked = await desktop.request_accommodation(interview_id, ["text_answers"], "No mic")
@@ -447,7 +442,7 @@ async def test_the_golden_path(
         ok(
             await portal.post(
                 "/api/v1/portal/auth/login",
-                json={"email": email, "password": PASSWORD},
+                json={"email": email, "password": password},
                 headers=portal_headers,
             ),
             204,

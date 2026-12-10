@@ -406,7 +406,8 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
 How it works is in [ADR-0016](../architecture/adr/0016-screening-and-ranking.md).
 
 - **A job's Screening tab** sets the weights (they must add up to 100), the knock-out flags and blind mode. A job inherits the organisation's defaults (Administration → Organisation → Screening defaults) until it saves its own; "Use the default settings" goes back.
-- **A job's Ranking tab:**
+- **A job's Ranking tab (C8-33, ADR-0092):** nothing is ranked until you choose resumes under "N resumes not ranked yet" and press Rank; the run's progress shows, then the ranked candidates below, best first.
+- **Before the redesign, the Ranking tab:**
   - "Screen candidates" queues every candidate; the `screening` consumer in `hv api` (or `hv worker`) assesses each with the AI, and the tab shows progress.
   - "Screen again" after changing settings re-screens; unchanged candidates reuse their results without an AI call.
   - Click a name to see each factor's score and the resume quotes behind it, strengths, concerns and missing requirements.
@@ -471,7 +472,7 @@ How it works is in [ADR-0021](../architecture/adr/0021-candidate-desktop-auth.md
 How it works is in [ADR-0022](../architecture/adr/0022-candidate-portal.md).
 
 - **Where:** https://candidate.hirevion.localhost through Caddy (only `/api/v1/portal/*` reaches the API from that host), or http://candidate.hirevion.localhost:3000 under `next dev`. The API accepts the portal's cookies only from `HV_API_PORTAL_ORIGINS` (default: those two and the end-to-end server's `:3100`).
-- **Accepting an invitation:** open the `/invitation/<token>` link from the invitation in Mailpit, choose a password of 12 or more characters, then sign in. The same password works in the desktop app. "Forgot your password?" sends a reset link to an active account and a fresh invitation link to one that never set a password.
+- **Signing in from an invitation (C8-34, ADR-0091):** the invitation (in Mailpit, or a real inbox with `HV_SMTP_*` set) gives the username, the candidate's email address, and a password made for them; it works in the desktop app and the portal. Send again issues a new one unless the candidate set their own. The password is sealed in the queued email under `HV_MAIL_KEY` (`uv run hv env-sync` adds it; restart `hv api`). "Forgot your password?" sends a reset link to an active account, and a fresh set-password link to one invited before this change. The links point at `HV_CANDIDATE_ORIGIN`, which on this PC is `https://candidate.hirevion.localhost`: a candidate on another computer needs the deployed portal.
 - **Pages:** Interviews (windows in the interview's time zone, a countdown on the server's clock), Download (the stable channel's download address and newest release from `/platform/desktop-releases`, with system requirements and install help), Notices (§83's disclosures and `docs/policies/`, or `HV_POLICIES_DIR`), Report (a placeholder until SP-17) and Requests.
 - **Requests:** each is acknowledged by email (`RQ-` reference) and listed for recruiters at Candidates → Requests (`/candidates/requests`), where `candidates.requests.manage` holders set in progress, resolved or declined with a reply the candidate sees. Adjustments asked for before the interview also appear on the interview's Accommodations card, where they're decided.
 - **End to end:** `e2e/auth/portal.spec.ts` runs with the sign-in suite, against the same API (it opens the emailed links' paths on the portal's `:3100` host). On a busy PC, give that API its own database (`POSTGRES_DB=<name> uv run hv migrate`, then `hv seed-identity` and `hv api` with the same variable).

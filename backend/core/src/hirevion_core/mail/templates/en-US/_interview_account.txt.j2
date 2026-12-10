@@ -1,2 +1,5 @@
-{% if account_action == "set_password" %}First, set the password you'll sign in with: {{ account_link }}
-The link works once and expires in {{ link_hours }} hours.{% else %}Sign in with the password you already set. Forgotten it? Reset it here: {{ account_link }}{% endif %}
+{% if account_action == "credentials" %}Your sign-in for the Hirevion AI Interview app
+Username: {{ email }}
+Password: {{ password }}
+This password was made for you alone, so keep this email private. If you forget it, reset it here: {{ account_link }}{% elif account_action == "set_password" %}First, set the password you'll sign in with: {{ account_link }}
+The link works once and expires in {{ link_hours }} hours.{% else %}Sign in with your email address ({{ email }}) and your password: the one in your invitation email, or the one you set. Forgotten it? Reset it here: {{ account_link }}{% endif %}

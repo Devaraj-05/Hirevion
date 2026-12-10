@@ -21,7 +21,9 @@ from redis.exceptions import ResponseError
 
 from hirevion_core.branding import Brand
 from hirevion_core.mail.render import render
+from hirevion_core.mail.sealing import unseal
 from hirevion_core.mail.sender import MAIL_TOPIC, MailSender
+from hirevion_core.mail.settings import MailSettings, load_mail_settings
 from hirevion_core.outbox import stream_name
 
 log = logging.getLogger(__name__)
@@ -48,8 +50,11 @@ class MailConsumer:
         retry_idle_ms: int = 60_000,
         max_deliveries: int = 5,
         web_origin: str = "https://app.hirevion.localhost",
+        settings: MailSettings | None = None,
     ) -> None:
         self._redis = redis
+        # Opens sealed values (ADR-0091); read from .env the first time one is needed.
+        self._settings = settings
         self._web_origin = web_origin.rstrip("/")
         self._sender = sender
         self._group = group
@@ -118,7 +123,7 @@ class MailConsumer:
             mail = render(
                 payload["template"],
                 payload["locale"],
-                payload["context"],
+                self._opened(payload),
                 Brand.from_payload(payload.get("brand")).as_mail(self._web_origin),
             )
             await self._sender.send(payload["to"], mail)
@@ -129,6 +134,17 @@ class MailConsumer:
         await self._redis.set(sent_key, "1", ex=_SENT_TTL_SECONDS)
         await self._finish(message_id)
         return 1
+
+    def _opened(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """The email's context with its sealed values opened, only to write it."""
+        context = dict(payload["context"])
+        sealed = payload.get("sealed") or []
+        if sealed:
+            if self._settings is None:
+                self._settings = load_mail_settings()
+            for name in sealed:
+                context[name] = unseal(self._settings, payload["to"], str(context[name]))
+        return context
 
     async def _deliveries(self, message_id: str) -> int:
         pending = await self._redis.xpending_range(

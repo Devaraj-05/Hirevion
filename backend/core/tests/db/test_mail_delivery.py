@@ -31,6 +31,23 @@ CONTEXT = {
     "link": "https://app.hirevion.localhost/reset-password/x",
     "minutes": "30",
 }
+INTERVIEW_CONTEXT = {
+    "name": "Asha",
+    "organization": "Acme Talent",
+    "job": "Backend Engineer",
+    "duration": "45",
+    "window": "12 Oct 2026, 10:00 AM to 13 Oct 2026, 11:59 PM IST",
+    "download_link": "https://candidate.hirevion.localhost/download",
+    "requirements": "Windows 10 22H2 or Windows 11",
+    "recorded": "your screen, camera and microphone",
+    "notices_link": "https://candidate.hirevion.localhost/notices",
+    "support_email": "help@acme.example.test",
+    "requests_link": "https://candidate.hirevion.localhost/requests",
+    "account_link": "https://candidate.hirevion.localhost/forgot-password",
+    "link_hours": "168",
+    "reminder": "opens",
+    "reason": "",
+}
 
 
 class RecordingSender:
@@ -167,3 +184,45 @@ async def test_a_republished_event_is_sent_once(
     await consumer.run_once()
     await consumer.run_once()
     assert len(sender.sent) == 1
+
+
+@pytest.mark.usefixtures("empty_outbox")
+async def test_a_sealed_secret_is_readable_only_in_the_email_sent(
+    app_db: Database,
+    relay_db: Database,
+    valkey: Redis,
+    admin_engine: Any,
+    make_organization: MakeOrganization,
+) -> None:
+    """A candidate's password (C8-34) is sealed in the outbox and the stream; the consumer opens
+    it only to write the email, and a dead-lettered copy stays sealed."""
+    from sqlalchemy import text
+
+    acme = await make_organization("Acme")
+    to = recipient()
+    password = "Xk7p-Rm4q-Tw9z-Hn3c"  # noqa: S105 (a test password)
+    context = {**INTERVIEW_CONTEXT, "email": to, "account_action": "credentials"}
+    async with app_db.tenant(acme) as session:
+        await queue_mail(
+            session,
+            organization_id=acme,
+            template="interview_invitation",
+            to=to,
+            locale="en-IN",
+            context=context,
+            sealed={"password": password},
+        )
+    async with admin_engine.connect() as conn:
+        stored = await conn.scalar(
+            text("SELECT payload::text FROM outbox_events WHERE payload->>'to' = :to"), {"to": to}
+        )
+    assert password not in stored and "sealed:v1:" in stored
+    await OutboxRelay(relay_db, valkey).run_once()
+    entries = await valkey.xrange(MAIL_STREAM)
+    assert all(password not in str(fields) for _, fields in entries)
+
+    sender = RecordingSender()
+    assert await MailConsumer(valkey, sender).run_once() == 1
+    [(address, mail)] = sender.sent
+    assert address == to
+    assert f"Password: {password}" in mail.text and password in mail.html
