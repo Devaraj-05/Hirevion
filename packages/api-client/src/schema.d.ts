@@ -2434,6 +2434,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Criteria
+         * @description What the job's candidates are matched on: its skills with their settings, its
+         *     requirements, and the role's other titles, seniority and experience.
+         */
+        get: operations["get_job_criteria"];
+        /**
+         * Replace Job Criteria
+         * @description Replaces the job's skills and requirements, and the other fields sent. A change writes a
+         *     version (`criteria`), so an earlier result keeps naming the criteria it was scored on.
+         */
+        put: operations["replace_job_criteria"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/jd": {
         parameters: {
             query?: never;
@@ -6625,6 +6651,27 @@ export interface components {
             key: string;
         };
         /**
+         * CriteriaBody
+         * @description A job's matching criteria (C8-35): the skills and requirements are replaced as sent; the
+         *     other fields change only when sent.
+         */
+        CriteriaBody: {
+            /** Alternative Titles */
+            alternative_titles?: string[] | null;
+            /** Experience Max */
+            experience_max?: number | null;
+            /** Experience Min */
+            experience_min?: number | null;
+            /** Industry */
+            industry?: string | null;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementBody"][];
+            /** Seniority */
+            seniority?: ("intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "manager" | "executive") | null;
+            /** Skills */
+            skills: components["schemas"]["SkillBody"][];
+        };
+        /**
          * DashboardSummary
          * @description PRD §10's figures, counted under the page's filters (`hirevion_core.dashboard` says how).
          *     A figure is null when the reader may not read what it counts (the page shows "no data yet").
@@ -8356,6 +8403,28 @@ export interface components {
             work_model?: ("onsite" | "hybrid" | "remote") | null;
         };
         /**
+         * JobCriteria
+         * @description What a job's candidates are matched on (C8-35, ADR-0093), at its current version.
+         */
+        JobCriteria: {
+            /** Alternative Titles */
+            alternative_titles: string[];
+            /** Experience Max */
+            experience_max: number | null;
+            /** Experience Min */
+            experience_min: number | null;
+            /** Industry */
+            industry: string | null;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementResponse"][];
+            /** Seniority */
+            seniority: ("intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "manager" | "executive") | null;
+            /** Skills */
+            skills: components["schemas"]["SkillResponse"][];
+            /** Version */
+            version: number;
+        };
+        /**
          * JobFields
          * @description The editable fields of a job; on an update, only the fields sent change.
          */
@@ -8401,6 +8470,8 @@ export interface components {
         };
         /** JobResponse */
         JobResponse: {
+            /** Alternative Titles */
+            alternative_titles: string[];
             /** Completed */
             completed: number;
             /**
@@ -8436,6 +8507,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Industry */
+            industry: string | null;
             /** Interview Template Id */
             interview_template_id: string | null;
             /** Interview Template Name */
@@ -8459,6 +8532,8 @@ export interface components {
             recruiter_name: string | null;
             /** Reference */
             reference: string;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementResponse"][];
             /** Responsibilities */
             responsibilities: string[];
             /** Resumes */
@@ -8471,6 +8546,8 @@ export interface components {
             salary_min: number | null;
             /** Selected */
             selected: number;
+            /** Seniority */
+            seniority: ("intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "manager" | "executive") | null;
             /** Skills */
             skills: components["schemas"]["SkillResponse"][];
             /**
@@ -10957,6 +11034,83 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * RequirementBody
+         * @description A requirement beyond the skills (C8-35): its `rule` depends on its kind (education:
+         *     `level`, `fields`; certification: `name`; location: `places`; work_authorization:
+         *     `country`; language: `language`, `level`; custom: `topic`).
+         */
+        RequirementBody: {
+            /**
+             * If Absent
+             * @default review
+             * @enum {string}
+             */
+            if_absent: "review" | "fail";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "certification" | "experience" | "location" | "work_authorization" | "language" | "relocation" | "custom";
+            /**
+             * Mandatory
+             * @default false
+             */
+            mandatory: boolean;
+            /**
+             * On Fail
+             * @default not_eligible
+             * @enum {string}
+             */
+            on_fail: "not_eligible" | "review" | "flag";
+            /**
+             * Origin
+             * @default recruiter
+             * @enum {string}
+             */
+            origin: "jd" | "recruiter";
+            /** Quote */
+            quote?: string | null;
+            /** Rule */
+            rule?: {
+                [key: string]: unknown;
+            };
+            /** Statement */
+            statement: string;
+        };
+        /** RequirementResponse */
+        RequirementResponse: {
+            /**
+             * If Absent
+             * @enum {string}
+             */
+            if_absent: "review" | "fail";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "certification" | "experience" | "location" | "work_authorization" | "language" | "relocation" | "custom";
+            /** Mandatory */
+            mandatory: boolean;
+            /**
+             * On Fail
+             * @enum {string}
+             */
+            on_fail: "not_eligible" | "review" | "flag";
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "jd" | "recruiter";
+            /** Quote */
+            quote: string | null;
+            /** Rule */
+            rule: {
+                [key: string]: unknown;
+            };
+            /** Statement */
+            statement: string;
+        };
         /** RerunQueued */
         RerunQueued: {
             /**
@@ -11883,18 +12037,48 @@ export interface components {
             /** Skill */
             skill: string;
         };
-        /** SkillBody */
+        /**
+         * SkillBody
+         * @description A skill. The criteria settings (C8-35) left out keep what the job's skill of the same name
+         *     has, or take the defaults for a new one.
+         */
         SkillBody: {
+            /**
+             * Alternatives
+             * @description Other skills a recruiter accepts in its place.
+             */
+            alternatives?: string[] | null;
             /**
              * Importance
              * @default required
              * @enum {string}
              */
             importance: "required" | "preferred" | "optional";
+            /** Kind */
+            kind?: ("technical" | "soft") | null;
+            /**
+             * Mandatory
+             * @description A gate: missing it makes a candidate ineligible.
+             */
+            mandatory?: boolean | null;
+            /**
+             * Min Evidence
+             * @description The least evidence that counts: mentioned anywhere, a project, a job.
+             */
+            min_evidence?: ("any" | "project" | "professional") | null;
             /** Min Years */
             min_years?: number | null;
             /** Name */
             name: string;
+            /** Origin */
+            origin?: ("jd" | "recruiter") | null;
+            /** Quote */
+            quote?: string | null;
+            /**
+             * Weight
+             * @description Within its category, 1 to 5.
+             */
+            weight?: number | null;
         };
         /** SkillEvaluation */
         SkillEvaluation: {
@@ -11931,17 +12115,40 @@ export interface components {
         };
         /** SkillResponse */
         SkillResponse: {
+            /** Alternatives */
+            alternatives: string[];
             /**
              * Importance
              * @enum {string}
              */
             importance: "required" | "preferred" | "optional";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "technical" | "soft";
+            /** Mandatory */
+            mandatory: boolean;
+            /**
+             * Min Evidence
+             * @enum {string}
+             */
+            min_evidence: "any" | "project" | "professional";
             /** Min Years */
             min_years: number | null;
             /** Name */
             name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "jd" | "recruiter";
+            /** Quote */
+            quote: string | null;
             /** Skill Id */
             skill_id: string | null;
+            /** Weight */
+            weight: number;
         };
         /** SkillRow */
         SkillRow: {
@@ -18347,6 +18554,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_job_criteria: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCriteria"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replace_job_criteria: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CriteriaBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCriteria"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

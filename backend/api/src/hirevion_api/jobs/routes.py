@@ -18,17 +18,20 @@ from hirevion_api.deps import get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
 from hirevion_api.jobs.schemas import (
     Choice,
+    CriteriaBody,
     DocumentResponse,
     JdApply,
     JdResponse,
     JobChoices,
     JobCreate,
+    JobCriteria,
     JobFields,
     JobResponse,
     JobStatus,
     JobStatusChange,
     JobSummary,
     JobVersionResponse,
+    RequirementResponse,
     SkillResponse,
     SkillSuggestion,
 )
@@ -46,6 +49,8 @@ from hirevion_core.models import (
     Document,
     InterviewTemplate,
     Job,
+    JobRequirement,
+    JobSkill,
     JobVersion,
     Team,
     User,
@@ -96,6 +101,49 @@ def _standing(counts: JobCounts) -> dict[str, Any]:
     }
 
 
+def skill_response(skill: JobSkill) -> SkillResponse:
+    return SkillResponse(
+        name=skill.name,
+        skill_id=skill.skill_id,
+        importance=skill.importance,  # type: ignore[arg-type]
+        min_years=_float(skill.min_years),
+        kind=skill.kind,  # type: ignore[arg-type]
+        weight=skill.weight,
+        mandatory=skill.mandatory,
+        min_evidence=skill.min_evidence,  # type: ignore[arg-type]
+        alternatives=list(skill.alternatives),
+        quote=skill.quote,
+        origin=skill.origin,  # type: ignore[arg-type]
+    )
+
+
+def requirement_response(requirement: JobRequirement) -> RequirementResponse:
+    return RequirementResponse(
+        kind=requirement.kind,  # type: ignore[arg-type]
+        statement=requirement.statement,
+        rule=dict(requirement.rule),
+        mandatory=requirement.mandatory,
+        on_fail=requirement.on_fail,  # type: ignore[arg-type]
+        if_absent=requirement.if_absent,  # type: ignore[arg-type]
+        quote=requirement.quote,
+        origin=requirement.origin,  # type: ignore[arg-type]
+    )
+
+
+def criteria_response(detail: JobDetail) -> JobCriteria:
+    job = detail.job
+    return JobCriteria(
+        version=job.version,
+        skills=[skill_response(skill) for skill in detail.skills],
+        requirements=[requirement_response(r) for r in detail.requirements],
+        alternative_titles=list(job.alternative_titles),
+        seniority=job.seniority,  # type: ignore[arg-type]
+        industry=job.industry,
+        experience_min=_float(job.experience_min),
+        experience_max=_float(job.experience_max),
+    )
+
+
 def job_response(detail: JobDetail, counts: JobCounts) -> JobResponse:
     job = detail.job
     return JobResponse(
@@ -128,15 +176,11 @@ def job_response(detail: JobDetail, counts: JobCounts) -> JobResponse:
         hiring_manager_name=detail.hiring_manager_name,
         interview_template_id=job.interview_template_id,
         interview_template_name=detail.interview_template_name,
-        skills=[
-            SkillResponse(
-                name=skill.name,
-                skill_id=skill.skill_id,
-                importance=skill.importance,  # type: ignore[arg-type]
-                min_years=_float(skill.min_years),
-            )
-            for skill in detail.skills
-        ],
+        skills=[skill_response(skill) for skill in detail.skills],
+        requirements=[requirement_response(r) for r in detail.requirements],
+        alternative_titles=list(job.alternative_titles),
+        seniority=job.seniority,  # type: ignore[arg-type]
+        industry=job.industry,
         jd_document_id=job.jd_document_id,
         latest_document=(
             document_response(detail.latest_document) if detail.latest_document else None
@@ -363,6 +407,31 @@ async def list_job_versions(
         return Page(
             items=[JobVersionResponse.model_validate(row) for row in rows], next_cursor=next_cursor
         )
+
+
+# Matching criteria (C8-35, ADR-0093)
+
+
+@router.get("/jobs/{job_id}/criteria")
+async def get_job_criteria(job_id: UUID, request: Request, principal: ViewsJobs) -> JobCriteria:
+    """What the job's candidates are matched on: its skills with their settings, its
+    requirements, and the role's other titles, seniority and experience."""
+    async with own_tenant(request, principal) as session:
+        return criteria_response(await _reachable(session, principal, job_id))
+
+
+@router.put("/jobs/{job_id}/criteria")
+async def replace_job_criteria(
+    job_id: UUID, body: CriteriaBody, request: Request, principal: ManagesJobs
+) -> JobCriteria:
+    """Replaces the job's skills and requirements, and the other fields sent. A change writes a
+    version (`criteria`), so an earlier result keeps naming the criteria it was scored on."""
+    async with own_tenant(request, principal) as session:
+        await _reachable(session, principal, job_id)
+        await jobs.update_criteria(session, principal.actor(request), job_id, body.changes())
+        await session.flush()
+        session.expire_all()
+        return criteria_response(await _reachable(session, principal, job_id))
 
 
 # Job descriptions

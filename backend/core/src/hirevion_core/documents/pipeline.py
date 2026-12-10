@@ -280,21 +280,26 @@ async def _process_jd(
     async with services.db.tenant(organization_id) as session:
         required = await resolve_skills(session, [s.name for s in extraction.required_skills])
         preferred = await resolve_skills(session, [s.name for s in extraction.preferred_skills])
+        soft = await resolve_skills(session, [s.name for s in extraction.soft_skills])
 
         def skills(items: list[Any], resolved: list[Any]) -> list[dict[str, Any]]:
+            """The taxonomy's spelling of each skill, once, with its quote and whether it's a
+            gate (and, for soft skills, its importance)."""
             out: list[dict[str, Any]] = []
             seen: set[str] = set()
             for item, skill in zip(items, resolved, strict=True):
                 if skill is None or skill.name.lower() in seen:
                     continue
                 seen.add(skill.name.lower())
-                out.append(
-                    {
-                        "name": skill.name,
-                        "skill_id": str(skill.skill_id) if skill.skill_id else None,
-                        "quote": item.quote,
-                    }
-                )
+                entry = {
+                    "name": skill.name,
+                    "skill_id": str(skill.skill_id) if skill.skill_id else None,
+                    "quote": item.quote,
+                    "mandatory": item.mandatory,
+                }
+                if hasattr(item, "importance"):
+                    entry["importance"] = item.importance
+                out.append(entry)
             return out
 
         document = await session.get_one(Document, claimed.id)
@@ -304,6 +309,7 @@ async def _process_jd(
             **extraction.model_dump(mode="json"),
             "required_skills": skills(extraction.required_skills, required),
             "preferred_skills": skills(extraction.preferred_skills, preferred),
+            "soft_skills": skills(extraction.soft_skills, soft),
             "dropped": result.dropped,
             "truncated": result.truncated,
             "sections": sections,

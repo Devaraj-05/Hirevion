@@ -540,3 +540,107 @@ async def test_a_job_description_image_is_read_with_ocr(
     assert "5+ years of Python" in review["text"]
     job = (await recruiter.get(f"/api/v1/jobs/{imported['id']}")).json()
     assert job["title"] == "Senior Python Engineer"
+
+
+# The matching criteria (C8-35, ADR-0093): skills with their settings and typed requirements.
+
+CRITERIA: dict[str, Any] = {
+    "skills": [
+        {
+            "name": "Python",
+            "importance": "required",
+            "kind": "technical",
+            "weight": 3,
+            "mandatory": True,
+            "min_evidence": "professional",
+            "alternatives": ["Django"],
+        },
+        {"name": "Communication", "importance": "preferred", "kind": "soft"},
+    ],
+    "requirements": [
+        {"kind": "experience", "statement": "At least 5 years of experience", "mandatory": True},
+        {
+            "kind": "education",
+            "statement": "A bachelor's degree in computer science",
+            "rule": {"level": "bachelor", "fields": ["Computer Science"]},
+            "on_fail": "review",
+        },
+    ],
+    "alternative_titles": ["Platform Engineer"],
+    "seniority": "senior",
+    "industry": "Payments",
+    "experience_min": 5,
+}
+
+
+async def test_a_jobs_criteria_are_read_and_replaced(recruiter: AsyncClient) -> None:
+    job = await new_job(recruiter)
+    url = f"/api/v1/jobs/{job['id']}/criteria"
+    saved = await recruiter.put(url, json=CRITERIA)
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["version"] == 2
+    python = body["skills"][0]
+    assert {k: python[k] for k in ("weight", "mandatory", "min_evidence", "alternatives")} == {
+        "weight": 3,
+        "mandatory": True,
+        "min_evidence": "professional",
+        "alternatives": ["Django"],
+    }
+    assert python["origin"] == "recruiter"
+    assert body["skills"][1]["kind"] == "soft"
+    assert [(r["kind"], r["mandatory"], r["on_fail"]) for r in body["requirements"]] == [
+        ("experience", True, "not_eligible"),
+        ("education", False, "review"),
+    ]
+    assert body["requirements"][1]["rule"] == {"level": "bachelor", "fields": ["Computer Science"]}
+    assert (body["seniority"], body["industry"], body["experience_min"]) == (
+        "senior",
+        "Payments",
+        5,
+    )
+
+    assert (await recruiter.get(url)).json() == body
+    detail = (await recruiter.get(f"/api/v1/jobs/{job['id']}")).json()
+    assert detail["alternative_titles"] == ["Platform Engineer"]
+    assert [r["kind"] for r in detail["requirements"]] == ["experience", "education"]
+    assert detail["skills"][0]["weight"] == 3
+    versions = (await recruiter.get(f"/api/v1/jobs/{job['id']}/versions")).json()["items"]
+    assert versions[0]["reason"] == "criteria"
+    assert versions[0]["snapshot"]["requirements"][0]["kind"] == "experience"
+
+
+async def test_criteria_are_checked_by_the_api(recruiter: AsyncClient) -> None:
+    job = await new_job(recruiter)
+    url = f"/api/v1/jobs/{job['id']}/criteria"
+    bad_rule = {
+        **CRITERIA,
+        "requirements": [{"kind": "education", "statement": "Degree", "rule": {"grade": 1}}],
+    }
+    refused = await recruiter.put(url, json=bad_rule)
+    assert (refused.status_code, refused.json()["code"]) == (422, "invalid-rule")
+    assert refused.json()["errors"][0]["pointer"] == "#/requirements"
+    bad_weight = {**CRITERIA, "skills": [{"name": "Python", "weight": 9}]}
+    assert (await recruiter.put(url, json=bad_weight)).status_code == 422
+    # Nothing changed.
+    assert (await recruiter.get(url)).json()["version"] == 1
+
+
+async def test_who_may_read_and_change_the_criteria(
+    signed_in, acme: UUID, make_user, recruiter: AsyncClient, admin_engine: AsyncEngine
+) -> None:
+    manager_id = await make_user(acme, roles=["hiring_manager"])
+    job = await new_job(recruiter, hiring_manager_id=str(manager_id))
+    url = f"/api/v1/jobs/{job['id']}/criteria"
+    manager = await signed_in(acme, manager_id)
+    assert (await manager.get(url)).status_code == 200
+    assert (await manager.put(url, json=CRITERIA)).status_code == 403
+    # Another recruiter limited to their own jobs (C8-23) doesn't reach it.
+    other_id = await make_user(acme, roles=["recruiter"])
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET access_scope = 'own' WHERE id = :id"), {"id": other_id}
+        )
+    other = await signed_in(acme, other_id)
+    assert (await other.get(url)).status_code == 404
+    assert (await other.put(url, json=CRITERIA)).status_code == 404

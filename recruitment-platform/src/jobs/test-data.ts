@@ -1,5 +1,24 @@
 import type { Job } from "./api";
 
+type JobSkill = Job["skills"][number];
+
+/** A job's skill as the API returns it (with the C8-35 criteria settings' defaults). */
+export function skill(overrides: Partial<JobSkill> & Pick<JobSkill, "name">): JobSkill {
+  return {
+    skill_id: null,
+    importance: "required",
+    min_years: null,
+    kind: "technical",
+    weight: 1,
+    mandatory: false,
+    min_evidence: "any",
+    alternatives: [],
+    quote: null,
+    origin: "recruiter",
+    ...overrides,
+  };
+}
+
 /** A job as the API returns it, for component tests. */
 export function job(overrides: Partial<Job> = {}): Job {
   return {
@@ -32,6 +51,10 @@ export function job(overrides: Partial<Job> = {}): Job {
     interview_template_id: null,
     interview_template_name: null,
     skills: [],
+    requirements: [],
+    alternative_titles: [],
+    seniority: null,
+    industry: null,
     jd_document_id: null,
     latest_document: null,
     resumes: 0,

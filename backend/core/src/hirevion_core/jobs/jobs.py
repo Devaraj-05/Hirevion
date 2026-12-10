@@ -5,8 +5,8 @@ audit entries PRD §97 asks for ("Job created/changed"). Lists and reads honour 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass, fields, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, fields, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
@@ -36,12 +36,25 @@ from hirevion_core.models import (
     Interview,
     InterviewTemplate,
     Job,
+    JobRequirement,
     JobSkill,
     JobVersion,
     Team,
     User,
 )
-from hirevion_core.models.job import EMPLOYMENT_TYPES, SKILL_IMPORTANCE, WORK_MODELS
+from hirevion_core.models.job import (
+    CRITERIA_ORIGINS,
+    EDUCATION_LEVELS,
+    EMPLOYMENT_TYPES,
+    IF_ABSENT,
+    MIN_EVIDENCE,
+    ON_FAIL,
+    REQUIREMENT_KINDS,
+    SENIORITY_LEVELS,
+    SKILL_IMPORTANCE,
+    SKILL_KINDS,
+    WORK_MODELS,
+)
 from hirevion_core.outbox import publish_event
 
 TITLE_MAX = 200
@@ -49,6 +62,30 @@ DESCRIPTION_MAX = 50_000
 ITEM_MAX = 500
 ITEMS_MAX = 50
 SKILLS_MAX = 100
+# The job criteria profile (C8-35, ADR-0093).
+REQUIREMENTS_MAX = 50
+STATEMENT_MAX = 300
+ALTERNATIVES_MAX = 10
+TITLES_MAX = 10
+NAME_MAX = 100
+# What each kind of requirement's rule may say.
+RULE_KEYS: dict[str, frozenset[str]] = {
+    "education": frozenset({"level", "fields"}),
+    "certification": frozenset({"name"}),
+    "experience": frozenset(),
+    "location": frozenset({"places"}),
+    "work_authorization": frozenset({"country"}),
+    "language": frozenset({"language", "level"}),
+    "relocation": frozenset(),
+    "custom": frozenset({"topic"}),
+}
+# A description's eligibility conditions that have no kind of their own become custom ones.
+ELIGIBILITY_KINDS = {
+    "work_authorization": "work_authorization",
+    "location": "location",
+    "relocation": "relocation",
+    "language": "language",
+}
 # The largest amount a salary column holds (NUMERIC(14, 2)).
 SALARY_MAX = Decimal("999999999999.99")
 # Fields the job's embedding is computed from (see `documents.pipeline.job_profile_text`).
@@ -69,9 +106,37 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 
 @dataclass(frozen=True, slots=True)
 class SkillInput:
+    """A skill to set. A criteria setting left `None` keeps what the job's skill of the same name
+    has (an edit that sends only names and importance changes nothing else), or takes the
+    default for a new skill (C8-35): technical, weight 1, not a gate, any evidence, no
+    alternatives, added by a recruiter."""
+
     name: str
     importance: str = "required"
     min_years: Decimal | None = None
+    kind: str | None = None
+    weight: int | None = None
+    mandatory: bool | None = None
+    min_evidence: str | None = None
+    alternatives: Sequence[str] | None = None
+    quote: str | None = None
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RequirementInput:
+    """A requirement to set (C8-35): its kind, the statement a recruiter reads, the rule checked
+    (typed per kind, `RULE_KEYS`), whether it's a gate, and what happens when a resume fails it
+    or says nothing about it."""
+
+    kind: str
+    statement: str
+    rule: Mapping[str, Any] = field(default_factory=dict)
+    mandatory: bool = False
+    on_fail: str = "not_eligible"
+    if_absent: str = "review"
+    quote: str | None = None
+    origin: str = "recruiter"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +162,11 @@ class JobChanges:
     hiring_manager_id: UUID | Unset | None = UNSET
     interview_template_id: UUID | Unset | None = UNSET
     """PRD §11's "Interview Template": what new interviews for the job use by default."""
+    alternative_titles: Sequence[str] | Unset = UNSET
+    seniority: str | Unset | None = UNSET
+    industry: str | Unset | None = UNSET
     skills: Sequence[SkillInput] | Unset = UNSET
+    requirements: Sequence[RequirementInput] | Unset = UNSET
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +188,7 @@ class JobDetail:
     hiring_manager_name: str | None
     latest_document: Document | None
     interview_template_name: str | None = None
+    requirements: list[JobRequirement] = field(default_factory=list)
 
 
 # Validation
@@ -166,6 +236,109 @@ def _check_skills(skills: Sequence[SkillInput]) -> None:
         raise Invalid("invalid-importance", "Unknown importance", field="skills")
     for skill in skills:
         _years(skill.min_years, "skills")
+        if skill.kind is not None and skill.kind not in SKILL_KINDS:
+            raise Invalid("invalid-kind", "Unknown kind of skill", field="skills")
+        if skill.weight is not None and not 1 <= skill.weight <= 5:
+            raise Invalid("invalid-weight", "Use a weight from 1 to 5", field="skills")
+        if skill.min_evidence is not None and skill.min_evidence not in MIN_EVIDENCE:
+            raise Invalid("invalid-evidence", "Unknown evidence level", field="skills")
+        if skill.origin is not None and skill.origin not in CRITERIA_ORIGINS:
+            raise Invalid("invalid-origin", "Unknown origin", field="skills")
+        if skill.alternatives is not None:
+            if len(skill.alternatives) > ALTERNATIVES_MAX:
+                raise Invalid(
+                    "too-many", f"Up to {ALTERNATIVES_MAX} alternatives a skill", field="skills"
+                )
+            if any(len(name.strip()) > NAME_MAX for name in skill.alternatives):
+                raise Invalid("too-long", f"Up to {NAME_MAX} characters a name", field="skills")
+        if skill.quote is not None and len(skill.quote) > ITEM_MAX:
+            raise Invalid("too-long", f"Up to {ITEM_MAX} characters a quote", field="skills")
+
+
+def _names(values: object, field_name: str, maximum: int, length: int) -> list[str]:
+    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+        raise Invalid("invalid-rule", f"{field_name} is a list of names", field="requirements")
+    names = [value.strip() for value in values if value.strip()]
+    if len(names) > maximum or any(len(name) > length for name in names):
+        raise Invalid("invalid-rule", f"Up to {maximum} {field_name}", field="requirements")
+    return names
+
+
+def _word(value: object, length: int, *, required: bool = False) -> str | None:
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > length:
+        raise Invalid("invalid-rule", "A name of the right length is needed", field="requirements")
+    return value.strip()
+
+
+def _rule(kind: str, rule: Mapping[str, Any]) -> dict[str, Any]:
+    """The rule for `kind`, checked: only its own keys, each of the right type."""
+    if not isinstance(rule, Mapping) or not set(rule) <= RULE_KEYS[kind]:
+        raise Invalid("invalid-rule", f"Unknown rule for {kind}", field="requirements")
+    out: dict[str, Any] = {}
+    if kind == "education":
+        level = rule.get("level")
+        if level is not None and level not in EDUCATION_LEVELS:
+            raise Invalid("invalid-rule", "Unknown education level", field="requirements")
+        if "level" in rule:
+            out["level"] = level
+        if "fields" in rule:
+            out["fields"] = _names(rule["fields"], "fields", 10, NAME_MAX)
+    elif kind == "certification":
+        out["name"] = _word(rule.get("name"), TITLE_MAX, required=True)
+    elif kind == "location" and "places" in rule:
+        out["places"] = _names(rule["places"], "places", 10, TITLE_MAX)
+    elif kind == "work_authorization" and "country" in rule:
+        out["country"] = _word(rule["country"], NAME_MAX)
+    elif kind == "language":
+        for key, length in (("language", NAME_MAX), ("level", 50)):
+            if key in rule:
+                out[key] = _word(rule[key], length)
+    elif kind == "custom" and "topic" in rule:
+        out["topic"] = _word(rule["topic"], 50)
+    return out
+
+
+def _check_requirements(requirements: Sequence[RequirementInput]) -> None:
+    if len(requirements) > REQUIREMENTS_MAX:
+        raise Invalid("too-many", f"Up to {REQUIREMENTS_MAX} requirements", field="requirements")
+    experience = 0
+    for requirement in requirements:
+        if requirement.kind not in REQUIREMENT_KINDS:
+            raise Invalid("invalid-kind", "Unknown kind of requirement", field="requirements")
+        statement = requirement.statement.strip()
+        if not statement:
+            raise Invalid("statement-required", "Say what is required", field="requirements")
+        if len(statement) > STATEMENT_MAX:
+            raise Invalid(
+                "too-long", f"Up to {STATEMENT_MAX} characters a statement", field="requirements"
+            )
+        if requirement.on_fail not in ON_FAIL or requirement.if_absent not in IF_ABSENT:
+            raise Invalid("invalid-policy", "Unknown policy", field="requirements")
+        if requirement.origin not in CRITERIA_ORIGINS:
+            raise Invalid("invalid-origin", "Unknown origin", field="requirements")
+        if requirement.quote is not None and len(requirement.quote) > ITEM_MAX:
+            raise Invalid("too-long", f"Up to {ITEM_MAX} characters a quote", field="requirements")
+        _rule(requirement.kind, requirement.rule)
+        experience += requirement.kind == "experience"
+    if experience > 1:
+        raise Invalid(
+            "duplicate-requirement",
+            "A job has one experience requirement; its years are the job's minimum",
+            field="requirements",
+        )
+
+
+def _titles(values: Sequence[str]) -> list[str]:
+    titles: list[str] = []
+    for value in values:
+        title = _text(value, "alternative_titles", TITLE_MAX)
+        if title and title.lower() not in {t.lower() for t in titles}:
+            titles.append(title)
+    if len(titles) > TITLES_MAX:
+        raise Invalid("too-many", f"Up to {TITLES_MAX} titles", field="alternative_titles")
+    return titles
 
 
 async def _member(
@@ -204,7 +377,17 @@ async def _apply(session: AsyncSession, job: Job, changes: JobChanges) -> list[s
     (`skills` included)."""
     if not isinstance(changes.skills, Unset):
         _check_skills(changes.skills)  # before anything is written to the job
+    if not isinstance(changes.requirements, Unset):
+        _check_requirements(changes.requirements)
     values: dict[str, Any] = {}
+    if not isinstance(changes.alternative_titles, Unset):
+        values["alternative_titles"] = _titles(changes.alternative_titles)
+    if not isinstance(changes.seniority, Unset):
+        if changes.seniority is not None and changes.seniority not in SENIORITY_LEVELS:
+            raise Invalid("invalid-seniority", "Unknown seniority", field="seniority")
+        values["seniority"] = changes.seniority
+    if not isinstance(changes.industry, Unset):
+        values["industry"] = _text(changes.industry or "", "industry", TITLE_MAX) or None
     if not isinstance(changes.title, Unset):
         values["title"] = _text(changes.title, "title", TITLE_MAX, required=True)
     if not isinstance(changes.description, Unset):
@@ -280,19 +463,61 @@ async def _apply(session: AsyncSession, job: Job, changes: JobChanges) -> list[s
         session, job, changes.skills
     ):
         changed = sorted([*changed, "skills"])
+    if not isinstance(changes.requirements, Unset) and await _replace_requirements(
+        session, job, changes.requirements
+    ):
+        changed = sorted([*changed, "requirements"])
     return changed
+
+
+def _skill_key(row: JobSkill) -> tuple[Any, ...]:
+    return (
+        row.name,
+        row.importance,
+        row.min_years,
+        row.kind,
+        row.weight,
+        row.mandatory,
+        row.min_evidence,
+        list(row.alternatives),
+        row.quote,
+        row.origin,
+    )
 
 
 async def _replace_skills(session: AsyncSession, job: Job, skills: Sequence[SkillInput]) -> bool:
     _check_skills(skills)
+    existing = await _skills(session, job.id)
+    before = {row.name.lower(): row for row in existing}
     rows: list[JobSkill] = []
     seen: set[str] = set()
     resolved = await resolve_skills(session, [skill.name for skill in skills])
+    wanted = [name for skill in skills for name in skill.alternatives or ()]
+    spelled = {
+        name.strip().lower(): found.name
+        for name, found in zip(wanted, await resolve_skills(session, wanted), strict=True)
+        if found is not None
+    }
     for given, skill in zip(skills, resolved, strict=True):
         # A skill named twice keeps the first mention's importance.
         if skill is None or skill.name.lower() in seen:
             continue
         seen.add(skill.name.lower())
+        old = before.get(skill.name.lower())
+
+        def kept(value: Any, name: str, default: Any, old: JobSkill | None = old) -> Any:
+            return value if value is not None else getattr(old, name) if old else default
+
+        if given.alternatives is None:
+            alternatives = list(old.alternatives) if old else []
+        else:
+            alternatives = []
+            for name in given.alternatives:
+                spelling = spelled.get(name.strip().lower(), name.strip())
+                taken = {skill.name.lower(), *(a.lower() for a in alternatives)}
+                if spelling and spelling.lower() not in taken:
+                    alternatives.append(spelling)
+        quote = given.quote.strip()[:ITEM_MAX] or None if given.quote is not None else None
         rows.append(
             JobSkill(
                 organization_id=job.organization_id,
@@ -302,15 +527,72 @@ async def _replace_skills(session: AsyncSession, job: Job, skills: Sequence[Skil
                 skill_id=skill.skill_id,
                 importance=given.importance,
                 min_years=_years(given.min_years, "skills"),
+                kind=kept(given.kind, "kind", "technical"),
+                weight=kept(given.weight, "weight", 1),
+                mandatory=kept(given.mandatory, "mandatory", False),
+                min_evidence=kept(given.min_evidence, "min_evidence", "any"),
+                alternatives=alternatives,
+                quote=kept(quote, "quote", None),
+                origin=kept(given.origin, "origin", "recruiter"),
             )
         )
-    current = [(row.name, row.importance, row.min_years) for row in await _skills(session, job.id)]
-    if current == [(row.name, row.importance, row.min_years) for row in rows]:
+    if [_skill_key(row) for row in existing] == [_skill_key(row) for row in rows]:
         return False
     await session.execute(delete(JobSkill).where(JobSkill.job_id == job.id))
     session.add_all(rows)
     await session.flush()
     return True
+
+
+def _requirement_key(row: JobRequirement) -> tuple[Any, ...]:
+    return (
+        row.kind,
+        row.statement,
+        row.rule,
+        row.mandatory,
+        row.on_fail,
+        row.if_absent,
+        row.quote,
+        row.origin,
+    )
+
+
+async def _replace_requirements(
+    session: AsyncSession, job: Job, requirements: Sequence[RequirementInput]
+) -> bool:
+    _check_requirements(requirements)
+    rows = [
+        JobRequirement(
+            organization_id=job.organization_id,
+            job_id=job.id,
+            position=position,
+            kind=given.kind,
+            statement=given.statement.strip(),
+            rule=_rule(given.kind, given.rule),
+            mandatory=given.mandatory,
+            on_fail=given.on_fail,
+            if_absent=given.if_absent,
+            quote=(given.quote or "").strip()[:ITEM_MAX] or None,
+            origin=given.origin,
+        )
+        for position, given in enumerate(requirements)
+    ]
+    existing = await _requirements(session, job.id)
+    if [_requirement_key(row) for row in existing] == [_requirement_key(row) for row in rows]:
+        return False
+    await session.execute(delete(JobRequirement).where(JobRequirement.job_id == job.id))
+    session.add_all(rows)
+    await session.flush()
+    return True
+
+
+async def _requirements(session: AsyncSession, job_id: UUID) -> list[JobRequirement]:
+    rows = await session.scalars(
+        select(JobRequirement)
+        .where(JobRequirement.job_id == job_id)
+        .order_by(JobRequirement.position)
+    )
+    return list(rows.all())
 
 
 async def _skills(session: AsyncSession, job_id: UUID) -> list[JobSkill]:
@@ -332,7 +614,7 @@ def _json(value: Any) -> Any:
 
 
 _SNAPSHOT_FIELDS = (
-    *(f.name for f in fields(JobChanges) if f.name != "skills"),
+    *(f.name for f in fields(JobChanges) if f.name not in ("skills", "requirements")),
     "status",
     "number",
     "jd_document_id",
@@ -348,8 +630,29 @@ async def _snapshot(session: AsyncSession, job: Job, reason: str, actor: Actor) 
             "skill_id": _json(skill.skill_id),
             "importance": skill.importance,
             "min_years": _json(skill.min_years),
+            "kind": skill.kind,
+            "weight": skill.weight,
+            "mandatory": skill.mandatory,
+            "min_evidence": skill.min_evidence,
+            "alternatives": list(skill.alternatives),
+            "quote": skill.quote,
+            "origin": skill.origin,
         }
         for skill in skills
+    ]
+    # The criteria an application is scored on are the ones of the version its result names.
+    snapshot["requirements"] = [
+        {
+            "kind": requirement.kind,
+            "statement": requirement.statement,
+            "rule": requirement.rule,
+            "mandatory": requirement.mandatory,
+            "on_fail": requirement.on_fail,
+            "if_absent": requirement.if_absent,
+            "quote": requirement.quote,
+            "origin": requirement.origin,
+        }
+        for requirement in await _requirements(session, job.id)
     ]
     session.add(
         JobVersion(
@@ -483,19 +786,106 @@ async def import_job(
     return job, document
 
 
+def _quote_of(item: dict[str, Any]) -> str | None:
+    quote = str(item.get("quote") or "").strip()
+    return quote[:ITEM_MAX] or None
+
+
+def _requirements_from(extraction: dict[str, Any], low: Decimal | None) -> list[RequirementInput]:
+    """The description's requirements (C8-35): its minimum experience, education, certifications
+    and eligibility conditions, each a gate only when the description says so in so many words
+    (`documents.jd`)."""
+    out: list[RequirementInput] = []
+    if low is not None:
+        out.append(
+            RequirementInput(
+                kind="experience",
+                statement=f"At least {float(low):g} years of experience",
+                mandatory=bool(extraction.get("experience_mandatory")),
+                quote=_quote_of({"quote": extraction.get("experience_quote")}),
+                origin="jd",
+            )
+        )
+    for item in extraction.get("education") or []:
+        statement = (_quote_of(item) or "A degree")[:STATEMENT_MAX]
+        rule = {
+            "level": item.get("level") if item.get("level") in EDUCATION_LEVELS else None,
+            "fields": [
+                str(f).strip()[:NAME_MAX] for f in item.get("fields") or [] if str(f).strip()
+            ][:10],
+        }
+        out.append(
+            RequirementInput(
+                kind="education",
+                statement=statement,
+                rule=rule,
+                mandatory=bool(item.get("mandatory")),
+                quote=_quote_of(item),
+                origin="jd",
+            )
+        )
+    for item in extraction.get("certifications") or []:
+        name = str(item.get("name") or "").strip()[:TITLE_MAX]
+        if name:
+            out.append(
+                RequirementInput(
+                    kind="certification",
+                    statement=name[:STATEMENT_MAX],
+                    rule={"name": name},
+                    mandatory=bool(item.get("mandatory")),
+                    quote=_quote_of(item),
+                    origin="jd",
+                )
+            )
+    for item in extraction.get("eligibility") or []:
+        statement = str(item.get("statement") or "").strip()[:STATEMENT_MAX]
+        if not statement:
+            continue
+        given = str(item.get("kind") or "other")
+        kind = ELIGIBILITY_KINDS.get(given, "custom")
+        out.append(
+            RequirementInput(
+                kind=kind,
+                statement=statement,
+                rule={"topic": given} if kind == "custom" else {},
+                mandatory=bool(item.get("mandatory")),
+                quote=_quote_of(item),
+                origin="jd",
+            )
+        )
+    return out[:REQUIREMENTS_MAX]
+
+
 def jd_changes(extraction: dict[str, Any]) -> JobChanges:
     """What a parsed description (`Document.extraction`) says about the job, as changes to it:
-    the title, the skills (required first; a name listed twice keeps its first importance), the
-    experience, where it's done, and the lists. What the description doesn't say is left as it
-    is; the description itself is filled in by `apply_jd`."""
+    the title and the role's other titles, seniority and industry; the skills (technical ones
+    required first, then soft ones; a name listed twice keeps its first importance), each with
+    its quote and whether it's a gate; the requirements; the experience, where it's done, and the
+    lists. What the description doesn't say is left as it is; the description itself is filled
+    in by `apply_jd`."""
     skills: list[SkillInput] = []
     seen: set[str] = set()
+
+    def add(item: dict[str, Any], importance: str, kind: str) -> None:
+        name = str(item.get("name") or "").strip()
+        if name and name.lower() not in seen and len(skills) < SKILLS_MAX:
+            seen.add(name.lower())
+            skills.append(
+                SkillInput(
+                    name=name,
+                    importance=importance,
+                    kind=kind,
+                    mandatory=bool(item.get("mandatory")),
+                    quote=_quote_of(item),
+                    origin="jd",
+                )
+            )
+
     for key, importance in (("required_skills", "required"), ("preferred_skills", "preferred")):
         for item in extraction.get(key) or []:
-            name = str(item.get("name") or "").strip()
-            if name and name.lower() not in seen and len(skills) < SKILLS_MAX:
-                seen.add(name.lower())
-                skills.append(SkillInput(name=name, importance=importance))
+            add(item, importance, "technical")
+    for item in extraction.get("soft_skills") or []:
+        add(item, "preferred" if item.get("importance") == "preferred" else "required", "soft")
 
     def years(key: str) -> Decimal | None:
         value = extraction.get(key)
@@ -514,9 +904,24 @@ def jd_changes(extraction: dict[str, Any]) -> JobChanges:
         return UNSET if value is None or value == "" else value
 
     title = str(extraction.get("title") or "").strip()[:TITLE_MAX]
+    titles = [
+        str(item.get("text") or "").strip()[:TITLE_MAX]
+        for item in extraction.get("alternative_titles") or []
+    ]
+    titles = [item for item in titles if item][:TITLES_MAX]
+    industry = extraction.get("industry")
+    industry_text = str(industry.get("text") or "").strip() if isinstance(industry, dict) else ""
+    requirements = _requirements_from(extraction, low)
+    employment = extraction.get("employment_type")
+    seniority = extraction.get("seniority")
     return JobChanges(
         title=title or UNSET,
+        alternative_titles=titles or UNSET,
+        seniority=seniority if seniority in SENIORITY_LEVELS else UNSET,
+        industry=industry_text[:TITLE_MAX] or UNSET,
+        employment_type=employment if employment in EMPLOYMENT_TYPES else UNSET,
         skills=skills or UNSET,
+        requirements=requirements or UNSET,
         experience_min=given(low),
         experience_max=given(high),
         location=given(extraction.get("location")),
@@ -525,6 +930,45 @@ def jd_changes(extraction: dict[str, Any]) -> JobChanges:
         qualifications=texts("qualifications"),
         domain=texts("domain"),
     )
+
+
+# What a reviewed description fills in when the review form leaves it out (C8-35).
+_FROM_DESCRIPTION = (
+    "requirements",
+    "alternative_titles",
+    "seniority",
+    "industry",
+    "employment_type",
+)
+
+
+def _with_description(changes: JobChanges, found: JobChanges) -> JobChanges:
+    """The reviewed changes, with what the review form doesn't carry taken from the description
+    itself: its requirements and the role's fields, each skill's quote and whether it's a gate,
+    and its soft skills. A technical skill the recruiter took out stays out."""
+    updates: dict[str, Any] = {
+        name: getattr(found, name)
+        for name in _FROM_DESCRIPTION
+        if isinstance(getattr(changes, name), Unset) and not isinstance(getattr(found, name), Unset)
+    }
+    if not isinstance(changes.skills, Unset) and not isinstance(found.skills, Unset):
+        extracted = {skill.name.lower(): skill for skill in found.skills}
+        merged: list[SkillInput] = []
+        for skill in changes.skills:
+            source = extracted.get(skill.name.strip().lower())
+            if source is not None:
+                skill = replace(
+                    skill,
+                    kind=skill.kind or source.kind,
+                    mandatory=skill.mandatory if skill.mandatory is not None else source.mandatory,
+                    quote=skill.quote or source.quote,
+                    origin=skill.origin or source.origin,
+                )
+            merged.append(skill)
+        named = {skill.name.strip().lower() for skill in merged}
+        merged += [s for s in found.skills if s.kind == "soft" and s.name.lower() not in named]
+        updates["skills"] = merged
+    return replace(changes, **updates)
 
 
 async def fill_imported_job(session: AsyncSession, document: Document) -> Job | None:
@@ -617,6 +1061,25 @@ async def update_job(session: AsyncSession, actor: Actor, job_id: UUID, changes:
     return job
 
 
+async def update_criteria(
+    session: AsyncSession, actor: Actor, job_id: UUID, changes: JobChanges
+) -> Job:
+    """Replaces the job's matching criteria (C8-35, ADR-0093): its skills with their settings,
+    its requirements, and the role's other titles, seniority and industry. A change writes a
+    version (`criteria`), so a result keeps naming the criteria it was scored on."""
+    job = await _job(session, job_id)
+    changed = await _apply(session, job, changes)
+    if changed:
+        if job.status == "open":
+            await _require_complete(session, job, changed)
+        await bump(session, actor, job, "criteria")
+        await record(
+            session, actor, "job.criteria.updated", "job", job.id, details={"fields": changed}
+        )
+        await _ask_for_embedding(session, job, changed)
+    return job
+
+
 async def set_status(session: AsyncSession, actor: Actor, job_id: UUID, status: str) -> Job:
     job = await _job(session, job_id)
     if status not in TRANSITIONS.get(job.status, frozenset()):
@@ -653,6 +1116,7 @@ async def apply_jd(
         raise Conflict("not-parsed", "The description hasn't been read yet")
     if isinstance(changes.description, Unset) and not job.description.strip() and document.text:
         changes = replace(changes, description=document.text[:DESCRIPTION_MAX])
+    changes = _with_description(changes, jd_changes(document.extraction or {}))
     already_applied = job.jd_document_id == document.id
     changed = await _apply(session, job, changes)
     if already_applied and not changed:
@@ -782,6 +1246,7 @@ async def get_job(session: AsyncSession, job_id: UUID, scope: ResourceScope) -> 
     return JobDetail(
         job=job,
         skills=await _skills(session, job.id),
+        requirements=await _requirements(session, job.id),
         department_name=await name_of(Department, job.department_id),
         team_name=await name_of(Team, job.team_id),
         recruiter_name=await name_of(User, job.recruiter_id),

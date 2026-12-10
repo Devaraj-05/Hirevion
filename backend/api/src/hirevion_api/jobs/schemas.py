@@ -4,17 +4,36 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from hirevion_core.jobs.jobs import JobChanges, SkillInput
+from hirevion_core.jobs.jobs import JobChanges, RequirementInput, SkillInput
 
 JobStatus = Literal["draft", "open", "paused", "closed", "archived"]
 WorkModel = Literal["onsite", "hybrid", "remote"]
 EmploymentType = Literal["full_time", "part_time", "contract", "internship", "temporary"]
 Importance = Literal["required", "preferred", "optional"]
+# The job criteria profile (C8-35, ADR-0093).
+SkillKind = Literal["technical", "soft"]
+MinEvidence = Literal["any", "project", "professional"]
+Origin = Literal["jd", "recruiter"]
+RequirementKind = Literal[
+    "education",
+    "certification",
+    "experience",
+    "location",
+    "work_authorization",
+    "language",
+    "relocation",
+    "custom",
+]
+OnFail = Literal["not_eligible", "review", "flag"]
+IfAbsent = Literal["review", "fail"]
+Seniority = Literal[
+    "intern", "junior", "mid", "senior", "lead", "principal", "manager", "executive"
+]
 DocumentStatus = Literal[
     "uploaded", "scanning", "extracting", "ocr", "parsing", "parsed", "quarantined", "failed"
 ]
@@ -36,11 +55,70 @@ _NOT_NULL = frozenset(
 
 
 class SkillBody(BaseModel):
+    """A skill. The criteria settings (C8-35) left out keep what the job's skill of the same name
+    has, or take the defaults for a new one."""
+
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
     importance: Importance = "required"
     min_years: float | None = Field(None, ge=0, le=60)
+    kind: SkillKind | None = None
+    weight: int | None = Field(None, ge=1, le=5, description="Within its category, 1 to 5.")
+    mandatory: bool | None = Field(
+        None, description="A gate: missing it makes a candidate ineligible."
+    )
+    min_evidence: MinEvidence | None = Field(
+        None, description="The least evidence that counts: mentioned anywhere, a project, a job."
+    )
+    alternatives: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(
+        None, max_length=10, description="Other skills a recruiter accepts in its place."
+    )
+    quote: str | None = Field(None, max_length=500)
+    origin: Origin | None = None
+
+    def input(self) -> SkillInput:
+        return SkillInput(
+            self.name,
+            self.importance,
+            None if self.min_years is None else Decimal(str(self.min_years)),
+            kind=self.kind,
+            weight=self.weight,
+            mandatory=self.mandatory,
+            min_evidence=self.min_evidence,
+            alternatives=None if self.alternatives is None else tuple(self.alternatives),
+            quote=self.quote,
+            origin=self.origin,
+        )
+
+
+class RequirementBody(BaseModel):
+    """A requirement beyond the skills (C8-35): its `rule` depends on its kind (education:
+    `level`, `fields`; certification: `name`; location: `places`; work_authorization:
+    `country`; language: `language`, `level`; custom: `topic`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RequirementKind
+    statement: str = Field(max_length=300)
+    rule: dict[str, Any] = Field(default_factory=dict)
+    mandatory: bool = False
+    on_fail: OnFail = "not_eligible"
+    if_absent: IfAbsent = "review"
+    quote: str | None = Field(None, max_length=500)
+    origin: Origin = "recruiter"
+
+    def input(self) -> RequirementInput:
+        return RequirementInput(
+            kind=self.kind,
+            statement=self.statement,
+            rule=self.rule,
+            mandatory=self.mandatory,
+            on_fail=self.on_fail,
+            if_absent=self.if_absent,
+            quote=self.quote,
+            origin=self.origin,
+        )
 
 
 class JobFields(BaseModel):
@@ -80,14 +158,7 @@ class JobFields(BaseModel):
         for name in self.model_fields_set & set(JobChanges.__dataclass_fields__):
             value = getattr(self, name)
             if name == "skills":
-                value = [
-                    SkillInput(
-                        skill.name,
-                        skill.importance,
-                        None if skill.min_years is None else Decimal(str(skill.min_years)),
-                    )
-                    for skill in value
-                ]
+                value = [skill.input() for skill in value]
             elif isinstance(value, float):
                 value = Decimal(str(value))
             values[name] = value
@@ -113,6 +184,70 @@ class SkillResponse(BaseModel):
     skill_id: UUID | None
     importance: Importance
     min_years: float | None
+    kind: SkillKind
+    weight: int
+    mandatory: bool
+    min_evidence: MinEvidence
+    alternatives: list[str]
+    quote: str | None
+    origin: Origin
+
+
+class RequirementResponse(BaseModel):
+    kind: RequirementKind
+    statement: str
+    rule: dict[str, Any]
+    mandatory: bool
+    on_fail: OnFail
+    if_absent: IfAbsent
+    quote: str | None
+    origin: Origin
+
+
+class CriteriaBody(BaseModel):
+    """A job's matching criteria (C8-35): the skills and requirements are replaced as sent; the
+    other fields change only when sent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skills: list[SkillBody] = Field(max_length=100)
+    requirements: list[RequirementBody] = Field(max_length=50)
+    alternative_titles: list[Annotated[str, Field(max_length=200)]] | None = Field(
+        None, max_length=10
+    )
+    seniority: Seniority | None = None
+    industry: str | None = Field(None, max_length=200)
+    experience_min: float | None = Field(None, ge=0, le=60)
+    experience_max: float | None = Field(None, ge=0, le=60)
+
+    def changes(self) -> JobChanges:
+        values: dict[str, Any] = {
+            "skills": [skill.input() for skill in self.skills],
+            "requirements": [requirement.input() for requirement in self.requirements],
+        }
+        for name in ("seniority", "industry"):
+            if name in self.model_fields_set:
+                values[name] = getattr(self, name)
+        if "alternative_titles" in self.model_fields_set:
+            values["alternative_titles"] = self.alternative_titles or []
+        for name in ("experience_min", "experience_max"):
+            if name in self.model_fields_set:
+                value = getattr(self, name)
+                values[name] = None if value is None else Decimal(str(value))
+        return JobChanges(**values)
+
+
+class JobCriteria(BaseModel):
+    """What a job's candidates are matched on (C8-35, ADR-0093), at its current version."""
+
+    version: int
+    skills: list[SkillResponse]
+    requirements: list[RequirementResponse]
+    alternative_titles: list[str]
+    seniority: Seniority | None
+    industry: str | None
+    experience_min: float | None
+    experience_max: float | None
 
 
 class DocumentResponse(BaseModel):
@@ -191,6 +326,10 @@ class JobResponse(JobBase, JobStanding):
     interview_template_id: UUID | None
     interview_template_name: str | None
     skills: list[SkillResponse]
+    requirements: list[RequirementResponse]
+    alternative_titles: list[str]
+    seniority: Seniority | None
+    industry: str | None
     jd_document_id: UUID | None
     latest_document: DocumentResponse | None
 

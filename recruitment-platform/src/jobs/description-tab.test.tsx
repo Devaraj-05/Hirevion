@@ -5,7 +5,7 @@ import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { DescriptionTab } from "./description-tab";
-import { job } from "./test-data";
+import { job, skill } from "./test-data";
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -97,7 +97,7 @@ describe("DescriptionTab", () => {
     renderAdmin(
       <DescriptionTab
         job={job({
-          skills: [{ name: "SQL", skill_id: null, importance: "optional", min_years: null }],
+          skills: [skill({ name: "SQL", importance: "optional" })],
         })}
         canEdit
       />,
@@ -245,8 +245,8 @@ describe("DescriptionTab", () => {
           description: "We build the hiring platform.",
           responsibilities: ["Design APIs"],
           skills: [
-            { name: "Python", skill_id: null, importance: "required", min_years: null },
-            { name: "Go", skill_id: null, importance: "preferred", min_years: null },
+            skill({ name: "Python", importance: "required" }),
+            skill({ name: "Go", importance: "preferred" }),
           ],
         })}
         canEdit

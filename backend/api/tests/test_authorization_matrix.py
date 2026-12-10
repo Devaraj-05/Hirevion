@@ -94,6 +94,8 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "PATCH /api/v1/jobs/{job_id}": (("jobs.create",), False),
     "POST /api/v1/jobs/{job_id}/status": (("jobs.create",), False),
     "GET /api/v1/jobs/{job_id}/versions": (("jobs.view",), False),
+    "GET /api/v1/jobs/{job_id}/criteria": (("jobs.view",), False),
+    "PUT /api/v1/jobs/{job_id}/criteria": (("jobs.create",), False),
     "POST /api/v1/jobs/{job_id}/jd": (("jobs.create",), False),
     "GET /api/v1/jobs/{job_id}/jd": (("jobs.view",), False),
     "POST /api/v1/jobs/{job_id}/jd/apply": (("jobs.create",), False),

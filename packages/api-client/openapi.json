@@ -4494,6 +4494,109 @@
         "title": "CreatedKey",
         "type": "object"
       },
+      "CriteriaBody": {
+        "additionalProperties": false,
+        "description": "A job's matching criteria (C8-35): the skills and requirements are replaced as sent; the\nother fields change only when sent.",
+        "properties": {
+          "alternative_titles": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternative Titles"
+          },
+          "experience_max": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Max"
+          },
+          "experience_min": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Min"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementBody"
+            },
+            "maxItems": 50,
+            "title": "Requirements",
+            "type": "array"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intern",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "lead",
+                  "principal",
+                  "manager",
+                  "executive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillBody"
+            },
+            "maxItems": 100,
+            "title": "Skills",
+            "type": "array"
+          }
+        },
+        "required": [
+          "skills",
+          "requirements"
+        ],
+        "title": "CriteriaBody",
+        "type": "object"
+      },
       "DashboardSummary": {
         "description": "PRD §10's figures, counted under the page's filters (`hirevion_core.dashboard` says how).\nA figure is null when the reader may not read what it counts (the page shows \"no data yet\").",
         "properties": {
@@ -9702,6 +9805,102 @@
         "title": "JobCreate",
         "type": "object"
       },
+      "JobCriteria": {
+        "description": "What a job's candidates are matched on (C8-35, ADR-0093), at its current version.",
+        "properties": {
+          "alternative_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternative Titles",
+            "type": "array"
+          },
+          "experience_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Max"
+          },
+          "experience_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Min"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementResponse"
+            },
+            "title": "Requirements",
+            "type": "array"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intern",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "lead",
+                  "principal",
+                  "manager",
+                  "executive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillResponse"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "skills",
+          "requirements",
+          "alternative_titles",
+          "seniority",
+          "industry",
+          "experience_min",
+          "experience_max"
+        ],
+        "title": "JobCriteria",
+        "type": "object"
+      },
       "JobFields": {
         "additionalProperties": false,
         "description": "The editable fields of a job; on an update, only the fields sent change.",
@@ -9967,6 +10166,13 @@
       },
       "JobResponse": {
         "properties": {
+          "alternative_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternative Titles",
+            "type": "array"
+          },
           "completed": {
             "title": "Completed",
             "type": "integer"
@@ -10092,6 +10298,17 @@
             "title": "Id",
             "type": "string"
           },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
           "interview_template_id": {
             "anyOf": [
               {
@@ -10194,6 +10411,13 @@
             "title": "Reference",
             "type": "string"
           },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementResponse"
+            },
+            "title": "Requirements",
+            "type": "array"
+          },
           "responsibilities": {
             "items": {
               "type": "string"
@@ -10241,6 +10465,27 @@
           "selected": {
             "title": "Selected",
             "type": "integer"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intern",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "lead",
+                  "principal",
+                  "manager",
+                  "executive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
           },
           "skills": {
             "items": {
@@ -10351,6 +10596,10 @@
           "interview_template_id",
           "interview_template_name",
           "skills",
+          "requirements",
+          "alternative_titles",
+          "seniority",
+          "industry",
           "jd_document_id",
           "latest_document"
         ],
@@ -16872,6 +17121,166 @@
         "title": "ReportSection",
         "type": "object"
       },
+      "RequirementBody": {
+        "additionalProperties": false,
+        "description": "A requirement beyond the skills (C8-35): its `rule` depends on its kind (education:\n`level`, `fields`; certification: `name`; location: `places`; work_authorization:\n`country`; language: `language`, `level`; custom: `topic`).",
+        "properties": {
+          "if_absent": {
+            "default": "review",
+            "enum": [
+              "review",
+              "fail"
+            ],
+            "title": "If Absent",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "education",
+              "certification",
+              "experience",
+              "location",
+              "work_authorization",
+              "language",
+              "relocation",
+              "custom"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mandatory": {
+            "default": false,
+            "title": "Mandatory",
+            "type": "boolean"
+          },
+          "on_fail": {
+            "default": "not_eligible",
+            "enum": [
+              "not_eligible",
+              "review",
+              "flag"
+            ],
+            "title": "On Fail",
+            "type": "string"
+          },
+          "origin": {
+            "default": "recruiter",
+            "enum": [
+              "jd",
+              "recruiter"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "title": "Rule",
+            "type": "object"
+          },
+          "statement": {
+            "maxLength": 300,
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "statement"
+        ],
+        "title": "RequirementBody",
+        "type": "object"
+      },
+      "RequirementResponse": {
+        "properties": {
+          "if_absent": {
+            "enum": [
+              "review",
+              "fail"
+            ],
+            "title": "If Absent",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "education",
+              "certification",
+              "experience",
+              "location",
+              "work_authorization",
+              "language",
+              "relocation",
+              "custom"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mandatory": {
+            "title": "Mandatory",
+            "type": "boolean"
+          },
+          "on_fail": {
+            "enum": [
+              "not_eligible",
+              "review",
+              "flag"
+            ],
+            "title": "On Fail",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "jd",
+              "recruiter"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "title": "Rule",
+            "type": "object"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "statement",
+          "rule",
+          "mandatory",
+          "on_fail",
+          "if_absent",
+          "quote",
+          "origin"
+        ],
+        "title": "RequirementResponse",
+        "type": "object"
+      },
       "RerunQueued": {
         "properties": {
           "action": {
@@ -19390,7 +19799,26 @@
       },
       "SkillBody": {
         "additionalProperties": false,
+        "description": "A skill. The criteria settings (C8-35) left out keep what the job's skill of the same name\nhas, or take the defaults for a new one.",
         "properties": {
+          "alternatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Other skills a recruiter accepts in its place.",
+            "title": "Alternatives"
+          },
           "importance": {
             "default": "required",
             "enum": [
@@ -19400,6 +19828,50 @@
             ],
             "title": "Importance",
             "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "technical",
+                  "soft"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "mandatory": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A gate: missing it makes a candidate ineligible.",
+            "title": "Mandatory"
+          },
+          "min_evidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "project",
+                  "professional"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The least evidence that counts: mentioned anywhere, a project, a job.",
+            "title": "Min Evidence"
           },
           "min_years": {
             "anyOf": [
@@ -19419,6 +19891,47 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "jd",
+                  "recruiter"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Within its category, 1 to 5.",
+            "title": "Weight"
           }
         },
         "required": [
@@ -19521,6 +20034,13 @@
       },
       "SkillResponse": {
         "properties": {
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
           "importance": {
             "enum": [
               "required",
@@ -19528,6 +20048,27 @@
               "optional"
             ],
             "title": "Importance",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "technical",
+              "soft"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mandatory": {
+            "title": "Mandatory",
+            "type": "boolean"
+          },
+          "min_evidence": {
+            "enum": [
+              "any",
+              "project",
+              "professional"
+            ],
+            "title": "Min Evidence",
             "type": "string"
           },
           "min_years": {
@@ -19545,6 +20086,25 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "enum": [
+              "jd",
+              "recruiter"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
           "skill_id": {
             "anyOf": [
               {
@@ -19556,13 +20116,24 @@
               }
             ],
             "title": "Skill Id"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
           }
         },
         "required": [
           "name",
           "skill_id",
           "importance",
-          "min_years"
+          "min_years",
+          "kind",
+          "weight",
+          "mandatory",
+          "min_evidence",
+          "alternatives",
+          "quote",
+          "origin"
         ],
         "title": "SkillResponse",
         "type": "object"
@@ -30911,6 +31482,122 @@
         "summary": "Act On Applications",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/criteria": {
+      "get": {
+        "description": "What the job's candidates are matched on: its skills with their settings, its\nrequirements, and the role's other titles, seniority and experience.",
+        "operationId": "get_job_criteria",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCriteria"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Job Criteria",
+        "tags": [
+          "jobs"
+        ]
+      },
+      "put": {
+        "description": "Replaces the job's skills and requirements, and the other fields sent. A change writes a\nversion (`criteria`), so an earlier result keeps naming the criteria it was scored on.",
+        "operationId": "replace_job_criteria",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriteriaBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCriteria"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Replace Job Criteria",
+        "tags": [
+          "jobs"
         ]
       }
     },
