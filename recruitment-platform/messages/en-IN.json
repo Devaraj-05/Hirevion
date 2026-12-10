@@ -27,7 +27,7 @@
     },
     "login": {
       "intro": "Sign in to see your interviews, download the app and make requests.",
-      "noPassword": "No password yet? Use the link in your invitation email, or ask for a new one.",
+      "noPassword": "Your username is your email address, and your password is in your interview invitation email. Lost it? Reset your password above.",
       "setDone": "Your password is set. Sign in to continue.",
       "resetDone": "Your password is changed. Sign in with the new one."
     },
@@ -1630,12 +1630,7 @@
         "ranked": "Ranked",
         "unranked": "Unranked"
       },
-      "rankLead": "Rank",
-      "count": "Resumes to rank",
-      "rankOf": "of {count, plural, one {# resume} other {# resumes}}",
       "rank": "Rank",
-      "hint": "The oldest first. Each resume is read against this job only.",
-      "countInvalid": "Enter a whole number from 1 to {max}.",
       "running": "Ranking {done} of {total}…",
       "progressLabel": "Ranking progress",
       "finished": "{count, plural, one {# resume ranked.} other {# resumes ranked.}}",
@@ -1645,6 +1640,8 @@
       "waitingToRank": "{count, plural, one {# resume isn't} other {# resumes aren't}} ranked yet.",
       "reading": "{count, plural, one {# resume is} other {# resumes are}} still being read.",
       "caption": "Ranked candidates for this job",
+      "rankedTitle": "Ranked candidates",
+      "rankedLead": "The best match first. Choose candidates to schedule their interviews.",
       "select": "Select {name}",
       "selectAll": "Select all on this page",
       "candidate": "Candidate",
@@ -1662,7 +1659,21 @@
       "notBlindBadge": "Names shown",
       "openHint": "Explain the ranking",
       "emptyTitle": "No ranked resumes yet",
-      "empty": "Rank resumes above; the best match comes first."
+      "empty": "Choose resumes above and rank them; the best match comes first.",
+      "choose": {
+        "title": "{count, plural, one {# resume not ranked yet} other {# resumes not ranked yet}}",
+        "lead": "Choose the resumes to rank, then press Rank. Nothing is ranked until you do, and each resume is read against this job only.",
+        "caption": "Resumes not ranked yet",
+        "all": "Choose every resume on this page",
+        "one": "Choose {name} to rank",
+        "candidate": "Candidate",
+        "skills": "Skills",
+        "uploaded": "Uploaded",
+        "rank": "{count, plural, =0 {Rank resumes} one {Rank # resume} other {Rank # resumes}}",
+        "tooMany": "Choose at most {max} resumes at a time.",
+        "emptyTitle": "Nothing to rank on this page",
+        "empty": "The resumes here were ranked or are still being read."
+      }
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",

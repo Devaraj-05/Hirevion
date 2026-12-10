@@ -85,6 +85,21 @@ describe("Dialog", () => {
   });
 });
 
+describe("Dialog height", () => {
+  it("keeps a tall dialog inside the window, scrolling its content", () => {
+    render(
+      <Dialog open>
+        <DialogContent title="Schedule interviews" closeLabel="Close">
+          <Input aria-label="Email" />
+        </DialogContent>
+      </Dialog>,
+    );
+    // jsdom has no layout, so the limits are checked as the classes that set them.
+    const dialog = screen.getByRole("dialog", { name: "Schedule interviews" });
+    expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+  });
+});
+
 describe("Tabs", () => {
   it("move with the arrow keys", async () => {
     render(

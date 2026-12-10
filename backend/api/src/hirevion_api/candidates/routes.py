@@ -25,6 +25,7 @@ from hirevion_api.candidates.schemas import (
     CandidateSummary,
     ResumeDocumentResponse,
     ResumeSummary,
+    Stage,
 )
 from hirevion_api.deps import get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
@@ -221,13 +222,20 @@ async def list_applications(
     request: Request,
     principal: ViewsCandidates,
     page: Annotated[PageParams, Depends(page_params)],
+    stage: Annotated[
+        Stage | None,
+        Query(description="Only applications at this stage: `parsed` is read but not ranked."),
+    ] = None,
 ) -> Page[ApplicationResponse]:
     """The job's candidates, newest application first."""
     async with own_tenant(request, principal) as session:
         await _job_in_scope(session, principal, job_id)
+        statement = candidates.applications_statement(job_id)
+        if stage is not None:
+            statement = statement.where(Application.stage == stage)
         rows, next_cursor = await paginate(
             session,
-            candidates.applications_statement(job_id),
+            statement,
             [Application.created_at, Application.id],
             page,
             descending=True,

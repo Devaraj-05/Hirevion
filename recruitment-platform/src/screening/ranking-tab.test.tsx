@@ -17,6 +17,7 @@ vi.mock("./api", async (importOriginal) => ({
   listScreeningResults: vi.fn(),
   getApplicationScreening: vi.fn(),
   rankResumes: vi.fn(),
+  listUnranked: vi.fn(),
 }));
 vi.mock("@/interviews/assigned-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/assigned-api")>()),
@@ -67,6 +68,32 @@ const RAVI = ranked({
   interview_status: null,
 });
 
+function unranked(id: string, name: string): api.UnrankedApplication {
+  return {
+    id,
+    stage: "parsed",
+    document_id: `d-${id}`,
+    candidate: {
+      id: `c-${id}`,
+      name,
+      email: null,
+      location: null,
+      headline: "Software Engineer",
+      skills: ["Python", "React"],
+      flags: {},
+      created_at: "2026-12-10T10:00:00Z",
+      updated_at: "2026-12-10T10:00:00Z",
+    },
+    created_at: "2026-12-10T10:00:00Z",
+  };
+}
+
+const UNRANKED = [
+  unranked("a-3", "Meera Iyer"),
+  unranked("a-4", "Kiran Rao"),
+  unranked("a-5", "Zoya Khan"),
+];
+
 function summary(overrides: Partial<api.ScreeningSummary> = {}): api.ScreeningSummary {
   return {
     applications: 30,
@@ -85,6 +112,8 @@ beforeEach(() => {
     items: [ranked({}), RAVI],
     next_cursor: null,
   });
+  vi.mocked(api.listUnranked).mockResolvedValue({ items: UNRANKED, next_cursor: null });
+  vi.mocked(api.rankResumes).mockReset();
   vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
     duration_minutes: 45,
   } as defaultsApi.InterviewDefaults);
@@ -98,36 +127,43 @@ describe("RankingTab", () => {
     expect(screen.getByText("2 resumes are still being read.")).toBeInTheDocument();
   });
 
-  it("ranks the number asked for, every unranked resume by default", async () => {
+  it("ranks only the resumes chosen, and nothing by itself", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.rankResumes).mockResolvedValue(10);
+    vi.mocked(api.rankResumes).mockResolvedValue(2);
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
-    const count = await screen.findByLabelText("Resumes to rank");
-    expect(count).toHaveValue(26);
-    expect(screen.getByText("of 26 resumes")).toBeInTheDocument();
-    await user.clear(count);
-    await user.type(count, "27");
-    await user.click(screen.getByRole("button", { name: "Rank" }));
-    expect(await screen.findByText("Enter a whole number from 1 to 26.")).toBeInTheDocument();
-    expect(count).toHaveAttribute("aria-invalid", "true");
+    const table = await screen.findByRole("table", { name: "Resumes not ranked yet" });
+    expect(within(table).getAllByRole("row").slice(1)).toHaveLength(3);
+    const rank = screen.getByRole("button", { name: "Rank resumes" });
+    expect(rank).toBeDisabled();
     expect(api.rankResumes).not.toHaveBeenCalled();
-    await user.clear(count);
-    await user.type(count, "10");
-    await user.click(screen.getByRole("button", { name: "Rank" }));
-    await waitFor(() => expect(api.rankResumes).toHaveBeenCalledWith("j-1", 10));
+    await user.click(within(table).getByRole("checkbox", { name: "Choose Meera Iyer to rank" }));
+    await user.click(within(table).getByRole("checkbox", { name: "Choose Zoya Khan to rank" }));
+    await user.click(screen.getByRole("button", { name: "Rank 2 resumes" }));
+    await waitFor(() => expect(api.rankResumes).toHaveBeenCalledWith("j-1", ["a-3", "a-5"]));
+  });
+
+  it("chooses a whole page of unranked resumes at once", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    const table = await screen.findByRole("table", { name: "Resumes not ranked yet" });
+    await user.click(
+      within(table).getByRole("checkbox", { name: "Choose every resume on this page" }),
+    );
+    expect(screen.getByRole("button", { name: "Rank 3 resumes" })).toBeEnabled();
   });
 
   it("follows a run until every resume asked for is ranked", async () => {
     const user = userEvent.setup();
     vi.mocked(api.rankResumes).mockResolvedValue(10);
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule pollMs={20} />);
-    const count = await screen.findByLabelText("Resumes to rank");
-    await user.clear(count);
-    await user.type(count, "10");
+    const table = await screen.findByRole("table", { name: "Resumes not ranked yet" });
+    await user.click(
+      within(table).getByRole("checkbox", { name: "Choose every resume on this page" }),
+    );
     vi.mocked(api.getScreeningSummary).mockResolvedValue(
       summary({ screened: 6, unranked: 21, stages: { ranked: 6, parsed: 21, review: 1 } }),
     );
-    await user.click(screen.getByRole("button", { name: "Rank" }));
+    await user.click(screen.getByRole("button", { name: "Rank 3 resumes" }));
     // Four ranked and one given up on: five of ten done.
     expect(await screen.findByText("Ranking 5 of 10…")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Ranking progress" })).toHaveAttribute(
@@ -135,13 +171,21 @@ describe("RankingTab", () => {
       "5",
     );
     const before = vi.mocked(api.listScreeningResults).mock.calls.length;
+    const listed = vi.mocked(api.listUnranked).mock.calls.length;
+    vi.mocked(api.listUnranked).mockResolvedValue({
+      items: [unranked("a-4", "Kiran Rao")],
+      next_cursor: null,
+    });
     vi.mocked(api.getScreeningSummary).mockResolvedValue(
       summary({ screened: 11, unranked: 16, stages: { ranked: 11, parsed: 16, review: 1 } }),
     );
     expect(await screen.findByText("10 resumes ranked.")).toBeInTheDocument();
     expect(vi.mocked(api.listScreeningResults).mock.calls.length).toBeGreaterThan(before);
+    expect(vi.mocked(api.listUnranked).mock.calls.length).toBeGreaterThan(listed);
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(await screen.findByLabelText("Resumes to rank")).toHaveValue(16);
+    const left = await screen.findByRole("table", { name: "Resumes not ranked yet" });
+    await waitFor(() => expect(within(left).getAllByRole("row").slice(1)).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Rank resumes" })).toBeDisabled();
   });
 
   it("stops polling a run while its tab is hidden, and goes on when it is shown again", async () => {
@@ -161,7 +205,9 @@ describe("RankingTab", () => {
     }
 
     renderAdmin(<Tabs />);
-    await user.click(await screen.findByRole("button", { name: "Rank" }));
+    const table = await screen.findByRole("table", { name: "Resumes not ranked yet" });
+    await user.click(within(table).getByRole("checkbox", { name: "Choose Kiran Rao to rank" }));
+    await user.click(screen.getByRole("button", { name: "Rank 1 resume" }));
     expect(await screen.findByText("Ranking 0 of 26…")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "toggle tab" }));
     await new Promise((resolve) => setTimeout(resolve, 60)); // a poll already under way ends
@@ -214,7 +260,8 @@ describe("RankingTab", () => {
     vi.mocked(assignApi.assignInterviews).mockResolvedValue({ created: [], skipped: [] });
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
     await user.click(await screen.findByRole("checkbox", { name: "Select Asha Rao" }));
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    // The ranked list's pager is the last one; the resumes still to rank have their own above.
+    await user.click(screen.getAllByRole("button", { name: "Next" }).at(-1) as HTMLElement);
     await user.click(await screen.findByRole("checkbox", { name: "Select Meera Iyer" }));
     const bar = screen.getByRole("region", { name: "2 selected" });
     await user.click(within(bar).getByRole("button", { name: "Schedule interviews" }));
@@ -253,7 +300,7 @@ describe("RankingTab", () => {
   it("offers neither ranking nor scheduling to a reader who may do neither", async () => {
     renderAdmin(<RankingTab jobId="j-1" canRank={false} canSchedule={false} />);
     await screen.findByRole("table", { name: "Ranked candidates for this job" });
-    expect(screen.queryByLabelText("Resumes to rank")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Resumes not ranked yet" })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
@@ -267,7 +314,7 @@ describe("RankingTab", () => {
       await screen.findByText("No resumes yet. Upload them on the Resumes tab to rank them."),
     ).toBeInTheDocument();
     expect(screen.getByText("No ranked resumes yet")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Resumes to rank")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Resumes not ranked yet" })).not.toBeInTheDocument();
   });
 
   it("says when every read resume is ranked", async () => {
@@ -325,6 +372,55 @@ describe("RankingTab", () => {
     expect(
       await screen.findByRole("dialog", { name: "Schedule an interview" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows a quote once when it backs several skills", async () => {
+    const user = userEvent.setup();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const line = "Languages: Python, TypeScript, JavaScript, SQL, Java";
+    vi.mocked(api.getApplicationScreening).mockResolvedValue({
+      application_id: "a-1",
+      job_id: "j-1",
+      stage: "ranked",
+      rank: 1,
+      candidate: ranked({}).candidate,
+      result: {
+        id: "r-1",
+        score: 63,
+        factors: {
+          required_skills: {
+            score: 50,
+            evidence: [line, line, "Built REST APIs with Django"],
+            supported: true,
+          },
+        },
+        skill_match: {},
+        experience: {},
+        strengths: ["Strong Python", "Strong Python"],
+        concerns: [],
+        missing: [],
+        knockouts: [],
+        semantic_similarity: 0.7,
+        blind: true,
+        job_version: 1,
+        config_version: 1,
+        prompt_version: "screening-assess-v1",
+        model: "mock-llm",
+        created_at: "2026-12-10T00:00:00Z",
+      },
+      history: [],
+    });
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await user.click(await screen.findByRole("button", { name: /Asha Rao.*Explain the ranking/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Why Asha Rao ranks #1" });
+    expect(within(sheet).getAllByText(`From the resume: “${line}”`)).toHaveLength(1);
+    expect(within(sheet).getAllByText("Strong Python")).toHaveLength(1);
+    expect(errors).not.toHaveBeenCalledWith(
+      expect.stringContaining("Encountered two children with the same key"),
+      expect.anything(),
+      expect.anything(),
+    );
+    errors.mockRestore();
   });
 
   it("says when a candidate's screening could not be loaded, not that there is none", async () => {

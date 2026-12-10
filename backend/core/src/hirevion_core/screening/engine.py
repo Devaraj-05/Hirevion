@@ -131,12 +131,13 @@ def cosine(a: Sequence[float] | None, b: Sequence[float] | None) -> float | None
 
 def _skill_quotes(profile: dict[str, Any], names: Sequence[str]) -> list[str]:
     """The resume's own words for the skills matched. A job's "JavaScript" is matched by a resume's
-    "JS", so a candidate's skill counts when it is one of the same skill's spellings."""
+    "JS", so a candidate's skill counts when it is one of the same skill's spellings. A line that
+    backs several skills ("Languages: Python, SQL") is quoted once."""
     wanted: set[str] = set()
     for name in names:
         wanted.add(name.lower())
         wanted |= {spelling.lower() for spelling in related_terms(name)}
-    return [
+    quotes = (
         str(skill["quote"])
         for skill in profile.get("skills") or []
         if skill.get("quote")
@@ -144,7 +145,8 @@ def _skill_quotes(profile: dict[str, Any], names: Sequence[str]) -> list[str]:
             str(skill.get("name", "")).lower() in wanted
             or related_terms(str(skill.get("name", ""))) & wanted
         )
-    ][:5]
+    )
+    return list(dict.fromkeys(quotes))[:5]
 
 
 def _factors(

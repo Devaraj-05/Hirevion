@@ -8,6 +8,8 @@ export type ScreeningSummary = Schemas["ScreeningSummary"];
 export type RankedApplication = Schemas["RankedApplication"];
 export type ApplicationScreening = Schemas["ApplicationScreening"];
 export type ScreeningResult = Schemas["ScreeningResultResponse"];
+/** A read resume of the job that isn't ranked yet: its application, to choose for ranking. */
+export type UnrankedApplication = Schemas["ApplicationResponse"];
 
 export interface Page<T> {
   items: T[];
@@ -21,14 +23,35 @@ function required<T>(data: T | undefined): T {
 
 const job = (id: string) => ({ path: { job_id: id } });
 
-/** Ranks `count` of the job's read resumes not ranked yet, oldest first; answers how many it
- * queued (C8-25: "Rank N of M"). */
-export async function rankResumes(jobId: string, count: number): Promise<number> {
+/** Ranks the resumes chosen (C8-33: nothing is ranked until someone chooses it); answers how
+ * many it queued. */
+export async function rankResumes(jobId: string, applicationIds: string[]): Promise<number> {
   const { data } = await apiClient().POST("/api/v1/jobs/{job_id}/screen", {
     params: job(jobId),
-    body: { count },
+    body: { application_ids: applicationIds },
   });
   return required(data).queued;
+}
+
+/** The job's read resumes that aren't ranked yet, newest first, a page at a time. */
+export async function listUnranked(
+  jobId: string,
+  query: { cursor?: string | null | undefined; limit?: number } = {},
+): Promise<Page<UnrankedApplication>> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/jobs/{job_id}/applications", {
+        params: {
+          path: { job_id: jobId },
+          query: {
+            stage: "parsed",
+            ...(query.limit ? { limit: query.limit } : {}),
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+          },
+        },
+      })
+    ).data,
+  );
 }
 
 export async function getScreeningSummary(jobId: string): Promise<ScreeningSummary> {

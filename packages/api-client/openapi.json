@@ -30749,6 +30749,36 @@
             }
           },
           {
+            "description": "Only applications at this stage: `parsed` is read but not ranked.",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "uploaded",
+                    "parsed",
+                    "screened",
+                    "ranked",
+                    "review",
+                    "shortlisted",
+                    "rejected",
+                    "on_hold",
+                    "interview",
+                    "interviewed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only applications at this stage: `parsed` is read but not ranked.",
+              "title": "Stage"
+            }
+          },
+          {
             "description": "How many items to return.",
             "in": "query",
             "name": "limit",

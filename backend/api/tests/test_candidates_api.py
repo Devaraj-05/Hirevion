@@ -153,6 +153,13 @@ async def test_uploaded_resumes_become_candidates_of_the_job(
     assert asha["candidate"]["headline"] == "Senior Engineer at Acme Software"
     assert asha["candidate"]["skills"] == ["Python"]
 
+    # The ones not ranked yet, to choose from on the Ranking tab (C8-33).
+    url = f"/api/v1/jobs/{job_id}/applications"
+    unranked = (await recruiter.get(url, params={"stage": "parsed"})).json()["items"]
+    assert len(unranked) == 2
+    assert (await recruiter.get(url, params={"stage": "ranked"})).json()["items"] == []
+    assert (await recruiter.get(url, params={"stage": "lost"})).status_code == 422
+
 
 async def test_a_candidate_reads_with_evidence_applications_and_resumes(
     recruiter: AsyncClient, services: DocumentServices, acme: UUID

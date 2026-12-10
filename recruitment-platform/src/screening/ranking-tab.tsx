@@ -1,19 +1,10 @@
 "use client";
 
-import {
-  Badge,
-  Button,
-  Checkbox,
-  EmptyState,
-  Input,
-  Sheet,
-  SheetContent,
-  Skeleton,
-} from "@hirevion/ui";
+import { Badge, Button, Checkbox, EmptyState, Sheet, SheetContent, Skeleton } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, CircleCheck, ListOrdered } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FlagBadges } from "@/candidates/flags";
 import { QueryFailed } from "@/data/query-failed";
@@ -29,9 +20,11 @@ import {
   getApplicationScreening,
   getScreeningSummary,
   listScreeningResults,
+  listUnranked,
   type RankedApplication,
   rankResumes,
   type ScreeningSummary,
+  type UnrankedApplication,
 } from "./api";
 
 const POLL_MS = 2_000;
@@ -66,9 +59,12 @@ export const keys = {
   summary: (jobId: string) => ["jobs", "detail", jobId, "screening-summary"] as const,
   results: (jobId: string) => ["jobs", "detail", jobId, "screening-results"] as const,
   application: (id: string) => ["applications", id, "screening"] as const,
+  unranked: (jobId: string) => ["jobs", "detail", jobId, "unranked"] as const,
 };
+/** The most resumes one Rank takes: what the API accepts at once. */
+const RANK_MAX = 500;
 
-/** A run of "rank N": how many were queued, and where the counts stood when it began. */
+/** A run of Rank: how many were queued, and where the counts stood when it began. */
 interface Run {
   queued: number;
   unranked: number;
@@ -81,6 +77,11 @@ interface Run {
 function progress(run: Run, now: ScreeningSummary): number {
   const done = Math.max(run.unranked - now.unranked, now.screened - run.screened, 0);
   return Math.min(done, run.queued);
+}
+
+/** Each line once: one resume line can back several skills, and the AI can repeat itself. */
+function unique(items: readonly string[]): string[] {
+  return [...new Set(items)];
 }
 
 const required = (row: RankedApplication) => {
@@ -145,6 +146,7 @@ export function RankingTab({
     if (!run || !current) return;
     void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
     if (done >= run.queued) {
+      void queryClient.invalidateQueries({ queryKey: keys.unranked(jobId) });
       setRun(null);
       setFinished(run.queued);
       void queryClient.invalidateQueries({ queryKey: ["jobs", "detail", jobId], exact: true });
@@ -292,7 +294,7 @@ export function RankingTab({
       )}
 
       {current ? (
-        <RankControl
+        <RankChooser
           summary={current}
           run={run}
           done={done}
@@ -326,6 +328,10 @@ export function RankingTab({
         </section>
       ) : null}
 
+      <div className="grid gap-0.5">
+        <h2 className="font-semibold text-[0.9375rem]">{t("rankedTitle")}</h2>
+        <p className="text-muted-foreground text-xs">{t("rankedLead")}</p>
+      </div>
       {page.error && rows.length === 0 ? (
         <QueryFailed onRetry={page.refetch} />
       ) : (
@@ -392,10 +398,10 @@ function hasFlags(row: RankedApplication): boolean {
 }
 
 /**
- * "Rank [N] of {unranked} resumes": N is a whole number from 1 to the unranked count, all of
- * them unless the reader chooses fewer. While a run goes it shows how far it has got.
+ * The resumes not ranked yet (C8-33): nothing is ranked until someone chooses resumes here and
+ * presses Rank. While a run goes it shows how far it has got.
  */
-function RankControl({
+function RankChooser({
   summary,
   run,
   done,
@@ -413,43 +419,14 @@ function RankControl({
   onStarted: (run: Run) => void;
 }) {
   const t = useTranslations("screening.ranking");
-  const problems = useAdminProblem();
-  const id = useId();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
   const [nothing, setNothing] = useState(false);
   const unranked = summary.unranked;
   const reading = summary.stages.uploaded ?? 0;
-  const value = chosen ?? String(unranked);
-  const count = Number(value);
-  const invalid = !(Number.isInteger(count) && count >= 1 && count <= unranked);
 
-  const rank = useMutation({
-    mutationFn: (input: { count: number; base: ScreeningSummary }) =>
-      rankResumes(jobId, input.count),
-    onSuccess: (queued, { base }) => {
-      setChosen(null);
-      setChecked(false);
-      if (queued === 0) setNothing(true);
-      else onStarted({ queued, unranked: base.unranked, screened: base.screened });
-    },
-    onError: problems.show,
-  });
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    setChecked(true);
-    setNothing(false);
-    if (!invalid) rank.mutate({ count, base: summary });
-  }
-
-  const notes = (
-    <>
-      {reading > 0 ? (
-        <p className="text-muted-foreground text-xs">{t("reading", { count: reading })}</p>
-      ) : null}
-    </>
-  );
+  const notes =
+    reading > 0 ? (
+      <p className="text-muted-foreground text-xs">{t("reading", { count: reading })}</p>
+    ) : null;
 
   if (run) {
     const share = run.queued > 0 ? (done / run.queued) * 100 : 0;
@@ -507,49 +484,185 @@ function RankControl({
     );
   }
 
-  const showError = checked && invalid;
   return (
-    <form
-      noValidate
-      onSubmit={submit}
-      className="surface-card grid gap-2 px-5 py-4"
-      aria-live="polite"
-    >
-      {outcome}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm">
-        <span aria-hidden className="font-medium">
-          {t("rankLead")}
-        </span>
-        <Input
-          id={`${id}-count`}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={unranked}
-          step={1}
-          aria-label={t("count")}
-          aria-invalid={showError ? true : undefined}
-          aria-describedby={showError ? `${id}-error` : `${id}-hint`}
-          value={value}
-          onChange={(event) => setChosen(event.target.value)}
-          className="h-9 w-24 tabular-nums"
+    <UnrankedList
+      jobId={jobId}
+      summary={summary}
+      outcome={outcome}
+      notes={notes}
+      onQueued={(queued, base) => {
+        setNothing(queued === 0);
+        if (queued > 0) {
+          onStarted({ queued, unranked: base.unranked, screened: base.screened });
+        }
+      }}
+    />
+  );
+}
+
+/** The read resumes not ranked yet, a page at a time, with a box to choose each, and Rank. */
+function UnrankedList({
+  jobId,
+  summary,
+  outcome,
+  notes,
+  onQueued,
+}: {
+  jobId: string;
+  summary: ScreeningSummary;
+  outcome: React.ReactNode;
+  notes: React.ReactNode;
+  onQueued: (queued: number, base: ScreeningSummary) => void;
+}) {
+  const t = useTranslations("screening.ranking.choose");
+  const format = useFormatter();
+  const problems = useAdminProblem();
+  const headingId = useId();
+  const [chosen, setChosen] = useState<ReadonlyMap<string, string>>(new Map());
+  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const page = useCursorPage([...keys.unranked(jobId), pageSize], (cursor) =>
+    listUnranked(jobId, { cursor, limit: pageSize }),
+  );
+  const rank = useMutation({
+    mutationFn: (input: { ids: string[]; base: ScreeningSummary }) => rankResumes(jobId, input.ids),
+    onSuccess: (queued, { base }) => {
+      setChosen(new Map());
+      onQueued(queued, base);
+    },
+    onError: problems.show,
+  });
+
+  const rows = page.rows;
+  const pageChosen = rows.length > 0 && rows.every((row) => chosen.has(row.id));
+  const tooMany = chosen.size > RANK_MAX;
+  function choose(row: UnrankedApplication, on: boolean) {
+    setChosen((previous) => {
+      const next = new Map(previous);
+      if (on) next.set(row.id, row.candidate.name);
+      else next.delete(row.id);
+      return next;
+    });
+  }
+  function choosePage(on: boolean) {
+    setChosen((previous) => {
+      const next = new Map(previous);
+      for (const row of rows) {
+        if (on) next.set(row.id, row.candidate.name);
+        else next.delete(row.id);
+      }
+      return next;
+    });
+  }
+
+  const columns: GroupedColumn<UnrankedApplication>[] = [
+    {
+      id: "choose",
+      header: (
+        <Checkbox
+          aria-label={t("all")}
+          checked={pageChosen}
+          onCheckedChange={(checked) => choosePage(checked === true)}
         />
-        <span className="font-medium">{t("rankOf", { count: unranked })}</span>
-        <Button type="submit" size="sm" className="ml-1" disabled={rank.isPending}>
-          {t("rank")}
+      ),
+      className: "w-10 pr-0",
+      cell: (row) => (
+        <Checkbox
+          aria-label={t("one", { name: row.candidate.name })}
+          checked={chosen.has(row.id)}
+          onCheckedChange={(checked) => choose(row, checked === true)}
+        />
+      ),
+    },
+    {
+      id: "candidate",
+      header: t("candidate"),
+      cell: (row) => (
+        <div className="grid min-w-0">
+          <span className="truncate font-medium">{row.candidate.name}</span>
+          {row.candidate.headline ? (
+            <span className="truncate text-muted-foreground text-xs">{row.candidate.headline}</span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "skills",
+      header: t("skills"),
+      className: "w-56",
+      cell: (row) =>
+        row.candidate.skills.length > 0 ? (
+          <span className="block truncate text-xs">
+            {row.candidate.skills.slice(0, 4).join(", ")}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{DASH}</span>
+        ),
+    },
+    {
+      id: "uploaded",
+      header: t("uploaded"),
+      className: "w-32 text-muted-foreground tabular-nums",
+      cell: (row) => format.dateTime(new Date(row.created_at), { dateStyle: "medium" }),
+    },
+  ];
+
+  return (
+    <section aria-labelledby={headingId} className="grid gap-3" aria-live="polite">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-0.5">
+          <h2 id={headingId} className="font-semibold text-[0.9375rem]">
+            {t("title", { count: summary.unranked })}
+          </h2>
+          <p className="text-muted-foreground text-xs">{t("lead")}</p>
+        </div>
+        <Button
+          onClick={() => rank.mutate({ ids: [...chosen.keys()], base: summary })}
+          disabled={chosen.size === 0 || tooMany || rank.isPending}
+        >
+          <ListOrdered className="size-4" aria-hidden />
+          {t("rank", { count: chosen.size })}
         </Button>
       </div>
-      {showError ? (
-        <p id={`${id}-error`} className="text-danger text-xs">
-          {t("countInvalid", { max: unranked })}
+      {outcome}
+      {tooMany ? (
+        <p role="alert" className="text-danger text-xs">
+          {t("tooMany", { max: RANK_MAX })}
         </p>
+      ) : null}
+      {page.error && rows.length === 0 ? (
+        <QueryFailed onRetry={page.refetch} />
       ) : (
-        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-          {t("hint")}
-        </p>
+        <GroupedTable
+          caption={t("caption")}
+          columns={columns}
+          rows={rows}
+          getRowId={(row) => row.id}
+          loading={page.isLoading}
+          empty={
+            <EmptyState
+              className="border-0 py-6"
+              icon={<ListOrdered />}
+              title={t("emptyTitle")}
+              description={t("empty")}
+            />
+          }
+          footer={
+            <PageControls
+              pageIndex={page.pageIndex}
+              pageSize={pageSize}
+              rowsOnPage={rows.length}
+              total={summary.unranked}
+              hasPrevious={page.hasPrevious}
+              hasNext={page.hasNext}
+              onPrevious={page.previousPage}
+              onNext={page.nextPage}
+              onPageSize={setPageSize}
+            />
+          }
+        />
       )}
       {notes}
-    </form>
+    </section>
   );
 }
 
@@ -673,7 +786,7 @@ function EvidenceSheet({
                         {t("evidence.missing", { skills: item.missing.join(", ") })}
                       </span>
                     ) : null}
-                    {(item.evidence ?? []).map((quote) => (
+                    {unique(item.evidence ?? []).map((quote) => (
                       <span key={quote} className="text-muted-foreground text-xs">
                         {t("evidence.quote", { quote })}
                       </span>
@@ -694,7 +807,7 @@ function EvidenceSheet({
                 <section key={title} className="grid gap-1">
                   <h3 className="font-medium">{t(`evidence.${title}`)}</h3>
                   <ul className="list-disc pl-5">
-                    {items.map((item) => (
+                    {unique(items).map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>

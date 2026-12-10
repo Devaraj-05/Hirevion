@@ -18281,6 +18281,8 @@ export interface operations {
     list_applications: {
         parameters: {
             query?: {
+                /** @description Only applications at this stage: `parsed` is read but not ranked. */
+                stage?: ("uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed") | null;
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */
