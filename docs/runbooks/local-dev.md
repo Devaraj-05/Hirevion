@@ -406,6 +406,11 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - A result's knock-outs are its failed gates. The configuration's knock-out switches no longer add any.
   - A recruiter verifies an item with `POST /api/v1/applications/{id}/screening/requirements/{key}` (`{"status": "pass" | "fail", "reason": "..."}`) and clears it with `DELETE` on the same path. Verifications sit in `requirement_verifications`, apart from the result, and hold when the candidate is screened again.
   - A result made before C8-37 has no eligibility until the job is ranked again. A reused result gains it with no AI call.
+- **Matching (C8-38, [ADR-0096](../architecture/adr/0096-hybrid-matching.md)):**
+  - Each parsed resume's summary, jobs and projects are embedded once, after the parse, into `document_passages` (purpose `resume.passages`). A failed embedding leaves the parse as it is.
+  - A job version's title, responsibilities, skills and domain are embedded (`job.passages`) when it is first matched.
+  - `screening.matching.match_application` matches skills by rules, retrieves passages with pgvector, makes one checked evidence call (`screening.evidence`) and works out relevant months. Screening calls it from C8-39; until then it is tested on its own.
+  - To see what was embedded: `SELECT kind, ordinal, model, left(text, 60) FROM document_passages WHERE document_id = '<id>' ORDER BY kind, ordinal;` (as the admin role).
 - **The synthetic set and the F1 evaluation:**
   - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`. Since C8-36, jobs show months on most resumes and the technologies they used; some are contracts, and some people have an internship.
   - `uv run hv eval-resumes` runs them through the pipeline in an organisation of its own, scores 14 fields, checks the exit criteria and writes `docs/evals/2026-10-resume-parse.md`. It uses the AI profile in `.env`; with `HV_AI_PROFILE=mock`, only the exit criteria mean anything.
