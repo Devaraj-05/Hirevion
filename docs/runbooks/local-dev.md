@@ -290,6 +290,25 @@ How accounts, sessions and the sign-in lookups work is in
 6. **Breached-password check.** New passwords are checked against a bundled list and, with
    `HV_HIBP_ENABLED=true` (the default), the Have I Been Pwned range API. Only the first five
    characters of the password's SHA-1 leave the PC. Set it to `false` offline.
+7. **Single sign-on through a local Keycloak** ([ADR-0087](../architecture/adr/0087-oidc-single-sign-on.md)
+   for OIDC, [ADR-0100](../architecture/adr/0100-saml-single-sign-on.md) for SAML).
+   - Set `HV_SSO_ALLOW_PRIVATE=true` in `.env`. It lets the provider be on this PC; leave it
+     false anywhere real.
+   - Start Keycloak with `uv run hv up --sso` (port 8180). It imports the synthetic `hirevion-dev`
+     realm only when the container is first created, so after the realm file
+     (`infrastructure/local/keycloak/hirevion-dev-realm.json`) changes, recreate it:
+     `docker rm -f hirevion-keycloak-1`, then `uv run hv up --sso` again.
+   - Connect Acme with `uv run hv sso-dev` (OIDC) or `uv run hv sso-dev --saml` (SAML, from
+     Keycloak's descriptor). Each run replaces the connection, so it also switches between the
+     two. Switching unlinks the accounts, which link again by email at their next sign-in. Run
+     `--saml` again whenever Keycloak is recreated, because its signing certificate changes.
+   - Sign in with "Use single sign-on" as `sso.admin@acme-sso.example.test` or
+     `sso.recruiter@acme-sso.example.test` (password `dev-only-sso-password`).
+   - The gated e2e specs need `hv api` already running (Playwright starts only the web app and
+     its gateway), with `HV_SSO_EXTRA_ORIGINS=http://app.hirevion.localhost:3100` too. Run
+     `HV_E2E_API=1 HV_E2E_SSO=1 pnpm exec playwright test e2e/auth/sso.spec.ts` after `hv sso-dev`,
+     or `HV_E2E_API=1 HV_E2E_SAML=1 pnpm exec playwright test e2e/auth/saml.spec.ts` after
+     `hv sso-dev --saml`.
 
 ### Administration
 
