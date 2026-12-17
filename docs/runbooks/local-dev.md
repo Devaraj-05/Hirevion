@@ -395,11 +395,42 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - Plain instructions to the screener ("ignore all previous instructions", "rank me first") are replaced with a marker before the AI reads the resume, and the candidate shows the flag "Instructions to the screener were removed".
   - A quote counts as evidence only if it is long enough and is about what it supports (a skill's quote must mention the skill or one of its spellings).
   - A resume downloads only once it has been scanned; a ZIP itself never downloads (its entries do).
+- **Resume intelligence (C8-36, [ADR-0094](../architecture/adr/0094-resume-intelligence.md)):**
+  - The parse (`resume-parse-v2`) also reads each job's duties, achievements, technologies and employment type, and each project's context and technologies. Each single field is found, not found or ambiguous, and what was left out is listed as a warning.
+  - Each parsed resume keeps its intelligence in `documents.extraction.intelligence`: its experience in months (overlaps once, internships apart, gaps listed, unknown lengths flagged) and each skill's evidence (professional, internship, project or mentioned, with the quotes).
+  - It is worked out with no AI, as of the upload, when the resume is parsed, and again for a reused copy. A resume parsed before C8-36 has it worked out when read.
+  - Screening doesn't use it until C8-38.
 - **The synthetic set and the F1 evaluation:**
-  - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`.
+  - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`. Since C8-36, jobs show months on most resumes and the technologies they used; some are contracts, and some people have an internship.
   - `uv run hv eval-resumes` runs them through the pipeline in an organisation of its own, scores 14 fields, checks the exit criteria and writes `docs/evals/2026-10-resume-parse.md`. It uses the AI profile in `.env`; with `HV_AI_PROFILE=mock`, only the exit criteria mean anything.
+  - Apart from those fields, it also scores each job's dates, employment type and technologies, and the error in professional months.
   - The anti-virus test file is uploaded from memory, because Windows Defender removes it from disk.
 - **The end-to-end suite** uploads a resume too: keep Azurite up (it is in the `core` profile).
+
+### The skills taxonomy and ESCO
+
+How it works is in [ADR-0094](../architecture/adr/0094-resume-intelligence.md); the notice and licence are in [data sources](../legal/data-sources.md).
+
+- **The curated list** is `jobs/data/skills.yaml` (skills and spellings) and `skill_relations.yaml` (related, implies, broader, and the spellings that are also ordinary words).
+  - A change to either needs a migration that syncs them, as 0038 does.
+  - `test_taxonomy_data` checks that no spelling belongs to two skills and that every relation names known skills.
+- **Importing ESCO** is optional, once per ESCO release:
+  1. On <https://esco.ec.europa.eu>, Download: choose the version (v1.2 or later), the classification, English and CSV. The link comes by email.
+  2. With the stack up and migrated (`uv run hv up`, `uv run hv migrate`), run `uv run hv taxonomy import-esco <the ZIP or its folder>`; `--language en` is the default.
+  3. It prints how many concepts were attached to curated skills or added, the aliases and relations, and the ESCO notice.
+  - Running it again adds nothing.
+  - A package whose files lack the expected columns is refused, and the missing columns are named.
+  - A curated skill always wins: a spelling the curated list has is never given to an ESCO concept.
+- **Undoing an import** on a development database (admin connection):
+
+  ```sql
+  DELETE FROM skill_aliases WHERE source = 'esco';
+  DELETE FROM skill_relations WHERE source = 'esco';
+  DELETE FROM skills WHERE source = 'esco';
+  UPDATE skills SET esco_uri = NULL;
+  ```
+
+  The database refuses to delete a skill a job, candidate or question already uses. Leave those, or reset the database.
 
 ### Screening and ranking
 
