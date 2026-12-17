@@ -411,6 +411,12 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - A job version's title, responsibilities, skills and domain are embedded (`job.passages`) when it is first matched.
   - `screening.matching.match_application` matches skills by rules, retrieves passages with pgvector, makes one checked evidence call (`screening.evidence`) and works out relevant months. Screening calls it from C8-39; until then it is tested on its own.
   - To see what was embedded: `SELECT kind, ordinal, model, left(text, 60) FROM document_passages WHERE document_id = '<id>' ORDER BY kind, ordinal;` (as the admin role).
+- **Scoring and ranking (C8-39, [ADR-0097](../architecture/adr/0097-scoring-ranking-shortlist.md)):**
+  - Screening is eligibility, then `match_application` (the one AI call: `screening.evidence`), then a deterministic score (`screening/scoring.py`) kept with each category's score, weight and contribution.
+  - The ranking puts eligible candidates first, then review, then not eligible (`applications.bucket`), each by score. Verifying a requirement re-ranks the job without AI.
+  - `GET /api/v1/jobs/{id}/screening-results?bucket=eligible&sort=must_have&suggested=true` filters and sorts; the summary counts buckets and categories.
+  - The configuration (`PUT /api/v1/jobs/{id}/screening-config`) takes `weights` (must_have, experience, responsibilities, projects, education, preferred; adding up to 100), `credits`, `thresholds` and `policies.gate_skills`.
+  - Results made before C8-39 read as `scoring_version` 1 until the job is ranked again.
 - **The synthetic set and the F1 evaluation:**
   - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`. Since C8-36, jobs show months on most resumes and the technologies they used; some are contracts, and some people have an internship.
   - `uv run hv eval-resumes` runs them through the pipeline in an organisation of its own, scores 14 fields, checks the exit criteria and writes `docs/evals/2026-10-resume-parse.md`. It uses the AI profile in `.env`; with `HV_AI_PROFILE=mock`, only the exit criteria mean anything.
