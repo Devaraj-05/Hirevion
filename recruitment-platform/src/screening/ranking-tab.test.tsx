@@ -4,7 +4,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as defaultsApi from "@/interviews/api";
 import * as assignApi from "@/interviews/assigned-api";
-import { resetNavigation } from "@/test/navigation";
+import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
 import { RankingTab } from "./ranking-tab";
@@ -135,8 +135,146 @@ describe("RankingTab", () => {
   it("shows where the ranking stands", async () => {
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
     const glance = await screen.findByLabelText("Ranking at a glance");
-    expect(glance).toHaveTextContent("Resumes30Ranked2Unranked26");
+    expect(glance).toHaveTextContent(
+      "Resumes30Ranked2Eligible0Needs review0Not eligible0Shortlisted0",
+    );
     expect(screen.getByText("2 resumes are still being read.")).toBeInTheDocument();
+  });
+
+  it("shows the buckets and match categories at a glance", async () => {
+    vi.mocked(api.getScreeningSummary).mockResolvedValue(
+      summary({
+        screened: 20,
+        buckets: { eligible: 12, review: 5, not_eligible: 3 },
+        categories: { strong: 3, good: 6, partial: 8, limited: 2, review: 1 },
+        stages: { ranked: 18, shortlisted: 2, parsed: 6 },
+        suggested: 9,
+      }),
+    );
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    const glance = await screen.findByLabelText("Ranking at a glance");
+    expect(glance).toHaveTextContent(
+      "Resumes30Ranked20Eligible12Needs review5Not eligible3Shortlisted2",
+    );
+    const categories = screen.getByRole("list", { name: "Match categories" });
+    expect(categories).toHaveTextContent("Strong3Good6Partial8Limited2Review1");
+    const buckets = screen.getByRole("group", { name: "Show candidates" });
+    expect(within(buckets).getByRole("button", { name: "All 20" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(buckets).getByRole("button", { name: "Not eligible 3" })).toBeInTheDocument();
+  });
+
+  it("shows one bucket at a time, keeping it in the URL", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getScreeningSummary).mockResolvedValue(
+      summary({ screened: 20, buckets: { eligible: 12, review: 5, not_eligible: 3 } }),
+    );
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await user.click(await screen.findByRole("button", { name: "Eligible 12" }));
+    await waitFor(() =>
+      expect(api.listScreeningResults).toHaveBeenLastCalledWith(
+        "j-1",
+        expect.objectContaining({ bucket: "eligible" }),
+      ),
+    );
+    expect(router.replace).toHaveBeenLastCalledWith("/jobs/j-1?tab=ranking&bucket=eligible", {
+      scroll: false,
+    });
+  });
+
+  it("sorts by the menu and shows the suggested shortlist alone", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await user.selectOptions(await screen.findByLabelText("Sort by"), "relevant_experience");
+    await waitFor(() =>
+      expect(api.listScreeningResults).toHaveBeenLastCalledWith(
+        "j-1",
+        expect.objectContaining({ sort: "relevant_experience" }),
+      ),
+    );
+    await user.click(screen.getByRole("switch", { name: "Suggested shortlist only" }));
+    await waitFor(() =>
+      expect(api.listScreeningResults).toHaveBeenLastCalledWith(
+        "j-1",
+        expect.objectContaining({ sort: "relevant_experience", suggested: true }),
+      ),
+    );
+    expect(router.replace).toHaveBeenLastCalledWith(
+      "/jobs/j-1?tab=ranking&order=relevant_experience&suggested=1",
+      { scroll: false },
+    );
+  });
+
+  it("reads the bucket, the order and the shortlist filter from the URL", async () => {
+    resetNavigation("/jobs/j-1", "tab=ranking&bucket=review&order=must_have&suggested=1");
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await waitFor(() =>
+      expect(api.listScreeningResults).toHaveBeenCalledWith(
+        "j-1",
+        expect.objectContaining({ bucket: "review", sort: "must_have", suggested: true }),
+      ),
+    );
+    expect(await screen.findByLabelText("Sort by")).toHaveValue("must_have");
+    expect(screen.getByRole("switch", { name: "Suggested shortlist only" })).toBeChecked();
+  });
+
+  it("lists each candidate's category, eligibility, experience, skills and gaps", async () => {
+    vi.mocked(api.listScreeningResults).mockResolvedValue({
+      items: [
+        ranked({
+          scoring_version: 2,
+          match_category: "good",
+          bucket: "eligible",
+          eligibility: "pass",
+          relevant_months: 50,
+          total_months: 72,
+          top_skills: ["Python", "SQL"],
+          gaps: ["Kafka"],
+          suggested: true,
+        }),
+      ],
+      next_cursor: null,
+    });
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    const table = await screen.findByRole("table", { name: "Ranked candidates for this job" });
+    const [asha] = within(table).getAllByRole("row").slice(1);
+    for (const words of [
+      "Good",
+      "Eligible",
+      "4.2 yrs relevant",
+      "of 6 yrs",
+      "Shows Python, SQL",
+      "Missing Kafka",
+      "Suggested",
+    ]) {
+      expect(asha).toHaveTextContent(words);
+    }
+  });
+
+  it("says when nobody falls in the bucket shown", async () => {
+    resetNavigation("/jobs/j-1", "tab=ranking&bucket=not_eligible");
+    vi.mocked(api.listScreeningResults).mockResolvedValue({ items: [], next_cursor: null });
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    expect(await screen.findByText("No candidates here")).toBeInTheDocument();
+  });
+
+  it("opens the candidate the URL names", async () => {
+    resetNavigation("/jobs/j-1", "tab=ranking&candidate=a-1");
+    vi.mocked(api.getApplicationScreening).mockResolvedValue({
+      application_id: "a-1",
+      job_id: "j-1",
+      stage: "ranked",
+      rank: 1,
+      candidate: ranked({}).candidate,
+      result: null,
+      history: [],
+    });
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    expect(
+      await screen.findByRole("dialog", { name: "Why Asha Rao ranks #1" }),
+    ).toBeInTheDocument();
   });
 
   it("ranks only the resumes chosen, and nothing by itself", async () => {

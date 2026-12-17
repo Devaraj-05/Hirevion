@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as screeningApi from "@/screening/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -15,7 +16,40 @@ vi.mock("./api", async (importOriginal) => ({
   submitDescription: vi.fn(),
   applyDescription: vi.fn(),
   retryDocument: vi.fn(),
+  getCriteria: vi.fn(),
 }));
+vi.mock("@/screening/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/screening/api")>()),
+  getScreeningConfig: vi.fn(),
+}));
+
+const CRITERIA: api.JobCriteria = {
+  version: 1,
+  skills: [],
+  requirements: [],
+  alternative_titles: [],
+  seniority: null,
+  industry: null,
+  experience_min: null,
+  experience_max: null,
+};
+const CONFIG: screeningApi.ScreeningConfig = {
+  weights: {
+    must_have: 35,
+    experience: 25,
+    responsibilities: 15,
+    projects: 10,
+    education: 10,
+    preferred: 5,
+  },
+  credits: {},
+  thresholds: { strong: 80, good: 65, partial: 45, coverage: 0.4 },
+  policies: { gate_skills: "not_eligible" },
+  blind: true,
+  version: 0,
+  inherited: true,
+  source: "default",
+};
 
 function description(overrides: Partial<api.JobDescription> = {}): api.JobDescription {
   return {
@@ -54,6 +88,8 @@ function description(overrides: Partial<api.JobDescription> = {}): api.JobDescri
 
 beforeEach(() => {
   resetNavigation("/jobs/j-1");
+  vi.mocked(api.getCriteria).mockResolvedValue(CRITERIA);
+  vi.mocked(screeningApi.getScreeningConfig).mockResolvedValue(CONFIG);
 });
 
 describe("DescriptionTab", () => {
@@ -262,6 +298,10 @@ describe("DescriptionTab", () => {
     expect(screen.getByText("Design APIs")).toBeInTheDocument();
     // Applied already: nothing waits for review.
     expect(screen.queryByText("Review what was found")).not.toBeInTheDocument();
+    // What candidates are matched on, and how they are scored, follow the job (C8-40).
+    expect(await screen.findByRole("region", { name: "Matching criteria" })).toBeInTheDocument();
+    expect(await screen.findByText("The built-in default")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit scoring" })).toBeInTheDocument();
     const file = screen.getByRole("region", { name: "Original file" });
     expect(file).toHaveTextContent("backend.pdf");
     expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(

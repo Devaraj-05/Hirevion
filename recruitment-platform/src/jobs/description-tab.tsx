@@ -30,7 +30,9 @@ import {
   retryDocument,
   submitDescription,
 } from "./api";
+import { CriteriaPanel } from "./criteria-panel";
 import { keys } from "./queries";
+import { ScoringPanel } from "./scoring-panel";
 import type { SkillValue } from "./skill-picker";
 import { DESCRIPTION_ACCEPT, DESCRIPTION_FINAL } from "./upload-jobs";
 
@@ -122,6 +124,8 @@ export function DescriptionTab({
       {current.status === "parsed" ? null : <Progress document={current} canEdit={canEdit} />}
       {waiting && canEdit ? <ReviewForm job={job} document={current} /> : null}
       {described ? <JobView job={job} /> : null}
+      {described ? <CriteriaPanel jobId={job.id} canEdit={canEdit} /> : null}
+      {described ? <ScoringPanel jobId={job.id} canEdit={canEdit} /> : null}
       <OriginalFile document={current} onReplace={canEdit ? () => setReplacing(true) : undefined} />
     </div>
   );

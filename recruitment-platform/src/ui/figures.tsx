@@ -6,6 +6,8 @@ const COLUMNS: Record<number, string> = {
   3: "grid-cols-3",
   4: "grid-cols-4",
   5: "grid-cols-5",
+  // Six are two rows of three until there is room for one row.
+  6: "grid-cols-3 lg:grid-cols-6 max-lg:[&>*:nth-child(3)]:border-e-0 max-lg:[&>*:nth-child(n+4)]:border-t max-lg:[&>*:nth-child(n+4)]:border-separator",
 };
 
 /**

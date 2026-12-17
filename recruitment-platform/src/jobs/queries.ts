@@ -9,6 +9,7 @@ export const keys = {
   list: ["jobs", "list"] as const,
   job: (id: string) => ["jobs", "detail", id] as const,
   description: (id: string) => ["jobs", "detail", id, "description"] as const,
+  criteria: (id: string) => ["jobs", "detail", id, "criteria"] as const,
   choices: ["jobs", "choices"] as const,
   skills: (q: string) => ["skills", q] as const,
 };

@@ -643,6 +643,147 @@
       "saved": "Changes saved.",
       "experience": "Experience (years)",
       "to": "to"
+    },
+    "criteria": {
+      "title": "Matching criteria",
+      "lead": "What candidates are matched on. A gate decides eligibility; the rest adds to the score.",
+      "edit": "Edit criteria",
+      "skills": "Skills",
+      "requirements": "Requirements",
+      "noRequirements": "No requirements beyond the skills.",
+      "noSkills": "No skills yet.",
+      "gate": "Gate",
+      "weight": "Weight {weight}",
+      "evidence": {
+        "any": "Any mention",
+        "project": "In a project or at work",
+        "professional": "At work"
+      },
+      "years": "{years}+ yrs",
+      "alternatives": "Or: {names}",
+      "kinds": {
+        "education": "Education",
+        "certification": "Certification",
+        "experience": "Experience",
+        "location": "Location",
+        "work_authorization": "Right to work",
+        "language": "Language",
+        "relocation": "Relocation",
+        "custom": "Other",
+        "skill": "Gate skill"
+      },
+      "onFail": {
+        "not_eligible": "Not eligible if not met",
+        "review": "Review if not met",
+        "flag": "Flag only"
+      },
+      "ifAbsent": {
+        "review": "Not stated: review",
+        "fail": "Not stated: not met"
+      },
+      "seniority": "Seniority",
+      "seniorityLevels": {
+        "intern": "Intern",
+        "junior": "Junior",
+        "mid": "Mid-level",
+        "senior": "Senior",
+        "lead": "Lead",
+        "principal": "Principal",
+        "manager": "Manager",
+        "executive": "Executive"
+      },
+      "industry": "Industry",
+      "titles": "Also called",
+      "notSet": "Not set",
+      "sheet": {
+        "title": "Edit matching criteria",
+        "close": "Close",
+        "save": "Save criteria",
+        "saved": "Criteria saved. Rank again to use them.",
+        "importance": "Importance of {name}",
+        "gate": "{name} is a gate",
+        "weight": "Weight of {name}",
+        "evidence": "Least evidence for {name}",
+        "statement": "Requirement",
+        "kind": "Kind of requirement",
+        "onFail": "If not met",
+        "ifAbsent": "If the resume doesn't say",
+        "mandatory": "A gate",
+        "add": "Add requirement",
+        "remove": "Remove {name}",
+        "newRequirement": "New requirement",
+        "statementRequired": "Say what the requirement is.",
+        "titlesHint": "Other titles the job goes by, separated by commas."
+      },
+      "policies": "{onFail} · {ifAbsent}"
+    },
+    "scoring": {
+      "title": "Scoring",
+      "lead": "How matches are weighed. Changes apply when resumes are ranked again.",
+      "edit": "Edit scoring",
+      "source": {
+        "job": "This job's own settings",
+        "organization": "The organisation's default",
+        "default": "The built-in default"
+      },
+      "weights": "Weights",
+      "weight": "{weight}%",
+      "categories": {
+        "must_have": "Must-have skills",
+        "experience": "Relevant experience",
+        "responsibilities": "Responsibilities",
+        "projects": "Projects",
+        "education": "Education",
+        "preferred": "Preferred skills"
+      },
+      "thresholds": "Match categories",
+      "threshold": "{category} from {score}",
+      "categoryNames": {
+        "strong": "Strong",
+        "good": "Good",
+        "partial": "Partial",
+        "limited": "Limited",
+        "review": "Review"
+      },
+      "gatePolicy": "A gate skill not shown",
+      "policy": {
+        "not_eligible": "Not eligible if not met",
+        "review": "Review if not met",
+        "flag": "Flag only"
+      },
+      "blind": {
+        "on": "Screened blind: the AI never sees names or personal details.",
+        "off": "Not blind: the AI sees names and personal details."
+      },
+      "sheet": {
+        "title": "Edit scoring",
+        "close": "Close",
+        "save": "Save scoring",
+        "saved": "Scoring saved. Rank again to use it.",
+        "weight": "Weight of {category}",
+        "total": "{total} of 100",
+        "totalWrong": "The weights must add up to 100.",
+        "threshold": "{category} from",
+        "credits": "Evidence credits",
+        "creditsLead": "What each kind of evidence is worth, from 0 to 1.",
+        "creditNames": {
+          "professional": "Used at work",
+          "internship": "Used in an internship",
+          "project": "Used in a project",
+          "mentioned": "Only listed",
+          "related": "A related skill, at most",
+          "implies": "An implied skill, at most",
+          "partial": "A partial match, at most",
+          "below_minimum": "Below its least evidence, at most",
+          "stale": "Last used over five years ago (x)"
+        },
+        "reset": "Use the organisation's default",
+        "resetDone": "Back to the organisation's default.",
+        "coverage": "Least share judged (%)",
+        "coverageHint": "Below it, the match category is Review.",
+        "invalidNumber": "Use numbers in range: weights and scores 0 to 100, credits 0 to 1."
+      },
+      "coverage": "Review when under {share}% of the job could be judged"
     }
   },
   "auth": {
@@ -1628,7 +1769,10 @@
         "label": "Ranking at a glance",
         "resumes": "Resumes",
         "ranked": "Ranked",
-        "unranked": "Unranked"
+        "eligible": "Eligible",
+        "review": "Needs review",
+        "notEligible": "Not eligible",
+        "shortlisted": "Shortlisted"
       },
       "rank": "Rank",
       "running": "Ranking {done} of {total}…",
@@ -1641,7 +1785,7 @@
       "reading": "{count, plural, one {# resume is} other {# resumes are}} still being read.",
       "caption": "Ranked candidates for this job",
       "rankedTitle": "Ranked candidates",
-      "rankedLead": "The best match first. Choose candidates to schedule their interviews.",
+      "rankedLead": "Eligible candidates first, then those to review, then those not eligible. Choose candidates to schedule their interviews.",
       "select": "Select {name}",
       "selectAll": "Select all on this page",
       "candidate": "Candidate",
@@ -1673,7 +1817,46 @@
         "tooMany": "Choose at most {max} resumes at a time.",
         "emptyTitle": "Nothing to rank on this page",
         "empty": "The resumes here were ranked or are still being read."
-      }
+      },
+      "categoriesLabel": "Match categories",
+      "categories": {
+        "strong": "Strong",
+        "good": "Good",
+        "partial": "Partial",
+        "limited": "Limited",
+        "review": "Review"
+      },
+      "buckets": {
+        "label": "Show candidates",
+        "all": "All",
+        "eligible": "Eligible",
+        "review": "Needs review",
+        "not_eligible": "Not eligible"
+      },
+      "sort": {
+        "label": "Sort by",
+        "rank": "Best match",
+        "score": "Score",
+        "must_have": "Must-have skills",
+        "relevant_experience": "Relevant experience",
+        "responsibilities": "Responsibilities",
+        "required_coverage": "Must-haves shown"
+      },
+      "suggestedOnly": "Suggested shortlist only",
+      "suggestedBadge": "Suggested",
+      "eligibility": "Eligibility",
+      "eligibilityStatus": {
+        "pass": "Eligible",
+        "needs_review": "Needs review",
+        "fail": "Not eligible"
+      },
+      "experience": "Experience",
+      "relevantYears": "{years, plural, one {# yr} other {# yrs}} relevant",
+      "totalYears": "of {years, plural, one {# yr} other {# yrs}}",
+      "topSkills": "Shows {skills}",
+      "gaps": "Missing {skills}",
+      "emptyFilteredTitle": "No candidates here",
+      "emptyFiltered": "Nobody ranked falls in this group."
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",
@@ -1711,6 +1894,153 @@
         "interview_completed": "Interview completed",
         "screening_failed": "Screening could not be completed"
       }
+    },
+    "sheet": {
+      "overall": "Overall",
+      "match": {
+        "direct": "On the resume",
+        "alternative": "Accepted instead: {via}",
+        "related": "Related skill: {via}",
+        "none": "Not on the resume"
+      },
+      "suggested": "On the suggested shortlist: eligible, and a strong or good match. A suggestion; the decision is yours.",
+      "unread": "The resume couldn't be read, so nothing here could be judged.",
+      "scoreTitle": "How the score is made",
+      "categories": {
+        "must_have": "Must-have skills",
+        "experience": "Relevant experience",
+        "responsibilities": "Responsibilities",
+        "projects": "Projects",
+        "education": "Education",
+        "preferred": "Preferred skills"
+      },
+      "points": "{points} of {weight} points",
+      "notJudged": "Nothing to judge for this job",
+      "coverage": "Judged {share}% of what the job asks",
+      "skills": "Skills",
+      "importance": {
+        "required": "Must-have",
+        "preferred": "Preferred",
+        "optional": "Optional"
+      },
+      "level": {
+        "professional": "Used at work",
+        "internship": "Used in an internship",
+        "project": "Used in a project",
+        "mentioned": "Only listed"
+      },
+      "status": {
+        "match": "Shown",
+        "partial": "Partly shown",
+        "no_match": "Not shown",
+        "unknown": "Can't tell"
+      },
+      "duration": "for {duration}",
+      "lastUsed": "last used {month}",
+      "byAi": "Judged from the resume's words",
+      "gate": "Gate",
+      "quote": "“{quote}”",
+      "experience": "Experience",
+      "relevant": "{relevant} relevant, of {total} in all",
+      "noWork": "No dated work on the resume.",
+      "lastRelevant": "Last relevant work {month}",
+      "stillRelevant": "Relevant work goes on to now",
+      "seniority": "Seniority {candidate}: {alignment}",
+      "seniorityFrom": {
+        "title": "Judged from the latest title",
+        "years": "Judged from the years of experience"
+      },
+      "alignment": {
+        "aligned": "as the job asks",
+        "below": "below what the job asks ({job})",
+        "above": "above what the job asks ({job})"
+      },
+      "seniorityLevels": {
+        "intern": "Intern",
+        "junior": "Junior",
+        "mid": "Mid-level",
+        "senior": "Senior",
+        "lead": "Lead",
+        "principal": "Principal",
+        "manager": "Manager",
+        "executive": "Executive"
+      },
+      "years": "{count, plural, one {# year} other {# years}}",
+      "months": "{count, plural, one {# month} other {# months}}",
+      "projects": "Projects",
+      "noProjects": "No projects on the resume: the jobs stand in for them.",
+      "requirements": "Education and requirements",
+      "noRequirements": "The job sets no requirements beyond its skills.",
+      "kinds": {
+        "education": "Education",
+        "certification": "Certification",
+        "experience": "Experience",
+        "location": "Location",
+        "work_authorization": "Right to work",
+        "language": "Language",
+        "relocation": "Relocation",
+        "custom": "Other",
+        "skill": "Gate skill"
+      },
+      "requirementStatus": {
+        "pass": "Met",
+        "fail": "Not met",
+        "needs_review": "Needs review",
+        "unknown": "Not stated"
+      },
+      "policy": {
+        "not_eligible": "Not eligible if not met",
+        "review": "Review if not met",
+        "flag": "Flag only"
+      },
+      "verifiedBy": "Verified: {reason}",
+      "markMet": "Mark met",
+      "markNotMet": "Mark not met",
+      "undo": "Undo",
+      "verifyReason": "Why",
+      "verifySave": "Save",
+      "verifyCancel": "Cancel",
+      "verified": "Saved. The ranking is updated.",
+      "cleared": "Verification removed. The ranking is updated.",
+      "evidence": "AI evidence",
+      "evidenceLead": "Each judgement quotes the resume; a quote the resume doesn't contain doesn't count.",
+      "criterionKinds": {
+        "responsibility": "Responsibility",
+        "domain": "Domain",
+        "seniority": "Seniority",
+        "projects": "Projects"
+      },
+      "flags": {
+        "contradiction": "Contradiction: check by hand",
+        "unsupported": "No checked evidence",
+        "inferred": "Inferred, not named",
+        "not-judged": "Not judged",
+        "no-passages": "Nothing to judge it from"
+      },
+      "reasoning": "Why: {text}",
+      "noEvidence": "Nothing needed the AI's judgement.",
+      "judgedBy": "Judged by {model} with {prompt}; scoring v{version}.",
+      "decide": "Decide",
+      "shortlist": "Shortlist",
+      "review": "Mark for review",
+      "reject": "Reject",
+      "rejectReason": "Why reject",
+      "rejectSave": "Reject {name}",
+      "acted": "Done: {name} is {stage}.",
+      "notes": "Notes",
+      "noteLabel": "Add a note",
+      "addNote": "Add note",
+      "noNotes": "No notes yet.",
+      "noteBy": "{name}, {when}",
+      "noteAdded": "Note added.",
+      "againstRanking": "This goes against the ranking, so it needs a reason.",
+      "decideReason": "Why, against the ranking",
+      "shortlistSave": "Shortlist {name}",
+      "reviewSave": "Mark {name} for review",
+      "matchScore": "Match {score}",
+      "reshared": "A category with nothing to judge gives its points to the others.",
+      "untitled": "Screening",
+      "gatePolicy": "Gate: {policy}"
     }
   },
   "questions": {

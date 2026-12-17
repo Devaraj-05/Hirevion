@@ -194,3 +194,29 @@ export async function suggestSkills(q: string): Promise<SkillSuggestion[]> {
   const { data } = await apiClient().GET("/api/v1/skills", { params: { query: { q } } });
   return data ?? [];
 }
+
+export type JobCriteria = Schemas["JobCriteria"];
+export type CriteriaBody = Schemas["CriteriaBody"];
+export type RequirementBody = Schemas["RequirementBody"];
+export type CriteriaSkill = JobCriteria["skills"][number];
+export type CriteriaRequirement = JobCriteria["requirements"][number];
+
+/** What the job's candidates are matched on (C8-35): skills with their settings, requirements. */
+export async function getCriteria(id: string): Promise<JobCriteria> {
+  return required(
+    (await apiClient().GET("/api/v1/jobs/{job_id}/criteria", { params: { path: { job_id: id } } }))
+      .data,
+  );
+}
+
+/** Replaces the job's skills and requirements as sent; a new version of the job. */
+export async function saveCriteria(id: string, body: CriteriaBody): Promise<JobCriteria> {
+  return required(
+    (
+      await apiClient().PUT("/api/v1/jobs/{job_id}/criteria", {
+        params: { path: { job_id: id } },
+        body,
+      })
+    ).data,
+  );
+}
