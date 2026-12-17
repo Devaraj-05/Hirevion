@@ -16101,6 +16101,22 @@
             ],
             "title": "Blind"
           },
+          "bucket": {
+            "anyOf": [
+              {
+                "enum": [
+                  "eligible",
+                  "review",
+                  "not_eligible"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bucket"
+          },
           "candidate": {
             "$ref": "#/components/schemas/CandidateBrief"
           },
@@ -16124,6 +16140,13 @@
             "additionalProperties": true,
             "title": "Experience",
             "type": "object"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
           },
           "hiring_manager_id": {
             "anyOf": [
@@ -16167,6 +16190,24 @@
             "title": "Knockouts",
             "type": "array"
           },
+          "match_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strong",
+                  "good",
+                  "partial",
+                  "limited",
+                  "review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Category"
+          },
           "rank": {
             "anyOf": [
               {
@@ -16190,6 +16231,17 @@
             ],
             "title": "Recruiter Id"
           },
+          "relevant_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Months"
+          },
           "score": {
             "anyOf": [
               {
@@ -16200,6 +16252,17 @@
               }
             ],
             "title": "Score"
+          },
+          "scoring_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Version"
           },
           "screened_at": {
             "anyOf": [
@@ -16244,6 +16307,29 @@
             ],
             "title": "Stage",
             "type": "string"
+          },
+          "suggested": {
+            "default": false,
+            "title": "Suggested",
+            "type": "boolean"
+          },
+          "top_skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Top Skills",
+            "type": "array"
+          },
+          "total_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Months"
           }
         },
         "required": [
@@ -18903,20 +18989,28 @@
         "type": "object"
       },
       "ScreeningConfigResponse": {
+        "description": "Scheme 2 (C8-39, ADR-0097).",
         "properties": {
           "blind": {
             "title": "Blind",
             "type": "boolean"
           },
+          "credits": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Credits",
+            "type": "object"
+          },
           "inherited": {
             "title": "Inherited",
             "type": "boolean"
           },
-          "knockouts": {
+          "policies": {
             "additionalProperties": {
-              "type": "boolean"
+              "type": "string"
             },
-            "title": "Knockouts",
+            "title": "Policies",
             "type": "object"
           },
           "source": {
@@ -18927,6 +19021,13 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Thresholds",
+            "type": "object"
           },
           "version": {
             "title": "Version",
@@ -18942,7 +19043,9 @@
         },
         "required": [
           "weights",
-          "knockouts",
+          "credits",
+          "thresholds",
+          "policies",
           "blind",
           "version",
           "inherited",
@@ -18953,7 +19056,7 @@
       },
       "ScreeningConfigUpdate": {
         "additionalProperties": false,
-        "description": "Only the fields sent change; a job's first save starts from what it inherited.",
+        "description": "Only the fields sent change; a job's first save starts from what it inherited. Credits,\nthresholds and policies change only the keys sent.",
         "properties": {
           "blind": {
             "anyOf": [
@@ -18966,11 +19069,11 @@
             ],
             "title": "Blind"
           },
-          "knockouts": {
+          "credits": {
             "anyOf": [
               {
                 "additionalProperties": {
-                  "type": "boolean"
+                  "type": "number"
                 },
                 "type": "object"
               },
@@ -18978,7 +19081,35 @@
                 "type": "null"
               }
             ],
-            "title": "Knockouts"
+            "title": "Credits"
+          },
+          "policies": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policies"
+          },
+          "thresholds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thresholds"
           },
           "weights": {
             "anyOf": [
@@ -19091,6 +19222,18 @@
             ],
             "title": "Blind"
           },
+          "categories": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categories"
+          },
           "concerns": {
             "items": {
               "type": "string"
@@ -19107,6 +19250,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "criteria": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria"
+          },
           "eligibility": {
             "anyOf": [
               {
@@ -19116,6 +19271,17 @@
                 "type": "null"
               }
             ]
+          },
+          "evidence_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Coverage"
           },
           "experience": {
             "additionalProperties": true,
@@ -19143,6 +19309,24 @@
             "title": "Knockouts",
             "type": "array"
           },
+          "match_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strong",
+                  "good",
+                  "partial",
+                  "limited",
+                  "review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Category"
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -19158,8 +19342,35 @@
             "title": "Prompt Version",
             "type": "string"
           },
+          "relevant_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Months"
+          },
+          "required_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Coverage"
+          },
           "score": {
             "title": "Score",
+            "type": "integer"
+          },
+          "scoring_version": {
+            "default": 1,
+            "title": "Scoring Version",
             "type": "integer"
           },
           "semantic_similarity": {
@@ -19183,6 +19394,30 @@
               "type": "string"
             },
             "title": "Strengths",
+            "type": "array"
+          },
+          "total_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Months"
+          },
+          "versions": {
+            "additionalProperties": true,
+            "title": "Versions",
+            "type": "object"
+          },
+          "warnings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Warnings",
             "type": "array"
           }
         },
@@ -19213,6 +19448,20 @@
             "title": "Applications",
             "type": "integer"
           },
+          "buckets": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Buckets",
+            "type": "object"
+          },
+          "categories": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Categories",
+            "type": "object"
+          },
           "screened": {
             "title": "Screened",
             "type": "integer"
@@ -19223,6 +19472,11 @@
             },
             "title": "Stages",
             "type": "object"
+          },
+          "suggested": {
+            "default": 0,
+            "title": "Suggested",
+            "type": "integer"
           },
           "unranked": {
             "title": "Unranked",
@@ -32693,7 +32947,7 @@
     },
     "/api/v1/jobs/{job_id}/screening-results": {
       "get": {
-        "description": "The job's screened candidates, best first (PRD §16).",
+        "description": "The job's screened candidates (PRD §16): by rank (eligible first, then review, then\nnot eligible; C8-39), or highest first by score, must-have score, relevant experience,\nresponsibilities or required coverage. `suggested` keeps the suggested shortlist:\neligible, and strong or good.",
         "operationId": "screening_results",
         "parameters": [
           {
@@ -32721,6 +32975,78 @@
                 }
               ],
               "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "eligible",
+                    "review",
+                    "not_eligible"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "strong",
+                    "good",
+                    "partial",
+                    "limited",
+                    "review"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suggested",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Suggested",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "rank",
+              "enum": [
+                "rank",
+                "score",
+                "must_have",
+                "relevant_experience",
+                "responsibilities",
+                "required_coverage"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {

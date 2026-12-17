@@ -1,5 +1,5 @@
-"""Screening one application: the score, evidence, knock-outs, blind text and the cache
-(SP-05 Task 3); its eligibility and a recruiter's verifications (C8-37, ADR-0095)."""
+"""Screening one application, v2 (C8-39, ADR-0097): eligibility, matching and a deterministic score
+kept with its categories; the cache; blind passages; and a recruiter's verifications (C8-37)."""
 
 from collections.abc import Awaitable, Callable, Sequence
 from decimal import Decimal
@@ -32,6 +32,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.screening import config, verification
 from hirevion_core.screening.engine import screen_application
+from hirevion_core.screening.evidence import PURPOSE as EVIDENCE
 
 pytestmark = pytest.mark.db
 
@@ -39,36 +40,35 @@ MakeOrganization = Callable[[str], Awaitable[UUID]]
 
 RESUME = (
     "Asha Rao\nasha.rao@example.test | +91 98765 43210 | Pune\n\n"
-    "Summary\nBackend engineer building payment APIs.\n\n"
+    "Summary\nAsha Rao, backend engineer for payments\n\n"
     "Skills\nPython, Kubernetes\n\n"
-    "Experience\nSenior Backend Engineer, Acme Payments (2020 - present)\n"
-    "- Built a payments gateway handling UPI transfers\n\n"
-    "Education\nB.Tech, Computer Science\n\n"
+    "Experience\nSenior Backend Engineer, Acme Payments (2019 - 2024)\n"
+    "- Built a payments gateway handling UPI transfers\nPython\n\n"
     "Personal Details\nDate of Birth: 14/03/1996\nMarital Status: Married\n"
 )
-
-
-def factor(score: int, *quotes: str) -> dict[str, Any]:
-    return {"score": score, "evidence": [{"quote": quote} for quote in quotes]}
+SIX_YEARS = {
+    "company": "Acme Payments",
+    "title": "Senior Backend Engineer",
+    "start": "2019-01",
+    "end": "2024-12",
+    "quote": "Senior Backend Engineer, Acme Payments (2019 - 2024)",
+    "responsibilities": [
+        {"text": "Payments", "quote": "Built a payments gateway handling UPI transfers"}
+    ],
+    "technologies": ["Python"],
+    "technologies_quote": "Python",
+}
 
 
 class Recorder:
-    def __init__(self, projects_quote: str = "Built a payments gateway handling UPI transfers"):
+    """The evidence call's messages, with an answer that judges nothing."""
+
+    def __init__(self) -> None:
         self.sent: list[str] = []
-        self.projects_quote = projects_quote
 
     def __call__(self, messages: Sequence[ChatMessage]) -> Any:
         self.sent.append(messages[-1]["content"])
-        return {
-            "roles": factor(90, "Senior Backend Engineer, Acme Payments"),
-            "projects": factor(80, self.projects_quote),
-            "domain": factor(70, "payment APIs"),
-            "education": factor(100),
-            "location": factor(100),
-            "strengths": ["Payments experience"],
-            "concerns": ["No Go"],
-            "missing_requirements": ["Go"],
-        }
+        return {"verdicts": []}
 
 
 @pytest.fixture
@@ -88,7 +88,7 @@ async def setup(
     acme: Actor,
     *,
     years: float = 6,
-    positions: Sequence[dict[str, Any]] = (),
+    positions: Sequence[dict[str, Any]] = (SIX_YEARS,),
     requirements: Sequence[RequirementInput] = (),
 ) -> tuple[Job, Application]:
     async with app_db.tenant(acme.organization_id) as session:
@@ -98,6 +98,7 @@ async def setup(
             JobChanges(
                 title="Backend Engineer",
                 experience_min=Decimal(4),
+                responsibilities=["Build payment gateways"],
                 skills=[
                     SkillInput("Python"),
                     SkillInput("Kubernetes", min_years=Decimal(3)),
@@ -125,6 +126,10 @@ async def setup(
         profile = {
             "name": item("Asha Rao"),
             "email": item("asha.rao@example.test"),
+            "summary": {
+                "value": "Backend engineer",
+                "quote": "Asha Rao, backend engineer for payments",
+            },
             "skills": [
                 {"name": "Python", "years": 6, "quote": "Python"},
                 {"name": "Kubernetes", "years": 2, "quote": "Kubernetes"},
@@ -135,79 +140,88 @@ async def setup(
         await profiles.build(
             session, document, ResumeResult(profile, 0, "fake"), flags={}, embedding=None
         )
+        document.extraction = dict(profile)
         application = await session.scalar(select(Application))
         assert application is not None
         return job, application
 
 
-async def test_an_application_is_scored_with_evidence(
+async def test_an_application_is_scored_from_its_evidence(
     app_db: Database, acme: Actor, ai: AiServices
 ) -> None:
     _, application = await setup(app_db, acme)
-    recorder = Recorder()
-    assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = recorder
-
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert result is not None
-    factors = result.factors
-    # Python full, Kubernetes half (2 of 3 years), Terraform missing: 1.5 / 3.
-    assert factors["required_skills"]["score"] == 50
-    assert factors["required_skills"]["evidence"] == ["Python", "Kubernetes"]
-    assert factors["preferred_skills"]["score"] == 0
-    assert factors["experience"]["score"] == 97  # 0.7 * 100 + 0.3 * 90
-    assert factors["projects"]["evidence"] == ["Built a payments gateway handling UPI transfers"]
-    # 35*50 + 25*97 + 15*80 + 10*0 + 10*70 + 5*100 = 6575 → 66
-    assert result.score == 66
-    # The knock-outs are the failed gates; a required skill that isn't one is only missing.
+    assert result is not None and result.scoring_version == 2
+
+    skills = {record["name"]: record for record in result.criteria["skills"]}  # type: ignore[index]
+    assert (skills["Python"]["match"], skills["Python"]["level"]) == ("direct", "professional")
+    # Kubernetes is only listed, with none of the three years the job asks for.
+    assert (skills["Kubernetes"]["status"], skills["Kubernetes"]["meets_years"]) == (
+        "partial",
+        False,
+    )
+    assert skills["Terraform"]["status"] == "no_match"
+    categories = result.categories
+    assert categories is not None
+    # Must-have: (1 + 0.35 x 0.5 + 0) / 3; experience: all 72 months are relevant (Python at work),
+    # and the title says nothing with the mock's vectors: 0.8 x 1 + 0.2 x 0.
+    assert categories["must_have"]["score"] == 0.3917
+    assert categories["experience"]["score"] == 0.8
+    assert categories["responsibilities"]["score"] == 0.0  # nothing judged it
+    assert categories["education"]["applicable"] is False
+    # (35 x 0.3917 + 25 x 0.8) / 90 of the weights that apply.
+    assert (result.score, result.match_category) == (37, "limited")
+    assert (result.relevant_months, result.total_months) == (72, 72)
+    assert result.required_coverage == round(2 / 3, 4)
+
+    # What the current screens read, in v2.
+    assert result.skill_match["matched_required"] == ["Python", "Kubernetes"]
+    assert result.skill_match["missing_required"] == ["Terraform"]
     assert result.knockouts == ["Terraform: Not on the resume"]
     assert result.eligibility is not None and result.eligibility["status"] == "fail"
-    assert result.missing[:1] == ["Required skill: Terraform"]
-    assert result.skill_match["short_on_years"] == ["Kubernetes"]
+    assert "Required skill: Terraform" in result.missing
+    assert result.strengths[0] == "Python: used at work for 6 years"
+    assert result.versions["scoring"] == 2 and result.versions["matching"] == 1
 
     async with app_db.tenant(acme.organization_id) as session:
         stored = await session.get_one(Application, application.id)
         assert (stored.stage, stored.screening_result_id) == ("screened", result.id)
         history = (await session.scalars(select(ApplicationHistory))).all()
         assert [(h.from_stage, h.to_stage, h.score) for h in history] == [
-            ("parsed", "screened", 66)
+            ("parsed", "screened", 37)
         ]
 
 
-async def test_the_ai_sees_a_blind_resume_by_default(
-    app_db: Database, acme: Actor, ai: AiServices
-) -> None:
+async def test_the_ai_reads_blind_passages(app_db: Database, acme: Actor, ai: AiServices) -> None:
     _, application = await setup(app_db, acme)
     recorder = Recorder()
     assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = recorder
+    ai.llm.scripted[EVIDENCE] = recorder
     await screen_application(app_db, ai, acme.organization_id, application.id)
-    sent = recorder.sent[0]
+    [sent] = recorder.sent
     for hidden in ("Asha", "asha.rao@", "98765", "14/03/1996", "Married"):
         assert hidden not in sent, hidden
-    assert "Senior Backend Engineer, Acme Payments" in sent
+    assert "Built a payments gateway handling UPI transfers" in sent
 
 
-async def test_unsupported_scores_are_capped_and_results_are_reused(
+async def test_results_are_reused_and_a_new_configuration_makes_a_new_one(
     app_db: Database, acme: Actor, ai: AiServices
 ) -> None:
     job, application = await setup(app_db, acme)
     assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = Recorder(projects_quote="Led a team of 40 at Google")
     first = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert first is not None
-    assert first.factors["projects"] == {"score": 50, "evidence": [], "supported": False}
     calls = ai.llm.calls
 
     again = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert again is not None and again.id == first.id
     assert ai.llm.calls == calls
 
-    # A new configuration version means a new result.
     async with app_db.tenant(acme.organization_id) as session:
         await config.save(session, acme, job.id, blind=False)
     third = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert third is not None and third.id != first.id and ai.llm.calls == calls + 1
+    assert third.criteria is not None and third.criteria["blind"] is False
 
 
 TWO_YEARS = {
@@ -226,15 +240,14 @@ async def test_too_few_years_raise_a_knock_out_flag(
     _, application = await setup(
         app_db, acme, years=2, positions=[TWO_YEARS], requirements=[EXPERIENCE_GATE]
     )
-    assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = Recorder()
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert result is not None
     assert (
         "At least 4 years of experience: 2 years of professional work; "
         "the job asks for at least 4 years"
     ) in result.knockouts
-    assert result.factors["experience"]["notes"] == ["2 years against a minimum of 4"]
+    # Python is only listed, so none of the two years counts as relevant.
+    assert (result.total_months, result.relevant_months) == (24, 0)
 
 
 # Eligibility (C8-37)
@@ -245,7 +258,6 @@ async def test_a_reused_result_gains_its_eligibility_without_an_ai_call(
 ) -> None:
     _, application = await setup(app_db, acme)
     assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = Recorder()
     first = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert first is not None
     async with app_db.tenant(acme.organization_id) as session:  # as made before C8-37
@@ -260,6 +272,18 @@ async def test_a_reused_result_gains_its_eligibility_without_an_ai_call(
     assert again is not None and again.id == first.id and ai.llm.calls == calls
     assert again.eligibility is not None and again.eligibility["version"] == 1
     assert again.knockouts == ["Terraform: Not on the resume"]
+
+
+async def test_a_gate_skill_follows_the_configured_policy(
+    app_db: Database, acme: Actor, ai: AiServices
+) -> None:
+    job, application = await setup(app_db, acme)
+    async with app_db.tenant(acme.organization_id) as session:
+        await config.save(session, acme, job.id, policies={"gate_skills": "review"})
+    result = await screen_application(app_db, ai, acme.organization_id, application.id)
+    assert result is not None and result.eligibility is not None
+    [terraform] = [i for i in result.eligibility["items"] if i["label"] == "Terraform"]
+    assert (terraform["on_fail"], result.eligibility["status"]) == ("review", "needs_review")
 
 
 async def verified_count(app_db: Database, acme: Actor, action: str) -> int:
@@ -277,7 +301,6 @@ async def test_a_recruiter_verifies_a_requirement_and_the_overall_follows(
 ) -> None:
     _, application = await setup(app_db, acme)
     assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = Recorder()
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert result is not None and result.eligibility is not None
     [terraform] = [i for i in result.eligibility["items"] if i["label"] == "Terraform"]
@@ -319,8 +342,6 @@ async def test_a_verification_needs_a_known_item_a_status_and_a_reason(
     async with app_db.tenant(acme.organization_id) as session:  # not screened yet
         with pytest.raises(NotFound, match="requirement-not-found"):
             await verification.verify(session, acme, application.id, "s-0", "pass", "Seen it")
-    assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = Recorder()
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
     assert result is not None and result.eligibility is not None
     key = result.eligibility["items"][0]["key"]

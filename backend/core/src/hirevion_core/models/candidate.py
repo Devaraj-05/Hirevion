@@ -38,6 +38,8 @@ APPLICATION_STAGES = (
 )
 # "ats": imported by an integration (D6-2, ADR-0064).
 APPLICATION_SOURCES = ("upload", "ats")
+# The application's eligibility bucket in its job's ranking (C8-39, ADR-0097).
+BUCKETS = ("eligible", "review", "not_eligible")
 # PRD §72's nine hiring statuses, in the order the pipeline shows them. The screening `stage`
 # says how far the resume got; this says where the hiring stands (SP-17, ADR-0023).
 HIRING_STATUSES = (
@@ -150,6 +152,7 @@ class Application(IdMixin, TenantMixin, TimestampMixin, Base):
         CheckConstraint(_in("stage", APPLICATION_STAGES), name="stage"),
         CheckConstraint(_in("source", APPLICATION_SOURCES), name="source"),
         CheckConstraint(_in("hiring_status", HIRING_STATUSES), name="hiring_status"),
+        CheckConstraint(f"bucket IS NULL OR {_in('bucket', BUCKETS)}", name="bucket"),
     )
 
     candidate_id: Mapped[UUID] = mapped_column(index=True)
@@ -164,4 +167,7 @@ class Application(IdMixin, TenantMixin, TimestampMixin, Base):
     screening_result_id: Mapped[UUID | None]
     # Place in the job's ranking (1 is best); null until screened.
     rank: Mapped[int | None] = mapped_column(Integer)
+    # Eligible, review or not eligible, from its eligibility with any verifications; null
+    # for a result made before C8-37. Kept by the ranking (C8-39).
+    bucket: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[UUID | None]

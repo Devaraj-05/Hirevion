@@ -1,7 +1,7 @@
 """Screening configuration, results, actions and export over HTTP (SP-05 Task 5)."""
 
 import csv
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from io import BytesIO, StringIO
 from typing import Any
 from uuid import UUID
@@ -13,9 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.ai import build_ai
-from hirevion_core.ai.mock import MockLLM
 from hirevion_core.ai.settings import AiSettings
-from hirevion_core.ai.types import ChatMessage
 from hirevion_core.candidates import profiles
 from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import ResumeResult
@@ -26,21 +24,6 @@ pytestmark = pytest.mark.db
 
 MakeOrganization = Callable[[str], Awaitable[UUID]]
 PEOPLE = (("=Asha Rao", ["Python"], 90), ("Ravi Kumar", [], 20))
-
-
-def assessment(messages: Sequence[ChatMessage]) -> Any:
-    score = 90 if "file 0" in messages[-1]["content"] else 20
-    factor = {"score": score, "evidence": []}
-    return {
-        "roles": factor,
-        "projects": factor,
-        "domain": factor,
-        "education": {"score": 100, "evidence": []},
-        "location": {"score": 100, "evidence": []},
-        "strengths": ["Good fit"] if score > 50 else [],
-        "concerns": [],
-        "missing_requirements": [],
-    }
 
 
 @pytest.fixture
@@ -87,8 +70,6 @@ async def screen(client: AsyncClient, app_db: Database, acme: UUID, job_id: str)
     answer = await client.post(f"/api/v1/jobs/{job_id}/screen", json={})
     assert (answer.status_code, answer.json()["queued"]) == (202, 2)
     ai = build_ai(AiSettings(profile="mock"), app_db)
-    assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = assessment
     async with app_db.tenant(acme) as session:
         ids = (await session.scalars(select(Application.id))).all()
     for application_id in ids:
@@ -102,7 +83,11 @@ async def test_configuration_inherits_and_validates(
 ) -> None:
     job_id = (await recruiter.post("/api/v1/jobs", json={"title": "Engineer"})).json()["id"]
     inherited = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-config")).json()
-    assert (inherited["inherited"], inherited["weights"]["required_skills"]) == (True, 35)
+    assert (inherited["inherited"], inherited["weights"]["must_have"]) == (True, 35)
+    assert (inherited["credits"]["professional"], inherited["thresholds"]["strong"]) == (
+        1.0,
+        80,
+    )
 
     bad = await recruiter.put(
         f"/api/v1/jobs/{job_id}/screening-config",
@@ -113,7 +98,7 @@ async def test_configuration_inherits_and_validates(
     locked = await recruiter.put(f"/api/v1/jobs/{job_id}/screening-config", json={"blind": False})
     assert (locked.status_code, locked.json()["code"]) == (403, "blind-screening-locked")
     kept = await recruiter.put(
-        f"/api/v1/jobs/{job_id}/screening-config", json={"knockouts": {"min_experience": False}}
+        f"/api/v1/jobs/{job_id}/screening-config", json={"thresholds": {"strong": 85}}
     )
     assert (kept.json()["inherited"], kept.json()["blind"]) == (False, True)
     admin = await signed_in(acme, await make_user(acme, roles=["org_admin"]))
@@ -136,12 +121,12 @@ async def test_a_recruiter_can_save_weights_while_blind_is_already_off(
     assert (await admin.put("/api/v1/screening-config", json={"blind": False})).status_code == 200
     current = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-config")).json()
     assert current["blind"] is False
-    weights = {**current["weights"], "required_skills": 30, "experience": 30}
+    weights = {**current["weights"], "must_have": 30, "experience": 30}
     saved = await recruiter.put(
         f"/api/v1/jobs/{job_id}/screening-config", json={"weights": weights, "blind": False}
     )
     assert saved.status_code == 200, saved.text
-    assert (saved.json()["blind"], saved.json()["weights"]["required_skills"]) == (False, 30)
+    assert (saved.json()["blind"], saved.json()["weights"]["must_have"]) == (False, 30)
 
 
 async def test_results_are_ranked_and_explained(
@@ -162,8 +147,12 @@ async def test_results_are_ranked_and_explained(
     top = results["items"][0]
     assert top["skill_match"]["matched_required"] == ["Python"]
     detail = (await recruiter.get(f"/api/v1/applications/{top['application_id']}/screening")).json()
-    assert detail["result"]["factors"]["required_skills"]["evidence"] == ["Python"]
-    assert detail["result"]["strengths"] == ["Good fit"]
+    result = detail["result"]
+    # Explained by each category's share of the score and each skill's own evidence.
+    assert result["scoring_version"] == 2 and result["categories"]["must_have"]["applicable"]
+    [python] = result["criteria"]["skills"]
+    assert [o["quote"] for o in python["evidence"]] == ["Python"]
+    assert (top["bucket"], top["top_skills"]) == ("eligible", ["Python"])
     assert [h["to_stage"] for h in detail["history"]] == ["screened", "ranked"]
 
 
@@ -217,7 +206,9 @@ async def test_export_needs_a_recent_password_and_neutralises_formulas(
     rows = list(csv.reader(StringIO(as_csv.text.lstrip("\ufeff"))))
     assert rows[0][:3] == ["Rank", "Candidate", "Match score"]
     assert rows[1][1] == "'=Asha Rao"  # a leading = would run as a formula in a spreadsheet
-    assert (rows[0][-1], rows[1][-1]) == ("Eligibility", "Eligible")  # no gates: eligible
+    column = rows[0].index("Eligibility")
+    assert rows[1][column] == "Eligible"  # no gates: eligible
+    assert rows[0][3] == "Category" and rows[1][3] in ("strong", "good", "partial", "limited")
 
     as_xlsx = await fresh.get(
         f"/api/v1/jobs/{job_id}/screening-results/export", params={"format": "xlsx"}
@@ -365,8 +356,6 @@ async def test_a_number_of_resumes_is_ranked_oldest_first(
     assert (first.status_code, first.json()["queued"]) == (202, 1)
     assert await queued_for_screening(app_db, acme) == [str(oldest)]
     ai = build_ai(AiSettings(profile="mock"), app_db)
-    assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = assessment
     await handle_screening_event(
         app_db, ai, acme, {"action": "screen", "application_id": str(oldest)}
     )
@@ -520,3 +509,61 @@ async def test_a_job_says_its_description_is_being_read(
     assert next(item for item in items if item["id"] == job_id)["description_status"] == (
         "uploaded"
     )
+
+
+async def test_results_are_filtered_by_bucket_and_category_and_sorted(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme, gate=True)
+    await screen(recruiter, app_db, acme, job_id)
+    url = f"/api/v1/jobs/{job_id}/screening-results"
+
+    def names(page: dict[str, Any]) -> list[str]:
+        return [item["candidate"]["name"] for item in page["items"]]
+
+    assert names((await recruiter.get(url, params={"bucket": "eligible"})).json()) == ["=Asha Rao"]
+    not_eligible = (await recruiter.get(url, params={"bucket": "not_eligible"})).json()
+    assert names(not_eligible) == ["Ravi Kumar"]
+    assert not_eligible["items"][0]["gaps"] == ["Python"]
+    first = (await recruiter.get(url, params={"sort": "must_have", "limit": 1})).json()
+    assert names(first) == ["=Asha Rao"] and first["next_cursor"]
+    second = (
+        await recruiter.get(
+            url, params={"sort": "must_have", "limit": 1, "cursor": first["next_cursor"]}
+        )
+    ).json()
+    assert (names(second), second["next_cursor"]) == (["Ravi Kumar"], None)
+    wrong = await recruiter.get(url, params={"sort": "score", "cursor": first["next_cursor"]})
+    assert (wrong.status_code, wrong.json()["code"]) == (400, "invalid-cursor")
+    every = (await recruiter.get(url)).json()["items"]
+    assert {item["scoring_version"] for item in every} == {2}
+    by_category = (await recruiter.get(url, params={"category": every[0]["match_category"]})).json()
+    assert "=Asha Rao" in names(by_category)
+    assert names((await recruiter.get(url, params={"suggested": True})).json()) == [
+        item["candidate"]["name"] for item in every if item["suggested"]
+    ]
+
+    summary = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-summary")).json()
+    assert summary["buckets"] == {"eligible": 1, "not_eligible": 1}
+    assert sum(summary["categories"].values()) == 2
+    assert summary["suggested"] == sum(1 for item in every if item["suggested"])
+
+
+async def test_a_verification_moves_a_candidate_between_buckets(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme, gate=True)
+    await screen(recruiter, app_db, acme, job_id)
+    url = f"/api/v1/jobs/{job_id}/screening-results"
+    ravi = (await recruiter.get(url, params={"bucket": "not_eligible"})).json()["items"][0]
+    detail = (
+        await recruiter.get(f"/api/v1/applications/{ravi['application_id']}/screening")
+    ).json()
+    key = detail["result"]["eligibility"]["items"][0]["key"]
+    verified = await recruiter.post(
+        f"/api/v1/applications/{ravi['application_id']}/screening/requirements/{key}",
+        json={"status": "pass", "reason": "Confirmed on a call"},
+    )
+    assert verified.status_code == 200
+    eligible = (await recruiter.get(url, params={"bucket": "eligible"})).json()["items"]
+    assert sorted(item["candidate"]["name"] for item in eligible) == ["=Asha Rao", "Ravi Kumar"]

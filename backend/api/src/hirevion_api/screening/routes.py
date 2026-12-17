@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 from collections.abc import Sequence
+from decimal import Decimal
 from io import BytesIO, StringIO
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -13,13 +14,20 @@ from uuid import UUID
 from fastapi import Depends, Path, Query, Request
 from fastapi.responses import Response
 from openpyxl import Workbook
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.jobs.routes import reference
-from hirevion_api.pagination import Page, PageParams, page_params, paginate
+from hirevion_api.pagination import (
+    Page,
+    PageParams,
+    decode_cursor,
+    encode_cursor,
+    page_params,
+    paginate,
+)
 from hirevion_api.problems import ProblemError
 from hirevion_api.routing import api_router
 from hirevion_api.screening.schemas import (
@@ -27,11 +35,14 @@ from hirevion_api.screening.schemas import (
     ActionResult,
     ApplicationScreening,
     ApplicationState,
+    Bucket,
     CandidateBrief,
     DecisionRequest,
     Eligibility,
     HistoryEntry,
+    MatchCategory,
     RankedApplication,
+    ResultSort,
     ScreenAccepted,
     ScreeningConfigResponse,
     ScreeningConfigUpdate,
@@ -56,6 +67,7 @@ from hirevion_core.models import (
 from hirevion_core.screening import config, runner, verification, workflow
 from hirevion_core.screening.config import Config
 from hirevion_core.screening.eligibility import KEY_PATTERN, Verification
+from hirevion_core.screening.runner import BUCKET_OF
 
 router = api_router(tags=["screening"])
 
@@ -73,16 +85,27 @@ EXPORT_COLUMNS = (
     "Rank",
     "Candidate",
     "Match score",
+    "Category",
+    "Eligibility",
     "Stage",
     "Required skills",
     "Preferred skills",
     "Experience",
+    "Relevant experience (months)",
     "Missing requirements",
     "Strengths",
     "Concerns",
     "Knock-outs",
-    "Eligibility",
 )
+# The other orders the results can be read in (C8-39), each highest first, then by rank.
+SORTS = {
+    "score": ScreeningResult.score,
+    "must_have": ScreeningResult.must_have_score,
+    "relevant_experience": ScreeningResult.relevant_months,
+    "responsibilities": ScreeningResult.responsibilities_score,
+    "required_coverage": ScreeningResult.required_coverage,
+}
+SUGGESTED = ("strong", "good")
 ELIGIBILITY_NAMES = {"pass": "Eligible", "needs_review": "Needs review", "fail": "Not eligible"}
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
@@ -90,7 +113,9 @@ _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 def _config(settings: Config) -> ScreeningConfigResponse:
     return ScreeningConfigResponse(
         weights=settings.weights,
-        knockouts=settings.knockouts,
+        credits=settings.credits,
+        thresholds=settings.thresholds,
+        policies=settings.policies,
         blind=settings.blind,
         version=settings.version,
         inherited=settings.inherited,
@@ -101,11 +126,14 @@ def _config(settings: Config) -> ScreeningConfigResponse:
 def _changes(body: ScreeningConfigUpdate) -> dict[str, Any]:
     sent = body.model_fields_set
     return {
-        "weights": body.weights if "weights" in sent and body.weights is not None else UNSET,
-        "knockouts": (
-            body.knockouts if "knockouts" in sent and body.knockouts is not None else UNSET
-        ),
-        "blind": body.blind if "blind" in sent and body.blind is not None else UNSET,
+        name: value if name in sent and value is not None else UNSET
+        for name, value in (
+            ("weights", body.weights),
+            ("credits", body.credits),
+            ("thresholds", body.thresholds),
+            ("policies", body.policies),
+            ("blind", body.blind),
+        )
     }
 
 
@@ -146,6 +174,8 @@ def _ranked(
     found: dict[str, Verification],
 ) -> RankedApplication:
     seen = verification.view(result, found)
+    bucket = BUCKET_OF[seen["status"]] if seen else None
+    category = result.match_category if result else None
     return RankedApplication(
         application_id=application.id,
         rank=application.rank,
@@ -156,6 +186,14 @@ def _ranked(
         experience=result.experience if result else {},
         knockouts=verification.knockouts(result, seen),
         eligibility=seen["status"] if seen else None,
+        bucket=bucket,  # type: ignore[arg-type]
+        match_category=category,  # type: ignore[arg-type]
+        scoring_version=result.scoring_version if result else None,
+        relevant_months=result.relevant_months if result else None,
+        total_months=result.total_months if result else None,
+        top_skills=_top_skills(result),
+        gaps=_gaps(result, seen),
+        suggested=bucket == "eligible" and category in SUGGESTED,
         semantic_similarity=result.semantic_similarity if result else None,
         blind=result.blind if result else None,
         recruiter_id=application.recruiter_id,
@@ -164,8 +202,62 @@ def _ranked(
     )
 
 
+def _top_skills(result: ScreeningResult | None) -> list[str]:
+    skills = ((result.criteria or {}).get("skills") or []) if result else []
+    shown = [s for s in skills if s.get("importance") == "required" and s.get("status") == "match"]
+    order = {"professional": 0, "internship": 1, "project": 2, "mentioned": 3}
+    shown.sort(key=lambda s: (order.get(str(s.get("level")), 4), -int(s.get("months") or 0)))
+    return [str(s["name"]) for s in shown[:3]]
+
+
+def _gaps(result: ScreeningResult | None, seen: dict[str, Any] | None) -> list[str]:
+    if result is None:
+        return []
+    failed = [
+        str(item["label"])
+        for item in (seen or {}).get("items") or []
+        if item.get("mandatory") and item.get("status") == "fail"
+    ]
+    missing = [
+        str(s["name"])
+        for s in (result.criteria or {}).get("skills") or []
+        if s.get("importance") == "required" and s.get("status") == "no_match"
+    ]
+    return list(dict.fromkeys([*failed, *missing]))[:3]
+
+
 def _states(applications: Sequence[Application]) -> ActionResult:
     return ActionResult(applications=[ApplicationState.model_validate(app) for app in applications])
+
+
+async def _sorted(
+    session: AsyncSession, statement: Any, sort: str, page: PageParams
+) -> tuple[list[Application], str | None]:
+    """A page of `statement` highest first by the `sort` column (none last), then by rank:
+    keyset pagination, as `paginate` does for the rank."""
+    value = func.coalesce(SORTS[sort], -1.0)
+    order = f"{sort}:desc,rank,id"
+    if page.cursor is not None:
+        last, rank, identifier = decode_cursor(order, page.cursor)
+        if not isinstance(last, Decimal) or not isinstance(rank, int):
+            raise ProblemError(400, "invalid-cursor", "Invalid cursor", "Start again without one.")
+        after = tuple_(Application.rank, Application.id) > tuple_(
+            literal(rank), literal(identifier, Application.id.type)
+        )
+        statement = statement.where(or_(value < last, and_(value == last, after)))
+    found = (
+        await session.execute(
+            statement.add_columns(value)
+            .order_by(value.desc(), Application.rank, Application.id)
+            .limit(page.limit + 1)
+        )
+    ).all()
+    rows = [row[0] for row in found]
+    if len(rows) <= page.limit:
+        return rows, None
+    last_row = found[page.limit - 1]
+    cursor = encode_cursor(order, [Decimal(str(last_row[1])), last_row[0].rank, last_row[0].id])
+    return rows[: page.limit], cursor
 
 
 # Configuration
@@ -274,12 +366,31 @@ async def screening_summary(
                 ).where(Application.job_id == job_id)
             )
         ).one()
+        ranked = (
+            select(Application.bucket, ScreeningResult.match_category, func.count())
+            .join(ScreeningResult, ScreeningResult.id == Application.screening_result_id)
+            .where(Application.job_id == job_id, Application.rank.is_not(None))
+            .group_by(Application.bucket, ScreeningResult.match_category)
+        )
+        buckets: dict[str, int] = {}
+        categories: dict[str, int] = {}
+        suggested = 0
+        for bucket, category, count in await session.execute(ranked):
+            if bucket:
+                buckets[bucket] = buckets.get(bucket, 0) + count
+            if category:
+                categories[category] = categories.get(category, 0) + count
+            if bucket == "eligible" and category in SUGGESTED:
+                suggested += count
         return ScreeningSummary(
             applications=sum(stages.values()),
             screened=int(screened or 0),
             waiting=stages.get("parsed", 0) + stages.get("uploaded", 0),
             unranked=int(unranked or 0),
             stages=stages,
+            buckets=buckets,
+            categories=categories,
+            suggested=suggested,
         )
 
 
@@ -290,18 +401,39 @@ async def screening_results(
     principal: ViewsCandidates,
     page: Pages,
     stage: Annotated[str | None, Query(max_length=20)] = None,
+    bucket: Bucket | None = None,
+    category: MatchCategory | None = None,
+    suggested: bool = False,
+    sort: ResultSort = "rank",
 ) -> Page[RankedApplication]:
-    """The job's screened candidates, best first (PRD §16)."""
+    """The job's screened candidates (PRD §16): by rank (eligible first, then review, then
+    not eligible; C8-39), or highest first by score, must-have score, relevant experience,
+    responsibilities or required coverage. `suggested` keeps the suggested shortlist:
+    eligible, and strong or good."""
     async with own_tenant(request, principal) as session:
         await _job_in_scope(session, principal, job_id)
-        statement = select(Application).where(
-            Application.job_id == job_id, Application.rank.is_not(None)
+        statement = (
+            select(Application)
+            .outerjoin(ScreeningResult, ScreeningResult.id == Application.screening_result_id)
+            .where(Application.job_id == job_id, Application.rank.is_not(None))
         )
         if stage:
             statement = statement.where(Application.stage == stage)
-        rows, next_cursor = await paginate(
-            session, statement, [Application.rank, Application.id], page
-        )
+        if bucket:
+            statement = statement.where(Application.bucket == bucket)
+        if category:
+            statement = statement.where(ScreeningResult.match_category == category)
+        if suggested:
+            statement = statement.where(
+                Application.bucket == "eligible",
+                ScreeningResult.match_category.in_(SUGGESTED),
+            )
+        if sort == "rank":
+            rows, next_cursor = await paginate(
+                session, statement, [Application.rank, Application.id], page
+            )
+        else:
+            rows, next_cursor = await _sorted(session, statement, sort, page)
         results = {
             result.id: result
             for result in (
@@ -408,6 +540,7 @@ async def verify_requirement(
         seen = await verification.verify(
             session, principal.actor(request), application.id, key, body.status, body.reason
         )
+        await runner.rerank(session, application.job_id)  # buckets and order, no AI
         return Eligibility.model_validate(seen)
 
 
@@ -419,6 +552,7 @@ async def clear_requirement_verification(
     async with own_tenant(request, principal) as session:
         application = await _application_in_scope(session, principal, application_id)
         seen = await verification.clear(session, principal.actor(request), application.id, key)
+        await runner.rerank(session, application.job_id)
         return Eligibility.model_validate(seen)
 
 
@@ -512,15 +646,19 @@ def _rows(
                 _cell(application.rank),
                 _cell(candidate.name),
                 _cell(result.score if result else ""),
+                _cell((result.match_category or "") if result else ""),
+                _cell(ELIGIBILITY_NAMES[seen["status"]] if seen else ""),
                 _cell(application.stage),
                 _cell(skills.get("required_score", "")),
                 _cell(skills.get("preferred_score", "")),
                 _cell(result.experience.get("score", "") if result else ""),
+                _cell(
+                    result.relevant_months if result and result.relevant_months is not None else ""
+                ),
                 _cell("; ".join(result.missing) if result else ""),
                 _cell("; ".join(result.strengths) if result else ""),
                 _cell("; ".join(result.concerns) if result else ""),
                 _cell("; ".join(verification.knockouts(result, seen))),
-                _cell(ELIGIBILITY_NAMES[seen["status"]] if seen else ""),
             ]
         )
     return rows

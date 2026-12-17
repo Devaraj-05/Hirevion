@@ -32,6 +32,7 @@ from sqlalchemy.orm import aliased
 
 from hirevion_core.ai import AiServices
 from hirevion_core.candidates.intelligence import LEVELS, label
+from hirevion_core.candidates.intelligence import build as build_intelligence
 from hirevion_core.candidates.resumes import resume_intelligence, resume_profile
 from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import mentions
@@ -346,18 +347,27 @@ def experience_relevance(
 # One application, end to end
 
 
-async def _resume_document(
+async def _source(
     session: AsyncSession, application: Application, candidate: Candidate
-) -> Document | None:
-    """The application's own resume when it was read, else the one the person's record was read
-    from (an application made before C8-23, or by hand)."""
+) -> tuple[Document | None, dict[str, Any], dict[str, Any]] | None:
+    """The resume to match, read as the score has always read it: the application's own when it
+    was parsed, else the one the person's record was read from, else the person's record itself
+    (an application made before C8-23, or by hand), with whichever document holds its passages.
+    The document, the profile and its intelligence; None when nothing was ever read."""
     for document_id in (application.document_id, candidate.resume_document_id):
         if document_id is None:
             continue
         document = await session.get(Document, document_id)
-        if resume_profile(document) is not None:
-            return document
-    return None
+        profile = resume_profile(document)
+        if document is not None and profile is not None:
+            return document, profile, await resume_intelligence(session, document) or {}
+    record = dict(candidate.profile or {})
+    if not record:
+        return None
+    owner_id = candidate.resume_document_id or application.document_id
+    owner = await session.get(Document, owner_id) if owner_id else None
+    as_of = (owner.created_at if owner is not None else candidate.updated_at).date()
+    return owner, record, await build_intelligence(session, record, as_of=as_of)
 
 
 async def _relations(session: AsyncSession, skills: Sequence[JobSkill]) -> Relations:
@@ -482,6 +492,57 @@ def _contradicted(record: Mapping[str, Any], sent: Sequence[evidence.SentPassage
     return any(mentions([passage.text], str(record["name"])) for passage in sent)
 
 
+async def _embedded_and_retrieved(
+    db: Database,
+    ai: AiServices,
+    organization_id: UUID,
+    job_side: tuple[Job, int, list[passages.Passage], str | None],
+    resume_side: tuple[UUID, list[passages.Passage], str | None],
+    k: int,
+) -> tuple[dict[tuple[str, int], list[passages.Found]], list[DocumentPassage], dict[int, float]]:
+    """Embeds what's missing on either side (never inside a transaction), then retrieves."""
+    job, version, job_cut, job_model = job_side
+    document_id, resume_cut, resume_model = resume_side
+    if job_model is None:
+        made = await passages.embed_job(ai, organization_id, job_cut, job.id, version)
+        async with db.tenant(organization_id) as session:
+            await passages.save(
+                session, organization_id, job_cut, made, job_id=job.id, job_version=version
+            )
+            job_model = await passages.stored_model(session, job_id=job.id, job_version=version)
+    if resume_model is None:
+        made = await passages.embed_resume(ai, organization_id, resume_cut, document_id)
+        async with db.tenant(organization_id) as session:
+            await passages.replace(
+                session, organization_id, resume_cut, made, document_id=document_id
+            )
+        resume_model = made.model
+    if resume_model != job_model:
+        # One side is from an older embedding model: the provider moved on. The job's passages
+        # are fewer, so they go first; the resume's follow if they are still another model.
+        again = await passages.embed_job(ai, organization_id, job_cut, job.id, version)
+        async with db.tenant(organization_id) as session:
+            await passages.replace(
+                session, organization_id, job_cut, again, job_id=job.id, job_version=version
+            )
+        if resume_model != again.model:
+            made = await passages.embed_resume(ai, organization_id, resume_cut, document_id)
+            async with db.tenant(organization_id) as session:
+                await passages.replace(
+                    session, organization_id, resume_cut, made, document_id=document_id
+                )
+    async with db.tenant(organization_id) as session:
+        return (
+            await passages.retrieve(
+                session, job_id=job.id, job_version=version, document_id=document_id, k=k
+            ),
+            await passages.of_document(session, document_id),
+            await passages.similarities(
+                session, job_id=job.id, job_version=version, document_id=document_id
+            ),
+        )
+
+
 async def match_application(
     db: Database,
     ai: AiServices,
@@ -508,56 +569,33 @@ async def match_application(
             ).all()
         )
         candidate = await session.get_one(Candidate, application.candidate_id)
-        document = await _resume_document(session, application, candidate)
-        if document is None:
+        source = await _source(session, application, candidate)
+        if source is None:
             return _unread()
-        profile = resume_profile(document) or {}
-        known = await resume_intelligence(session, document) or {}
+        document, profile, known = source
         relations = await _relations(session, skills)
         names = own_names(candidate, document)
         job_model = await passages.stored_model(session, job_id=job.id, job_version=job.version)
-        resume_model = await passages.stored_model(session, document_id=document.id)
-        job_cut = passages.job_passages(job, skills)
-        document_id, version = document.id, job.version
-
-    resume_cut = passages.resume_passages(profile)
-    if job_model is None:
-        made = await passages.embed_job(ai, organization_id, job_cut, job.id, version)
-        async with db.tenant(organization_id) as session:
-            await passages.save(
-                session, organization_id, job_cut, made, job_id=job.id, job_version=version
-            )
-            job_model = await passages.stored_model(session, job_id=job.id, job_version=version)
-    if resume_cut and resume_model is None:
-        made = await passages.embed_resume(ai, organization_id, resume_cut, document_id)
-        async with db.tenant(organization_id) as session:
-            await passages.replace(
-                session, organization_id, resume_cut, made, document_id=document_id
-            )
-        resume_model = made.model
-    if resume_cut and resume_model != job_model:
-        # One side is from an older embedding model: the provider moved on. The job's passages
-        # are fewer, so they go first; the resume's follow if they are still another model.
-        again = await passages.embed_job(ai, organization_id, job_cut, job.id, version)
-        async with db.tenant(organization_id) as session:
-            await passages.replace(
-                session, organization_id, job_cut, again, job_id=job.id, job_version=version
-            )
-        job_model = again.model
-        if resume_model != job_model:
-            made = await passages.embed_resume(ai, organization_id, resume_cut, document_id)
-            async with db.tenant(organization_id) as session:
-                await passages.replace(
-                    session, organization_id, resume_cut, made, document_id=document_id
-                )
-
-    async with db.tenant(organization_id) as session:
-        found = await passages.retrieve(
-            session, job_id=job.id, job_version=version, document_id=document_id, k=k
+        resume_model = (
+            await passages.stored_model(session, document_id=document.id) if document else None
         )
-        stored = await passages.of_document(session, document_id)
-        similarity = await passages.similarities(
-            session, job_id=job.id, job_version=version, document_id=document_id
+        job_cut = passages.job_passages(job, skills)
+        version = job.version
+        document_id = document.id if document is not None else None
+
+    # Passages need a document to belong to; a record held nowhere is matched by rules alone.
+    resume_cut = passages.resume_passages(profile) if document_id is not None else []
+    found: dict[tuple[str, int], list[passages.Found]] = {}
+    stored: list[DocumentPassage] = []
+    similarity: dict[int, float] = {}
+    if resume_cut and document_id is not None:
+        found, stored, similarity = await _embedded_and_retrieved(
+            db,
+            ai,
+            organization_id,
+            (job, version, job_cut, job_model),
+            (document_id, resume_cut, resume_model),
+            k,
         )
 
     records = match_skills([criterion_of(s) for s in skills], known.get("skills") or [], relations)
@@ -612,6 +650,8 @@ async def match_application(
     rows = {row.id: row for row in stored}
     return {
         "version": MATCHING_VERSION,
+        "as_of": known.get("as_of"),
+        "job_version": version,
         "skills": records,
         "criteria": criteria,
         "experience": relevance,
@@ -627,7 +667,7 @@ async def match_application(
         "warnings": judged.warnings,
         "prompt_version": evidence.PROMPT_VERSION,
         "model": judged.model,
-        "embedding_model": job_model,
+        "embedding_model": stored[0].model if stored else job_model,
         "blind": blind,
     }
 

@@ -1,6 +1,5 @@
-"""D1 code review of screening and ranking (SP-05): scoring inputs, the result cache, the
-ranking and the recruiter actions. Blind screening, evidence checks and knock-outs that only flag
-are kept; these are the gaps the review found around them."""
+"""D1 code review of screening and ranking (SP-05), ported to scoring v2 (C8-39, ADR-0097):
+scoring inputs, the result cache, blind passages, the ranking and the recruiter actions."""
 
 from __future__ import annotations
 
@@ -25,10 +24,11 @@ from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import ResumeResult
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.jobs import jobs
-from hirevion_core.jobs.jobs import JobChanges, SkillInput
+from hirevion_core.jobs.jobs import JobChanges, RequirementInput, SkillInput
 from hirevion_core.models import Application, ApplicationHistory, Candidate, Document, Job
 from hirevion_core.screening import config, engine, runner, workflow
 from hirevion_core.screening.engine import InputsChanged, screen_application
+from hirevion_core.screening.evidence import PURPOSE as EVIDENCE
 
 from .test_interviews_schema import insert_interview
 
@@ -37,32 +37,21 @@ pytestmark = pytest.mark.db
 MakeOrganization = Callable[[str], Awaitable[UUID]]
 
 RESUME = (
-    "Priya Nair\npriya@example.test | +91 98765 43210\n\nSkills\nJS, Python\n\n"
-    "Experience\nEngineer, Acme Payments (2020 - present)\n- Built a payments gateway\n"
+    "Priya Nair\npriya@example.test | +91 98765 43210\n\nSummary\nPriya Nair, payments engineer\n\n"
+    "Skills\nJS, Python\n\nExperience\nEngineer, Acme Payments (2020 - present)\n"
+    "- Built a payments gateway\n"
 )
 
 
-def factor(score: int, *quotes: str) -> dict[str, Any]:
-    return {"score": score, "evidence": [{"quote": quote} for quote in quotes]}
-
-
 class Recorder:
+    """The evidence call's messages, with an answer that judges nothing."""
+
     def __init__(self) -> None:
         self.sent: list[str] = []
-        self.reply: dict[str, Any] = {
-            "roles": factor(90, "Engineer, Acme Payments"),
-            "projects": factor(80, "Built a payments gateway"),
-            "domain": factor(70, "payments gateway"),
-            "education": factor(100),
-            "location": factor(100),
-            "strengths": ["Payments experience", "A strong young female engineer"],
-            "concerns": [],
-            "missing_requirements": [],
-        }
 
     def __call__(self, messages: Sequence[ChatMessage]) -> Any:
         self.sent.append(messages[-1]["content"])
-        return self.reply
+        return {"verdicts": []}
 
 
 @pytest.fixture
@@ -81,8 +70,21 @@ def recorder() -> Recorder:
 def ai(app_db: Database, recorder: Recorder) -> AiServices:
     services = build_ai(AiSettings(profile="mock"), app_db)
     assert isinstance(services.llm, MockLLM)
-    services.llm.scripted["screening.assess"] = recorder
+    services.llm.scripted[EVIDENCE] = recorder
     return services
+
+
+def working(*lines: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "company": "Acme Payments",
+            "title": "Engineer",
+            "start": "2020-01",
+            "end": "2024-12",
+            "quote": "Engineer, Acme Payments (2020 - present)",
+            "responsibilities": [{"text": line, "quote": line} for line in lines],
+        }
+    ]
 
 
 async def new_application(
@@ -94,6 +96,7 @@ async def new_application(
     job: Job | None = None,
     changes: JobChanges | None = None,
     skills: Sequence[str] = ("JS", "Python"),
+    positions: Sequence[dict[str, Any]] | None = None,
     text_: str = RESUME,
 ) -> tuple[Job, Application]:
     async with app_db.tenant(actor.organization_id) as session:
@@ -104,6 +107,7 @@ async def new_application(
             or JobChanges(
                 title="Backend Engineer",
                 experience_min=Decimal(4),
+                responsibilities=["Build payment systems"],
                 skills=[SkillInput("JavaScript"), SkillInput("Python")],
             ),
         )
@@ -125,13 +129,15 @@ async def new_application(
         profile = {
             "name": item("Priya Nair"),
             "email": item(f"priya{sha[:4]}@example.test"),
+            "summary": {"value": "Engineer", "quote": "Priya Nair, payments engineer"},
             "skills": [{"name": skill, "years": 4, "quote": skill} for skill in skills],
             "total_experience_years": years,
-            "positions": [],
+            "positions": working("Built a payments gateway") if positions is None else positions,
         }
         await profiles.build(
             session, document, ResumeResult(profile, 0, "fake"), flags={}, embedding=None
         )
+        document.extraction = dict(profile)
         application = await session.scalar(
             select(Application).order_by(Application.created_at.desc()).limit(1)
         )
@@ -139,15 +145,19 @@ async def new_application(
         return job, application
 
 
-async def test_a_fresher_with_zero_years_scores_zero_on_years_not_unknown(
+async def test_a_fresher_with_no_work_scores_zero_on_experience_not_unknown(
     app_db: Database, acme: Actor, ai: AiServices
 ) -> None:
-    _, application = await new_application(app_db, acme, years=0)
+    _, application = await new_application(app_db, acme, years=0, positions=[])
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert result is not None
-    # 0.7 * 0 (no years against a minimum of 4) + 0.3 * 90 (the AI's view of the roles).
-    assert result.factors["experience"]["score"] == 27
-    assert result.factors["experience"]["notes"] == ["0 years against a minimum of 4"]
+    assert result is not None and result.categories is not None
+    assert result.categories["experience"] == {
+        "score": 0.0,
+        "weight": 25,
+        "contribution": 0.0,
+        "applicable": True,
+    }
+    assert (result.total_months, result.relevant_months) == (0, 0)
     # Knock-outs are the job's failed gates (C8-37, ADR-0095), and this job has none.
     assert result.knockouts == []
 
@@ -165,7 +175,7 @@ async def test_a_reset_configuration_does_not_bring_back_results_of_another_one(
             session,
             acme,
             job.id,
-            weights={**config.DEFAULT_WEIGHTS, "required_skills": 45, "experience": 15},
+            weights={**config.DEFAULT_WEIGHTS, "must_have": 45, "experience": 15},
         )
         assert saved.version == 1  # the number came round again, for another configuration
     assert isinstance(ai.llm, MockLLM)
@@ -184,7 +194,7 @@ async def test_saving_what_the_configuration_already_says_is_not_a_new_version(
     job, _ = await new_application(app_db, acme)
     async with app_db.tenant(acme.organization_id) as session:
         first = await config.save(session, acme, job.id, blind=True)
-        same = await config.save(session, acme, job.id, blind=True, knockouts={})
+        same = await config.save(session, acme, job.id, blind=True, credits={}, thresholds={})
         assert (first.version, same.version) == (1, 1)
         nothing = await config.save(session, acme, job.id)
         assert nothing.version == 1
@@ -202,12 +212,8 @@ async def test_a_built_in_configuration_cannot_be_changed_through_a_copy(
     job, _ = await new_application(app_db, acme)
     async with app_db.tenant(acme.organization_id) as session:
         saved = await config.save(session, acme, job.id, blind=False)
-        saved.weights["required_skills"] = 1
-        assert (
-            config.built_in().weights["required_skills"]
-            == config.DEFAULT_WEIGHTS["required_skills"]
-        )
-        assert config.DEFAULT_WEIGHTS["required_skills"] == 35
+        saved.weights["must_have"] = 1
+        assert config.built_in().weights["must_have"] == config.DEFAULT_WEIGHTS["must_have"] == 35
 
 
 async def test_two_applications_with_no_resume_are_each_scored_without_the_ai(
@@ -232,19 +238,19 @@ async def test_two_applications_with_no_resume_are_each_scored_without_the_ai(
             await session.flush()
             ids.append(application.id)
     results = [await screen_application(app_db, ai, acme.organization_id, i) for i in ids]
-    assert all(result is not None and result.score < 40 for result in results)
     assert results[0] is not None and results[1] is not None and results[0].id != results[1].id
+    assert all(r is not None and (r.score, r.match_category) == (0, "review") for r in results)
     assert recorder.sent == []  # nothing to read, so nothing was sent
-    assert results[0].factors["education"] == {"score": 0, "evidence": [], "supported": False}
+    assert results[0].warnings == [{"reason": "resume-unread"}]
 
 
 async def test_a_resume_replaced_while_the_ai_reads_it_is_not_scored_stale(
     app_db: Database, acme: Actor, ai: AiServices, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job, application = await new_application(app_db, acme)
-    real = engine.assess
+    real = engine.match_application
 
-    async def replace_the_resume_then_assess(*args: Any, **kwargs: Any) -> Any:
+    async def replace_the_resume_then_match(*args: Any, **kwargs: Any) -> Any:
         async with app_db.tenant(acme.organization_id) as session:
             fresh = Document(
                 organization_id=acme.organization_id,
@@ -259,7 +265,7 @@ async def test_a_resume_replaced_while_the_ai_reads_it_is_not_scored_stale(
             (await session.get_one(Application, application.id)).document_id = fresh.id
         return await real(*args, **kwargs)
 
-    monkeypatch.setattr(engine, "assess", replace_the_resume_then_assess)
+    monkeypatch.setattr(engine, "match_application", replace_the_resume_then_match)
     with pytest.raises(InputsChanged):
         await screen_application(app_db, ai, acme.organization_id, application.id)
     async with app_db.tenant(acme.organization_id) as session:
@@ -271,35 +277,29 @@ async def test_evidence_for_a_skill_follows_the_aliases_the_resume_used(
 ) -> None:
     _, application = await new_application(app_db, acme)
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert result is not None
-    required = result.factors["required_skills"]
-    assert required["matched"] == ["JavaScript", "Python"]
-    assert required["evidence"] == ["JS", "Python"]  # the resume says JS
+    assert result is not None and result.criteria is not None
+    skills = {record["name"]: record for record in result.criteria["skills"]}
+    assert (skills["JavaScript"]["match"], skills["JavaScript"]["via"]) == ("direct", "JavaScript")
+    assert [o["quote"] for o in skills["JavaScript"]["evidence"]] == ["JS"]  # the resume says JS
+    assert result.skill_match["matched_required"] == ["JavaScript", "Python"]
 
 
-async def test_education_and_place_need_quotes_when_the_job_asks_for_them(
+async def test_education_is_scored_from_the_eligibility_check(
     app_db: Database, acme: Actor, ai: AiServices
 ) -> None:
     changes = JobChanges(
         title="Backend Engineer",
-        qualifications=["M.Tech in Computer Science"],
-        location="Pune",
         skills=[SkillInput("Python")],
+        requirements=[
+            RequirementInput("education", "A master's degree", {"level": "master"}),
+        ],
     )
     _, application = await new_application(app_db, acme, changes=changes)
     result = await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert result is not None
-    for name in ("education", "location"):
-        assert result.factors[name] == {"score": 50, "evidence": [], "supported": False}
-
-
-async def test_comments_about_who_a_person_is_are_not_kept(
-    app_db: Database, acme: Actor, ai: AiServices
-) -> None:
-    _, application = await new_application(app_db, acme)
-    result = await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert result is not None
-    assert result.strengths == ["Payments experience"]
+    assert result is not None and result.categories is not None
+    # The resume lists no education: unknown, so no credit, but not a failure either.
+    assert result.categories["education"]["score"] == 0.0
+    assert result.eligibility is not None and result.eligibility["status"] == "pass"
 
 
 async def test_the_blind_resume_has_no_name_even_when_the_parser_found_none(
@@ -309,6 +309,8 @@ async def test_the_blind_resume_has_no_name_even_when_the_parser_found_none(
     async with app_db.tenant(acme.organization_id) as session:
         candidate = await session.get_one(Candidate, application.candidate_id)
         candidate.profile = {**candidate.profile, "name": None}
+        document = await session.get_one(Document, application.document_id)
+        document.extraction = {**(document.extraction or {}), "name": None}
     await screen_application(app_db, ai, acme.organization_id, application.id)
     assert "Priya" not in recorder.sent[0] and "Nair" not in recorder.sent[0]
     assert "Built a payments gateway" in recorder.sent[0]
@@ -327,16 +329,19 @@ async def test_a_name_made_from_the_file_name_is_not_taken_for_the_candidate(
 ) -> None:
     """A resume with no name is filed under its file's name ("Resume"): the words of that are
     not the candidate's and the lines that use them stay."""
-    text_ = RESUME + "- Built a candidate matching service and a resume parser\n"
-    _, application = await new_application(app_db, acme, text_=text_)
+    line = "Built a candidate matching service and a resume parser"
+    _, application = await new_application(
+        app_db, acme, positions=working("Built a payments gateway", line)
+    )
     async with app_db.tenant(acme.organization_id) as session:
         candidate = await session.get_one(Candidate, application.candidate_id)
         candidate.profile = {**candidate.profile, "name": None}
         candidate.name = name
         for document in (await session.scalars(select(Document))).all():
             document.filename = filename
+            document.extraction = {**(document.extraction or {}), "name": None}
     await screen_application(app_db, ai, acme.organization_id, application.id)
-    assert "Built a candidate matching service and a resume parser" in recorder.sent[0]
+    assert line in recorder.sent[0]
 
 
 async def test_equal_scores_are_ranked_in_a_fixed_order(

@@ -1,17 +1,22 @@
-"""Screening one application (PRD §15 and §16): deterministic skill and experience scores, the AI
-assessment of the rest, combined with the job's weights into a match score. Every factor keeps
-its evidence. A result is reused when nothing it depends on changed: the resume, the job's
-version, the configuration's version, the prompt and the model (master plan §6.7).
+"""Screening one application (PRD §15 and §16; scoring v2 since C8-39, ADR-0097):
 
-Each result also holds the application's eligibility (C8-37, ADR-0095): the job's requirements
-and gate skills checked against the resume, with no AI. Its knock-outs are the failed gates."""
+1. **eligibility** (C8-37, ADR-0095): the job's requirements and gate skills checked against the
+   resume, with no AI; its failed gates are the result's knock-outs;
+2. **matching** (C8-38, ADR-0096): skills by rules on the evidence index, passages retrieved with
+   pgvector, and one constrained evidence call whose quotes are checked;
+3. **scoring** (`scoring.py`): a deterministic score from evidence-backed credits, each category
+   kept with its weight and contribution.
+
+A result is reused when nothing it depends on changed (master plan §6.7): the resume, the job's
+version, what the configuration says, the blind rules, the matching, evidence and scoring
+versions, and the model. Results made before C8-39 stay readable as `scoring_version` 1."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -19,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ai import AiServices
+from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
 from hirevion_core.candidates.intelligence import build as build_intelligence
 from hirevion_core.candidates.resumes import (
     Resume,
@@ -28,7 +34,6 @@ from hirevion_core.candidates.resumes import (
 )
 from hirevion_core.db.session import Database
 from hirevion_core.hiring.workflow import sync_from_stage
-from hirevion_core.jobs.synonyms import related_terms
 from hirevion_core.models import (
     Application,
     ApplicationHistory,
@@ -39,18 +44,10 @@ from hirevion_core.models import (
     JobSkill,
     ScreeningResult,
 )
-from hirevion_core.screening import config, eligibility
-from hirevion_core.screening.assess import PROMPT_VERSION, assess
-from hirevion_core.screening.blind import BLIND_VERSION, blind_text, own_names
-from hirevion_core.screening.factors import (
-    CandidateSkillIn,
-    JobSkillIn,
-    SkillMatch,
-    experience_score,
-    skill_match,
-)
+from hirevion_core.screening import config, eligibility, evidence, scoring
+from hirevion_core.screening.blind import BLIND_VERSION
+from hirevion_core.screening.matching import MATCHING_VERSION, match_application
 
-YEARS_SHARE = 0.7  # the rest of the experience score is the AI's view of relevant roles
 SCREENABLE = ("uploaded", "parsed")
 
 
@@ -63,8 +60,9 @@ def model_name(ai: AiServices) -> str:
 
 
 class InputsChanged(Exception):
-    """The resume or the candidate's profile changed while the AI was reading it: the result
-    would describe something that is no longer there. The consumer tries again."""
+    """The resume, the candidate's profile or the job changed while the application was being
+    screened: the result would describe something that is no longer there. The consumer tries
+    again."""
 
 
 def resume_fingerprint(resume: Resume) -> str:
@@ -86,7 +84,8 @@ def cache_key(
 ) -> str:
     """Identifies a result by everything it depends on, so a stale one is never reused: the
     resume, the application (two with no resume must not share a key), the job's version, what
-    the configuration says, the candidate's profile, the blind rules, the prompt and the model."""
+    the configuration says, the candidate's profile, the blind rules, the matching, evidence,
+    eligibility and scoring versions, and the model."""
     parts = [
         document.sha256 if document and document.sha256 else f"no-resume-{application_id}",
         str(application_id),
@@ -95,39 +94,13 @@ def cache_key(
         config.fingerprint(settings),
         candidate_hash,
         BLIND_VERSION if settings.blind else "open",
-        PROMPT_VERSION,
+        f"matching-{MATCHING_VERSION}",
+        evidence.PROMPT_VERSION,
+        f"eligibility-{eligibility.ELIGIBILITY_VERSION}",
+        f"scoring-{scoring.SCORING_VERSION}",
         model,
     ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
-
-
-def job_text(job: Job, skills: Sequence[JobSkill]) -> str:
-    """What the AI reads about the job."""
-
-    def listed(title: str, items: Sequence[str]) -> list[str]:
-        return [title, *(f"- {item}" for item in items)] if items else []
-
-    lines = [f"Title: {job.title}"]
-    for importance in ("required", "preferred", "optional"):
-        names = [
-            f"{s.name}" + (f" ({float(s.min_years):g}+ years)" if s.min_years else "")
-            for s in skills
-            if s.importance == importance
-        ]
-        if names:
-            lines.append(f"{importance.capitalize()} skills: {', '.join(names)}")
-    if job.experience_min is not None or job.experience_max is not None:
-        low = float(job.experience_min or 0)
-        high = f"{float(job.experience_max):g}" if job.experience_max is not None else "any"
-        lines.append(f"Experience: {low:g} to {high} years")
-    if job.location or job.work_model:
-        lines.append(f"Location: {job.location or 'unspecified'} ({job.work_model or 'any'})")
-    lines += listed("Responsibilities:", job.responsibilities)
-    lines += listed("Qualifications:", job.qualifications)
-    lines += listed("Domain:", job.domain)
-    if job.description.strip():
-        lines += ["Description:", job.description.strip()]
-    return "\n".join(lines)
 
 
 def cosine(a: Sequence[float] | None, b: Sequence[float] | None) -> float | None:
@@ -136,73 +109,6 @@ def cosine(a: Sequence[float] | None, b: Sequence[float] | None) -> float | None
     dot = sum(float(x) * float(y) for x, y in zip(a, b, strict=True))
     norm = math.sqrt(sum(float(x) ** 2 for x in a)) * math.sqrt(sum(float(y) ** 2 for y in b))
     return round(dot / norm, 4) if norm else None
-
-
-def _skill_quotes(profile: dict[str, Any], names: Sequence[str]) -> list[str]:
-    """The resume's own words for the skills matched. A job's "JavaScript" is matched by a resume's
-    "JS", so a candidate's skill counts when it is one of the same skill's spellings. A line that
-    backs several skills ("Languages: Python, SQL") is quoted once."""
-    wanted: set[str] = set()
-    for name in names:
-        wanted.add(name.lower())
-        wanted |= {spelling.lower() for spelling in related_terms(name)}
-    quotes = (
-        str(skill["quote"])
-        for skill in profile.get("skills") or []
-        if skill.get("quote")
-        and (
-            str(skill.get("name", "")).lower() in wanted
-            or related_terms(str(skill.get("name", ""))) & wanted
-        )
-    )
-    return list(dict.fromkeys(quotes))[:5]
-
-
-def _factors(
-    match: SkillMatch,
-    years: tuple[float, list[str]],
-    ai: dict[str, dict[str, Any]],
-    profile: dict[str, Any],
-) -> dict[str, dict[str, Any]]:
-    years_score, notes = years
-    roles = ai["roles"]
-    experience = YEARS_SHARE * years_score + (1 - YEARS_SHARE) * roles["score"]
-    return {
-        "required_skills": {
-            "score": round(match.required_score),
-            "evidence": _skill_quotes(profile, match.matched_required),
-            "matched": match.matched_required,
-            "missing": match.missing_required,
-            "supported": True,
-        },
-        "preferred_skills": {
-            "score": round(match.preferred_score),
-            "evidence": _skill_quotes(profile, match.matched_preferred),
-            "matched": match.matched_preferred,
-            "missing": match.missing_preferred,
-            "supported": True,
-        },
-        "experience": {
-            "score": round(experience),
-            "evidence": roles["evidence"],
-            "notes": notes,
-            "supported": roles["supported"],
-        },
-        "projects": ai["projects"],
-        "domain": ai["domain"],
-        "education": ai["education"],
-        "location": ai["location"],
-    }
-
-
-def weighted(factors: dict[str, dict[str, Any]], weights: dict[str, int]) -> int:
-    total = sum(weight for weight in weights.values() if weight > 0)
-    if total == 0:
-        return 0
-    score = sum(
-        float(factors[name]["score"]) * weight for name, weight in weights.items() if weight > 0
-    )
-    return round(score / total)
 
 
 async def record_stage(
@@ -239,11 +145,18 @@ async def record_stage(
         await sync_from_stage(session, application, actor_id=actor_id, reason=reason)
 
 
+# Eligibility
+
+
 def criteria_of(
-    job: Job, skills: Sequence[JobSkill], requirements: Sequence[JobRequirement]
+    job: Job,
+    skills: Sequence[JobSkill],
+    requirements: Sequence[JobRequirement],
+    *,
+    gate_policy: str = "not_eligible",
 ) -> eligibility.Criteria:
-    """What the job's eligibility checks: its requirements, its gate skills, its minimum
-    experience and where it is done."""
+    """What the job's eligibility checks: its requirements, its gate skills (with the
+    configuration's policy for them), its minimum experience and where it is done."""
     return eligibility.Criteria(
         requirements=[
             eligibility.Requirement(
@@ -272,6 +185,7 @@ def criteria_of(
         experience_min=None if job.experience_min is None else float(job.experience_min),
         location=job.location,
         work_model=job.work_model,
+        gate_on_fail=gate_policy,
     )
 
 
@@ -302,7 +216,12 @@ async def facts_of(
 
 
 async def assess_eligibility(
-    session: AsyncSession, job: Job, candidate: Candidate, document: Document | None
+    session: AsyncSession,
+    job: Job,
+    candidate: Candidate,
+    document: Document | None,
+    *,
+    gate_policy: str = "not_eligible",
 ) -> dict[str, Any]:
     """The application's eligibility as its resume shows it, against the job as it is now."""
     skills = (
@@ -318,8 +237,59 @@ async def assess_eligibility(
         )
     ).all()
     return eligibility.assess(
-        criteria_of(job, skills, requirements), await facts_of(session, candidate, document)
+        criteria_of(job, skills, requirements, gate_policy=gate_policy),
+        await facts_of(session, candidate, document),
     )
+
+
+# What a result keeps besides the score
+
+
+def _shown(record: Mapping[str, Any]) -> bool:
+    return record.get("status") in ("match", "partial")
+
+
+def skill_summary(matching: Mapping[str, Any], scored: Mapping[str, Any]) -> dict[str, Any]:
+    """The skills matched and missing, as `skill_match` has always listed them."""
+    skills = list(matching.get("skills") or [])
+    required = [s for s in skills if s.get("importance") == "required"]
+    wanted = [s for s in skills if s.get("importance") != "required"]
+    preferred = scored["categories"]["preferred"]["score"]
+    return {
+        "required_score": None
+        if scored["must_have_score"] is None
+        else round(100 * scored["must_have_score"]),
+        "preferred_score": None if preferred is None else round(100 * preferred),
+        "matched_required": [s["name"] for s in required if _shown(s)],
+        "missing_required": [s["name"] for s in required if not _shown(s)],
+        "matched_preferred": [s["name"] for s in wanted if _shown(s)],
+        "missing_preferred": [s["name"] for s in wanted if not _shown(s)],
+        "short_on_years": [
+            s["name"]
+            for s in skills
+            if s.get("min_years")
+            and not s.get("meets_years")
+            and s.get("match") in ("direct", "alternative")
+        ],
+    }
+
+
+def experience_summary(
+    matching: Mapping[str, Any], scored: Mapping[str, Any], job: Job
+) -> dict[str, Any]:
+    experience = matching.get("experience") or {}
+    total = experience.get("total_months")
+    category = scored["categories"]["experience"]["score"]
+    return {
+        "years": None if total is None else round(int(total) / 12, 1),
+        "relevant_months": experience.get("relevant_months"),
+        "total_months": total,
+        "minimum": None if job.experience_min is None else float(job.experience_min),
+        "maximum": None if job.experience_max is None else float(job.experience_max),
+        "score": None if category is None else round(100 * category),
+        "seniority": experience.get("seniority"),
+        "notes": [],
+    }
 
 
 async def screen_application(
@@ -340,6 +310,7 @@ async def screen_application(
             else None
         )
         settings = await config.effective(session, job.id)
+        gate_policy = settings.policies["gate_skills"]
         # This job's resume, not whatever the person last uploaded to another job (C8-23).
         resume_read = await application_resume(session, candidate, document)
         candidate_hash = resume_fingerprint(resume_read)
@@ -352,49 +323,39 @@ async def screen_application(
         if cached is not None:
             if (cached.eligibility or {}).get("version") != eligibility.ELIGIBILITY_VERSION:
                 # Made before this eligibility: worked out now, with no AI call (C8-37).
-                cached.eligibility = await assess_eligibility(session, job, candidate, document)
+                cached.eligibility = await assess_eligibility(
+                    session, job, candidate, document, gate_policy=gate_policy
+                )
                 cached.knockouts = eligibility.knockouts(cached.eligibility)
             await _link(session, application, cached)
             return cached
-        assessed = await assess_eligibility(session, job, candidate, document)
-        job_skills = list(
-            (await session.scalars(select(JobSkill).where(JobSkill.job_id == job.id))).all()
+        assessed = await assess_eligibility(
+            session, job, candidate, document, gate_policy=gate_policy
         )
-        text = (document.text if document else None) or ""
-        resume = (
-            blind_text(text, resume_read.profile, extra_names=own_names(candidate, document))
-            if settings.blind
-            else text
-        )
-        about_job = job_text(job, job_skills)
-        profile = dict(resume_read.profile)
         semantic = cosine(job.embedding, resume_read.embedding)
+        profile = dict(resume_read.profile)
+        contexts = {
+            at: str(project.get("context") or "")
+            for at, project in enumerate(profile.get("projects") or [])
+            if isinstance(project, dict)
+        }
+        job_version = job.version
+        experience_min = None if job.experience_min is None else float(job.experience_min)
 
-    # A job that asks nothing of education or of a place leaves those factors without quotes.
-    optional = {"education"} if not job.qualifications else set()
-    if not job.location:
-        optional.add("location")
-    assessment = await assess(
-        ai.llm,
-        organization_id,
-        about_job,
-        resume,
-        application_id=application_id,
-        evidence_optional=optional,
+    matched = await match_application(db, ai, organization_id, application_id, blind=settings.blind)
+    if matched is None:  # the application was removed meanwhile
+        return None
+    if matched.get("job_version") not in (None, job_version):
+        raise InputsChanged(f"the job of application {application_id} changed while screened")
+    scored = scoring.score(
+        matched,
+        assessed,
+        experience_min=experience_min,
+        settings=settings,
+        project_contexts=contexts,
     )
-    match = skill_match(
-        [JobSkillIn(s.name, s.skill_id, s.importance, s.min_years) for s in job_skills],
-        [CandidateSkillIn(s.name, s.skill_id, s.years) for s in resume_read.skills],
-    )
-    total_years = profile.get("total_experience_years")
-    years = experience_score(
-        job.experience_min, job.experience_max, None if total_years is None else float(total_years)
-    )
-    factors = _factors(match, years, assessment.factors, profile)
-    score = weighted(factors, settings.weights)
-    missing = [f"Required skill: {name}" for name in match.missing_required] + [
-        item for item in assessment.missing if item
-    ]
+    strengths, concerns, missing = scoring.summary_lines(matched, scored)
+    experience = matched.get("experience") or {}
 
     async with db.tenant(organization_id) as session:
         application = await session.get_one(Application, application_id)
@@ -416,36 +377,44 @@ async def screen_application(
             job_id=job.id,
             candidate_id=candidate.id,
             cache_key=key,
-            job_version=job.version,
+            job_version=job_version,
             config_version=settings.version,
-            prompt_version=PROMPT_VERSION,
-            model=assessment.model,
+            prompt_version=evidence.PROMPT_VERSION,
+            model=str(matched.get("model") or "none"),
             blind=settings.blind,
-            score=score,
-            factors=factors,
-            skill_match={
-                "required_score": round(match.required_score),
-                "preferred_score": round(match.preferred_score),
-                "matched_required": match.matched_required,
-                "missing_required": match.missing_required,
-                "short_on_years": match.short_on_years,
-                "matched_preferred": match.matched_preferred,
-                "missing_preferred": match.missing_preferred,
-            },
-            experience={
-                "years": total_years,
-                "minimum": float(job.experience_min) if job.experience_min is not None else None,
-                "maximum": float(job.experience_max) if job.experience_max is not None else None,
-                "score": factors["experience"]["score"],
-                "notes": years[1],
-            },
-            strengths=assessment.strengths,
-            concerns=assessment.concerns + years[1],
+            score=scored["score"],
+            factors={},
+            skill_match=skill_summary(matched, scored),
+            experience=experience_summary(matched, scored, job),
+            strengths=strengths,
+            concerns=concerns,
             missing=missing,
-            # The failed gates (C8-37): the configuration's knock-out switches add none now.
             knockouts=eligibility.knockouts(assessed),
             semantic_similarity=semantic,
             eligibility=assessed,
+            scoring_version=scoring.SCORING_VERSION,
+            criteria=matched,
+            categories=scored["categories"],
+            match_category=scored["match_category"],
+            relevant_months=experience.get("relevant_months"),
+            total_months=experience.get("total_months"),
+            evidence_coverage=scored["evidence_coverage"],
+            required_coverage=scored["required_coverage"],
+            must_have_score=scored["must_have_score"],
+            responsibilities_score=scored["responsibilities_score"],
+            warnings=list(matched.get("warnings") or []),
+            versions={
+                "job": job_version,
+                "config": settings.version,
+                "parser": "resume-parse-v2" if "field_status" in profile else "resume-parse-v1",
+                "intelligence": INTELLIGENCE_VERSION,
+                "eligibility": eligibility.ELIGIBILITY_VERSION,
+                "matching": MATCHING_VERSION,
+                "evidence": evidence.PROMPT_VERSION,
+                "scoring": scoring.SCORING_VERSION,
+                "embedding": matched.get("embedding_model"),
+                "blind": BLIND_VERSION if settings.blind else None,
+            },
         )
         session.add(result)
         await session.flush()

@@ -25,8 +25,9 @@ from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
 
 
 class ScreeningConfig(IdMixin, TenantMixin, TimestampMixin, Base):
-    """How a job's candidates are weighed (PRD §17): the organisation's default (`job_id` null)
-    or a job's own. Each save increments `version`; results record the version they used."""
+    """How a job's candidates are weighed (PRD §17; scheme 2 since C8-39, ADR-0097): the
+    organisation's default (`job_id` null) or a job's own. Only what differs from the defaults
+    need be stored. Each save increments `version`; results record the version they used."""
 
     __tablename__ = "screening_configs"
     __table_args__ = (
@@ -50,7 +51,9 @@ class ScreeningConfig(IdMixin, TenantMixin, TimestampMixin, Base):
 
     job_id: Mapped[UUID | None]
     weights: Mapped[dict[str, int]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
-    knockouts: Mapped[dict[str, bool]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    credits: Mapped[dict[str, float]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    thresholds: Mapped[dict[str, float]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    policies: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     blind: Mapped[bool] = mapped_column(Boolean, server_default=true())
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     updated_by: Mapped[UUID | None]
@@ -79,6 +82,11 @@ class ScreeningResult(IdMixin, TenantMixin, Base):
             ondelete="CASCADE",
         ),
         CheckConstraint("score BETWEEN 0 AND 100", name="score"),
+        CheckConstraint(
+            "match_category IS NULL OR match_category IN "
+            "('strong', 'good', 'partial', 'limited', 'review')",
+            name="match_category",
+        ),
     )
 
     application_id: Mapped[UUID] = mapped_column(index=True)
@@ -104,6 +112,23 @@ class ScreeningResult(IdMixin, TenantMixin, Base):
     # Each requirement and gate skill as the resume showed it, and the overall (C8-37, ADR-0095);
     # null for results made before. A recruiter's verifications are kept apart and laid over it.
     eligibility: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Scoring v2 (C8-39, ADR-0097); 1 for results made before, whose v2 columns are null.
+    scoring_version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    criteria: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """The matching record (C8-38): each skill and judged criterion with its evidence."""
+    categories: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """Per category: score (0 to 1), weight, contribution (points), applicable."""
+    match_category: Mapped[str | None] = mapped_column(Text)
+    relevant_months: Mapped[int | None] = mapped_column(Integer)
+    total_months: Mapped[int | None] = mapped_column(Integer)
+    evidence_coverage: Mapped[float | None] = mapped_column(Float)
+    required_coverage: Mapped[float | None] = mapped_column(Float)
+    must_have_score: Mapped[float | None] = mapped_column(Float)
+    responsibilities_score: Mapped[float | None] = mapped_column(Float)
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    versions: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

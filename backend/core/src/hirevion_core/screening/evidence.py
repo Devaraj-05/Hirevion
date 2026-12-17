@@ -32,7 +32,7 @@ from hirevion_core.documents.prompt_text import fence
 from hirevion_core.documents.quotes import verified
 from hirevion_core.documents.resume import mentions
 from hirevion_core.documents.trimmed import Trimmed
-from hirevion_core.screening.assess import about_the_person
+from hirevion_core.screening.protected import about_the_person
 
 PROMPT_VERSION = "screening-evidence-v1"
 PURPOSE = "screening.evidence"

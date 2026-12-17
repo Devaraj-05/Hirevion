@@ -54,6 +54,15 @@ function ranked(overrides: Partial<api.RankedApplication>): api.RankedApplicatio
     hiring_manager_id: null,
     screened_at: "2026-12-05T00:00:00Z",
     interview_status: "invited",
+    eligibility: null,
+    bucket: null,
+    match_category: null,
+    scoring_version: 1,
+    relevant_months: null,
+    total_months: null,
+    top_skills: [],
+    gaps: [],
+    suggested: false,
     ...overrides,
   };
 }
@@ -101,6 +110,9 @@ function summary(overrides: Partial<api.ScreeningSummary> = {}): api.ScreeningSu
     waiting: 28,
     unranked: 26,
     stages: { ranked: 2, parsed: 26, uploaded: 2 },
+    buckets: {},
+    categories: {},
+    suggested: 0,
     ...overrides,
   };
 }
@@ -356,6 +368,7 @@ describe("RankingTab", () => {
         job_version: 1,
         config_version: 1,
         prompt_version: "screening-assess-v1",
+        scoring_version: 1,
         model: "mock-llm",
         created_at: "2026-12-05T00:00:00Z",
       },
@@ -405,6 +418,7 @@ describe("RankingTab", () => {
         job_version: 1,
         config_version: 1,
         prompt_version: "screening-assess-v1",
+        scoring_version: 1,
         model: "mock-llm",
         created_at: "2026-12-10T00:00:00Z",
       },

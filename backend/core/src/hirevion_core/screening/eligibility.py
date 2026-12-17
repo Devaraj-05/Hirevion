@@ -71,6 +71,8 @@ class Criteria:
     experience_min: float | None = None
     location: str | None = None
     work_model: str | None = None
+    gate_on_fail: str = "not_eligible"
+    """What a failed gate skill does: the configuration's policy (scheme 2, C8-39)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +120,8 @@ def assess(criteria: Criteria, facts: Facts | None) -> dict[str, Any]:
         key = _gate_key(gate)
         if key not in items:
             found = _UNREAD if facts is None else _gate(gate, facts)
-            items[key] = _item(key, SKILL, gate.name, _GATE_POLICY, found)
+            policy = _Policy(True, criteria.gate_on_fail, _GATE_POLICY.if_absent)
+            items[key] = _item(key, SKILL, gate.name, policy, found)
     listed = list(items.values())
     return {"version": ELIGIBILITY_VERSION, "status": overall(listed), "items": listed}
 

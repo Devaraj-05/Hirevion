@@ -30,6 +30,7 @@ from hirevion_core.jobs import jobs
 from hirevion_core.jobs.jobs import JobChanges, SkillInput
 from hirevion_core.models import Application, Candidate, Document, Interview, Job
 from hirevion_core.screening.engine import screen_application
+from hirevion_core.screening.evidence import PURPOSE as EVIDENCE
 
 pytestmark = pytest.mark.db
 
@@ -119,21 +120,11 @@ async def test_each_job_ranks_the_resume_uploaded_to_it(app_db: Database, acme: 
     assert isinstance(ai.llm, MockLLM)
     sent: list[str] = []
 
-    def assess(messages: Any) -> Any:
+    def judge(messages: Any) -> Any:
         sent.append(messages[-1]["content"])
-        factor = {"score": 50, "evidence": []}
-        return {
-            "roles": factor,
-            "projects": factor,
-            "domain": factor,
-            "education": factor,
-            "location": factor,
-            "strengths": [],
-            "concerns": [],
-            "missing_requirements": [],
-        }
+        return {"verdicts": []}
 
-    ai.llm.scripted["screening.assess"] = assess
+    ai.llm.scripted[EVIDENCE] = judge
     first = await screen_application(
         app_db, ai, acme.organization_id, await application_for(app_db, acme, data)
     )
@@ -149,7 +140,13 @@ async def test_each_job_ranks_the_resume_uploaded_to_it(app_db: Database, acme: 
         ["Go"],
         ["Python"],
     )
-    assert (first.experience["years"], second.experience["years"]) == (3, 9)
+    # Each read its own resume's evidence: the skill each one lists, quoted from it.
+    assert first.criteria is not None and second.criteria is not None
+    quoted = [
+        [o["quote"] for s in result.criteria["skills"] for o in s["evidence"]]
+        for result in (first, second)
+    ]
+    assert quoted == [["Python"], ["Go"]]
     assert first.semantic_similarity == pytest.approx(1.0)
     assert second.semantic_similarity == pytest.approx(0.0)
     assert "Data engineer" in sent[0] and "Go developer" not in sent[0]
@@ -161,13 +158,6 @@ async def test_a_resume_for_another_job_doesnt_change_this_jobs_result(
     data, _, _ = await two_jobs_one_person(app_db, acme)
     ai = build_ai(AiSettings(profile="mock"), app_db)
     assert isinstance(ai.llm, MockLLM)
-    ai.llm.scripted["screening.assess"] = lambda _: {
-        **{k: {"score": 50, "evidence": []} for k in ("roles", "projects", "domain")},
-        **{k: {"score": 50, "evidence": []} for k in ("education", "location")},
-        "strengths": [],
-        "concerns": [],
-        "missing_requirements": [],
-    }
     application_id = await application_for(app_db, acme, data)
     first = await screen_application(app_db, ai, acme.organization_id, application_id)
     async with app_db.tenant(acme.organization_id) as session:

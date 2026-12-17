@@ -112,22 +112,6 @@ def extracted_jd(messages: Sequence[ChatMessage]) -> Any:
     }
 
 
-def assessed(messages: Sequence[ChatMessage]) -> Any:
-    content = messages[-1]["content"]
-    score = next((s for _, _, employer, s in PEOPLE.values() if employer in content), 50)
-    factor = {"score": score, "evidence": []}
-    return {
-        "roles": factor,
-        "projects": factor,
-        "domain": factor,
-        "education": {"score": 100, "evidence": []},
-        "location": {"score": 100, "evidence": []},
-        "strengths": ["Python services in production"] if score > 50 else [],
-        "concerns": [],
-        "missing_requirements": [] if score > 50 else ["Python"],
-    }
-
-
 @pytest.fixture
 async def storage() -> AsyncIterator[StorageService]:
     settings = load_storage_settings()
@@ -144,7 +128,6 @@ def ai(app_db: Database) -> Any:
     assert isinstance(built.llm, MockLLM)
     built.llm.scripted["resume.parse"] = parsed_resume
     built.llm.scripted["jd.extract"] = extracted_jd
-    built.llm.scripted["screening.assess"] = assessed
     return built
 
 
@@ -255,7 +238,9 @@ async def test_the_golden_path(
     assert top["candidate"]["name"] == "Asha Rao", [r["candidate"]["name"] for r in results]
     assert top["score"] > results[-1]["score"] and top["skill_match"]
     detail = ok(await recruiter.get(f"/api/v1/applications/{top['application_id']}/screening"))
-    assert detail["result"]["strengths"]  # the ranking is explained (PRD section 16)
+    # The ranking is explained (PRD section 16): each category's share, each skill's evidence.
+    assert detail["result"]["categories"]["must_have"]["contribution"] > 0
+    assert {s["name"] for s in detail["result"]["criteria"]["skills"]} == {"Python", "SQL"}
     shortlisted = ok(
         await recruiter.post(
             f"/api/v1/candidates/{top['candidate']['id']}/shortlist", json={"job_id": job_id}

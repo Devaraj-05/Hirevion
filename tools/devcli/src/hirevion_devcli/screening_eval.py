@@ -25,7 +25,9 @@ from hirevion_core.jobs import jobs
 from hirevion_core.jobs.jobs import JobChanges, SkillInput
 from hirevion_core.models import Application, Candidate, Document
 from hirevion_core.screening.engine import screen_application
+from hirevion_core.screening.evidence import PROMPT_VERSION as EVIDENCE_PROMPT
 from hirevion_core.screening.runner import rerank
+from hirevion_core.screening.scoring import SCORING_VERSION
 from hirevion_core.settings import load_core_settings
 
 from .synthetic_resumes import FAMILIES
@@ -95,7 +97,8 @@ class Report:
             [
                 "# Screening evaluation",
                 "",
-                f"- **Run:** {when}, AI profile `{profile}`, prompt `screening-assess-v1`.",
+                f"- **Run:** {when}, AI profile `{profile}`, evidence prompt `{EVIDENCE_PROMPT}`, "
+                f"scoring v{SCORING_VERSION}.",
                 f"- **Target (ADR-0016):** mean NDCG@{K} ≥ {TARGET_NDCG:.2f}: {verdict} "
                 f"({self.ndcg:.3f}).",
                 "- **Labels:** the share of each job's three skills a candidate truly has.",

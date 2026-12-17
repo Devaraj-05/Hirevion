@@ -1,7 +1,7 @@
-"""Screening in the background, ranking, and recruiter actions (SP-05 Task 4)."""
+"""Screening in the background, ranking, and recruiter actions (SP-05 Task 4); buckets and
+re-ranking after a verification (C8-39, ADR-0097)."""
 
-from collections.abc import Awaitable, Callable, Sequence
-from typing import Any
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import pytest
@@ -11,9 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Invalid
 from hirevion_core.ai import AiServices, build_ai
-from hirevion_core.ai.mock import MockLLM
 from hirevion_core.ai.settings import AiSettings
-from hirevion_core.ai.types import ChatMessage
 from hirevion_core.candidates import profiles
 from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import ResumeResult
@@ -21,35 +19,18 @@ from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.jobs import jobs
 from hirevion_core.jobs.jobs import JobChanges, SkillInput
 from hirevion_core.models import Application, ApplicationHistory, Document, Job
-from hirevion_core.screening import runner, workflow
+from hirevion_core.screening import runner, verification, workflow
 
 pytestmark = pytest.mark.db
 
 MakeOrganization = Callable[[str], Awaitable[UUID]]
-PEOPLE = {  # name: (skills, projects score)
-    "Asha Rao": (["Python", "Kubernetes"], 90),
-    "Ravi Kumar": (["Python"], 60),
-    "Meera Iyer": (["Go"], 30),
-    "Kiran Das": ([], 10),
+# Both must-haves, one, another skill, none: their evidence alone ranks them.
+PEOPLE = {
+    "Asha Rao": ["Python", "Kubernetes"],
+    "Ravi Kumar": ["Python"],
+    "Meera Iyer": ["Go"],
+    "Kiran Das": [],
 }
-
-
-def assessment(messages: Sequence[ChatMessage]) -> Any:
-    sent = messages[-1]["content"]
-    # Blind mode leaves no names, so each resume carries a file number instead.
-    score = next(
-        points
-        for index, (_, points) in enumerate(PEOPLE.values())
-        if f"Candidate file {index}" in sent
-    )
-    quoted = {"score": score, "evidence": []}
-    return {
-        "roles": quoted,
-        "projects": quoted,
-        "domain": quoted,
-        "education": {"score": 100, "evidence": []},
-        "location": {"score": 100, "evidence": []},
-    }
 
 
 @pytest.fixture
@@ -61,23 +42,20 @@ async def acme(make_organization: MakeOrganization, make_user) -> Actor:
 
 @pytest.fixture
 def ai(app_db: Database) -> AiServices:
-    services = build_ai(AiSettings(profile="mock"), app_db)
-    assert isinstance(services.llm, MockLLM)
-    services.llm.scripted["screening.assess"] = assessment
-    return services
+    return build_ai(AiSettings(profile="mock"), app_db)
 
 
-async def job_with_candidates(app_db: Database, acme: Actor) -> Job:
+async def job_with_candidates(app_db: Database, acme: Actor, *, gate: bool = False) -> Job:
     async with app_db.tenant(acme.organization_id) as session:
         job = await jobs.create_job(
             session,
             acme,
             JobChanges(
                 title="Backend Engineer",
-                skills=[SkillInput("Python"), SkillInput("Kubernetes")],
+                skills=[SkillInput("Python"), SkillInput("Kubernetes", mandatory=gate)],
             ),
         )
-        for index, (name, (skills, _)) in enumerate(PEOPLE.items()):
+        for index, (name, skills) in enumerate(PEOPLE.items()):
             document = Document(
                 organization_id=acme.organization_id,
                 kind="resume",
@@ -207,3 +185,29 @@ async def test_rejecting_needs_a_reason_and_assignment_needs_a_member(
             await workflow.act(
                 session, acme, job.id, [first.id], "assign_recruiter", user_id=UUID(int=7)
             )
+
+
+async def test_a_gate_sorts_candidates_into_buckets_and_a_verification_moves_them(
+    app_db: Database, ai: AiServices, acme: Actor
+) -> None:
+    job = await job_with_candidates(app_db, acme, gate=True)
+    await screen_all(app_db, ai, acme, job)
+    async with app_db.tenant(acme.organization_id) as session:
+        rows = await runner.ranking(session, job.id)
+        assert [(app.rank, person.name, app.bucket) for app, _, person in rows] == [
+            (1, "Asha Rao", "eligible"),
+            (2, "Ravi Kumar", "not_eligible"),
+            (3, "Meera Iyer", "not_eligible"),
+            (4, "Kiran Das", "not_eligible"),
+        ]
+        ravi, result, _ = rows[1]
+        assert result is not None and result.eligibility is not None
+        [gate] = [i for i in result.eligibility["items"] if i["label"] == "Kubernetes"]
+        await verification.verify(session, acme, ravi.id, gate["key"], "pass", "Ran our clusters")
+        await runner.rerank(session, job.id)  # no AI: the order and buckets only
+    async with app_db.tenant(acme.organization_id) as session:
+        rows = await runner.ranking(session, job.id)
+        assert [(app.rank, person.name, app.bucket) for app, _, person in rows][:2] == [
+            (1, "Asha Rao", "eligible"),
+            (2, "Ravi Kumar", "eligible"),
+        ]

@@ -5,7 +5,6 @@ applications is waiting to be screened, its screened ones are `ranked`."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +17,7 @@ from hirevion_core.ai import AiServices
 from hirevion_core.db.session import Database
 from hirevion_core.models import Application, Candidate, ScreeningResult
 from hirevion_core.outbox import publish_event
+from hirevion_core.screening import eligibility, verification
 from hirevion_core.screening.engine import SCREENABLE, record_stage, screen_application
 
 SCREENING_TOPIC = "screening"
@@ -71,21 +71,34 @@ async def request_screening(
     return len(applications)
 
 
-def _order_key(row: Any) -> tuple[int, float, datetime, str]:
-    """Score, then semantic similarity, then who applied first, then the id: no two applications
-    are ever equal, so the order is the same every time."""
-    similarity = row.semantic_similarity
+BUCKET_OF = {"pass": "eligible", "needs_review": "review", "fail": "not_eligible"}
+BUCKET_ORDER = {"eligible": 0, "review": 1, "not_eligible": 2}
+
+
+def _missing_last(value: float | int | None) -> float:
+    return -(float(value) if value is not None else -1.0)
+
+
+def _order_key(row: Any, bucket: str | None) -> tuple[Any, ...]:
+    """The bucket (eligible, review, not eligible; a result made before C8-37 counts as
+    eligible), then the score, the must-have score, relevant months, semantic similarity, who
+    applied first and the id: no two applications are ever equal, so the order is the same every
+    time."""
     return (
+        BUCKET_ORDER[bucket or "eligible"],
         -row.score,
-        -(similarity if similarity is not None else -1.0),
+        _missing_last(row.must_have_score),
+        _missing_last(row.relevant_months),
+        _missing_last(row.semantic_similarity),
         row.created_at,
         str(row.id),
     )
 
 
 async def rerank(session: AsyncSession, job_id: UUID) -> None:
-    """Numbers the job's screened applications by score, then semantic similarity, then who
-    applied first; and marks them `ranked` once nobody is waiting to be screened.
+    """Numbers the job's screened applications by bucket, then score and its tie-breaks; keeps
+    each one's bucket (from its eligibility with any verifications, no AI); and marks them
+    `ranked` once nobody is waiting to be screened.
 
     One re-rank of a job runs at a time (two at once each saw only their own committed rows and
     numbered them alike), and only applications still `screened` become `ranked`: a decision a
@@ -96,21 +109,33 @@ async def rerank(session: AsyncSession, job_id: UUID) -> None:
             select(
                 Application.id,
                 Application.rank,
+                Application.bucket,
                 Application.created_at,
                 ScreeningResult.score,
                 ScreeningResult.semantic_similarity,
+                ScreeningResult.must_have_score,
+                ScreeningResult.relevant_months,
+                ScreeningResult.eligibility,
             )
             .join(ScreeningResult, ScreeningResult.id == Application.screening_result_id)
             .where(Application.job_id == job_id)
         )
     ).all()
+    found = await verification.verifications(session, job_id=job_id)
+    buckets: dict[UUID, str | None] = {}
+    for row in rows:
+        seen = eligibility.effective(row.eligibility, found.get(row.id, {}))
+        buckets[row.id] = BUCKET_OF[seen["status"]] if seen else None
     ranks: dict[UUID, int] = {}
     scores: dict[UUID, int] = {}
-    for rank, row in enumerate(sorted(rows, key=_order_key), start=1):
+    ordered = sorted(rows, key=lambda row: _order_key(row, buckets[row.id]))
+    for rank, row in enumerate(ordered, start=1):
         ranks[row.id], scores[row.id] = rank, row.score
-        if row.rank != rank:
+        if row.rank != rank or row.bucket != buckets[row.id]:
             await session.execute(
-                update(Application).where(Application.id == row.id).values(rank=rank)
+                update(Application)
+                .where(Application.id == row.id)
+                .values(rank=rank, bucket=buckets[row.id])
             )
     waiting = await session.scalar(
         select(func.count())

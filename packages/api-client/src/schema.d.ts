@@ -2634,7 +2634,10 @@ export interface paths {
         };
         /**
          * Screening Results
-         * @description The job's screened candidates, best first (PRD §16).
+         * @description The job's screened candidates (PRD §16): by rank (eligible first, then review, then
+         *     not eligible; C8-39), or highest first by score, must-have score, relevant experience,
+         *     responsibilities or required coverage. `suggested` keeps the suggested shortlist:
+         *     eligible, and strong or good.
          */
         get: operations["screening_results"];
         put?: never;
@@ -10683,6 +10686,8 @@ export interface components {
             application_id: string;
             /** Blind */
             blind: boolean | null;
+            /** Bucket */
+            bucket?: ("eligible" | "review" | "not_eligible") | null;
             candidate: components["schemas"]["CandidateBrief"];
             /** Eligibility */
             eligibility?: ("pass" | "needs_review" | "fail") | null;
@@ -10690,18 +10695,26 @@ export interface components {
             experience: {
                 [key: string]: unknown;
             };
+            /** Gaps */
+            gaps?: string[];
             /** Hiring Manager Id */
             hiring_manager_id: string | null;
             /** Interview Status */
             interview_status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
             /** Knockouts */
             knockouts: string[];
+            /** Match Category */
+            match_category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
             /** Rank */
             rank: number | null;
             /** Recruiter Id */
             recruiter_id: string | null;
+            /** Relevant Months */
+            relevant_months?: number | null;
             /** Score */
             score: number | null;
+            /** Scoring Version */
+            scoring_version?: number | null;
             /** Screened At */
             screened_at: string | null;
             /** Semantic Similarity */
@@ -10715,6 +10728,15 @@ export interface components {
              * @enum {string}
              */
             stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
+            /**
+             * Suggested
+             * @default false
+             */
+            suggested: boolean;
+            /** Top Skills */
+            top_skills?: string[];
+            /** Total Months */
+            total_months?: number | null;
         };
         /** Readiness */
         Readiness: {
@@ -11691,21 +11713,32 @@ export interface components {
              */
             count?: number | null;
         };
-        /** ScreeningConfigResponse */
+        /**
+         * ScreeningConfigResponse
+         * @description Scheme 2 (C8-39, ADR-0097).
+         */
         ScreeningConfigResponse: {
             /** Blind */
             blind: boolean;
+            /** Credits */
+            credits: {
+                [key: string]: number;
+            };
             /** Inherited */
             inherited: boolean;
-            /** Knockouts */
-            knockouts: {
-                [key: string]: boolean;
+            /** Policies */
+            policies: {
+                [key: string]: string;
             };
             /**
              * Source
              * @enum {string}
              */
             source: "job" | "organization" | "default";
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            };
             /** Version */
             version: number;
             /** Weights */
@@ -11715,14 +11748,23 @@ export interface components {
         };
         /**
          * ScreeningConfigUpdate
-         * @description Only the fields sent change; a job's first save starts from what it inherited.
+         * @description Only the fields sent change; a job's first save starts from what it inherited. Credits,
+         *     thresholds and policies change only the keys sent.
          */
         ScreeningConfigUpdate: {
             /** Blind */
             blind?: boolean | null;
-            /** Knockouts */
-            knockouts?: {
-                [key: string]: boolean;
+            /** Credits */
+            credits?: {
+                [key: string]: number;
+            } | null;
+            /** Policies */
+            policies?: {
+                [key: string]: string;
+            } | null;
+            /** Thresholds */
+            thresholds?: {
+                [key: string]: number;
             } | null;
             /** Weights */
             weights?: {
@@ -11765,6 +11807,10 @@ export interface components {
         ScreeningResultResponse: {
             /** Blind */
             blind: boolean | null;
+            /** Categories */
+            categories?: {
+                [key: string]: unknown;
+            } | null;
             /** Concerns */
             concerns: string[];
             /** Config Version */
@@ -11774,7 +11820,13 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Criteria */
+            criteria?: {
+                [key: string]: unknown;
+            } | null;
             eligibility?: components["schemas"]["Eligibility"] | null;
+            /** Evidence Coverage */
+            evidence_coverage?: number | null;
             /** Experience */
             experience: {
                 [key: string]: unknown;
@@ -11792,14 +11844,25 @@ export interface components {
             job_version: number;
             /** Knockouts */
             knockouts: string[];
+            /** Match Category */
+            match_category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
             /** Missing */
             missing: string[];
             /** Model */
             model: string;
             /** Prompt Version */
             prompt_version: string;
+            /** Relevant Months */
+            relevant_months?: number | null;
+            /** Required Coverage */
+            required_coverage?: number | null;
             /** Score */
             score: number;
+            /**
+             * Scoring Version
+             * @default 1
+             */
+            scoring_version: number;
             /** Semantic Similarity */
             semantic_similarity: number | null;
             /** Skill Match */
@@ -11808,17 +11871,40 @@ export interface components {
             };
             /** Strengths */
             strengths: string[];
+            /** Total Months */
+            total_months?: number | null;
+            /** Versions */
+            versions?: {
+                [key: string]: unknown;
+            };
+            /** Warnings */
+            warnings?: {
+                [key: string]: unknown;
+            }[];
         };
         /** ScreeningSummary */
         ScreeningSummary: {
             /** Applications */
             applications: number;
+            /** Buckets */
+            buckets?: {
+                [key: string]: number;
+            };
+            /** Categories */
+            categories?: {
+                [key: string]: number;
+            };
             /** Screened */
             screened: number;
             /** Stages */
             stages: {
                 [key: string]: number;
             };
+            /**
+             * Suggested
+             * @default 0
+             */
+            suggested: number;
             /** Unranked */
             unranked: number;
             /** Waiting */
@@ -19307,6 +19393,10 @@ export interface operations {
         parameters: {
             query?: {
                 stage?: string | null;
+                bucket?: ("eligible" | "review" | "not_eligible") | null;
+                category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
+                suggested?: boolean;
+                sort?: "rank" | "score" | "must_have" | "relevant_experience" | "responsibilities" | "required_coverage";
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */
