@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { startSsoStepUp, stepUp } from "@/auth/api";
+import { confirmWithPasskey } from "@/auth/passkeys";
 import type { SignInMethods } from "@/auth/permissions";
 import { z } from "@/config/zod";
 
@@ -106,7 +107,8 @@ function StepUpDialog({
   });
   const [failure, setFailure] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
-  const ssoOnly = methods.sso && !methods.password;
+  // Without a password that works: single sign-on, a passkey (D4-5, ADR-0102), or both.
+  const ssoOnly = !methods.password && (methods.sso || methods.passkey === true);
 
   async function singleSignOn() {
     setFailure(null);
@@ -131,11 +133,40 @@ function StepUpDialog({
     </Button>
   ) : null;
 
+  async function passkey() {
+    setFailure(null);
+    setRedirecting(true);
+    const result = await confirmWithPasskey();
+    setRedirecting(false);
+    if (result.ok) {
+      onConfirmed();
+    } else if (result.reason === "cancelled") {
+      setFailure(t("passkeyCancelled"));
+    } else if (result.reason === "sso") {
+      setFailure(t("ssoRequired"));
+    } else {
+      setFailure(t("passkeyFailed"));
+    }
+  }
+
+  const passkeyButton = methods.passkey ? (
+    <Button
+      type="button"
+      variant={ssoOnly && !methods.sso ? "primary" : "secondary"}
+      disabled={redirecting}
+      onClick={passkey}
+    >
+      {t("passkey")}
+    </Button>
+  ) : null;
+
   async function submit(values: z.infer<typeof schema>) {
     setFailure(null);
     const result = await stepUp(values.password);
     if (result.ok) {
       onConfirmed();
+    } else if (result.reason === "sso") {
+      setFailure(t("ssoRequired"));
     } else if (result.reason === "wrong") {
       form.setError("password", { message: t("wrong") });
     } else if (result.reason === "locked") {
@@ -153,7 +184,9 @@ function StepUpDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancelled())}>
       <DialogContent
         title={ssoOnly ? t("ssoTitle") : t("title")}
-        description={ssoOnly ? t("ssoDescription") : t("description")}
+        description={
+          ssoOnly ? t(methods.sso ? "ssoDescription" : "passkeyDescription") : t("description")
+        }
         closeLabel={t("close")}
       >
         {ssoOnly ? (
@@ -168,6 +201,7 @@ function StepUpDialog({
                 {t("cancel")}
               </Button>
               {ssoButton}
+              {passkeyButton}
             </div>
           </div>
         ) : (
@@ -190,6 +224,7 @@ function StepUpDialog({
                 {t("cancel")}
               </Button>
               {ssoButton}
+              {passkeyButton}
               <Button type="submit" disabled={form.formState.isSubmitting || redirecting}>
                 {t("confirm")}
               </Button>

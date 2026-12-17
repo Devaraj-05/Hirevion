@@ -254,6 +254,11 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "DELETE /api/v1/organization/branding/logo": (("admin.branding.manage",), False),
     # D4-1 SP-19: two-step sign-in, and who must use it.
     "GET /api/v1/auth/mfa": (("account.manage",), False),
+    "GET /api/v1/auth/passkeys": (("account.manage",), False),
+    "POST /api/v1/auth/passkeys/registration/options": (("account.manage",), True),
+    "POST /api/v1/auth/passkeys": (("account.manage",), True),
+    "PATCH /api/v1/auth/passkeys/{passkey_id}": (("account.manage",), False),
+    "DELETE /api/v1/auth/passkeys/{passkey_id}": (("account.manage",), True),
     "POST /api/v1/auth/mfa/totp": (("account.manage",), True),
     "POST /api/v1/auth/mfa/totp/confirm": (("account.manage",), False),
     "DELETE /api/v1/auth/mfa/totp": (("account.manage",), True),

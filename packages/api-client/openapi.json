@@ -3550,6 +3550,27 @@
         "title": "CategoryChoice",
         "type": "object"
       },
+      "CeremonyOut": {
+        "properties": {
+          "ceremony": {
+            "description": "Send it back with the browser's answer.",
+            "title": "Ceremony",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "description": "The WebAuthn options, as JSON.",
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "ceremony",
+          "options"
+        ],
+        "title": "CeremonyOut",
+        "type": "object"
+      },
       "CertificateOut": {
         "properties": {
           "fingerprint": {
@@ -4546,6 +4567,27 @@
           "key"
         ],
         "title": "CreatedKey",
+        "type": "object"
+      },
+      "CredentialIn": {
+        "properties": {
+          "ceremony": {
+            "maxLength": 200,
+            "title": "Ceremony",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "description": "The browser's answer, as JSON.",
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "ceremony",
+          "credential"
+        ],
+        "title": "CredentialIn",
         "type": "object"
       },
       "CriteriaBody": {
@@ -11974,6 +12016,34 @@
         "title": "NewKeyBody",
         "type": "object"
       },
+      "NewPasskeyIn": {
+        "properties": {
+          "ceremony": {
+            "maxLength": 200,
+            "title": "Ceremony",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "description": "The browser's answer, as JSON.",
+            "title": "Credential",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ceremony",
+          "credential",
+          "name"
+        ],
+        "title": "NewPasskeyIn",
+        "type": "object"
+      },
       "NoteBody": {
         "properties": {
           "at_ms": {
@@ -12522,12 +12592,48 @@
             ],
             "title": "Mfa",
             "type": "string"
+          },
+          "sso_only": {
+            "default": false,
+            "description": "Members sign in only through the organisation's identity provider: their passwords and passkeys stop working. Organisation admins keep theirs, so a broken provider can't lock the organisation out. Turning it on needs an enabled SSO connection (409 `sso-not-configured`).",
+            "title": "Sso Only",
+            "type": "boolean"
           }
         },
         "required": [
           "mfa"
         ],
         "title": "OrganizationSecurity",
+        "type": "object"
+      },
+      "OrganizationSecurityIn": {
+        "properties": {
+          "mfa": {
+            "enum": [
+              "optional",
+              "admins",
+              "everyone"
+            ],
+            "title": "Mfa",
+            "type": "string"
+          },
+          "sso_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unchanged when left out.",
+            "title": "Sso Only"
+          }
+        },
+        "required": [
+          "mfa"
+        ],
+        "title": "OrganizationSecurityIn",
         "type": "object"
       },
       "OrganizationSuspend": {
@@ -13202,6 +13308,73 @@
           "reconnects"
         ],
         "title": "PairingState",
+        "type": "object"
+      },
+      "PasskeyName": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PasskeyName",
+        "type": "object"
+      },
+      "PasskeyOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "synced": {
+            "description": "Kept in a password manager or platform account.",
+            "title": "Synced",
+            "type": "boolean"
+          },
+          "transports": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Transports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "synced",
+          "transports"
+        ],
+        "title": "PasskeyOut",
         "type": "object"
       },
       "PasswordChangeRequest": {
@@ -20041,16 +20214,28 @@
         "type": "object"
       },
       "SessionSignIn": {
-        "description": "How the user can confirm a sensitive change (D4-2, ADR-0087).",
+        "description": "How the user can sign in and confirm a sensitive change (D4-2 and D4-5, ADR-0087,\nADR-0102).",
         "properties": {
+          "passkey": {
+            "default": false,
+            "description": "The user has a passkey that works (the SSO-only mode turns them off).",
+            "title": "Passkey",
+            "type": "boolean"
+          },
           "password": {
-            "description": "The user has a password (accounts made by single sign-on have none).",
+            "description": "The user's password works: they have one (accounts made by single sign-on have none) and their organisation's SSO-only mode doesn't cover them.",
             "title": "Password",
             "type": "boolean"
           },
           "sso": {
             "description": "The user can confirm through their organisation's single sign-on instead.",
             "title": "Sso",
+            "type": "boolean"
+          },
+          "sso_only": {
+            "default": false,
+            "description": "The organisation signs this user in only through its identity provider.",
+            "title": "Sso Only",
             "type": "boolean"
           }
         },
@@ -25542,6 +25727,338 @@
         ]
       }
     },
+    "/api/v1/auth/passkeys": {
+      "get": {
+        "description": "The signed-in user's passkeys.",
+        "operationId": "list_passkeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PasskeyOut"
+                  },
+                  "title": "Response List Passkeys",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Passkeys",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Registers the passkey the browser made for the challenge.",
+        "operationId": "add_passkey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasskeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Add Passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/login": {
+      "post": {
+        "description": "Signs in with a passkey: sets the session cookies. No second step: the passkey verified\nthe user.",
+        "operationId": "passkey_login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Passkey Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/login/options": {
+      "post": {
+        "description": "A challenge for a passkey sign-in, without a username.",
+        "operationId": "passkey_login_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CeremonyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Passkey Login Options",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/registration/options": {
+      "post": {
+        "description": "A challenge to register a passkey for the signed-in user.",
+        "operationId": "passkey_registration_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CeremonyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Passkey Registration Options",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/passkeys/{passkey_id}": {
+      "delete": {
+        "operationId": "remove_passkey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "passkey_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Passkey Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Remove Passkey",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_passkey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "passkey_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Passkey Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Rename Passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/password/change": {
       "post": {
         "description": "Changes the password; the user's other sessions end.",
@@ -26260,6 +26777,93 @@
           }
         },
         "summary": "Step Up",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/step-up/passkey": {
+      "post": {
+        "description": "Confirms with a passkey, like `POST /auth/step-up` with the password.",
+        "operationId": "passkey_step_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Passkey Step Up",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/step-up/passkey/options": {
+      "post": {
+        "description": "A challenge to confirm a sensitive change with one of the user's passkeys.",
+        "operationId": "passkey_step_up_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CeremonyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Passkey Step Up Options",
         "tags": [
           "auth"
         ]
@@ -35704,13 +36308,13 @@
         ]
       },
       "put": {
-        "description": "Changes who must use two-step sign-in; it applies at each person's next sign-in.",
+        "description": "Changes who must use two-step sign-in and whether members must use SSO; it applies at\neach person's next sign-in.",
         "operationId": "put_organization_security",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrganizationSecurity"
+                "$ref": "#/components/schemas/OrganizationSecurityIn"
               }
             }
           },

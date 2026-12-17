@@ -40,6 +40,7 @@ from hirevion_core.identity.passwords import (
     hash_password_in_thread,
     verify_password_in_thread,
 )
+from hirevion_core.identity.security import sso_only_applies
 from hirevion_core.identity.sessions import (
     SessionContext,
     create_session,
@@ -65,9 +66,15 @@ from hirevion_core.identity.totp import (
 )
 from hirevion_core.mail.render import MailTemplate
 from hirevion_core.mail.sender import queue_mail
-from hirevion_core.models import MfaRecoveryCode, Organization, OrganizationSettings, User
+from hirevion_core.models import (
+    MfaRecoveryCode,
+    Organization,
+    OrganizationSettings,
+    Passkey,
+    User,
+)
 
-PasswordOutcome = PasswordProblem | Literal["wrong_current", "invalid_token"]
+PasswordOutcome = PasswordProblem | Literal["wrong_current", "invalid_token", "sso_required"]
 EmailChangeOutcome = Literal["ok", "wrong_password", "unavailable"]
 # Why a two-step action was refused (D4-1, ADR-0086).
 MfaRefusal = Literal[
@@ -89,6 +96,12 @@ class LoginRefused:
     the email is locked out."""
 
     retry_after: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class SsoRequired:
+    """The password was right, but the organisation signs its members in only through its
+    identity provider (the SSO-only mode, D4-5, ADR-0102)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +168,10 @@ class SessionView:
     permissions: list[str]
     # Accounts made by single sign-on have no password (D4-2, ADR-0087).
     has_password: bool = True
+    # Passkeys (D4-5, ADR-0102), and the SSO-only mode, which takes passwords and passkeys away
+    # from members.
+    has_passkey: bool = False
+    sso_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,7 +209,7 @@ class AuthService:
 
     async def login(
         self, email: str, password: str, *, ip: str | None, user_agent: str | None
-    ) -> LoginOk | LoginRefused | MfaChallenge:
+    ) -> LoginOk | LoginRefused | MfaChallenge | SsoRequired:
         """Signs in with a password. When the user has two-step sign-in, or must have it, a
         right password makes no session: it returns a challenge for the second step, and the
         lockout isn't reset until that step passes (ADR-0086)."""
@@ -243,6 +260,18 @@ class AuthService:
                     .values(password_hash=await hash_password_in_thread(password))
                 )
             user = await session.get_one(User, row.user_id)
+            if await sso_only_applies(session, user):
+                # Checked after the password, so a wrong one reveals nothing.
+                await self._record(
+                    session,
+                    row.organization_id,
+                    row.user_id,
+                    "auth.login.refused",
+                    ip,
+                    user_agent,
+                    {"reason": "sso_required"},
+                )
+                return SsoRequired()
             enabled = user.totp_enabled_at is not None
             if enabled or await self._mfa_required(session, user):
                 challenge = await issue_token(
@@ -655,7 +684,16 @@ class AuthService:
             organization = await session.get_one(Organization, context.organization_id)
             grants = await load_grants(session, context.user_id)
             look = await brand(session, organization.id)
+            has_passkey = (
+                await session.scalar(
+                    select(Passkey.id).where(Passkey.user_id == context.user_id).limit(1)
+                )
+                is not None
+            )
+            sso_only = await sso_only_applies(session, user)
         return SessionView(
+            has_passkey=has_passkey,
+            sso_only=sso_only,
             user=UserView(user.id, user.name, user.email),
             organization=None
             if organization.id == PLATFORM_ORGANIZATION_ID
@@ -772,10 +810,14 @@ class AuthService:
 
     async def step_up(
         self, context: SessionContext, password: str, *, ip: str | None, user_agent: str | None
-    ) -> Literal["ok", "wrong_password"] | LoginRefused:
+    ) -> Literal["ok", "wrong_password", "sso_required"] | LoginRefused:
         """Confirms the password before a sensitive change (ADR-0014). Wrong passwords count
-        towards the sign-in lockout, so a stolen session can't be used to guess the password."""
+        towards the sign-in lockout, so a stolen session can't be used to guess the password.
+        In the SSO-only mode, members confirm through the identity provider instead."""
         user, _ = await self._user_and_organization(context.organization_id, context.user_id)
+        async with self._db.tenant(context.organization_id) as session:
+            if await sso_only_applies(session, user):
+                return "sso_required"
         locked = await self._lockout.retry_after(user.email)
         if locked is not None:
             return LoginRefused(locked)
@@ -805,12 +847,24 @@ class AuthService:
         return "ok"
 
     async def request_reset(self, email: str, *, ip: str | None, user_agent: str | None) -> None:
-        """Emails a reset link to an active account. Returns the same way when there's none."""
+        """Emails a reset link to an active account. Returns the same way when there's none, or
+        when the account may sign in only through its organisation's identity provider."""
         row = await self._find_user(email.strip())
         if row is None or row.status != "active" or row.organization_status != "active":
             return
         async with self._db.tenant(row.organization_id) as session:
             user = await session.get_one(User, row.user_id)
+            if await sso_only_applies(session, user):
+                await self._record(
+                    session,
+                    row.organization_id,
+                    user.id,
+                    "auth.password.reset_refused",
+                    ip,
+                    user_agent,
+                    {"reason": "sso_required"},
+                )
+                return
             minutes = self._settings.reset_token_minutes
             token = await self._issue(session, user, "reset_password", timedelta(minutes=minutes))
             await self._mail(
@@ -856,6 +910,9 @@ class AuthService:
         user, organization_name = await self._user_and_organization(
             ref.organization_id, ref.user_id
         )
+        async with self._db.tenant(ref.organization_id) as session:
+            if await sso_only_applies(session, user):
+                return ["sso_required"]
         problems = await self._policy.check(
             new, email=user.email, name=user.name, organization=organization_name
         )

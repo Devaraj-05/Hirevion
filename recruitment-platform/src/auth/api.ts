@@ -12,6 +12,9 @@ export type SignInResult =
   /** The password was right; the second step names this sign-in by `challenge` (ADR-0086). */
   | { ok: false; reason: "mfa"; challenge: string; enrolment: boolean }
   | { ok: false; reason: "invalid" }
+  /** The password was right, but the organisation signs its members in only through its
+   * identity provider (the SSO-only mode, ADR-0102). */
+  | { ok: false; reason: "sso" }
   | { ok: false; reason: "locked"; retryAfter: number | null }
   | { ok: false; reason: "unavailable" };
 
@@ -58,6 +61,7 @@ export async function signIn(email: string, password: string): Promise<SignInRes
       }
       return { ok: false, reason: "invalid" };
     }
+    if (isApiProblem(error) && error.code === "sso-required") return { ok: false, reason: "sso" };
     if (isApiProblem(error) && error.status === 429) return locked(error.raw.retry_after);
     return { ok: false, reason: "unavailable" };
   }
@@ -244,6 +248,8 @@ export async function verifyEmail(token: string): Promise<"verified" | "expired"
 export type StepUpResult =
   | { ok: true }
   | { ok: false; reason: "wrong" }
+  /** The SSO-only mode: confirm through the organisation's identity provider (ADR-0102). */
+  | { ok: false; reason: "sso" }
   | { ok: false; reason: "locked"; retryAfter: number | null }
   | { ok: false; reason: "unavailable" };
 
@@ -254,6 +260,7 @@ export async function stepUp(password: string): Promise<StepUpResult> {
     return { ok: true };
   } catch (error) {
     if (isApiProblem(error) && error.status === 422) return { ok: false, reason: "wrong" };
+    if (isApiProblem(error) && error.code === "sso-required") return { ok: false, reason: "sso" };
     if (isApiProblem(error) && error.status === 429) {
       const retry = error.raw.retry_after;
       return { ok: false, reason: "locked", retryAfter: typeof retry === "number" ? retry : null };

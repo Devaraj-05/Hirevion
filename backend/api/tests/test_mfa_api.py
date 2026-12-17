@@ -385,7 +385,10 @@ async def test_the_organisations_setting_is_for_admins_steps_up_and_is_audited(
     assert forbidden.status_code == 403
 
     admin, _, _ = await signed_in_admin(browser, admin_engine, make_user, acme)
-    assert (await admin.get("/api/v1/organization/security")).json() == {"mfa": "admins"}
+    assert (await admin.get("/api/v1/organization/security")).json() == {
+        "mfa": "admins",
+        "sso_only": False,
+    }
     stepless = await admin.put(
         "/api/v1/organization/security", json={"mfa": "everyone"}, headers=csrf(admin)
     )
@@ -398,11 +401,14 @@ async def test_the_organisations_setting_is_for_admins_steps_up_and_is_audited(
     saved = await admin.put(
         "/api/v1/organization/security", json={"mfa": "everyone"}, headers=csrf(admin)
     )
-    assert saved.status_code == 200 and saved.json() == {"mfa": "everyone"}
+    assert saved.status_code == 200 and saved.json() == {"mfa": "everyone", "sso_only": False}
     assert (await recruiter.get("/api/v1/auth/mfa")).json()["required"] is True
 
     changes = [
         e for e in await audit(admin_engine, acme) if e["action"] == "organization.security.updated"
     ]
     assert len(changes) == 1
-    assert changes[0]["details"] == {"before": {"mfa": "admins"}, "after": {"mfa": "everyone"}}
+    assert changes[0]["details"] == {
+        "before": {"mfa": "admins", "sso_only": False},
+        "after": {"mfa": "everyone", "sso_only": False},
+    }

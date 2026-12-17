@@ -102,6 +102,11 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/auth/sessions/revoke-others": "self",
     "POST /api/v1/auth/password/change": "self",
     "POST /api/v1/auth/step-up": "self",
+    # Passkeys (ADR-0102): signing in without a username, and a step-up with your own.
+    "POST /api/v1/auth/passkeys/login/options": "public",
+    "POST /api/v1/auth/passkeys/login": "public",
+    "POST /api/v1/auth/step-up/passkey/options": "self",
+    "POST /api/v1/auth/step-up/passkey": "self",
     "POST /api/v1/auth/email/change": "self",
     "POST /api/v1/candidate-auth/login": "device",
     "POST /api/v1/candidate-auth/otp/verify": "device",

@@ -6,6 +6,7 @@ import type { PageBodyProps } from "@/page/bodies";
 import { LanguageSwitcher } from "@/shell/language-switcher";
 import { EmailCard } from "./email-card";
 import { MfaCard } from "./mfa-card";
+import { PasskeysCard } from "./passkeys-card";
 import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 
@@ -73,6 +74,7 @@ export async function AccountBody({ session }: PageBodyProps) {
         <PasswordCard email={session.user.email} />
       )}
       <MfaCard />
+      {session.signIn?.ssoOnly ? null : <PasskeysCard />}
       {session.signIn?.password === false ? null : <EmailCard email={session.user.email} />}
       <SessionsCard />
     </div>

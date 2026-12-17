@@ -153,7 +153,7 @@ async def test_signing_in_through_the_provider(
     body = session.json()
     assert body["user"]["email"] == email
     assert body["roles"] == ["org_admin"]
-    assert body["sign_in"] == {"password": False, "sso": True}
+    assert body["sign_in"] == {"password": False, "sso": True, "passkey": False, "sso_only": False}
 
 
 async def test_discovery_misses_and_refusals_redirect_to_sign_in(
@@ -226,6 +226,8 @@ async def test_step_up_needs_a_linked_account(
     assert (await client.get("/api/v1/auth/session")).json()["sign_in"] == {
         "password": True,
         "sso": False,
+        "passkey": False,
+        "sso_only": False,
     }
 
 

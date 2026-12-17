@@ -12,6 +12,7 @@ from hirevion_api.auth.cookies import CSRF_COOKIE, SESSION_COOKIE
 from hirevion_api.auth.csrf import SAFE_METHODS
 from hirevion_api.deps import get_db, get_redis
 from hirevion_api.problems import ProblemError
+from hirevion_core.identity.passkeys import PasskeyService
 from hirevion_core.identity.service import AuthService
 from hirevion_core.identity.sessions import SessionContext, hash_token, resolve_session
 
@@ -52,3 +53,17 @@ async def current_session(
 Auth = Annotated[AuthService, Depends(auth_service)]
 CurrentSession = Annotated[SessionContext, Depends(current_session)]
 OptionalSession = Annotated[SessionContext | None, Depends(optional_session)]
+
+
+def passkey_service(request: Request) -> PasskeyService:
+    """Passkeys (ADR-0102): the recruiter app's own origins are the ones accepted."""
+    state = request.app.state
+    return PasskeyService(
+        get_db(request),
+        get_redis(request),
+        state.identity,
+        origins=sorted(state.allowed_origins),
+    )
+
+
+Passkeys = Annotated[PasskeyService, Depends(passkey_service)]

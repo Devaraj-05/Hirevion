@@ -166,7 +166,12 @@ async def test_signing_in_through_a_saml_provider(
     assert SESSION_COOKIE in client.cookies and SSO_COOKIE not in client.cookies
     session = await client.get("/api/v1/auth/session")
     assert session.status_code == 200
-    assert session.json()["sign_in"] == {"password": False, "sso": True}
+    assert session.json()["sign_in"] == {
+        "password": False,
+        "sso": True,
+        "passkey": False,
+        "sso_only": False,
+    }
 
 
 async def test_the_acs_parks_only_answers_to_a_sign_in_under_way(

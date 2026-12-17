@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -50,6 +51,13 @@ class IdentitySettings(BaseSettings):
     # SAML (D4-3, ADR-0100): our entity ID, the same for every organisation's provider; empty
     # means `<web_origin>/api/v1/auth/sso/saml/metadata`, where our metadata is served.
     saml_sp_entity_id: str = ""
+    # Passkeys (D4-5, ADR-0102): the WebAuthn relying party's ID; empty means the host of
+    # web_origin. Passkeys are bound to it: changing it makes every registered passkey useless.
+    webauthn_rp_id: str = ""
+
+    @property
+    def passkey_rp_id(self) -> str:
+        return self.webauthn_rp_id.strip() or (urlsplit(self.web_origin).hostname or "localhost")
 
     @property
     def saml_entity_id(self) -> str:

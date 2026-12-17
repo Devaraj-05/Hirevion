@@ -41,13 +41,25 @@ class SessionOrganization(BaseModel):
 
 
 class SessionSignIn(BaseModel):
-    """How the user can confirm a sensitive change (D4-2, ADR-0087)."""
+    """How the user can sign in and confirm a sensitive change (D4-2 and D4-5, ADR-0087,
+    ADR-0102)."""
 
     password: bool = Field(
-        description="The user has a password (accounts made by single sign-on have none)."
+        description=(
+            "The user's password works: they have one (accounts made by single sign-on have "
+            "none) and their organisation's SSO-only mode doesn't cover them."
+        )
     )
     sso: bool = Field(
         description="The user can confirm through their organisation's single sign-on instead."
+    )
+    passkey: bool = Field(
+        default=False,
+        description="The user has a passkey that works (the SSO-only mode turns them off).",
+    )
+    sso_only: bool = Field(
+        default=False,
+        description="The organisation signs this user in only through its identity provider.",
     )
 
 

@@ -55,6 +55,24 @@ describe("resolveSession", () => {
     expect(custom?.customRoles).toEqual(["Talent sourcer"]);
   });
 
+  it("reads the sign-in methods, passkeys and the SSO-only mode included", async () => {
+    const older = await resolveSession(
+      { hv_session: "abc" },
+      {},
+      respond(200, { ...apiSession, sign_in: { password: true, sso: false } }),
+    );
+    expect(older?.signIn).toEqual({ password: true, sso: false, passkey: false, ssoOnly: false });
+    const member = await resolveSession(
+      { hv_session: "abc" },
+      {},
+      respond(200, {
+        ...apiSession,
+        sign_in: { password: false, sso: true, passkey: false, sso_only: true },
+      }),
+    );
+    expect(member?.signIn).toEqual({ password: false, sso: true, passkey: false, ssoOnly: true });
+  });
+
   it("defaults to the API as `uv run hv api` serves it", async () => {
     const fetcher = respond(200, apiSession);
     await resolveSession({ hv_session: "abc" }, {}, fetcher);

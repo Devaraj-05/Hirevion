@@ -99,6 +99,10 @@ export interface Session {
 export interface SignInMethods {
   password: boolean;
   sso: boolean;
+  /** The user has a passkey that works (D4-5, ADR-0102). */
+  passkey?: boolean;
+  /** The organisation signs the user in only through its identity provider. */
+  ssoOnly?: boolean;
 }
 
 export function isRole(value: unknown): value is Role {

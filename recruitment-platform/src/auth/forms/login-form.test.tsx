@@ -8,6 +8,8 @@ import {
   startSso,
   verifySignIn,
 } from "@/auth/api";
+import { signInWithPasskey } from "@/auth/passkeys";
+import { passkeysSupported } from "@/auth/webauthn";
 import { renderWithIntl } from "@/test/render";
 import { LoginForm } from "./login-form";
 
@@ -19,12 +21,17 @@ vi.mock("@/auth/api", () => ({
   startSso: vi.fn(),
 }));
 
+vi.mock("@/auth/passkeys", () => ({ signInWithPasskey: vi.fn() }));
+vi.mock("@/auth/webauthn", () => ({ passkeysSupported: vi.fn(() => false) }));
+
 beforeEach(() => {
   vi.mocked(signIn).mockReset();
   vi.mocked(verifySignIn).mockReset();
   vi.mocked(startSignInEnrolment).mockReset();
   vi.mocked(confirmSignInEnrolment).mockReset();
   vi.mocked(startSso).mockReset();
+  vi.mocked(signInWithPasskey).mockReset();
+  vi.mocked(passkeysSupported).mockReturnValue(false);
 });
 
 async function submit(next: string, onSignedIn = vi.fn()) {
@@ -210,5 +217,39 @@ describe("LoginForm's second step (ADR-0086)", () => {
         "There's no Hirevion account for you in this organisation. Ask your administrator to invite you.",
       );
     });
+  });
+});
+
+describe("LoginForm with passkeys and the SSO-only mode (D4-5)", () => {
+  it("offers a passkey where the browser has WebAuthn, and signs in with it", async () => {
+    vi.mocked(passkeysSupported).mockReturnValue(true);
+    vi.mocked(signInWithPasskey).mockResolvedValue({ ok: true });
+    const onSignedIn = vi.fn();
+    const user = userEvent.setup();
+    renderWithIntl(<LoginForm next="/jobs?status=open" onSignedIn={onSignedIn} />);
+    await user.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(onSignedIn).toHaveBeenCalledWith("/jobs?status=open");
+  });
+
+  it("hides the passkey button without WebAuthn", () => {
+    renderWithIntl(<LoginForm next="/jobs" onSignedIn={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
+  });
+
+  it("says why a passkey didn't sign in", async () => {
+    vi.mocked(passkeysSupported).mockReturnValue(true);
+    vi.mocked(signInWithPasskey).mockResolvedValue({ ok: false, reason: "cancelled" });
+    const user = userEvent.setup();
+    renderWithIntl(<LoginForm next="/jobs" onSignedIn={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The passkey prompt was closed.");
+  });
+
+  it("sends members of an SSO-only organisation to single sign-on", async () => {
+    vi.mocked(signIn).mockResolvedValue({ ok: false, reason: "sso" });
+    await submit("/jobs");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Your organisation signs you in with single sign-on.",
+    );
   });
 });

@@ -10,8 +10,18 @@ import { type SsoStartResult, signIn, startSso } from "@/auth/api";
 import { MfaEnrolment } from "@/auth/forms/mfa-enrolment";
 import { MfaStep } from "@/auth/forms/mfa-step";
 import { safeNext } from "@/auth/next-path";
+import { type PasskeyResult, signInWithPasskey } from "@/auth/passkeys";
 import type { SsoReason } from "@/auth/sso-reasons";
+import { passkeysSupported } from "@/auth/webauthn";
 import { z } from "@/config/zod";
+
+const PASSKEY_MESSAGE = {
+  cancelled: "passkey.cancelled",
+  unsupported: "passkey.unsupported",
+  invalid: "passkey.invalid",
+  sso: "ssoRequired",
+  unavailable: "unavailable",
+} as const satisfies Record<Exclude<PasskeyResult, { ok: true }>["reason"], string>;
 
 const SSO_MESSAGE = {
   failed: "failed",
@@ -54,11 +64,15 @@ export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: Logi
   );
   const [redirecting, setRedirecting] = useState(false);
   const [second, setSecond] = useState<{ challenge: string; enrolment: boolean } | null>(null);
+  // Only after hydration: the server can't know whether the browser has WebAuthn.
+  const [passkeys, setPasskeys] = useState(false);
   const alert = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (error) alert.current?.focus();
   }, [error]);
+
+  useEffect(() => setPasskeys(passkeysSupported()), []);
 
   async function submit(values: z.infer<typeof schema>) {
     setError(null);
@@ -72,6 +86,7 @@ export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: Logi
       return;
     }
     if (result.reason === "invalid") setError(t("invalid"));
+    else if (result.reason === "sso") setError(t("ssoRequired"));
     else if (result.reason === "locked" && result.retryAfter !== null) {
       setError(t("locked", { minutes: Math.ceil(result.retryAfter / 60) }));
     } else if (result.reason === "locked") setError(t("lockedSoon"));
@@ -90,6 +105,19 @@ export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: Logi
     }
     setRedirecting(false);
     setError(result.reason === "none" ? t("sso.none") : t("sso.unavailable"));
+  }
+
+  /** A passkey the browser offers: no email or password (D4-5, ADR-0102). */
+  async function passkey() {
+    setError(null);
+    setRedirecting(true);
+    const result = await signInWithPasskey();
+    if (result.ok) {
+      onSignedIn(safeNext(next));
+      return;
+    }
+    setRedirecting(false);
+    setError(t(PASSKEY_MESSAGE[result.reason]));
   }
 
   if (second) {
@@ -142,6 +170,16 @@ export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: Logi
       >
         {t("sso.use")}
       </Button>
+      {passkeys ? (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={form.formState.isSubmitting || redirecting}
+          onClick={passkey}
+        >
+          {t("passkey.use")}
+        </Button>
+      ) : null}
       <Link href="/forgot-password" className="text-accent text-sm hover:underline">
         {t("forgot")}
       </Link>

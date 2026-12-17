@@ -42,6 +42,7 @@ from hirevion_api.access.roles import router as roles_router
 from hirevion_api.access.structure import router as structure_router
 from hirevion_api.access.users import router as users_router
 from hirevion_api.auth.csrf import CsrfMiddleware
+from hirevion_api.auth.passkey_routes import router as passkey_router
 from hirevion_api.auth.router import router as auth_router
 from hirevion_api.auth.sso_routes import router as sso_router
 from hirevion_api.candidate360.routes import router as candidate360_router
@@ -233,6 +234,7 @@ def create_app(
     app.include_router(clock.router)
     app.include_router(auth_router)
     app.include_router(sso_router)
+    app.include_router(passkey_router)
     app.include_router(organization_router)
     app.include_router(structure_router)
     app.include_router(users_router)

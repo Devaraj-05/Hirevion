@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { startSsoStepUp, stepUp } from "@/auth/api";
+import { confirmWithPasskey } from "@/auth/passkeys";
 import type { SignInMethods } from "@/auth/permissions";
 import { renderWithIntl } from "@/test/render";
 import { StepUpProvider, useStepUp } from "./step-up";
@@ -12,6 +13,7 @@ import { StepUpProvider, useStepUp } from "./step-up";
 vi.setConfig({ testTimeout: 15_000 });
 
 vi.mock("@/auth/api", () => ({ stepUp: vi.fn(), startSsoStepUp: vi.fn() }));
+vi.mock("@/auth/passkeys", () => ({ confirmWithPasskey: vi.fn() }));
 
 function problem(code: string, status = 403) {
   return new ApiProblem({ type: `urn:hirevion:problem:${code}`, title: code, status, code });
@@ -55,6 +57,7 @@ function setup(
 beforeEach(() => {
   vi.mocked(stepUp).mockReset();
   vi.mocked(startSsoStepUp).mockReset();
+  vi.mocked(confirmWithPasskey).mockReset();
 });
 
 describe("step-up", () => {
@@ -160,5 +163,42 @@ describe("step-up", () => {
         screen.queryByRole("button", { name: "Confirm with single sign-on" }),
       ).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("step-up with a passkey (D4-5)", () => {
+  it("confirms with a passkey, then makes the change", async () => {
+    const call = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(problem("step-up-required"))
+      .mockResolvedValueOnce("changed");
+    vi.mocked(confirmWithPasskey).mockResolvedValue({ ok: true });
+    const user = setup(call, { password: true, sso: false, passkey: true });
+    await user.click(screen.getByRole("button", { name: "Change roles" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm with a passkey" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("changed"));
+  });
+
+  it("offers only the passkey to someone without a password", async () => {
+    const call = vi.fn<() => Promise<string>>().mockRejectedValue(problem("step-up-required"));
+    vi.mocked(confirmWithPasskey).mockResolvedValue({ ok: false, reason: "cancelled" });
+    const user = setup(call, { password: false, sso: false, passkey: true });
+    await user.click(screen.getByRole("button", { name: "Change roles" }));
+    await screen.findByText("Confirm it's you");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Confirm with a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The passkey prompt was closed.");
+  });
+
+  it("says when the organisation asks for single sign-on instead", async () => {
+    const call = vi.fn<() => Promise<string>>().mockRejectedValue(problem("step-up-required"));
+    vi.mocked(stepUp).mockResolvedValue({ ok: false, reason: "sso" });
+    const user = setup(call, { password: true, sso: false });
+    await user.click(screen.getByRole("button", { name: "Change roles" }));
+    await user.type(await screen.findByLabelText("Password"), "whatever it is");
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your organisation asks you to confirm with single sign-on.",
+    );
   });
 });

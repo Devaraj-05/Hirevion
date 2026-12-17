@@ -832,7 +832,14 @@
         "noAccount": "There's no Hirevion account for you in this organization. Ask your administrator to invite you.",
         "disabled": "Your account can't sign in. Ask your administrator.",
         "domain": "Your email address's domain isn't set up for this organization's single sign-on. Ask your administrator."
-      }
+      },
+      "passkey": {
+        "use": "Sign in with a passkey",
+        "cancelled": "The passkey prompt was closed. Try again when you're ready.",
+        "unsupported": "This browser can't use passkeys. Sign in with your password or single sign-on.",
+        "invalid": "That passkey didn't work. Try again, or sign in another way."
+      },
+      "ssoRequired": "Your organization signs you in with single sign-on. Choose \"Use single sign-on\" and enter your work email."
     },
     "forgot": {
       "title": "Reset your password",
@@ -953,6 +960,39 @@
     "signIn": {
       "title": "Signing in",
       "sso": "You sign in with your organization's single sign-on, so there's no Hirevion password. Your email address is managed there too."
+    },
+    "passkeys": {
+      "title": "Passkeys",
+      "intro": "Sign in with your device's fingerprint, face or screen lock instead of a password. A passkey works only on Hirevion, so it can't be phished.",
+      "none": "You haven't added a passkey yet.",
+      "loadFailed": "We couldn't load your passkeys. Reload the page to try again.",
+      "add": "Add a passkey",
+      "addTitle": "Add a passkey",
+      "addBody": "Name it after the device it's on. Your browser then asks you to confirm with that device.",
+      "name": "Name",
+      "namePlaceholder": "Work laptop",
+      "nameRequired": "Give the passkey a name.",
+      "nameLong": "Use 80 characters or fewer.",
+      "create": "Continue",
+      "save": "Save",
+      "cancel": "Cancel",
+      "rename": "Rename",
+      "renameTitle": "Rename the passkey",
+      "renameLabel": "Rename {name}",
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "You won't be able to sign in with it any more. The device may keep a copy, which you can delete there.",
+      "synced": "Synced",
+      "added": "Added {date}",
+      "lastUsed": "last used {date}",
+      "neverUsed": "not used yet",
+      "failure": {
+        "cancelled": "The passkey prompt was closed. Nothing was added.",
+        "exists": "This device already has a passkey for your account.",
+        "unsupported": "This browser can't make passkeys.",
+        "failed": "Something went wrong making the passkey. Try again."
+      }
     }
   },
   "stepUp": {
@@ -970,7 +1010,12 @@
     "ssoTitle": "Confirm it's you",
     "ssoDescription": "For your security, sign in again with your organization's single sign-on before making this change. You'll come back to this page; then make the change again.",
     "sso": "Confirm with single sign-on",
-    "ssoUnavailable": "Single sign-on isn't available right now. Try again in a moment."
+    "ssoUnavailable": "Single sign-on isn't available right now. Try again in a moment.",
+    "passkey": "Confirm with a passkey",
+    "passkeyDescription": "For your security, confirm with one of your passkeys before making this change.",
+    "passkeyCancelled": "The passkey prompt was closed. Try again when you're ready.",
+    "passkeyFailed": "That passkey didn't work. Try again, or confirm another way.",
+    "ssoRequired": "Your organization asks you to confirm with single sign-on."
   },
   "admin": {
     "common": {

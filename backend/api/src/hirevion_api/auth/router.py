@@ -51,6 +51,7 @@ from hirevion_core.identity.service import (
     MfaRefusal,
     MfaSetup,
     PasswordOutcome,
+    SsoRequired,
 )
 from hirevion_core.ratelimit import RateRule
 
@@ -119,6 +120,8 @@ async def login(body: LoginRequest, request: Request, response: Response, auth: 
         if result.retry_after is not None:
             raise _locked(result)
         raise ProblemError(401, *_INVALID_CREDENTIALS)
+    if isinstance(result, SsoRequired):
+        raise sso_required()
     if isinstance(result, MfaChallenge):
         # No session yet: the second step names this sign-in by `challenge` (ADR-0086).
         if result.enrolment:
@@ -292,7 +295,12 @@ async def get_session(auth: Auth, sso: Sso, context: CurrentSession) -> SessionR
         roles=view.roles,
         custom_roles=view.custom_roles,
         permissions=view.permissions,
-        sign_in=SessionSignIn(password=view.has_password, sso=await sso.has_sso(context)),
+        sign_in=SessionSignIn(
+            password=view.has_password and not view.sso_only,
+            sso=await sso.has_sso(context),
+            passkey=view.has_passkey and not view.sso_only,
+            sso_only=view.sso_only,
+        ),
     )
 
 
@@ -348,6 +356,8 @@ async def step_up(
     outcome = await auth.step_up(context, body.password, **_where(request))
     if isinstance(outcome, LoginRefused):
         raise _locked(outcome)
+    if outcome == "sso_required":
+        raise sso_required()
     if outcome == "wrong_password":
         raise _rejected([outcome], "password")
 
@@ -388,7 +398,20 @@ def _raise_for(outcome: Sequence[PasswordOutcome] | None) -> None:
         return
     if "invalid_token" in outcome:
         raise ProblemError(400, *_INVALID_TOKEN)
+    if "sso_required" in outcome:
+        raise sso_required()
     raise _rejected(outcome, "password")
+
+
+def sso_required() -> ProblemError:
+    """The SSO-only mode (D4-5, ADR-0102): a member signs in through the organisation's
+    identity provider, not with a password or a passkey."""
+    return ProblemError(
+        403,
+        "sso-required",
+        "Your organisation signs in with single sign-on",
+        "Use single sign-on with your work email address.",
+    )
 
 
 @router.post("/auth/email/change", status_code=202, response_class=Response)
