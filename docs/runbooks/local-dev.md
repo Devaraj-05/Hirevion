@@ -468,7 +468,10 @@ How it works is in [ADR-0016](../architecture/adr/0016-screening-and-ranking.md)
 - **Blind screening** is on by default and shown on the Ranking tab. Only an organisation administrator (`admin.organization.manage`) can turn it off for a job or for the organisation; a job's Screening tab warns when it is off, and results made without it are marked "Names shown". Blind mode removes names, contact details, links and handles, addresses, and lines about gender, age, marital status, religion, caste, nationality and the like (`hirevion_core.screening.blind`); a new way of writing one of these is a new rule and a new test.
 - **Permissions:** `candidates.view` reads; `candidates.manage` screens and acts; `jobs.create` edits a job's settings; `admin.organization.manage` edits the defaults.
 - **Candidates whose screening failed** five times go to "Marked for review" with the reason in their history, and the job's ranking carries on without them. "Screen again" tries them afresh.
-- **Evaluating the ranking:** `uv run hv eval-screening` after `hv eval-resumes` (see `docs/evals/2026-10-screening.md`).
+- **Evaluating screening (C8-41, [ADR-0099](../architecture/adr/0099-screening-evaluation-calibration.md)):**
+  - `uv run hv eval-screening` screens the labelled scenarios on a perfect parse: dev with the current settings (twice, for stability), calibration on dev, then test once. It needs the stack (`hv up`), costs nothing (the AI steps use stand-ins) and writes `docs/evals/2026-12-screening-v2.md`.
+  - `--ai live` uses the configured AI for embeddings and the evidence call (one call a candidate); `--split dev` and `--no-calibrate` shorten a run.
+  - `uv run hv synth-resumes --scenarios` writes the scenarios (jobs, truths and resumes) to `tools/devcli/.cache/scenarios` to read.
 
 ### Question library and interview templates
 
