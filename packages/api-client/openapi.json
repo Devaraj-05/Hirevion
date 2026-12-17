@@ -5324,6 +5324,194 @@
         "title": "DropOffStep",
         "type": "object"
       },
+      "Eligibility": {
+        "description": "Whether the candidate meets the job's requirements (C8-37, ADR-0095). `fail` (Not\neligible) only when a gate whose policy is `not_eligible` fails; a recruiter confirms, and\nthe stage never changes.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "needs_review",
+              "fail"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "items"
+        ],
+        "title": "Eligibility",
+        "type": "object"
+      },
+      "EligibilityItem": {
+        "description": "One requirement or gate skill (`kind` `skill`) checked against the resume (C8-37).",
+        "properties": {
+          "assessed": {
+            "enum": [
+              "pass",
+              "fail",
+              "needs_review",
+              "unknown"
+            ],
+            "title": "Assessed",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "if_absent": {
+            "enum": [
+              "review",
+              "fail"
+            ],
+            "title": "If Absent",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "education",
+              "certification",
+              "experience",
+              "location",
+              "work_authorization",
+              "language",
+              "relocation",
+              "custom",
+              "skill"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mandatory": {
+            "title": "Mandatory",
+            "type": "boolean"
+          },
+          "on_fail": {
+            "enum": [
+              "not_eligible",
+              "review",
+              "flag"
+            ],
+            "title": "On Fail",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "needs_review",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityVerification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "mandatory",
+          "on_fail",
+          "if_absent",
+          "status",
+          "assessed",
+          "code",
+          "reason",
+          "quote",
+          "verification"
+        ],
+        "title": "EligibilityItem",
+        "type": "object"
+      },
+      "EligibilityVerification": {
+        "description": "A recruiter's word on the item, which counts over what the resume showed.",
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          },
+          "verified_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified By"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "verified_by",
+          "verified_at"
+        ],
+        "title": "EligibilityVerification",
+        "type": "object"
+      },
       "EmailChangeRequest": {
         "properties": {
           "new_email": {
@@ -15916,6 +16104,22 @@
           "candidate": {
             "$ref": "#/components/schemas/CandidateBrief"
           },
+          "eligibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "needs_review",
+                  "fail"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
           "experience": {
             "additionalProperties": true,
             "title": "Experience",
@@ -18902,6 +19106,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Eligibility"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "experience": {
             "additionalProperties": true,
@@ -22814,6 +23028,31 @@
         "title": "UserUpdate",
         "type": "object"
       },
+      "VerificationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "VerificationRequest",
+        "type": "object"
+      },
       "VerifiedDomainOut": {
         "properties": {
           "domain": {
@@ -23722,6 +23961,144 @@
           }
         },
         "summary": "Application Screening",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/screening/requirements/{key}": {
+      "delete": {
+        "description": "Removes a recruiter's word on a requirement, so what the resume showed counts again.",
+        "operationId": "clear_requirement_verification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 18,
+              "pattern": "^[rs]-[0-9a-f]{16}$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Eligibility"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Clear Requirement Verification",
+        "tags": [
+          "screening"
+        ]
+      },
+      "post": {
+        "description": "Records a recruiter's word on one of the candidate's requirements or gate skills (C8-37):\nmet or not, and why. It counts over what the resume showed, holds when the candidate is\nscreened again, and is audited; the overall is worked out again with no AI call.",
+        "operationId": "verify_requirement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 18,
+              "pattern": "^[rs]-[0-9a-f]{16}$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Eligibility"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Verify Requirement",
         "tags": [
           "screening"
         ]

@@ -131,6 +131,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/screening/requirements/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Requirement
+         * @description Records a recruiter's word on one of the candidate's requirements or gate skills (C8-37):
+         *     met or not, and why. It counts over what the resume showed, holds when the candidate is
+         *     screened again, and is audited; the overall is worked out again with no AI call.
+         */
+        post: operations["verify_requirement"];
+        /**
+         * Clear Requirement Verification
+         * @description Removes a recruiter's word on a requirement, so what the resume showed counts again.
+         */
+        delete: operations["clear_requirement_verification"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -6932,6 +6958,87 @@ export interface components {
             /** Step */
             step: string;
         };
+        /**
+         * Eligibility
+         * @description Whether the candidate meets the job's requirements (C8-37, ADR-0095). `fail` (Not
+         *     eligible) only when a gate whose policy is `not_eligible` fails; a recruiter confirms, and
+         *     the stage never changes.
+         */
+        Eligibility: {
+            /** Items */
+            items: components["schemas"]["EligibilityItem"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "needs_review" | "fail";
+            /** Version */
+            version: number;
+        };
+        /**
+         * EligibilityItem
+         * @description One requirement or gate skill (`kind` `skill`) checked against the resume (C8-37).
+         */
+        EligibilityItem: {
+            /**
+             * Assessed
+             * @enum {string}
+             */
+            assessed: "pass" | "fail" | "needs_review" | "unknown";
+            /** Code */
+            code: string;
+            /**
+             * If Absent
+             * @enum {string}
+             */
+            if_absent: "review" | "fail";
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "certification" | "experience" | "location" | "work_authorization" | "language" | "relocation" | "custom" | "skill";
+            /** Label */
+            label: string;
+            /** Mandatory */
+            mandatory: boolean;
+            /**
+             * On Fail
+             * @enum {string}
+             */
+            on_fail: "not_eligible" | "review" | "flag";
+            /** Quote */
+            quote: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "needs_review" | "unknown";
+            verification: components["schemas"]["EligibilityVerification"] | null;
+        };
+        /**
+         * EligibilityVerification
+         * @description A recruiter's word on the item, which counts over what the resume showed.
+         */
+        EligibilityVerification: {
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail";
+            /**
+             * Verified At
+             * Format: date-time
+             */
+            verified_at: string;
+            /** Verified By */
+            verified_by: string | null;
+        };
         /** EmailChangeRequest */
         EmailChangeRequest: {
             /** New Email */
@@ -10577,6 +10684,8 @@ export interface components {
             /** Blind */
             blind: boolean | null;
             candidate: components["schemas"]["CandidateBrief"];
+            /** Eligibility */
+            eligibility?: ("pass" | "needs_review" | "fail") | null;
             /** Experience */
             experience: {
                 [key: string]: unknown;
@@ -11665,6 +11774,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            eligibility?: components["schemas"]["Eligibility"] | null;
             /** Experience */
             experience: {
                 [key: string]: unknown;
@@ -13093,6 +13203,16 @@ export interface components {
              */
             team_ids?: string[] | null;
         };
+        /** VerificationRequest */
+        VerificationRequest: {
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail";
+        };
         /** VerifiedDomainOut */
         VerifiedDomainOut: {
             /** Domain */
@@ -13433,6 +13553,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationScreening"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_requirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eligibility"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_requirement_verification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eligibility"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

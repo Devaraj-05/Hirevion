@@ -116,6 +116,14 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/jobs/{job_id}/screening-summary": (("candidates.view",), False),
     "GET /api/v1/jobs/{job_id}/screening-results": (("candidates.view",), False),
     "GET /api/v1/applications/{application_id}/screening": (("candidates.view",), False),
+    "POST /api/v1/applications/{application_id}/screening/requirements/{key}": (
+        ("candidates.manage",),
+        False,
+    ),
+    "DELETE /api/v1/applications/{application_id}/screening/requirements/{key}": (
+        ("candidates.manage",),
+        False,
+    ),
     "POST /api/v1/jobs/{job_id}/applications/actions": (("candidates.manage",), False),
     "POST /api/v1/candidates/{candidate_id}/shortlist": (("candidates.manage",), False),
     "POST /api/v1/candidates/{candidate_id}/reject": (("candidates.manage",), False),

@@ -148,7 +148,8 @@ async def test_a_fresher_with_zero_years_scores_zero_on_years_not_unknown(
     # 0.7 * 0 (no years against a minimum of 4) + 0.3 * 90 (the AI's view of the roles).
     assert result.factors["experience"]["score"] == 27
     assert result.factors["experience"]["notes"] == ["0 years against a minimum of 4"]
-    assert result.knockouts == ["Below the minimum of 4 years"]
+    # Knock-outs are the job's failed gates (C8-37, ADR-0095), and this job has none.
+    assert result.knockouts == []
 
 
 async def test_a_reset_configuration_does_not_bring_back_results_of_another_one(

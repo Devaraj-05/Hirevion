@@ -10,7 +10,7 @@ from io import BytesIO, StringIO
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import Depends, Query, Request
+from fastapi import Depends, Path, Query, Request
 from fastapi.responses import Response
 from openpyxl import Workbook
 from sqlalchemy import func, select
@@ -29,6 +29,7 @@ from hirevion_api.screening.schemas import (
     ApplicationState,
     CandidateBrief,
     DecisionRequest,
+    Eligibility,
     HistoryEntry,
     RankedApplication,
     ScreenAccepted,
@@ -37,6 +38,7 @@ from hirevion_api.screening.schemas import (
     ScreeningResultResponse,
     ScreeningSummary,
     ScreenRequest,
+    VerificationRequest,
 )
 from hirevion_core.access import UNSET
 from hirevion_core.access.audit import record
@@ -51,8 +53,9 @@ from hirevion_core.models import (
     Job,
     ScreeningResult,
 )
-from hirevion_core.screening import config, runner, workflow
+from hirevion_core.screening import config, runner, verification, workflow
 from hirevion_core.screening.config import Config
+from hirevion_core.screening.eligibility import KEY_PATTERN, Verification
 
 router = api_router(tags=["screening"])
 
@@ -64,6 +67,8 @@ ManagesOrganization = Annotated[Principal, requires("admin.organization.manage")
 # PRD §90-adjacent exports carry personal data out of the system: a recent password first.
 Exports = Annotated[Principal, requires("candidates.view", step_up=True)]
 Pages = Annotated[PageParams, Depends(page_params)]
+# An eligibility item's key (C8-37): `r-` or `s-` and sixteen hex digits.
+ItemKey = Annotated[str, Path(pattern=KEY_PATTERN, max_length=18)]
 EXPORT_COLUMNS = (
     "Rank",
     "Candidate",
@@ -76,7 +81,9 @@ EXPORT_COLUMNS = (
     "Strengths",
     "Concerns",
     "Knock-outs",
+    "Eligibility",
 )
+ELIGIBILITY_NAMES = {"pass": "Eligible", "needs_review": "Needs review", "fail": "Not eligible"}
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -118,9 +125,27 @@ def _brief(candidate: Candidate) -> CandidateBrief:
     )
 
 
+def _result(result: ScreeningResult, found: dict[str, Verification]) -> ScreeningResultResponse:
+    """The result as a recruiter sees it: its eligibility with the verifications laid over it,
+    and the knock-outs that follow."""
+    seen = verification.view(result, found)
+    fields = {
+        name: getattr(result, name)
+        for name in ScreeningResultResponse.model_fields
+        if name not in ("eligibility", "knockouts")
+    }
+    return ScreeningResultResponse.model_validate(
+        {**fields, "eligibility": seen, "knockouts": verification.knockouts(result, seen)}
+    )
+
+
 def _ranked(
-    application: Application, result: ScreeningResult | None, candidate: Candidate
+    application: Application,
+    result: ScreeningResult | None,
+    candidate: Candidate,
+    found: dict[str, Verification],
 ) -> RankedApplication:
+    seen = verification.view(result, found)
     return RankedApplication(
         application_id=application.id,
         rank=application.rank,
@@ -129,7 +154,8 @@ def _ranked(
         candidate=_brief(candidate),
         skill_match=result.skill_match if result else {},
         experience=result.experience if result else {},
-        knockouts=result.knockouts if result else [],
+        knockouts=verification.knockouts(result, seen),
+        eligibility=seen["status"] if seen else None,
         semantic_similarity=result.semantic_similarity if result else None,
         blind=result.blind if result else None,
         recruiter_id=application.recruiter_id,
@@ -296,6 +322,7 @@ async def screening_results(
                 )
             ).all()
         }
+        found = await verification.verifications(session, [row.id for row in rows])
         # Each candidate's latest interview for the job (C8-25).
         interviews = {
             application_id: status
@@ -314,6 +341,7 @@ async def screening_results(
                     row,
                     results.get(row.screening_result_id) if row.screening_result_id else None,
                     people[row.candidate_id],
+                    found.get(row.id, {}),
                 ).model_copy(update={"interview_status": interviews.get(row.id)})
                 for row in rows
             ],
@@ -327,13 +355,7 @@ async def application_screening(
 ) -> ApplicationScreening:
     """One application's screening in full: every factor with its evidence, and its history."""
     async with own_tenant(request, principal) as session:
-        application = await session.get(Application, application_id)
-        if application is None:
-            raise NotFound("application-not-found", "No such application")
-        try:
-            await _job_in_scope(session, principal, application.job_id)
-        except NotFound:  # out of reach looks the same as missing
-            raise NotFound("application-not-found", "No such application") from None
+        application = await _application_in_scope(session, principal, application_id)
         candidate = await session.get_one(Candidate, application.candidate_id)
         result = (
             await session.get(ScreeningResult, application.screening_result_id)
@@ -345,15 +367,59 @@ async def application_screening(
             .where(ApplicationHistory.application_id == application.id)
             .order_by(ApplicationHistory.created_at, ApplicationHistory.id)
         )
+        found = await verification.verifications(session, [application.id])
         return ApplicationScreening(
             application_id=application.id,
             job_id=application.job_id,
             stage=application.stage,  # type: ignore[arg-type]
             rank=application.rank,
             candidate=_brief(candidate),
-            result=ScreeningResultResponse.model_validate(result) if result else None,
+            result=_result(result, found.get(application.id, {})) if result else None,
             history=[HistoryEntry.model_validate(entry) for entry in history],
         )
+
+
+async def _application_in_scope(
+    session: AsyncSession, principal: Principal, application_id: UUID
+) -> Application:
+    application = await session.get(Application, application_id)
+    if application is None:
+        raise NotFound("application-not-found", "No such application")
+    try:
+        await _job_in_scope(session, principal, application.job_id)
+    except NotFound:  # out of reach looks the same as missing
+        raise NotFound("application-not-found", "No such application") from None
+    return application
+
+
+@router.post("/applications/{application_id}/screening/requirements/{key}")
+async def verify_requirement(
+    application_id: UUID,
+    key: ItemKey,
+    body: VerificationRequest,
+    request: Request,
+    principal: ManagesCandidates,
+) -> Eligibility:
+    """Records a recruiter's word on one of the candidate's requirements or gate skills (C8-37):
+    met or not, and why. It counts over what the resume showed, holds when the candidate is
+    screened again, and is audited; the overall is worked out again with no AI call."""
+    async with own_tenant(request, principal) as session:
+        application = await _application_in_scope(session, principal, application_id)
+        seen = await verification.verify(
+            session, principal.actor(request), application.id, key, body.status, body.reason
+        )
+        return Eligibility.model_validate(seen)
+
+
+@router.delete("/applications/{application_id}/screening/requirements/{key}")
+async def clear_requirement_verification(
+    application_id: UUID, key: ItemKey, request: Request, principal: ManagesCandidates
+) -> Eligibility:
+    """Removes a recruiter's word on a requirement, so what the resume showed counts again."""
+    async with own_tenant(request, principal) as session:
+        application = await _application_in_scope(session, principal, application_id)
+        seen = await verification.clear(session, principal.actor(request), application.id, key)
+        return Eligibility.model_validate(seen)
 
 
 # Actions
@@ -435,10 +501,12 @@ def _cell(value: Any) -> Any:
 
 def _rows(
     ranked: Sequence[tuple[Application, ScreeningResult | None, Candidate]],
+    found: dict[UUID, dict[str, Verification]],
 ) -> list[list[Any]]:
     rows = []
     for application, result, candidate in ranked:
         skills = result.skill_match if result else {}
+        seen = verification.view(result, found.get(application.id, {}))
         rows.append(
             [
                 _cell(application.rank),
@@ -451,7 +519,8 @@ def _rows(
                 _cell("; ".join(result.missing) if result else ""),
                 _cell("; ".join(result.strengths) if result else ""),
                 _cell("; ".join(result.concerns) if result else ""),
-                _cell("; ".join(result.knockouts) if result else ""),
+                _cell("; ".join(verification.knockouts(result, seen))),
+                _cell(ELIGIBILITY_NAMES[seen["status"]] if seen else ""),
             ]
         )
     return rows
@@ -474,7 +543,8 @@ async def export_screening_results(
     """The ranking as CSV or XLSX (PRD §18 "Export"); needs a recent password, and is audited."""
     async with own_tenant(request, principal) as session:
         job = await _job_in_scope(session, principal, job_id)
-        rows = _rows(await runner.ranking(session, job_id))
+        ranked = await runner.ranking(session, job_id)
+        rows = _rows(ranked, await verification.verifications(session, job_id=job_id))
         await record(
             session,
             principal.actor(request),

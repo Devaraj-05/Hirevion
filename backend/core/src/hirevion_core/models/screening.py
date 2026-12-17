@@ -101,7 +101,33 @@ class ScreeningResult(IdMixin, TenantMixin, Base):
     missing: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     knockouts: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     semantic_similarity: Mapped[float | None] = mapped_column(Float)
+    # Each requirement and gate skill as the resume showed it, and the overall (C8-37, ADR-0095);
+    # null for results made before. A recruiter's verifications are kept apart and laid over it.
+    eligibility: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RequirementVerification(IdMixin, TenantMixin, TimestampMixin, Base):
+    """A recruiter's word on one of an application's requirements or gate skills (C8-37,
+    ADR-0095): met (`pass`) or not (`fail`), and why. `key` is the eligibility item's, so the
+    verification holds across new results until what the requirement checks changes."""
+
+    __tablename__ = "requirement_verifications"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "application_id", "key"),
+        ForeignKeyConstraint(
+            ["organization_id", "application_id"],
+            ["applications.organization_id", "applications.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("status IN ('pass', 'fail')", name="status"),
+    )
+
+    application_id: Mapped[UUID] = mapped_column(index=True)
+    key: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    verified_by: Mapped[UUID | None]
 
 
 class ApplicationHistory(IdMixin, TenantMixin, Base):

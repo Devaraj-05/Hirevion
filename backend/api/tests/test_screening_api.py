@@ -53,11 +53,12 @@ async def recruiter(signed_in, acme: UUID, make_user) -> AsyncClient:
     return await signed_in(acme, await make_user(acme, roles=["recruiter"]))
 
 
-async def job_with_candidates(client: AsyncClient, app_db: Database, acme: UUID) -> str:
+async def job_with_candidates(
+    client: AsyncClient, app_db: Database, acme: UUID, *, gate: bool = False
+) -> str:
+    skill = {"name": "Python", "mandatory": True} if gate else {"name": "Python"}
     job = (
-        await client.post(
-            "/api/v1/jobs", json={"title": "Backend Engineer", "skills": [{"name": "Python"}]}
-        )
+        await client.post("/api/v1/jobs", json={"title": "Backend Engineer", "skills": [skill]})
     ).json()
     async with app_db.tenant(acme) as session:
         for index, (name, skills, _) in enumerate(PEOPLE):
@@ -216,6 +217,7 @@ async def test_export_needs_a_recent_password_and_neutralises_formulas(
     rows = list(csv.reader(StringIO(as_csv.text.lstrip("\ufeff"))))
     assert rows[0][:3] == ["Rank", "Candidate", "Match score"]
     assert rows[1][1] == "'=Asha Rao"  # a leading = would run as a formula in a spreadsheet
+    assert (rows[0][-1], rows[1][-1]) == ("Eligibility", "Eligible")  # no gates: eligible
 
     as_xlsx = await fresh.get(
         f"/api/v1/jobs/{job_id}/screening-results/export", params={"format": "xlsx"}
@@ -250,6 +252,87 @@ async def test_a_job_or_application_out_of_reach_does_not_exist(
     hidden = await outsider.get(f"/api/v1/applications/{application}/screening")
     assert (hidden.status_code, hidden.json()["code"]) == (404, "application-not-found")
     assert hidden.json()["code"] == unknown.json()["code"]  # the same answer as for no such id
+
+
+# Eligibility (C8-37, ADR-0095)
+
+
+async def test_eligibility_is_shown_and_a_recruiter_verifies_it(
+    recruiter: AsyncClient, app_db: Database, acme: UUID, audit_count
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme, gate=True)
+    await screen(recruiter, app_db, acme, job_id)
+    items = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-results")).json()["items"]
+    assert [(r["candidate"]["name"], r["eligibility"], r["knockouts"]) for r in items] == [
+        ("=Asha Rao", "pass", []),
+        ("Ravi Kumar", "fail", ["Python: Not on the resume"]),
+    ]
+    ravi = items[1]["application_id"]
+    detail = (await recruiter.get(f"/api/v1/applications/{ravi}/screening")).json()
+    [python] = detail["result"]["eligibility"]["items"]
+    assert (python["kind"], python["label"], python["status"], python["code"]) == (
+        "skill",
+        "Python",
+        "fail",
+        "missing",
+    )
+    assert (python["mandatory"], python["on_fail"], python["verification"]) == (
+        True,
+        "not_eligible",
+        None,
+    )
+
+    url = f"/api/v1/applications/{ravi}/screening/requirements/{python['key']}"
+    verified = await recruiter.post(url, json={"status": "pass", "reason": "Confirmed on a call"})
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["status"] == "pass"
+    [item] = verified.json()["items"]
+    assert (item["status"], item["assessed"]) == ("pass", "fail")
+    assert item["verification"]["reason"] == "Confirmed on a call"
+    items = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-results")).json()["items"]
+    assert (items[1]["eligibility"], items[1]["knockouts"]) == ("pass", [])
+    assert await audit_count(acme, "screening.requirement_verified") == 1
+
+    cleared = await recruiter.delete(url)
+    assert (cleared.status_code, cleared.json()["status"]) == (200, "fail")
+    assert await audit_count(acme, "screening.requirement_cleared") == 1
+
+
+async def test_a_verification_is_checked_and_scoped(
+    recruiter: AsyncClient,
+    signed_in,
+    acme: UUID,
+    make_user,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme, gate=True)
+    await screen(recruiter, app_db, acme, job_id)
+    ravi = (await recruiter.get(f"/api/v1/jobs/{job_id}/screening-results")).json()["items"][1]
+    key = (await recruiter.get(f"/api/v1/applications/{ravi['application_id']}/screening")).json()[
+        "result"
+    ]["eligibility"]["items"][0]["key"]
+    base = f"/api/v1/applications/{ravi['application_id']}/screening/requirements"
+
+    for body in ({"status": "maybe", "reason": "x"}, {"status": "pass", "reason": ""}):
+        assert (await recruiter.post(f"{base}/{key}", json=body)).status_code == 422
+    blank = await recruiter.post(f"{base}/{key}", json={"status": "pass", "reason": "   "})
+    assert (blank.status_code, blank.json()["code"]) == (422, "reason-required")
+    badly_formed = await recruiter.post(f"{base}/nope", json={"status": "pass", "reason": "x"})
+    assert badly_formed.status_code == 422
+    unknown = await recruiter.post(
+        f"{base}/s-0123456789abcdef", json={"status": "pass", "reason": "x"}
+    )
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "requirement-not-found")
+
+    outsider_id = await make_user(acme, roles=["recruiter"])
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET access_scope = 'teams' WHERE id = :id"), {"id": outsider_id}
+        )
+    outsider = await signed_in(acme, outsider_id)
+    hidden = await outsider.post(f"{base}/{key}", json={"status": "pass", "reason": "x"})
+    assert (hidden.status_code, hidden.json()["code"]) == (404, "application-not-found")
 
 
 # Ranking a number of resumes (C8-23): the oldest that aren't ranked yet.

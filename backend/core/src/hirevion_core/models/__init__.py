@@ -69,7 +69,12 @@ from hirevion_core.models.reporting import (
     ScoreChange,
 )
 from hirevion_core.models.role import Role, RolePermission, UserRole
-from hirevion_core.models.screening import ApplicationHistory, ScreeningConfig, ScreeningResult
+from hirevion_core.models.screening import (
+    ApplicationHistory,
+    RequirementVerification,
+    ScreeningConfig,
+    ScreeningResult,
+)
 from hirevion_core.models.skill import Skill, SkillAlias, SkillRelation
 from hirevion_core.models.sso import SsoConnection, SsoIdentity, VerifiedDomain
 from hirevion_core.models.team import Team, TeamMember
@@ -146,6 +151,7 @@ __all__ = [
     "RecordingSegment",
     "Report",
     "ReportExport",
+    "RequirementVerification",
     "Role",
     "RolePermission",
     "ScoreChange",

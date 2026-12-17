@@ -1,7 +1,10 @@
 """Screening one application (PRD §15 and §16): deterministic skill and experience scores, the AI
 assessment of the rest, combined with the job's weights into a match score. Every factor keeps
 its evidence. A result is reused when nothing it depends on changed: the resume, the job's
-version, the configuration's version, the prompt and the model (master plan §6.7)."""
+version, the configuration's version, the prompt and the model (master plan §6.7).
+
+Each result also holds the application's eligibility (C8-37, ADR-0095): the job's requirements
+and gate skills checked against the resume, with no AI. Its knock-outs are the failed gates."""
 
 from __future__ import annotations
 
@@ -17,7 +20,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ai import AiServices
-from hirevion_core.candidates.resumes import Resume, application_resume
+from hirevion_core.candidates.intelligence import build as build_intelligence
+from hirevion_core.candidates.resumes import (
+    Resume,
+    application_resume,
+    resume_intelligence,
+    resume_profile,
+)
 from hirevion_core.db.session import Database
 from hirevion_core.hiring.workflow import sync_from_stage
 from hirevion_core.jobs.synonyms import related_terms
@@ -27,10 +36,11 @@ from hirevion_core.models import (
     Candidate,
     Document,
     Job,
+    JobRequirement,
     JobSkill,
     ScreeningResult,
 )
-from hirevion_core.screening import config
+from hirevion_core.screening import config, eligibility
 from hirevion_core.screening.assess import PROMPT_VERSION, assess
 from hirevion_core.screening.blind import BLIND_VERSION, blind_text
 from hirevion_core.screening.factors import (
@@ -230,6 +240,89 @@ async def record_stage(
         await sync_from_stage(session, application, actor_id=actor_id, reason=reason)
 
 
+def criteria_of(
+    job: Job, skills: Sequence[JobSkill], requirements: Sequence[JobRequirement]
+) -> eligibility.Criteria:
+    """What the job's eligibility checks: its requirements, its gate skills, its minimum
+    experience and where it is done."""
+    return eligibility.Criteria(
+        requirements=[
+            eligibility.Requirement(
+                r.kind,
+                r.statement,
+                dict(r.rule or {}),
+                r.mandatory,
+                r.on_fail,
+                r.if_absent,
+                r.quote,
+            )
+            for r in requirements
+        ],
+        gates=[
+            eligibility.Gate(
+                s.name,
+                None if s.skill_id is None else str(s.skill_id),
+                s.min_evidence,
+                None if s.min_years is None else float(s.min_years),
+                tuple(s.alternatives or ()),
+                soft=s.kind == "soft",
+            )
+            for s in skills
+            if s.mandatory
+        ],
+        experience_min=None if job.experience_min is None else float(job.experience_min),
+        location=job.location,
+        work_model=job.work_model,
+    )
+
+
+async def facts_of(
+    session: AsyncSession, candidate: Candidate, document: Document | None
+) -> eligibility.Facts | None:
+    """What the application's resume says, read as the score reads it: its own resume's parsed
+    profile, else the person's record (an application made before C8-23, or by hand). None when
+    neither holds anything: the resume couldn't be read."""
+    profile = resume_profile(document)
+    if profile is not None and document is not None:
+        intelligence = await resume_intelligence(session, document)
+        return eligibility.Facts(profile, intelligence or {}, document.text or "")
+    record = dict(candidate.profile or {})
+    if not record:
+        return None
+    origin = (
+        await session.get(Document, candidate.resume_document_id)
+        if candidate.resume_document_id
+        else None
+    )
+    as_of = (origin.created_at if origin is not None else candidate.updated_at).date()
+    return eligibility.Facts(
+        record,
+        await build_intelligence(session, record, as_of=as_of),
+        (origin.text if origin is not None else None) or "",
+    )
+
+
+async def assess_eligibility(
+    session: AsyncSession, job: Job, candidate: Candidate, document: Document | None
+) -> dict[str, Any]:
+    """The application's eligibility as its resume shows it, against the job as it is now."""
+    skills = (
+        await session.scalars(
+            select(JobSkill).where(JobSkill.job_id == job.id).order_by(JobSkill.position)
+        )
+    ).all()
+    requirements = (
+        await session.scalars(
+            select(JobRequirement)
+            .where(JobRequirement.job_id == job.id)
+            .order_by(JobRequirement.position)
+        )
+    ).all()
+    return eligibility.assess(
+        criteria_of(job, skills, requirements), await facts_of(session, candidate, document)
+    )
+
+
 def _own_names(candidate: Candidate, document: Document | None) -> list[str]:
     """The candidate's name as the record holds it, unless the record only holds a stand-in
     made from the resume's file name ("Resume", "CV") or "Unnamed candidate": those are not who
@@ -269,8 +362,13 @@ async def screen_application(
             )
         )
         if cached is not None:
+            if (cached.eligibility or {}).get("version") != eligibility.ELIGIBILITY_VERSION:
+                # Made before this eligibility: worked out now, with no AI call (C8-37).
+                cached.eligibility = await assess_eligibility(session, job, candidate, document)
+                cached.knockouts = eligibility.knockouts(cached.eligibility)
             await _link(session, application, cached)
             return cached
+        assessed = await assess_eligibility(session, job, candidate, document)
         job_skills = list(
             (await session.scalars(select(JobSkill).where(JobSkill.job_id == job.id))).all()
         )
@@ -306,16 +404,6 @@ async def screen_application(
     )
     factors = _factors(match, years, assessment.factors, profile)
     score = weighted(factors, settings.weights)
-    knockouts = []
-    if settings.knockouts.get("required_skills") and match.missing_required:
-        knockouts.append(f"Missing required skills: {', '.join(match.missing_required)}")
-    if (
-        settings.knockouts.get("min_experience")
-        and job.experience_min
-        and years[0] < 100
-        and total_years is not None
-    ):
-        knockouts.append(f"Below the minimum of {float(job.experience_min):g} years")
     missing = [f"Required skill: {name}" for name in match.missing_required] + [
         item for item in assessment.missing if item
     ]
@@ -366,8 +454,10 @@ async def screen_application(
             strengths=assessment.strengths,
             concerns=assessment.concerns + years[1],
             missing=missing,
-            knockouts=knockouts,
+            # The failed gates (C8-37): the configuration's knock-out switches add none now.
+            knockouts=eligibility.knockouts(assessed),
             semantic_similarity=semantic,
+            eligibility=assessed,
         )
         session.add(result)
         await session.flush()
