@@ -399,7 +399,13 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - The parse (`resume-parse-v2`) also reads each job's duties, achievements, technologies and employment type, and each project's context and technologies. Each single field is found, not found or ambiguous, and what was left out is listed as a warning.
   - Each parsed resume keeps its intelligence in `documents.extraction.intelligence`: its experience in months (overlaps once, internships apart, gaps listed, unknown lengths flagged) and each skill's evidence (professional, internship, project or mentioned, with the quotes).
   - It is worked out with no AI, as of the upload, when the resume is parsed, and again for a reused copy. A resume parsed before C8-36 has it worked out when read.
-  - Screening doesn't use it until C8-38.
+  - Screening's eligibility reads it since C8-37; matching and scoring read it from C8-38.
+- **Eligibility (C8-37, [ADR-0095](../architecture/adr/0095-eligibility-engine.md)):**
+  - Each screening result holds `eligibility`: every requirement and gate skill of the job, checked against the resume with no AI, and the overall status.
+  - The overall is Not eligible (`fail`) only when a gate whose `on_fail` is `not_eligible` fails. The stage never changes; a recruiter confirms.
+  - A result's knock-outs are its failed gates. The configuration's knock-out switches no longer add any.
+  - A recruiter verifies an item with `POST /api/v1/applications/{id}/screening/requirements/{key}` (`{"status": "pass" | "fail", "reason": "..."}`) and clears it with `DELETE` on the same path. Verifications sit in `requirement_verifications`, apart from the result, and hold when the candidate is screened again.
+  - A result made before C8-37 has no eligibility until the job is ranked again. A reused result gains it with no AI call.
 - **The synthetic set and the F1 evaluation:**
   - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`. Since C8-36, jobs show months on most resumes and the technologies they used; some are contracts, and some people have an internship.
   - `uv run hv eval-resumes` runs them through the pipeline in an organisation of its own, scores 14 fields, checks the exit criteria and writes `docs/evals/2026-10-resume-parse.md`. It uses the AI profile in `.env`; with `HV_AI_PROFILE=mock`, only the exit criteria mean anything.
