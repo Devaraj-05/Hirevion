@@ -27,8 +27,15 @@ def tunnel_site() -> str:
 
 def test_the_phone_tunnel_hands_the_api_a_host_it_answers_to() -> None:
     site = tunnel_site()
-    proxies = re.findall(r"reverse_proxy (host\.docker\.internal:8000)(\s*\{[^}]*\})?", site)
-    assert len(proxies) == 2, "redeem and rejoin go to the API"
-    for upstream, options in proxies:
+    routes = re.findall(
+        r"handle (\S+) \{\s*reverse_proxy (host\.docker\.internal:8000)(\s*\{[^}]*\})?", site
+    )
+    # Pairing (redeem, rejoin) and the organisation's logo on the phone's page (D5-4b-2).
+    assert [path for path, _, _ in routes] == [
+        "/api/v1/third-eye/redeem",
+        "/api/v1/third-eye/rejoin",
+        "/api/v1/branding/logos/*",
+    ], "only these API routes reach the API through the tunnel"
+    for _, upstream, options in routes:
         assert "header_up Host {upstream_hostport}" in options, options
         assert upstream.split(":")[0] in ApiSettings().hosts

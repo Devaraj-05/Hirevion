@@ -17,7 +17,7 @@ from hirevion_core.identity import service as service_module
 from hirevion_core.identity.passwords import PasswordPolicy, hash_password, verify_password
 from hirevion_core.identity.permissions import PERMISSIONS, permissions_for
 from hirevion_core.identity.service import AuthService, LoginOk, LoginRefused
-from hirevion_core.identity.sessions import resolve_session
+from hirevion_core.identity.sessions import SessionContext, create_session, resolve_session
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.tokens import issue_token
 from hirevion_core.ids import uuid7
@@ -311,7 +311,7 @@ async def test_an_invited_user_sets_a_first_password(
 
 
 async def test_the_session_view_matches_the_web_contract(
-    auth: AuthService, make_organization: MakeOrganization, make_user
+    auth: AuthService, app_db: Database, make_organization: MakeOrganization, make_user
 ) -> None:
     acme = await make_organization("Acme")
     address = email()
@@ -328,14 +328,22 @@ async def test_the_session_view_matches_the_web_contract(
     assert view.roles == ["recruiter"]
     assert view.permissions == permissions_for(["recruiter"])
 
-    admin = email()
-    await make_user(
-        PLATFORM_ORGANIZATION_ID,
-        email=admin,
-        password_hash=hash_password(PASSWORD),
-        roles=["super_admin"],
+    # Super admins always sign in with two steps (ADR-0086), which the MFA tests cover: the
+    # session is made directly here, since only its view is under test.
+    admin_id = await make_user(PLATFORM_ORGANIZATION_ID, email=email(), roles=["super_admin"])
+    async with app_db.tenant(PLATFORM_ORGANIZATION_ID) as session:
+        _, _, row = await create_session(
+            session,
+            user_id=admin_id,
+            organization_id=PLATFORM_ORGANIZATION_ID,
+            ip=None,
+            user_agent=None,
+            settings=SETTINGS,
+            now=datetime.now(UTC),
+        )
+    platform = await auth.session_view(
+        SessionContext(row.id, admin_id, PLATFORM_ORGANIZATION_ID, row.csrf_hash)
     )
-    platform = await auth.session_view((await signed_in(auth, admin)).context)
     assert platform.organization is None
     assert platform.permissions == list(PERMISSIONS)
 

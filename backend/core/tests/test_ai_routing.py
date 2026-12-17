@@ -69,9 +69,34 @@ def _called_name(call: ast.Call) -> str | None:
     return call.func.attr if isinstance(call.func, ast.Attribute) else None
 
 
+def _defaults(function: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, ast.expr]:
+    """Each parameter's default, positional or keyword-only."""
+    positional = [*function.args.posonlyargs, *function.args.args]
+    found = {
+        argument.arg: default
+        for argument, default in zip(
+            positional[len(positional) - len(function.args.defaults) :],
+            function.args.defaults,
+            strict=True,
+        )
+    }
+    found.update(
+        {
+            argument.arg: default
+            for argument, default in zip(
+                function.args.kwonlyargs, function.args.kw_defaults, strict=True
+            )
+            if default is not None
+        }
+    )
+    return found
+
+
 def _purposes_in(tree: ast.Module, where: str) -> tuple[set[str], list[str]]:
-    """Each `AiContext(...)`'s purpose: a literal, a module constant, or the literal that the
-    enclosing function's callers pass for that parameter. Anything else is unresolved."""
+    """Each `AiContext(...)`'s purpose: a literal, a module constant, or, for a parameter, its
+    default and the literals the enclosing function's callers in the module pass. Module constants
+    named `PURPOSE` or `*_PURPOSE` count too, since other modules pass them (`ocr.JD_PURPOSE`).
+    Anything else is unresolved."""
     constants = {
         target.id: node.value.value
         for node in tree.body
@@ -82,13 +107,19 @@ def _purposes_in(tree: ast.Module, where: str) -> tuple[set[str], list[str]]:
         if isinstance(target, ast.Name)
     }
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    found: set[str] = set()
+    found: set[str] = {
+        value for name, value in constants.items() if name == "PURPOSE" or name.endswith("_PURPOSE")
+    }
     unresolved: list[str] = []
     functions = [
         node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
     ]
     for function in functions:
-        parameters = [argument.arg for argument in function.args.args]
+        positional = [
+            argument.arg for argument in (*function.args.posonlyargs, *function.args.args)
+        ]
+        keyword_only = [argument.arg for argument in function.args.kwonlyargs]
+        defaults = _defaults(function)
         for call in ast.walk(function):
             if not (isinstance(call, ast.Call) and _called_name(call) == "AiContext"):
                 continue
@@ -97,18 +128,31 @@ def _purposes_in(tree: ast.Module, where: str) -> tuple[set[str], list[str]]:
                 found.add(purpose.value)
             elif isinstance(purpose, ast.Name) and purpose.id in constants:
                 found.add(constants[purpose.id])
-            elif isinstance(purpose, ast.Name) and purpose.id in parameters:
-                index = parameters.index(purpose.id)
-                for caller in calls:
-                    if _called_name(caller) != function.name:
-                        continue
+            elif isinstance(purpose, ast.Name) and purpose.id in (*positional, *keyword_only):
+                default = defaults.get(purpose.id)
+                resolved = (
+                    default.value
+                    if isinstance(default, ast.Constant) and isinstance(default.value, str)
+                    else constants.get(default.id)
+                    if isinstance(default, ast.Name)
+                    else None
+                )
+                if resolved is not None:
+                    found.add(resolved)
+                callers = [caller for caller in calls if _called_name(caller) == function.name]
+                if resolved is None and not callers:
+                    unresolved.append(f"{where}:{call.lineno}")
+                index = positional.index(purpose.id) if purpose.id in positional else None
+                for caller in callers:
                     passed = next(
                         (k.value for k in caller.keywords if k.arg == purpose.id),
-                        caller.args[index] if index < len(caller.args) else None,
+                        caller.args[index]
+                        if index is not None and index < len(caller.args)
+                        else None,
                     )
                     if isinstance(passed, ast.Constant) and isinstance(passed.value, str):
                         found.add(passed.value)
-                    else:
+                    elif passed is not None or resolved is None:
                         unresolved.append(f"{where}:{caller.lineno}")
             else:
                 unresolved.append(f"{where}:{call.lineno}")

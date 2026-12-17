@@ -10,7 +10,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.db.session import Database
@@ -152,21 +152,32 @@ async def test_a_segment_moves_requested_to_uploaded_to_acknowledged(
         assert (await session.get_one(RecordingSegment, row.id)).state == "acknowledged"
 
 
-@pytest.mark.parametrize("statement", ["DELETE FROM recording_segments", "DELETE FROM recordings"])
-async def test_the_app_cannot_delete_recordings(
+@pytest.mark.parametrize("table", ["recording_segments", "recordings"])
+async def test_the_app_deletes_recordings_only_in_its_own_organisation(
     app_db: Database,
     admin_engine: AsyncEngine,
     make_organization: MakeOrganization,
     make_hiring,
-    statement: str,
+    table: str,
 ) -> None:
-    org = await make_organization("Acme")
-    interview = await insert_interview(admin_engine, await make_hiring(org), status="in_progress")
-    async with app_db.tenant(org) as session:
-        session.add_all([segment(org, interview), recording(org, interview)])
-    with pytest.raises(DBAPIError, match="permission denied"):
+    """The retention sweep and erasure delete recordings (D5-1, ADR-0056), so the app role may;
+    row-level security still keeps every other organisation's out of reach."""
+    orgs = [await make_organization("Acme"), await make_organization("Globex")]
+    for org in orgs:
+        interview = await insert_interview(
+            admin_engine, await make_hiring(org), status="in_progress"
+        )
         async with app_db.tenant(org) as session:
-            await session.execute(text(statement))
+            session.add_all([segment(org, interview), recording(org, interview)])
+    acme, globex = orgs
+    async with app_db.tenant(acme) as session:
+        await session.execute(text(f"DELETE FROM {table}"))  # noqa: S608 (a fixed table name)
+    async with admin_engine.connect() as connection:
+        left = await connection.execute(
+            text(f"SELECT organization_id FROM {table} WHERE organization_id IN (:a, :g)"),  # noqa: S608
+            {"a": acme, "g": globex},
+        )
+        assert [row.organization_id for row in left] == [globex]
 
 
 async def test_deleting_the_interview_takes_its_recordings_with_it(
