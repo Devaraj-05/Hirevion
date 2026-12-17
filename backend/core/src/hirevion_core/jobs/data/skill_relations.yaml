@@ -1,0 +1,343 @@
+# Relations between curated skills, and spellings that are also ordinary words (C8-36, ADR-0094).
+# Synced into `skill_relations` by migration 0038; every name is a skill in skills.yaml.
+#
+# None of these is a match. Screening records each kind apart from a direct or equivalent match
+# and gives it a weak credit at most (C8-38, C8-39). Competitors are never related, however
+# close: Java and JavaScript, React and Angular, PostgreSQL and MongoDB, AWS and Azure.
+
+# Evidence of the first is weak evidence of the second: a Next.js developer has used React.
+implies:
+  - [Next.js, React]
+  - [Nuxt, Vue.js]
+  - [React Native, React]
+  - [React, JavaScript]
+  - [Vue.js, JavaScript]
+  - [Svelte, JavaScript]
+  - [jQuery, JavaScript]
+  - [Angular, TypeScript]
+  - [TypeScript, JavaScript]
+  - [Node.js, JavaScript]
+  - [Express, Node.js]
+  - [NestJS, Node.js]
+  - [NestJS, TypeScript]
+  - [Koa, Node.js]
+  - [Fastify, Node.js]
+  - [Redux, JavaScript]
+  - [Spring Boot, Spring Framework]
+  - [Spring Boot, Java]
+  - [Spring Framework, Java]
+  - [Spring MVC, Spring Framework]
+  - [Spring Security, Spring Framework]
+  - [Spring Cloud, Spring Boot]
+  - [Spring Data JPA, JPA]
+  - [Hibernate, Java]
+  - [Jakarta EE, Java]
+  - [Micronaut, Java]
+  - [Quarkus, Java]
+  - [Django, Python]
+  - [Flask, Python]
+  - [FastAPI, Python]
+  - [Django REST framework, Django]
+  - [Pandas, Python]
+  - [NumPy, Python]
+  - [scikit-learn, Python]
+  - [pytest, Python]
+  - [SQLAlchemy, Python]
+  - [Ruby on Rails, Ruby]
+  - [RSpec, Ruby]
+  - [Laravel, PHP]
+  - [Symfony, PHP]
+  - [CodeIgniter, PHP]
+  - [Entity Framework, .NET]
+  - [NUnit, .NET]
+  - [xUnit, .NET]
+  - [Gin, Go]
+  - [Actix, Rust]
+  - [Axum, Rust]
+  - [Ktor, Kotlin]
+  - [Jetpack Compose, Kotlin]
+  - [Jetpack Compose, Android]
+  - [SwiftUI, Swift]
+  - [Flutter, Dart]
+  - [JUnit, Java]
+  - [TestNG, Java]
+  - [Mockito, Java]
+  - [Jest, JavaScript]
+  - [Vitest, JavaScript]
+  - [Mocha, JavaScript]
+  - [Jasmine, JavaScript]
+  - [PL/SQL, SQL]
+  - [T-SQL, SQL]
+  - [PostgreSQL, SQL]
+  - [MySQL, SQL]
+  - [MariaDB, SQL]
+  - [Microsoft SQL Server, SQL]
+  - [Oracle Database, SQL]
+  - [SQLite, SQL]
+  - [Snowflake, SQL]
+  - [BigQuery, SQL]
+  - [Amazon Redshift, SQL]
+  - [Amazon EKS, Kubernetes]
+  - [Azure Kubernetes Service, Kubernetes]
+  - [Google Kubernetes Engine, Kubernetes]
+  - [OpenShift, Kubernetes]
+  - [Helm, Kubernetes]
+  - [Argo CD, Kubernetes]
+  - [Istio, Kubernetes]
+  - [Docker Compose, Docker]
+  - [AWS Lambda, Amazon Web Services]
+  - [Amazon EC2, Amazon Web Services]
+  - [Amazon S3, Amazon Web Services]
+  - [Amazon EKS, Amazon Web Services]
+  - [Amazon RDS, Amazon Web Services]
+  - [Amazon ECS, Amazon Web Services]
+  - [Amazon SQS, Amazon Web Services]
+  - [Amazon SNS, Amazon Web Services]
+  - [Amazon CloudWatch, Amazon Web Services]
+  - [Amazon Kinesis, Amazon Web Services]
+  - [Amazon SageMaker, Amazon Web Services]
+  - [AWS CloudFormation, Amazon Web Services]
+  - [AWS CDK, Amazon Web Services]
+  - [DynamoDB, Amazon Web Services]
+  - [Azure Functions, Microsoft Azure]
+  - [Azure Kubernetes Service, Microsoft Azure]
+  - [Azure DevOps, Microsoft Azure]
+  - [Azure App Service, Microsoft Azure]
+  - [Azure SQL Database, Microsoft Azure]
+  - [Azure Cosmos DB, Microsoft Azure]
+  - [Azure Blob Storage, Microsoft Azure]
+  - [Azure Data Factory, Microsoft Azure]
+  - [Azure Service Bus, Microsoft Azure]
+  - [Google Kubernetes Engine, Google Cloud Platform]
+  - [BigQuery, Google Cloud Platform]
+  - [Google Pub/Sub, Google Cloud Platform]
+  - [Google Cloud Run, Google Cloud Platform]
+  - [Google Cloud Functions, Google Cloud Platform]
+  - [Google Cloud Storage, Google Cloud Platform]
+  - [Vertex AI, Google Cloud Platform]
+  - [Retrieval-augmented generation, Large language models]
+  - [LangChain, Large language models]
+  - [LlamaIndex, Large language models]
+  - [LLM fine-tuning, Large language models]
+  - [Hugging Face Transformers, Deep learning]
+  - [Keras, Deep learning]
+  - [PyTorch, Deep learning]
+  - [TensorFlow, Deep learning]
+  - [Kibana, Elasticsearch]
+  - [Logstash, Elasticsearch]
+  - [SAP S/4HANA, SAP]
+  - [SAP HANA, SAP]
+  - [SAP FICO, SAP]
+  - [SAP MM, SAP]
+  - [SAP SD, SAP]
+  - [SAP SuccessFactors, SAP]
+  - [ABAP, SAP]
+  - [Salesforce Lightning, Salesforce]
+  - [Apex, Salesforce]
+  - [Terraform, Infrastructure as code]
+  - [Pulumi, Infrastructure as code]
+  - [AWS CloudFormation, Infrastructure as code]
+  - [AWS CDK, Infrastructure as code]
+  - [Ansible, Configuration management]
+  - [Chef, Configuration management]
+  - [Puppet, Configuration management]
+  - [SaltStack, Configuration management]
+  - [GitHub Actions, CI/CD]
+  - [GitLab CI, CI/CD]
+  - [Jenkins, CI/CD]
+  - [CircleCI, CI/CD]
+  - [Travis CI, CI/CD]
+  - [Azure Pipelines, CI/CD]
+  - [TeamCity, CI/CD]
+  - [Bamboo, CI/CD]
+  - [Selenium, Test automation]
+  - [Cypress, Test automation]
+  - [Playwright, Test automation]
+  - [Appium, Test automation]
+  - [WebdriverIO, Test automation]
+  - [Robot Framework, Test automation]
+  - [Power BI, Data visualization]
+  - [Tableau, Data visualization]
+  - [Looker, Data visualization]
+  - [Qlik, Data visualization]
+  - [Red Hat Enterprise Linux, Linux]
+  - [Ubuntu, Linux]
+  - [CentOS, Linux]
+  - [Kali Linux, Linux]
+
+# The two overlap: a fork, or tools whose knowledge carries over.
+related:
+  - [MySQL, MariaDB]
+  - [Elasticsearch, OpenSearch]
+  - [Redis, Valkey]
+  - [C, C++]
+  - [Docker, Podman]
+  - [Selenium, WebdriverIO]
+  - [Jest, Vitest]
+  - [JUnit, TestNG]
+  - [Pandas, Polars]
+  - [Apache Spark, Apache Hadoop]
+  - [Apache Hive, Apache Hadoop]
+  - [Apache HBase, Apache Hadoop]
+  - [Flask, FastAPI]
+  - [Express, Fastify]
+  - [Kibana, Grafana]
+  - [Jakarta EE, Java Servlets]
+  - [JPA, Hibernate]
+  - [MyBatis, JPA]
+  - [Visual Basic .NET, VBA]
+  - [SSIS, ETL]
+  - [Informatica, ETL]
+  - [Talend, ETL]
+  - [Apache NiFi, ETL]
+  - [Prometheus, Grafana]
+
+# The first is a kind of the second: Kubernetes is a container orchestrator, so a resume that says
+# only "container orchestration" doesn't show Kubernetes.
+broader:
+  - [Kubernetes, Container orchestration]
+  - [OpenShift, Container orchestration]
+  - [MongoDB, NoSQL]
+  - [Cassandra, NoSQL]
+  - [DynamoDB, NoSQL]
+  - [Redis, NoSQL]
+  - [Couchbase, NoSQL]
+  - [CouchDB, NoSQL]
+  - [Neo4j, NoSQL]
+  - [Amazon DocumentDB, NoSQL]
+  - [Azure Cosmos DB, NoSQL]
+  - [Pinecone, Vector databases]
+  - [Weaviate, Vector databases]
+  - [Milvus, Vector databases]
+  - [pgvector, Vector databases]
+  - [FAISS, Vector databases]
+  - [RabbitMQ, Message queues]
+  - [Amazon SQS, Message queues]
+  - [Apache ActiveMQ, Message queues]
+  - [IBM MQ, Message queues]
+  - [Azure Service Bus, Message queues]
+  - [ZeroMQ, Message queues]
+  - [Scrum, Agile]
+  - [Kanban, Agile]
+  - [Scaled Agile Framework, Agile]
+  - [Deep learning, Machine learning]
+  - [Reinforcement learning, Machine learning]
+  - [Large language models, Deep learning]
+  - [Penetration testing, Security testing]
+  - [Static application security testing, Security testing]
+  - [Dynamic application security testing, Security testing]
+  - [Microservices, Software architecture]
+  - [Event-driven architecture, Software architecture]
+  - [Domain-driven design, Software architecture]
+  - [Service-oriented architecture, Software architecture]
+  - [Serverless, Cloud architecture]
+  - [Unit testing, Test automation]
+  - [End-to-end testing, Test automation]
+  - [Robotic process automation, Process improvement]
+  - [UiPath, Robotic process automation]
+  - [Automation Anywhere, Robotic process automation]
+  - [Blue Prism, Robotic process automation]
+  - [Apache Kafka, Stream processing]
+  - [Apache Flink, Stream processing]
+  - [Amazon Kinesis, Stream processing]
+
+# Spellings that are also ordinary words, names or letters. In a skills list or a job's
+# technologies they always count; in prose:
+# - a letter counts only within a list of skills ("C, C++ and Python");
+# - a word counts only written as here and not opening a sentence, or within a list;
+# - a case term counts only written exactly as here ("REST", never "rest").
+ambiguous_terms:
+  letter: [C, R, Go, sh]
+  case: [REST, SAS, SOAP, SAP, UI, UX, QA, ML, DL, FP, SRE, EDA, DDD, IAM, TS, JS, RoR, RAG, ADO, NATS]
+  word:
+    - Spring
+    - Swift
+    - Rust
+    - Dart
+    - Ruby
+    - Julia
+    - Ada
+    - Elm
+    - Apex
+    - Elixir
+    - Excel
+    - Express
+    - Node
+    - Nest
+    - Lambda
+    - Spark
+    - Airflow
+    - Shell
+    - Rails
+    - Torch
+    - Transformers
+    - Oracle
+    - Swagger
+    - Agile
+    - Accessibility
+    - Networking
+    - Embedded
+    - Statistics
+    - Chef
+    - Puppet
+    - Bamboo
+    - Vagrant
+    - Unity
+    - Electron
+    - Ionic
+    - Capacitor
+    - Expo
+    - Sketch
+    - Lit
+    - Remix
+    - Astro
+    - Gatsby
+    - Less
+    - Rollup
+    - Mongoose
+    - Prisma
+    - Presto
+    - Sentry
+    - Workday
+    - Kong
+    - Lean
+    - Waterfall
+    - Cypher
+    - Mocha
+    - Cucumber
+    - Jasmine
+    - Assembly
+    - Pascal
+    - Delphi
+    - Groovy
+    - Solidity
+    - Babel
+    - Prettier
+    - Storybook
+    - Maven
+    - Rancher
+    - Jaeger
+    - Polars
+    - Spinnaker
+    - Celery
+    - Jest
+    - Flutter
+    - Looker
+    - Snowflake
+    - Tableau
+    - Helm
+    - Jenkins
+    - Confluence
+    - Postman
+    - Selenium
+    - Playwright
+    - Cypress
+    - Cassandra
+    - Prometheus
+    - Serverless
+    - Gin
+    - Flask
+    - Hibernate
+    - Unreal
+    - Canva
+    - Ethereum

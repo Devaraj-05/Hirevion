@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,12 @@ from hirevion_core.identity.bootstrap import (
     seed_emails,
     seed_mfa_emails,
     seed_totp_code,
+)
+from hirevion_core.jobs.esco import (
+    ATTRIBUTION,
+    EscoFormatError,
+    import_esco_into_database,
+    read_package,
 )
 from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.settings import load_core_settings
@@ -474,6 +481,35 @@ def trace_command(
         raise typer.Exit(code=1)
 
 
+taxonomy_app = typer.Typer(help="The shared skills taxonomy.", no_args_is_help=True)
+app.add_typer(taxonomy_app, name="taxonomy")
+
+
+@taxonomy_app.command("import-esco")
+def import_esco_command(
+    path: Annotated[
+        Path,
+        typer.Argument(help="The ESCO CSV package (zip or folder) from the ESCO portal."),
+    ],
+    language: Annotated[str, typer.Option(help="The package's language code.")] = "en",
+) -> None:
+    """Add ESCO's skills under the curated ones, as migrations run (C8-36, ADR-0094)."""
+    _require_env(repo_root())
+    try:
+        package = read_package(path, language)
+    except (EscoFormatError, OSError, zipfile.BadZipFile) as error:
+        console.print(f"Couldn't read the ESCO package: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    console.print(f"{len(package.skills)} ESCO skills read; importing.")
+    counts = asyncio.run(import_esco_into_database(package))
+    console.print(
+        f"{counts.attached} attached to curated skills, {counts.added} added, "
+        f"{counts.aliases} aliases, {counts.related} related, {counts.broader} broader "
+        f"({counts.skipped} skipped as duplicates)."
+    )
+    console.print(ATTRIBUTION)
+
+
 @app.command("licenses")
 def licenses_command(
     python: Annotated[bool, typer.Option("--python", help="Check the Python packages.")] = False,
@@ -494,6 +530,8 @@ def licenses_command(
         # (a licence text may hold square brackets, which are not markup)
         console.print(f"[red]FAIL[/red] {escape(problem)}", highlight=False)
     console.print(f"{len(problems)} dependency licence problem(s).")
+    # The data the product imports, and the notice it needs (C8-36, ADR-0094).
+    console.print(f"Data sources: {ATTRIBUTION} See docs/legal/data-sources.md.")
     if problems:
         raise typer.Exit(code=1)
 

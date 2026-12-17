@@ -70,7 +70,7 @@ from hirevion_core.models.reporting import (
 )
 from hirevion_core.models.role import Role, RolePermission, UserRole
 from hirevion_core.models.screening import ApplicationHistory, ScreeningConfig, ScreeningResult
-from hirevion_core.models.skill import Skill, SkillAlias
+from hirevion_core.models.skill import Skill, SkillAlias, SkillRelation
 from hirevion_core.models.sso import SsoConnection, SsoIdentity, VerifiedDomain
 from hirevion_core.models.team import Team, TeamMember
 from hirevion_core.models.third_eye import ThirdEyePairing
@@ -153,6 +153,7 @@ __all__ = [
     "ScreeningResult",
     "Skill",
     "SkillAlias",
+    "SkillRelation",
     "SsoConnection",
     "SsoIdentity",
     "SystemCheckResult",

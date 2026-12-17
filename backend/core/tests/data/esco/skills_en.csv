@@ -1,0 +1,14 @@
+conceptType,conceptUri,skillType,reuseLevel,preferredLabel,altLabels,hiddenLabels,status,modifiedDate,scopeNote,definition,inScheme,description
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-python,knowledge,cross-sector,Python (computer programming),"Python
+python coding",,released,2023-11-01,,,,"The techniques of software development in Python."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-kubernetes,knowledge,sector-specific,Kubernetes,"K8s
+kubernetes administration",,released,2023-11-01,,,,"An orchestration system for containers."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-orchestration,skill/competence,sector-specific,use container orchestration tools,"container orchestration
+orchestrate containers",,released,2023-11-01,,,,"Run containers at scale."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-budgets,skill/competence,cross-sector,manage budgets,"oversee budgets
+budget control
+budget management",,released,2023-11-01,,,,"Plan, monitor and report on the budget."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-tenders,skill/competence,sector-specific,prepare tender documents,"tender preparation
+Data analysis",,released,2023-11-01,,,,"Write the documents a tender asks for."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-negotiate,skill/competence,transversal,negotiate contracts,"contract negotiation",,released,2023-11-01,,,,"Negotiate terms and conditions."
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-old,skill/competence,cross-sector,an obsolete skill,,,obsolete,2019-01-01,,,,"No longer used."

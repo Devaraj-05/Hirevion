@@ -1,0 +1,3 @@
+conceptType,conceptUri,broaderType,broaderUri
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-kubernetes,KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-orchestration
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/test-negotiate,SkillGroup,http://data.europa.eu/esco/isced-f/0413

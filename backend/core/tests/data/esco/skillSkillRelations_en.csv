@@ -1,0 +1,4 @@
+originalSkillUri,originalSkillType,relationType,relatedSkillType,relatedSkillUri
+http://data.europa.eu/esco/skill/test-budgets,skill/competence,essential,skill/competence,http://data.europa.eu/esco/skill/test-negotiate
+http://data.europa.eu/esco/skill/test-kubernetes,knowledge,optional,skill/competence,http://data.europa.eu/esco/skill/test-orchestration
+http://data.europa.eu/esco/skill/test-unknown,knowledge,optional,knowledge,http://data.europa.eu/esco/skill/test-python
