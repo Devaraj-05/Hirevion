@@ -189,6 +189,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [ ] **B5 Windows golden path and chaos drills.** Depends on: B3, B4a, B4b-1a to B4b-3. See MASTER §16 (chaos drills).
   - Includes, moved from B3: building and checking the ARM64 installer on a runner.
   - Exit: kill the app, drop the network, unplug a device, fail an upload — each ends with complete recordings, the right events and the interview resumed; the installer checks pass (x64 and ARM64).
+  - **Blocked (2026-12-18):** this PC has no Visual Studio C++ build tools any more (none registered, `link.exe` missing), so the desktop app can't be built, x64 or ARM64; the owner chose to skip B5 for now. To unblock: Visual Studio 2022 Build Tools with the C++ workload and the MSVC ARM64 build tools, and `rustup target add aarch64-pc-windows-msvc`. The drills then need the live stack (API, LiveKit, the agent) with the debug app under tauri-driver; the uploader's kill, outage and flaky-server cases are already covered by `crates/uploader/tests/chaos.rs`.
 
 ### Lane C — interview AI and realtime
 
