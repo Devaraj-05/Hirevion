@@ -31,7 +31,8 @@ from hirevion_core.ai.types import (
     AiOutputInvalid,
     AiRequestError,
 )
-from hirevion_core.candidates import dedupe, profiles
+from hirevion_core.candidates import dedupe, intelligence, profiles
+from hirevion_core.candidates.resumes import resume_profile
 from hirevion_core.db.session import Database
 from hirevion_core.documents import archive, hidden, ocr, pii
 from hirevion_core.documents.files import DocumentRejected, sniff
@@ -414,6 +415,10 @@ async def _save_resume(
             "dropped": result.dropped,
             "sections": [section.name for section in detect(text)],
             "model": result.model,
+            # Worked out once, as of the upload, for every job to read (C8-36, ADR-0094).
+            "intelligence": await intelligence.build(
+                session, result.profile, as_of=document.created_at.date()
+            ),
         }
 
 
@@ -427,7 +432,12 @@ async def _reuse_copy(
             return False
         document = await session.get_one(Document, claimed.id)
         candidate = await session.get_one(Candidate, copy.candidate_id)
-        document.text, document.pages, document.extraction = copy.text, copy.pages, copy.extraction
+        extraction = dict(copy.extraction or {})
+        # Worked out again: "present" means this copy's upload, not the first one's.
+        extraction["intelligence"] = await intelligence.build(
+            session, resume_profile(copy) or {}, as_of=document.created_at.date()
+        )
+        document.text, document.pages, document.extraction = copy.text, copy.pages, extraction
         document.embedding = copy.embedding
         document.flags = {**copy.flags, "duplicate_of": str(copy.id)}
         await profiles.ensure_application(session, document, candidate)

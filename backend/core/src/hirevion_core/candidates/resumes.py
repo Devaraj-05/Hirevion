@@ -4,7 +4,10 @@ jobs with two different resumes; each job is screened and interviewed on its own
 resume uploaded for one job never changes another job's ranking or questions.
 
 The person's record (`Candidate.profile`, `CandidateSkill`) keeps the latest resume, for what
-is about the person rather than one job: their name, contact details and sign-in."""
+is about the person rather than one job: their name, contact details and sign-in.
+
+Each resume also keeps its intelligence (C8-36, ADR-0094): its experience in months and each
+skill's evidence, worked out once when it was parsed."""
 
 from __future__ import annotations
 
@@ -17,11 +20,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
+from hirevion_core.candidates.intelligence import build as build_intelligence
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
 
 # What the pipeline keeps beside the profile in `Document.extraction`.
-_NOT_PROFILE = frozenset({"dropped", "sections", "model"})
+_NOT_PROFILE = frozenset({"dropped", "sections", "model", "intelligence", "warnings"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +43,9 @@ class Resume:
     profile: dict[str, Any]
     skills: list[ResumeSkill]
     embedding: list[float] | None
+    intelligence: dict[str, Any] | None = None
+    """As stored when the resume was parsed; None for one parsed before C8-36 or a person's
+    record (`resume_intelligence` works it out)."""
 
 
 def resume_profile(document: Document | None) -> dict[str, Any] | None:
@@ -45,6 +53,26 @@ def resume_profile(document: Document | None) -> dict[str, Any] | None:
     if document is None or document.kind != "resume" or not document.extraction:
         return None
     return {k: v for k, v in document.extraction.items() if k not in _NOT_PROFILE}
+
+
+def stored_intelligence(document: Document | None) -> dict[str, Any] | None:
+    """The intelligence kept with `document`, when it is this version's."""
+    value = (document.extraction or {}).get("intelligence") if document is not None else None
+    return (
+        value if isinstance(value, dict) and value.get("version") == INTELLIGENCE_VERSION else None
+    )
+
+
+async def resume_intelligence(
+    session: AsyncSession, document: Document | None
+) -> dict[str, Any] | None:
+    """A parsed resume's intelligence: as kept, or worked out now for one parsed before C8-36
+    (and not saved: reading never writes). None when `document` holds no parsed profile."""
+    stored = stored_intelligence(document)
+    profile = resume_profile(document)
+    if stored is not None or profile is None or document is None:
+        return stored
+    return await build_intelligence(session, profile, as_of=document.created_at.date())
 
 
 def profile_for(candidate: Candidate, document: Document | None) -> dict[str, Any]:
@@ -88,7 +116,12 @@ async def application_resume(
         embedding = document.embedding
         if embedding is None and candidate.resume_document_id == document.id:
             embedding = candidate.embedding  # parsed before resumes kept their own
-        return Resume(profile, await resume_skills(session, profile), _vector(embedding))
+        return Resume(
+            profile,
+            await resume_skills(session, profile),
+            _vector(embedding),
+            stored_intelligence(document),
+        )
     rows: Sequence[CandidateSkill] = (
         await session.scalars(
             select(CandidateSkill)

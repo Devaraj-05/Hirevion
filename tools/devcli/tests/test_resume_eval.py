@@ -1,12 +1,23 @@
 """The synthetic resume set and the evaluation's scoring (SP-04b Task 10)."""
 
 import json
+import random
+from datetime import date
 from pathlib import Path
 
 from hirevion_core.documents.files import sniff
 from hirevion_core.documents.pii import find
-from hirevion_devcli.resume_eval import FieldScore, score_list, score_resume, score_value
-from hirevion_devcli.synthetic_resumes import generate
+from hirevion_devcli.resume_eval import (
+    FieldScore,
+    Report,
+    months_error,
+    score_detail,
+    score_list,
+    score_resume,
+    score_value,
+    true_professional_months,
+)
+from hirevion_devcli.synthetic_resumes import MONTH_NAMES, generate, lines
 
 
 def test_the_set_is_the_same_for_the_same_seed(tmp_path: Path) -> None:
@@ -79,3 +90,100 @@ def test_a_resume_is_scored_field_by_field() -> None:
     assert all(score.f1 == 1.0 for score in scores.values()), {
         name: score for name, score in scores.items() if score.f1 < 1
     }
+
+
+def test_jobs_show_their_months_and_technologies(tmp_path: Path) -> None:
+    """C8-36: what each job used, when, and sometimes a contract or an internship."""
+    truths = generate(tmp_path, count=40, seed=3)
+    assert any(truth.internships for truth in truths)
+    assert any(job.employment_type == "contract" for t in truths for job in t.positions)
+    assert any(job.months_shown for t in truths for job in t.positions)
+    assert any(not job.months_shown for t in truths for job in t.positions)
+    for truth in truths:
+        text = "\n".join(lines(truth, random.Random(0)))  # noqa: S311 (made-up data)
+        for job in [*truth.positions, *truth.internships]:
+            assert job.technologies and all(tech in text for tech in job.technologies)
+            if job.months_shown:
+                assert f"{MONTH_NAMES[job.start_month - 1]} {job.start}" in text
+        assert ("\nInternships\n" in text) == bool(truth.internships)
+
+
+def test_jobs_are_scored_in_detail() -> None:
+    as_of = date(2026, 12, 17)
+    truth = {
+        "positions": [
+            {
+                "company": "Acme Labs",
+                "start": 2021,
+                "end": None,
+                "start_month": 3,
+                "months_shown": True,
+                "technologies": ["Python", "Docker"],
+            },
+            {
+                "company": "Globex Systems",
+                "start": 2018,
+                "end": 2021,
+                "start_month": 7,
+                "end_month": 2,
+                "employment_type": "contract",
+                "technologies": ["Go"],
+            },
+        ],
+        "internships": [
+            {
+                "company": "Nair Labs",
+                "start": 2017,
+                "end": 2017,
+                "start_month": 5,
+                "end_month": 7,
+                "months_shown": True,
+                "employment_type": "internship",
+                "technologies": ["SQL"],
+            }
+        ],
+    }
+    extraction = {
+        "positions": [
+            {
+                "company": "Acme Labs",
+                "start": "2021-03",
+                "end": None,
+                "current": True,
+                "technologies": ["py", "Docker", "Kubernetes"],
+            },
+            {
+                "company": "Globex Systems",
+                "start": "2018",
+                "end": "2021",
+                "employment_type": "contract",
+                "technologies": ["golang"],
+            },
+            {
+                "company": "Nair Labs",
+                "start": "May 2017",
+                "end": "2017-08",
+                "employment_type": "internship",
+                "technologies": ["SQL"],
+            },
+        ],
+        "intelligence": {"experience": {"professional": {"estimate": 100}}},
+    }
+    scores = score_detail(truth, extraction, as_of)
+    # The internship's end is a month out; Globex shows years alone, read as years.
+    assert scores["position_dates"] == FieldScore(tp=2, fp=1, fn=1)
+    assert scores["employment_types"] == FieldScore(tp=2)
+    assert scores["technologies"] == FieldScore(tp=4, fp=1)
+    # July 2018 to February 2021, then March 2021 to December 2026.
+    assert true_professional_months(truth, as_of) == 102
+    assert months_error(truth, extraction, as_of) == 2
+    assert months_error(truth, {}, as_of) is None
+
+
+def test_the_report_has_the_detail_apart() -> None:
+    report = Report(total=1)
+    report.month_errors = [0, 2, 7]
+    text = report.markdown("mock", "mock-model")
+    assert "## Jobs in detail" in text
+    assert "mean error 3.0 months over 3 resumes; 67% within three months" in text
+    assert "prompt `resume-parse-v2`" in text

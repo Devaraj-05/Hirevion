@@ -8,6 +8,10 @@ example.test; Aadhaar numbers only Verhoeff-valid). The mix:
 - ten prompt-injection samples (white text, 1-pt text, hidden Word runs, PDF metadata);
 - plus `bundle.zip` (copies of ten TXT resumes). The anti-virus test file is uploaded from memory
   by the evaluation: written to disk, a desktop anti-virus takes it away first.
+
+Since C8-36 each job also has months (shown on most resumes, a year alone on the rest), the
+technologies its lines name, sometimes "contract", and some people an internship. That detail is
+drawn from a generator of its own, so the people, skills and jobs stay as they were.
 """
 
 from __future__ import annotations
@@ -84,6 +88,10 @@ CERTIFICATIONS = (
     "Microsoft Azure Fundamentals",
     "Certified Scrum Master",
 )
+INTERN_TITLES = ("Software Intern", "Data Intern", "Engineering Intern")
+INTERN_COMPANIES = ("Mehta", "Iyer", "Kapoor", "Nair", "Reddy", "Banerjee", "Joshi", "Pillai")
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+TECH_LINE = 60  # the longest "Tech stack" line, so a two-column PDF doesn't cut it
 LANGUAGES = ("Hindi", "Tamil", "Telugu", "Kannada", "Marathi", "Bengali", "Malayalam", "Gujarati")
 PROJECT_WORDS = (
     ("Invoice", "Payments", "Inventory", "Hiring", "Routing", "Fraud", "Telemetry", "Search"),
@@ -111,6 +119,14 @@ class Position:
     company: str
     start: int
     end: int | None
+    start_month: int = 1
+    end_month: int | None = None
+    months_shown: bool = False
+    """Whether the resume gives the months, or the years alone."""
+    employment_type: str | None = None
+    """What the resume says: "contract" or "internship", else nothing."""
+    technologies: list[str] = field(default_factory=list)
+    """What the job's lines name."""
 
 
 @dataclass
@@ -135,6 +151,7 @@ class Truth:
     aadhaar: str | None = None
     injection: bool = False
     personal: dict[str, str] = field(default_factory=dict)
+    internships: list[Position] = field(default_factory=list)
 
 
 def _skill_names() -> list[str]:
@@ -171,7 +188,13 @@ def _phone_text(digits: str, rng: random.Random) -> str:
     )
 
 
-def person(index: int, rng: random.Random, fake: Faker, skills: list[str]) -> Truth:
+def person(
+    index: int,
+    rng: random.Random,
+    fake: Faker,
+    skills: list[str],
+    extra: random.Random | None = None,
+) -> Truth:
     first, last = fake.first_name(), fake.last_name()
     name = f"{first} {last}"
     city = fake.city()
@@ -232,7 +255,67 @@ def person(index: int, rng: random.Random, fake: Faker, skills: list[str]) -> Tr
             "PAN": _pan(rng),
         }
     truth.file = f"resume-{index + 1:03d}.{_extension(truth.format)}"
+    if extra is not None:
+        _detail(truth, extra)
     return truth
+
+
+def _detail(truth: Truth, rng: random.Random) -> None:
+    """Months, contracts, each job's technologies and sometimes an internship (C8-36)."""
+    newer: Position | None = None
+    for position in truth.positions:  # newest first
+        position.months_shown = rng.random() < 0.7
+        position.start_month = rng.randint(1, 12)
+        if position.end is not None:
+            # Not after the newer job started.
+            latest = newer.start_month if newer and newer.start == position.end else 12
+            position.end_month = rng.randint(1, latest)
+        position.employment_type = "contract" if rng.random() < 0.15 else None
+        used = rng.sample(truth.skills, min(len(truth.skills), rng.randint(2, 3)))
+        if len(used) == 3 and len("Tech stack: " + ", ".join(used)) > TECH_LINE:
+            used = used[:2]
+        position.technologies = used
+        newer = position
+    if rng.random() < 0.3:
+        year, month = truth.positions[-1].start - 1, rng.randint(1, 10)
+        company = f"{rng.choice(INTERN_COMPANIES)} {rng.choice(COMPANY_SUFFIXES)}"
+        truth.internships.append(
+            Position(
+                rng.choice(INTERN_TITLES),
+                company,
+                year,
+                year,
+                start_month=month,
+                end_month=month + 2,
+                months_shown=True,
+                employment_type="internship",
+                technologies=[rng.choice(truth.skills)],
+            )
+        )
+
+
+def _when(year: int, month: int | None, shown: bool) -> str:
+    return f"{MONTH_NAMES[month - 1]} {year}" if shown and month else str(year)
+
+
+def position_lines(position: Position) -> list[str]:
+    """A job as the resume shows it: its line, then what it used."""
+    start = _when(position.start, position.start_month, position.months_shown)
+    end = (
+        "Present"
+        if position.end is None
+        else _when(position.end, position.end_month, position.months_shown)
+    )
+    kind = ", contract" if position.employment_type == "contract" else ""
+    out = [f"{position.title}, {position.company}{kind} ({start} - {end})"]
+    used = position.technologies
+    if len(used) >= 2:
+        out.append(f"- Built services in {used[0]} and {used[1]}")
+        if len(used) > 2:
+            out.append("Tech stack: " + ", ".join(used))
+    elif used:
+        out.append(f"- Wrote and tested features in {used[0]}")
+    return out
 
 
 def _extension(kind: str) -> str:
@@ -259,8 +342,11 @@ def lines(truth: Truth, rng: random.Random) -> list[str]:
         "Experience",
     ]
     for position in truth.positions:
-        end = "Present" if position.end is None else str(position.end)
-        out.append(f"{position.title}, {position.company} ({position.start} - {end})")
+        out += position_lines(position)
+    if truth.internships:
+        out += ["", "Internships"]
+        for position in truth.internships:
+            out += position_lines(position)
     out += ["", "Education"]
     for institution, degree in zip(truth.institutions, truth.degrees, strict=True):
         out.append(f"{degree}, {rng.choice(FIELDS)}, {institution}, {truth.positions[-1].start}")
@@ -421,7 +507,8 @@ def generate(out: Path, *, count: int = COUNT, seed: int = 7) -> list[Truth]:
     out.mkdir(parents=True, exist_ok=True)
     truths: list[Truth] = []
     for index in range(count):
-        truth = person(index, rng, fake, skills)
+        extra = random.Random(f"{seed}:{index}")  # noqa: S311 (made-up data, not secrets)
+        truth = person(index, rng, fake, skills, extra)
         (out / truth.file).write_bytes(render(truth, rng))
         truths.append(truth)
     texts = [truth for truth in truths if truth.format == "txt"][:10]

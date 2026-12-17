@@ -1,6 +1,13 @@
-"""The resume parse (PRD §14): one structured AI call over the masked text, then every item
-checked against the text, with its page and section kept as evidence. Items whose quote isn't
-in the resume are dropped and counted; an email or phone must also be one the text contains."""
+"""The resume parse (PRD §14; v2 since C8-36, ADR-0094): one structured AI call over the masked
+text, then every item checked against the text, with its page and section kept as evidence.
+Items whose quote isn't in the resume are dropped, counted and named in `warnings`; an email or
+phone must also be one the text contains.
+
+v2 reads what each job involved (its duties, achievements and technologies, and whether it was
+an internship) and each project's context and technologies. A technology counts only when the
+job's or project's own verified lines name it, as a whole word ("Java" isn't named by
+"JavaScript"). Each single field is `found`, `not_found` or `ambiguous` (`field_status`), the
+other values the resume gives for it kept in `alternatives`."""
 
 from __future__ import annotations
 
@@ -8,7 +15,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.resources import files
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -19,8 +26,9 @@ from hirevion_core.documents.prompt_text import fence
 from hirevion_core.documents.quotes import fold, verified
 from hirevion_core.documents.sections import Section, detect
 from hirevion_core.documents.trimmed import Trimmed
+from hirevion_core.jobs.synonyms import related_terms
 
-PROMPT_VERSION = "resume-parse-v1"
+PROMPT_VERSION = "resume-parse-v2"
 PURPOSE = "resume.parse"
 MAX_CHARACTERS = 40_000
 _PROMPT = (files("hirevion_core.documents") / "prompts" / f"{PROMPT_VERSION}.md").read_text(
@@ -36,11 +44,19 @@ class Quoted(Trimmed):
 
 class QuotedValue(Quoted):
     value: str = Field(max_length=2000)
+    alternatives: list[str] = Field(default_factory=list, max_length=3)
 
 
 class SkillItem(Quoted):
     name: str = Field(max_length=100)
     years: float | None = _YEARS
+
+
+class TextItem(Quoted):
+    text: str = Field(max_length=_TEXT)
+
+
+EmploymentType = Literal["full_time", "part_time", "contract", "internship", "freelance"]
 
 
 class Position(Quoted):
@@ -49,6 +65,12 @@ class Position(Quoted):
     start: str | None = Field(None, max_length=20)
     end: str | None = Field(None, max_length=20)
     current: bool = False
+    employment_type: EmploymentType | None = None
+    location: str | None = Field(None, max_length=200)
+    responsibilities: list[TextItem] = Field(default_factory=list, max_length=15)
+    achievements: list[TextItem] = Field(default_factory=list, max_length=10)
+    technologies: list[str] = Field(default_factory=list, max_length=30)
+    technologies_quote: str | None = Field(None, max_length=_TEXT)
 
 
 class Education(Quoted):
@@ -57,6 +79,8 @@ class Education(Quoted):
     field: str | None = Field(None, max_length=200)
     start: str | None = Field(None, max_length=20)
     end: str | None = Field(None, max_length=20)
+    level: Literal["secondary", "diploma", "bachelor", "master", "doctorate"] | None = None
+    status: Literal["completed", "ongoing"] | None = None
 
 
 class Certification(Quoted):
@@ -68,10 +92,12 @@ class Certification(Quoted):
 class Project(Quoted):
     name: str = Field(max_length=200)
     description: str | None = Field(None, max_length=_TEXT)
-
-
-class TextItem(Quoted):
-    text: str = Field(max_length=_TEXT)
+    context: Literal["professional", "academic", "personal"] | None = None
+    role: str | None = Field(None, max_length=200)
+    start: str | None = Field(None, max_length=20)
+    end: str | None = Field(None, max_length=20)
+    technologies: list[str] = Field(default_factory=list, max_length=30)
+    technologies_quote: str | None = Field(None, max_length=_TEXT)
 
 
 class Language(Quoted):
@@ -123,10 +149,20 @@ LIST_FIELDS = (
 )
 
 
+# A job's or a project's lists, each item checked like the top-level ones.
+NESTED_FIELDS: dict[str, tuple[str, ...]] = {
+    "positions": ("responsibilities", "achievements"),
+    "projects": (),
+}
+# What names an item in a warning.
+_LABELS = {**TIED_FIELDS, "responsibilities": ("text",), "achievements": ("text",)}
+
+
 @dataclass(frozen=True, slots=True)
 class ResumeResult:
     profile: dict[str, Any]
-    """The verified extraction; every item carries its `quote`, `page` and `section`."""
+    """The verified extraction; every item carries its `quote`, `page` and `section`, and the
+    profile its `field_status`, `alternatives` and `warnings` (v2)."""
     dropped: int
     model: str
 
@@ -159,6 +195,26 @@ class _Evidence:
             else None
         )
         return {"page": page, "section": section}
+
+
+def _label(field: str, entry: Any) -> str:
+    """What names an item in a warning: its name, title, text and so on."""
+    for key in _LABELS.get(field, ()):
+        value = getattr(entry, key, None)
+        if value:
+            return str(value)[:120]
+    return field
+
+
+def mentions(texts: Sequence[str], name: str) -> bool:
+    """Whether any text names the skill `name` (or another of its spellings) as a whole word."""
+    spellings = {fold(spelling) for spelling in (name, *related_terms(name)) if spelling.strip()}
+    for text in texts:
+        folded = fold(text)
+        for spelling in spellings:
+            if re.search(rf"(?<![\w+#]){re.escape(spelling)}(?![\w+#])", folded):
+                return True
+    return False
 
 
 def _contact_ok(field: str, value: str, found: list[pii.PiiMatch]) -> bool:
@@ -198,24 +254,77 @@ async def parse_resume(
     evidence = _Evidence(sample, pages)
     contacts = pii.find(sample)
     dropped = 0
+    warnings: list[dict[str, str]] = []
+    status: dict[str, str] = {}
+    alternatives: dict[str, list[str]] = {}
     profile: dict[str, Any] = {"total_experience_years": raw.total_experience_years}
+
+    def drop(field: str, reason: str, detail: str) -> None:
+        nonlocal dropped
+        dropped += 1
+        warnings.append({"field": field, "reason": reason, "detail": detail})
 
     for name in SINGLE_FIELDS:
         item: QuotedValue | None = getattr(raw, name)
         if item is None:
-            profile[name] = None
-        elif evidence.found(item.quote, [item.value]) and _contact_ok(name, item.value, contacts):
-            profile[name] = {**item.model_dump(), **evidence.locate(item.quote)}
+            profile[name], status[name] = None, "not_found"
+        elif not evidence.found(item.quote, [item.value]):
+            profile[name], status[name] = None, "not_found"
+            drop(name, "quote-not-found", name)
+        elif not _contact_ok(name, item.value, contacts):
+            profile[name], status[name] = None, "not_found"
+            drop(name, "contact-not-in-text", name)
         else:
-            profile[name] = None
-            dropped += 1
+            profile[name] = {**item.model_dump(), **evidence.locate(item.quote)}
+            others = [
+                other.strip()
+                for other in item.alternatives
+                if other.strip()
+                and fold(other) != fold(item.value)
+                and fold(other) in evidence.folded
+            ]
+            status[name] = "ambiguous" if others else "found"
+            if others:
+                alternatives[name] = others
     for name in LIST_FIELDS:
         kept = []
-        for entry in getattr(raw, name):
+        for index, entry in enumerate(getattr(raw, name)):
             values = [str(getattr(entry, field) or "") for field in TIED_FIELDS[name]]
-            if evidence.found(entry.quote, values):
+            if not evidence.found(entry.quote, values):
+                drop(name, "quote-not-found", _label(name, entry))
+                continue
+            nested = NESTED_FIELDS.get(name)
+            if nested is None:
                 kept.append({**entry.model_dump(), **evidence.locate(entry.quote)})
+                continue
+            item_out = {
+                **entry.model_dump(exclude={*nested, "technologies"}),
+                **evidence.locate(entry.quote),
+            }
+            lines = [entry.quote]
+            for field in nested:
+                items = []
+                for sub in getattr(entry, field):
+                    if evidence.found(sub.quote, [sub.text]):
+                        items.append({**sub.model_dump(), **evidence.locate(sub.quote)})
+                        lines.append(sub.quote)
+                    else:
+                        drop(f"{name}[{index}].{field}", "quote-not-found", _label(field, sub))
+                item_out[field] = items
+            if entry.technologies_quote and evidence.found(entry.technologies_quote):
+                lines.append(entry.technologies_quote)
             else:
-                dropped += 1
+                item_out["technologies_quote"] = None
+            technologies: list[str] = []
+            for technology in dict.fromkeys(t.strip() for t in entry.technologies if t.strip()):
+                if mentions(lines, technology):
+                    technologies.append(technology)
+                else:
+                    drop(f"{name}[{index}].technologies", "not-in-its-lines", technology)
+            item_out["technologies"] = technologies
+            kept.append(item_out)
         profile[name] = kept
+    profile["field_status"] = status
+    profile["alternatives"] = alternatives
+    profile["warnings"] = warnings
     return ResumeResult(profile, dropped, result.model)

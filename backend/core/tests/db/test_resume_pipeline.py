@@ -16,6 +16,8 @@ from hirevion_core.ai import AiServices, build_ai
 from hirevion_core.ai.mock import MockLLM, MockOCR
 from hirevion_core.ai.settings import AiSettings
 from hirevion_core.ai.types import ChatMessage
+from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
+from hirevion_core.candidates.resumes import resume_intelligence, resume_profile
 from hirevion_core.db.session import Database
 from hirevion_core.documents import intake, pii
 from hirevion_core.documents.pipeline import DocumentServices, process_document
@@ -23,7 +25,7 @@ from hirevion_core.documents.scan import FakeScanner
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.jobs import jobs
 from hirevion_core.jobs.jobs import JobChanges
-from hirevion_core.models import Application, Candidate, Document, Job
+from hirevion_core.models import Application, Candidate, Document, Job, Skill
 from hirevion_core.storage.paths import BlobPath
 
 pytestmark = pytest.mark.db
@@ -153,6 +155,34 @@ async def test_a_resume_becomes_a_candidate_with_an_application(
         assert (application.job_id, application.stage) == (job.id, "parsed")
 
 
+async def test_a_parsed_resume_keeps_its_intelligence(
+    app_db: Database, blobs: MemoryBlobs, services: DocumentServices, acme: Actor
+) -> None:
+    """C8-36: worked out once, as of the upload, and kept beside the profile, not in it."""
+    job = await new_job(app_db, acme)
+    document = await upload(app_db, acme, job, ASHA.encode(), "asha.txt", blobs)
+    await process_document(services, acme.organization_id, document.id)
+
+    parsed = await reload(app_db, acme, document.id)
+    intelligence = parsed.extraction["intelligence"]
+    assert intelligence["version"] == INTELLIGENCE_VERSION
+    assert intelligence["as_of"] == parsed.created_at.date().isoformat()
+    # The job gives no start, so its length is unknown rather than guessed.
+    assert intelligence["experience"]["unknown"] == [{"index": 0, "reason": "no-start"}]
+    async with app_db.tenant(acme.organization_id) as session:
+        python_id = await session.scalar(select(Skill.id).where(Skill.name == "Python"))
+        [python] = [s for s in intelligence["skills"] if s["name"] == "Python"]
+        assert (python["level"], python["skill_id"]) == ("mentioned", str(python_id))
+        profile = resume_profile(parsed)
+        assert profile is not None
+        assert {"intelligence", "warnings"}.isdisjoint(profile)
+        assert profile["field_status"]["phone"] == "found"
+        assert await resume_intelligence(session, parsed) == intelligence
+        # A resume parsed before C8-36 has it worked out when read, not saved.
+        parsed.extraction = {k: v for k, v in parsed.extraction.items() if k != "intelligence"}
+        assert await resume_intelligence(session, parsed) == intelligence
+
+
 async def test_a_zip_becomes_resumes_and_an_infected_entry_is_quarantined(
     app_db: Database,
     blobs: MemoryBlobs,
@@ -263,6 +293,25 @@ async def test_the_same_file_again_reuses_the_candidate_without_an_ai_call(
     async with app_db.tenant(acme.organization_id) as session:
         jobs_applied = (await session.scalars(select(Application.job_id))).all()
     assert set(jobs_applied) == {first_job.id, second_job.id}
+
+
+async def test_a_copy_works_out_its_own_intelligence(
+    app_db: Database, blobs: MemoryBlobs, services: DocumentServices, acme: Actor
+) -> None:
+    """A reused parse is worked out again: "present" means the copy's own upload (C8-36)."""
+    first_job, second_job = await new_job(app_db, acme), await new_job(app_db, acme)
+    first = await upload(app_db, acme, first_job, ASHA.encode(), "asha.txt", blobs)
+    await process_document(services, acme.organization_id, first.id)
+    async with app_db.tenant(acme.organization_id) as session:
+        stored = await session.get_one(Document, first.id)
+        stored.extraction = {**stored.extraction, "intelligence": {"version": 0}}
+
+    second = await upload(app_db, acme, second_job, ASHA.encode(), "asha (1).txt", blobs)
+    await process_document(services, acme.organization_id, second.id)
+    copied = await reload(app_db, acme, second.id)
+    assert copied.flags["duplicate_of"] == str(first.id)
+    assert copied.extraction["intelligence"]["version"] == INTELLIGENCE_VERSION
+    assert copied.extraction["intelligence"]["as_of"] == copied.created_at.date().isoformat()
 
 
 async def test_no_raw_aadhaar_number_is_stored(

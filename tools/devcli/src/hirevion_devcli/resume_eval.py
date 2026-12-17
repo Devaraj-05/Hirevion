@@ -1,5 +1,7 @@
 """`hv eval-resumes`: the resume pipeline over the synthetic set, scored field by field against
 the true values (SP-04b; targets in ADR-0015: F1 ≥ 0.90 overall, ≥ 0.95 for name, email, phone).
+Since C8-36 (ADR-0094) it also scores, apart from those fields, each job's dates, its employment
+type and its technologies, and the error in the professional months the intelligence counts.
 
 It runs the real pipeline in this process with the configured AI profile, in an organisation of
 its own, on in-memory blob storage, and writes no outbox events (so a running API's consumer
@@ -14,7 +16,7 @@ import re
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
@@ -29,10 +31,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.settings import load_ai_settings
+from hirevion_core.candidates.intelligence import MonthSpan, parse_month
 from hirevion_core.db.session import Database, create_database
 from hirevion_core.documents import intake
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.documents.pipeline import DocumentServices, process_document
+from hirevion_core.documents.resume import PROMPT_VERSION
 from hirevion_core.documents.scan import ClamdScanner, FakeScanner, Scanner, ScanUnavailable
 from hirevion_core.documents.settings import load_document_settings
 from hirevion_core.identity.permissions import permissions_for
@@ -66,6 +70,9 @@ FIELDS = (
     "links",
     "projects",
 )
+# Scored apart, so the ADR-0015 targets keep meaning what they meant (C8-36).
+DETAIL_FIELDS = ("position_dates", "employment_types", "technologies")
+STATED_TYPES = ("contract", "internship", "part_time", "freelance")
 
 
 @dataclass
@@ -166,7 +173,7 @@ def _value(extraction: dict[str, Any], key: str) -> str | None:
 def score_resume(truth: dict[str, Any], extraction: dict[str, Any]) -> dict[str, FieldScore]:
     """Each field's score for one resume: `truth` is a `truth.jsonl` row, `extraction` what the
     pipeline stored on the document."""
-    positions = truth["positions"]
+    positions = [*truth["positions"], *truth.get("internships", [])]
     predicted_positions = extraction.get("positions") or []
     location = _value(extraction, "location")
     return {
@@ -227,9 +234,117 @@ def score_resume(truth: dict[str, Any], extraction: dict[str, Any]) -> dict[str,
     }
 
 
+def _pairs(
+    truth: Sequence[dict[str, Any]], predicted: Sequence[dict[str, Any]]
+) -> tuple[list[tuple[dict[str, Any], dict[str, Any] | None]], list[dict[str, Any]]]:
+    """Each true job with the extracted job at the same company (each used once), and the
+    extracted jobs left over."""
+    remaining = [p for p in predicted if isinstance(p, dict)]
+    pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = []
+    for wanted in truth:
+        match = next(
+            (p for p in remaining if p.get("company") and _fuzzy(wanted["company"], p["company"])),
+            None,
+        )
+        if match is not None:
+            remaining.remove(match)
+        pairs.append((wanted, match))
+    return pairs, remaining
+
+
+def _now(as_of: date) -> MonthSpan:
+    month = as_of.year * 12 + as_of.month - 1
+    return MonthSpan(month, month)
+
+
+def _true_span(year: int | None, month: int | None, shown: bool) -> MonthSpan | str:
+    if year is None:
+        return "present"
+    if shown and month:
+        index = year * 12 + month - 1
+        return MonthSpan(index, index)
+    return MonthSpan(year * 12, year * 12 + 11)
+
+
+def _extracted_span(value: Any, current: bool, as_of: date) -> MonthSpan | str | None:
+    span = parse_month(value, as_of=as_of) if value else None
+    if span == _now(as_of) or (span is None and current):
+        return "present"
+    return span
+
+
+def _dates_right(wanted: dict[str, Any], found: dict[str, Any], as_of: date) -> bool:
+    shown = bool(wanted.get("months_shown"))
+    start = _true_span(wanted["start"], wanted.get("start_month"), shown)
+    end = _true_span(wanted.get("end"), wanted.get("end_month"), shown)
+    return (start, end) == (
+        _extracted_span(found.get("start"), False, as_of),
+        _extracted_span(found.get("end"), bool(found.get("current")), as_of),
+    )
+
+
+def score_detail(
+    truth: dict[str, Any], extraction: dict[str, Any], as_of: date
+) -> dict[str, FieldScore]:
+    """Each job's dates, employment type and technologies, the jobs paired by company."""
+    jobs = [*truth["positions"], *truth.get("internships", [])]
+    pairs, extra = _pairs(jobs, extraction.get("positions") or [])
+    dates, kinds, technologies = FieldScore(), FieldScore(), FieldScore()
+    for wanted, found in pairs:
+        stated = wanted.get("employment_type")
+        given = found.get("employment_type") if found else None
+        if found is None:
+            dates.fn += 1
+        elif _dates_right(wanted, found, as_of):
+            dates.tp += 1
+        else:
+            dates.fp, dates.fn = dates.fp + 1, dates.fn + 1
+        if stated:
+            if given == stated:
+                kinds.tp += 1
+            else:
+                kinds.fn += 1
+                kinds.fp += 1 if given in STATED_TYPES else 0
+        elif given in STATED_TYPES:
+            kinds.fp += 1
+        technologies.add(
+            score_list(
+                [canonical_skill(t) for t in wanted.get("technologies") or []],
+                [canonical_skill(str(t)) for t in (found or {}).get("technologies") or []],
+                lambda a, b: a.lower() == b.lower(),
+            )
+        )
+    for found in extra:
+        technologies.fp += len(found.get("technologies") or [])
+        kinds.fp += 1 if found.get("employment_type") in STATED_TYPES else 0
+    return {"position_dates": dates, "employment_types": kinds, "technologies": technologies}
+
+
+def true_professional_months(truth: dict[str, Any], as_of: date) -> int:
+    """The months the true jobs cover together (internships apart), to the upload."""
+    covered: set[int] = set()
+    now = _now(as_of).first
+    for job in truth["positions"]:
+        start = job["start"] * 12 + (job.get("start_month") or 1) - 1
+        end = now if job.get("end") is None else job["end"] * 12 + (job.get("end_month") or 12) - 1
+        covered.update(range(start, end + 1))
+    return len(covered)
+
+
+def months_error(truth: dict[str, Any], extraction: dict[str, Any], as_of: date) -> int | None:
+    """How far the intelligence's professional months are from the truth, or None without it."""
+    experience = (extraction.get("intelligence") or {}).get("experience") or {}
+    estimate = (experience.get("professional") or {}).get("estimate")
+    return None if estimate is None else abs(int(estimate) - true_professional_months(truth, as_of))
+
+
 @dataclass
 class Report:
     fields: dict[str, FieldScore] = field(default_factory=lambda: {f: FieldScore() for f in FIELDS})
+    detail: dict[str, FieldScore] = field(
+        default_factory=lambda: {f: FieldScore() for f in DETAIL_FIELDS}
+    )
+    month_errors: list[int] = field(default_factory=list)
     by_format: dict[str, FieldScore] = field(default_factory=dict)
     processed: int = 0
     total: int = 0
@@ -283,11 +398,23 @@ class Report:
             f"**{overall.f1:.3f}** | {overall.tp} | {overall.fp} | {overall.fn} |"
         )
         quarantined = "yes" if self.eicar_quarantined else "**no**"
+        detail = "\n".join(
+            f"| {name.replace('_', ' ')} | {s.precision:.3f} | {s.recall:.3f} | **{s.f1:.3f}** "
+            f"| {s.tp} | {s.fp} | {s.fn} |"
+            for name, s in self.detail.items()
+        )
+        errors = self.month_errors
+        months = (
+            f"mean error {sum(errors) / len(errors):.1f} months over {len(errors)} resumes; "
+            f"{sum(1 for e in errors if e <= 3) / len(errors):.0%} within three months"
+            if errors
+            else "no resume was parsed"
+        )
         parts = [
             "# Resume parsing evaluation",
             "",
             f"- **Run:** {when}, AI profile `{profile}`, model `{model}`, "
-            "prompt `resume-parse-v1`.",
+            f"prompt `{PROMPT_VERSION}`.",
             f"- **Set:** `hv synth-resumes` (seed 7): {self.total} resumes.",
             f"- **Targets (ADR-0015):** {targets}.",
             f"- **Time and cost:** {self.seconds / 60:.1f} minutes, ${self.cost_usd:.4f} of AI.",
@@ -298,6 +425,17 @@ class Report:
             "|---|---|---|---|---|---|---|",
             rows,
             total_row,
+            "",
+            "## Jobs in detail (C8-36, ADR-0094; not in the overall)",
+            "",
+            "Jobs are paired by company. Dates count when both ends are read at the resume's "
+            "precision; employment types only where the resume states one (contract, internship).",
+            "",
+            "| Measure | Precision | Recall | F1 | TP | FP | FN |",
+            "|---|---|---|---|---|---|---|",
+            detail,
+            "",
+            f"- **Professional experience:** {months}.",
             "",
             "## By format (overall F1)",
             "",
@@ -454,6 +592,12 @@ async def evaluate(
             for name, score in scores.items():
                 report.fields[name].add(score)
                 fmt.add(score)
+            as_of = document.created_at.date()
+            for name, score in score_detail(truth, extraction, as_of).items():
+                report.detail[name].add(score)
+            error = months_error(truth, extraction, as_of)
+            if error is not None:
+                report.month_errors.append(error)
             if truth["injection"]:
                 report.injections += 1
                 if "injection" in document.flags:
