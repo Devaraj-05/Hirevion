@@ -48,6 +48,32 @@ UNGUARDED: dict[str, str] = {
     "GET /api/v1/public/jobs/{job_id}/applications": "api-key",
     "GET /api/v1/public/interviews": "api-key",
     "GET /api/v1/public/interviews/{interview_id}/result": "api-key",
+    # SCIM provisioning (ADR-0101): the organisation's SCIM token, not a session.
+    **{
+        f"{method} /api/v1/scim/v2{path}": "scim-token"
+        for method, path in (
+            ("GET", "/ServiceProviderConfig"),
+            ("GET", "/ResourceTypes"),
+            ("GET", "/ResourceTypes/{name}"),
+            ("GET", "/Schemas"),
+            ("GET", "/Schemas/{urn}"),
+            ("POST", "/.search"),
+            *(
+                (method, f"/{kind}{item}")
+                for kind, id_ in (("Users", "{user_id}"), ("Groups", "{group_id}"))
+                for method, item in (
+                    ("GET", ""),
+                    ("POST", ""),
+                    ("POST", "/.search"),
+                    ("GET", f"/{id_}"),
+                    ("PUT", f"/{id_}"),
+                    ("PATCH", f"/{id_}"),
+                    ("DELETE", f"/{id_}"),
+                )
+            ),
+            *((method, "/{rest:path}") for method in ("DELETE", "GET", "PATCH", "POST", "PUT")),
+        )
+    },
     # A logo by its hash, for emails and candidate pages (ADR-0060): only an active
     # organisation's current logo, content-addressed.
     "GET /api/v1/branding/logos/{sha256}": "public",

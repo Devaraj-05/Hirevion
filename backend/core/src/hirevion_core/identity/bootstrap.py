@@ -30,6 +30,7 @@ from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.passwords import hash_password
 from hirevion_core.identity.permissions import ORGANIZATION_ROLES, permissions_for
 from hirevion_core.identity.roles import ensure_system_roles
+from hirevion_core.identity.scim import token as scim_token
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.sso_config import ConnectionInput, save_connection
 from hirevion_core.identity.tokens import issue_token
@@ -250,6 +251,33 @@ async def _seed_structure(session: AsyncSession, organization_id: UUID) -> None:
         session.add(TeamMember(organization_id=organization_id, team_id=team.id, user_id=recruiter))
 
 
+async def _development_admin(admin: Database, db: Database, environment: str) -> Actor:
+    """The development organisation's admin (`seed_identity` first), as an actor."""
+    if environment == "production":
+        raise ProductionRefused
+    async with admin.unscoped() as session:
+        organization_id = await session.scalar(
+            select(Organization.id).where(Organization.slug == SEED_ORGANIZATION_SLUG)
+        )
+    if organization_id is None:
+        raise LookupError("the development organisation isn't seeded (hv seed-identity)")
+    async with db.tenant(organization_id) as session:
+        admin_id = await session.scalar(
+            select(User.id).where(User.email == seed_email("org_admin"))
+        )
+    if admin_id is None:
+        raise LookupError("the development organisation has no admin (hv seed-identity)")
+    return Actor(admin_id, organization_id, frozenset(permissions_for(["org_admin"])))
+
+
+async def seed_scim_token(admin: Database, db: Database, *, environment: str) -> str:
+    """Issues the development organisation's SCIM token (D4-4, ADR-0101) as its admin would,
+    replacing the previous one; returns it (only its hash is kept)."""
+    actor = await _development_admin(admin, db, environment)
+    async with db.tenant(actor.organization_id) as session:
+        return (await scim_token.issue_token(session, actor)).key
+
+
 async def seed_sso(
     admin: Database,
     db: Database,
@@ -267,22 +295,10 @@ async def seed_sso(
     to org_admin, the default role is recruiter, and the realm's email domain counts as verified
     (a `.test` domain has no DNS to prove it). Running it again updates the same connection.
     Returns the connection's id."""
-    if environment == "production":
-        raise ProductionRefused
-    async with admin.unscoped() as session:
-        organization_id = await session.scalar(
-            select(Organization.id).where(Organization.slug == SEED_ORGANIZATION_SLUG)
-        )
-    if organization_id is None:
-        raise LookupError("the development organisation isn't seeded (hv seed-identity)")
+    actor = await _development_admin(admin, db, environment)
+    organization_id, admin_id = actor.organization_id, actor.user_id
     async with db.tenant(organization_id) as session:
-        admin_id = await session.scalar(
-            select(User.id).where(User.email == seed_email("org_admin"))
-        )
-        if admin_id is None:
-            raise LookupError("the development organisation has no admin (hv seed-identity)")
         roles = {key: id_ for key, id_ in (await session.execute(select(Role.key, Role.id))).all()}
-        actor = Actor(admin_id, organization_id, frozenset(permissions_for(["org_admin"])))
         mapping = {
             "default_role_id": roles["recruiter"],
             "role_claim": "groups",

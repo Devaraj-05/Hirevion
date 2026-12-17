@@ -91,6 +91,11 @@ EXCEPTIONS = {
         "FreeType licence, ICU, lcms, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib) are all "
         "permissive: checked against the licence files in its wheel"
     ),
+    "scim2-tester": (
+        "Apache-2.0: its metadata carries the whole Apache License 2.0 text where the name "
+        "goes (checked in its wheel's METADATA); a development dependency only, for the SCIM "
+        "compliance tests (ADR-0101)"
+    ),
 }
 
 # Packages of this repository: not third-party code.

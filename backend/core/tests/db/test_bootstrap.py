@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from hirevion_core import api_keys
 from hirevion_core.db.session import Database
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
 from hirevion_core.identity.bootstrap import (
@@ -18,6 +19,7 @@ from hirevion_core.identity.bootstrap import (
     create_super_admin,
     seed_emails,
     seed_identity,
+    seed_scim_token,
     seed_sso,
     seed_totp_code,
 )
@@ -228,3 +230,22 @@ async def test_the_local_sso_seed_never_runs_in_production(
             client_id=idp.client_id,
             client_secret=idp.client_secret,
         )
+
+
+async def test_the_local_scim_token_is_issued_for_the_seeded_organisation(
+    app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    admin = Database(admin_engine)
+    seeded = await seed_identity(admin, app_db, password=SEED_PASSWORD, environment="development")
+    first = await seed_scim_token(admin, app_db, environment="development")
+    second = await seed_scim_token(admin, app_db, environment="development")
+    async with app_db.tenant(PLATFORM_ORGANIZATION_ID) as session:
+        assert await api_keys.authenticate(session, first) is None
+        principal = await api_keys.authenticate(session, second)
+    assert principal is not None
+    assert (principal.organization_id, principal.scopes) == (
+        seeded.organization_id,
+        frozenset({"scim"}),
+    )
+    with pytest.raises(ProductionRefused):
+        await seed_scim_token(admin, app_db, environment="production")

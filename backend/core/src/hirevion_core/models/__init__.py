@@ -70,6 +70,7 @@ from hirevion_core.models.reporting import (
     ScoreChange,
 )
 from hirevion_core.models.role import Role, RolePermission, UserRole
+from hirevion_core.models.scim import ScimGroup, ScimGroupMember, ScimUser
 from hirevion_core.models.screening import (
     ApplicationHistory,
     RequirementVerification,
@@ -156,6 +157,9 @@ __all__ = [
     "RequirementVerification",
     "Role",
     "RolePermission",
+    "ScimGroup",
+    "ScimGroupMember",
+    "ScimUser",
     "ScoreChange",
     "ScreeningConfig",
     "ScreeningResult",

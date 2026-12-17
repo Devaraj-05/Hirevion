@@ -269,6 +269,8 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         False,
     ),
     "DELETE /api/v1/organization/sso/domains/{domain_id}": (("admin.security.manage",), True),
+    "POST /api/v1/organization/scim/token": (("admin.security.manage",), True),
+    "DELETE /api/v1/organization/scim/token": (("admin.security.manage",), False),
     # D5-4a SP-22: the audit-log viewer.
     "GET /api/v1/audit-logs": (("admin.audit.view",), False),
     "GET /api/v1/audit-logs/verify": (("admin.audit.view",), False),

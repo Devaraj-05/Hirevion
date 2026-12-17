@@ -78,12 +78,14 @@ async def create_key(
     scopes: list[str],
     expires_at: datetime | None,
     now: datetime | None = None,
+    allowed: tuple[str, ...] = SCOPES,
 ) -> CreatedKey:
+    """`allowed` is the public API's scopes; the SCIM token (ADR-0101) passes its own."""
     clean = name.strip()
     if not 1 <= len(clean) <= 80:
         raise Invalid("name", "Give the key a name of 1 to 80 characters", field="name")
     wanted = sorted(set(scopes))
-    unknown = [scope for scope in wanted if scope not in SCOPES]
+    unknown = [scope for scope in wanted if scope not in allowed]
     if not wanted or unknown:
         raise Invalid("scopes", "Choose at least one known scope", field="scopes")
     moment = now or datetime.now(UTC)

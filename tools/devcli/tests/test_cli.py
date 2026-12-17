@@ -197,6 +197,36 @@ def test_sso_dev_saml_connects_with_keycloaks_saml_descriptor(
     assert "SAML" in result.output and "sso.admin@acme-sso.example.test" in result.output
 
 
+def test_scim_dev_issues_the_seeded_organisations_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identity_repo(tmp_path, "HV_ENVIRONMENT=development\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    monkeypatch.setenv("HV_WEB_ORIGIN", "https://app.hirevion.localhost")
+    seen: list[str] = []
+
+    async def issue(environment: str) -> str:
+        seen.append(environment)
+        return "hv_0123456789ab_secret"
+
+    monkeypatch.setattr(cli, "issue_local_scim_token", issue)
+    result = runner.invoke(app, ["scim-dev"])
+    assert result.exit_code == 0, result.output
+    assert seen == ["development"]
+    assert "https://app.hirevion.localhost/api/v1/scim/v2" in result.output
+    assert "hv_0123456789ab_secret" in result.output
+
+
+def test_scim_dev_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    identity_repo(tmp_path, "HV_ENVIRONMENT=production\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    result = runner.invoke(app, ["scim-dev"])
+    assert result.exit_code == 1
+    assert "production" in result.output
+
+
 def test_the_realm_has_a_saml_client_for_our_entity_id() -> None:
     realm = json.loads(
         (

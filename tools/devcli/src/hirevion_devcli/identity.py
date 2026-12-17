@@ -1,5 +1,5 @@
 """`hv create-super-admin`, `hv seed-identity`, `hv worker` and `hv reset-limits` (SP-02), and
-`hv sso-dev` (D4-2)."""
+`hv sso-dev` (D4-2) and `hv scim-dev` (D4-4)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from hirevion_core.identity.bootstrap import (
     SeedResult,
     create_super_admin,
     seed_identity,
+    seed_scim_token,
     seed_sso,
 )
 from hirevion_core.identity.oidc import OidcClient
@@ -102,3 +103,14 @@ async def reset_rate_limits() -> int:
         return await reset_limits(redis)
     finally:
         await redis.aclose()
+
+
+async def issue_local_scim_token(environment: str) -> str:
+    """Issues the seeded organisation's SCIM token, as its admin would; returns it."""
+    core = load_core_settings()
+    admin, db = create_database(core, "admin"), create_database(core, "app")
+    try:
+        return await seed_scim_token(admin, db, environment=environment)
+    finally:
+        await db.dispose()
+        await admin.dispose()

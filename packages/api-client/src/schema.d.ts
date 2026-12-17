@@ -3230,6 +3230,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/scim/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Organization Scim Token
+         * @description Issues the SCIM token, replacing the live one. Only an organisation admin may: the token
+         *     acts with every organisation permission (403 `escalation` otherwise).
+         */
+        post: operations["post_organization_scim_token"];
+        /**
+         * Delete Organization Scim Token
+         * @description Revokes the live SCIM token; provisioning stops until a new one is issued.
+         */
+        delete: operations["delete_organization_scim_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/security": {
         parameters: {
             query?: never;
@@ -8434,6 +8459,23 @@ export interface components {
              */
             interview_id: string;
         };
+        /** IssuedScimToken */
+        IssuedScimToken: {
+            /** Base Url */
+            base_url: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Prefix */
+            prefix: string;
+            /**
+             * Token
+             * @description The whole token. Shown only now; only its hash is kept.
+             */
+            token: string;
+        };
         /**
          * JdApply
          * @description The recruiter's reviewed fields from a parsed description.
@@ -11708,6 +11750,31 @@ export interface components {
             /** Metadata Url */
             metadata_url: string;
         };
+        /** ScimSettings */
+        ScimSettings: {
+            /**
+             * Base Url
+             * @description The SCIM service's URL, for the identity provider.
+             */
+            base_url: string;
+            /** @description The live token, if one was issued. */
+            token: components["schemas"]["ScimTokenOut"] | null;
+        };
+        /** ScimTokenOut */
+        ScimTokenOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /**
+             * Prefix
+             * @description The token's first characters, to recognise it.
+             */
+            prefix: string;
+        };
         /** Scopes */
         Scopes: {
             /** Scopes */
@@ -12661,6 +12728,8 @@ export interface components {
             domains: components["schemas"]["VerifiedDomainOut"][];
             /** @description Our side, for a SAML provider. */
             saml: components["schemas"]["SamlServiceProvider"];
+            /** @description SCIM provisioning: the service and its token. */
+            scim: components["schemas"]["ScimSettings"];
         };
         /** SsoStartRequest */
         SsoStartRequest: {
@@ -21324,6 +21393,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RetentionPolicy"];
                 };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_organization_scim_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedScimToken"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_organization_scim_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

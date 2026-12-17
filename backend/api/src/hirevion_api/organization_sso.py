@@ -1,5 +1,6 @@
 """The organisation's single sign-on (D4-2 and D4-3 SP-19, ADR-0087, ADR-0100): its connection
-to an OpenID or SAML 2.0 provider and the email domains it has verified.
+to an OpenID or SAML 2.0 provider and the email domains it has verified; and its SCIM token
+(D4-4, ADR-0101), which only an organisation admin issues and anyone here can revoke.
 
 `admin.security.manage`; changes need a recent confirmation (step-up) and are audited. The
 client secret is write-only. There is no web page for it (the owner removed the admin settings
@@ -17,7 +18,8 @@ from pydantic import BaseModel, Field, SecretStr
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
-from hirevion_api.routing import api_router
+from hirevion_api.routing import API_PREFIX, api_router
+from hirevion_core.identity.scim import token as scim_token
 from hirevion_core.identity.sso import callback_uri
 from hirevion_core.identity.sso_config import (
     CertificateView,
@@ -147,6 +149,25 @@ class SsoSettings(BaseModel):
         description="The redirect URI to register with an OpenID provider for this connection."
     )
     saml: SamlServiceProvider = Field(description="Our side, for a SAML provider.")
+    scim: ScimSettings = Field(description="SCIM provisioning: the service and its token.")
+
+
+class ScimTokenOut(BaseModel):
+    prefix: str = Field(description="The token's first characters, to recognise it.")
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class ScimSettings(BaseModel):
+    base_url: str = Field(description="The SCIM service's URL, for the identity provider.")
+    token: ScimTokenOut | None = Field(description="The live token, if one was issued.")
+
+
+class IssuedScimToken(BaseModel):
+    token: str = Field(description="The whole token. Shown only now; only its hash is kept.")
+    base_url: str
+    prefix: str
+    created_at: datetime
 
 
 class DomainIn(BaseModel):
@@ -195,8 +216,19 @@ async def get_organization_sso(request: Request, principal: Manages) -> SsoSetti
     async with own_tenant(request, principal) as session:
         row = await get_connection(session)
         domains = await list_domains(session)
+        live = await scim_token.current_token(session)
     identity = request.app.state.identity
     return SsoSettings(
+        scim=ScimSettings(
+            base_url=_scim_url(request),
+            token=None
+            if live is None
+            else ScimTokenOut(
+                prefix=f"hv_{live.public_id}_",
+                created_at=live.created_at,
+                last_used_at=live.last_used_at,
+            ),
+        ),
         connection=_connection(connection_view(row)) if row is not None else None,
         domains=[_domain(domain_view(domain)) for domain in domains],
         callback_url=callback_uri(identity, None),
@@ -283,6 +315,34 @@ async def delete_organization_sso_domain(
 ) -> Response:
     async with own_tenant(request, principal) as session:
         await remove_domain(session, principal.actor(request), domain_id)
+    return Response(status_code=204)
+
+
+def _scim_url(request: Request) -> str:
+    return f"{request.app.state.identity.web_origin.rstrip('/')}{API_PREFIX}/scim/v2"
+
+
+@router.post("/organization/scim/token", status_code=201)
+async def post_organization_scim_token(
+    request: Request, principal: ManagesSteppedUp
+) -> IssuedScimToken:
+    """Issues the SCIM token, replacing the live one. Only an organisation admin may: the token
+    acts with every organisation permission (403 `escalation` otherwise)."""
+    async with own_tenant(request, principal) as session:
+        created = await scim_token.issue_token(session, principal.actor(request))
+    return IssuedScimToken(
+        token=created.key,
+        base_url=_scim_url(request),
+        prefix=f"hv_{created.row.public_id}_",
+        created_at=created.row.created_at,
+    )
+
+
+@router.delete("/organization/scim/token", status_code=204)
+async def delete_organization_scim_token(request: Request, principal: Manages) -> Response:
+    """Revokes the live SCIM token; provisioning stops until a new one is issued."""
+    async with own_tenant(request, principal) as session:
+        await scim_token.revoke_token(session, principal.actor(request))
     return Response(status_code=204)
 
 

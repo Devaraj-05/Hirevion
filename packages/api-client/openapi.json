@@ -9329,6 +9329,36 @@
         "title": "IssueBody",
         "type": "object"
       },
+      "IssuedScimToken": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "token": {
+            "description": "The whole token. Shown only now; only its hash is kept.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "base_url",
+          "prefix",
+          "created_at"
+        ],
+        "title": "IssuedScimToken",
+        "type": "object"
+      },
       "JdApply": {
         "additionalProperties": false,
         "description": "The recruiter's reviewed fields from a parsed description.",
@@ -18787,6 +18817,65 @@
         "title": "SamlServiceProvider",
         "type": "object"
       },
+      "ScimSettings": {
+        "properties": {
+          "base_url": {
+            "description": "The SCIM service's URL, for the identity provider.",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScimTokenOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live token, if one was issued."
+          }
+        },
+        "required": [
+          "base_url",
+          "token"
+        ],
+        "title": "ScimSettings",
+        "type": "object"
+      },
+      "ScimTokenOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "prefix": {
+            "description": "The token's first characters, to recognise it.",
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "ScimTokenOut",
+        "type": "object"
+      },
       "Scopes": {
         "properties": {
           "scopes": {
@@ -21193,13 +21282,18 @@
           "saml": {
             "$ref": "#/components/schemas/SamlServiceProvider",
             "description": "Our side, for a SAML provider."
+          },
+          "scim": {
+            "$ref": "#/components/schemas/ScimSettings",
+            "description": "SCIM provisioning: the service and its token."
           }
         },
         "required": [
           "connection",
           "domains",
           "callback_url",
-          "saml"
+          "saml",
+          "scim"
         ],
         "title": "SsoSettings",
         "type": "object"
@@ -35491,6 +35585,81 @@
         "summary": "Put Retention",
         "tags": [
           "governance"
+        ]
+      }
+    },
+    "/api/v1/organization/scim/token": {
+      "delete": {
+        "description": "Revokes the live SCIM token; provisioning stops until a new one is issued.",
+        "operationId": "delete_organization_scim_token",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Delete Organization Scim Token",
+        "tags": [
+          "organization"
+        ]
+      },
+      "post": {
+        "description": "Issues the SCIM token, replacing the live one. Only an organisation admin may: the token\nacts with every organisation permission (403 `escalation` otherwise).",
+        "operationId": "post_organization_scim_token",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedScimToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Post Organization Scim Token",
+        "tags": [
+          "organization"
         ]
       }
     },

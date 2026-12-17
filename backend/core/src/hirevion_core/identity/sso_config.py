@@ -27,7 +27,7 @@ import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -50,6 +50,7 @@ from hirevion_core.identity.saml import (
     normalise_certificate,
     parse_metadata,
 )
+from hirevion_core.identity.scim.roles import mapping_from, members_of_mapped_groups, sync_roles
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.models import (
@@ -390,6 +391,8 @@ async def save_connection(
     connection_id = row.id if row is not None else uuid7()
     sealed = None if secret is None else seal_client_secret(settings, connection_id, secret)
     unlinked = 0
+    old_mapping = dict(row.role_mapping or {}) if row is not None else {}
+    old_default = row.default_role_id if row is not None else None
     if row is None:
         row = SsoConnection(
             id=connection_id,
@@ -447,7 +450,24 @@ async def save_connection(
             "secret_changed": secret is not None,
         },
     )
+    if (old_mapping, old_default) != (row.role_mapping, row.default_role_id):
+        await _resync_scim_roles(session, actor, old_mapping, row)
     return connection_view(row)
+
+
+async def _resync_scim_roles(
+    session: AsyncSession, actor: Actor, old_mapping: Mapping[str, Any], row: SsoConnection
+) -> None:
+    """A new mapping gives the members of the SCIM groups it names, or named, their roles again
+    (ADR-0101), audited as this admin's change."""
+
+    async def audited(
+        action: str, resource_type: str, resource_id: UUID, details: Mapping[str, Any]
+    ) -> None:
+        await record(session, actor, action, resource_type, resource_id, details=details)
+
+    members = await members_of_mapped_groups(session, {*old_mapping, *row.role_mapping})
+    await sync_roles(session, members, audited, mapping_from(row.role_mapping, row.default_role_id))
 
 
 async def delete_connection(session: AsyncSession, actor: Actor) -> None:

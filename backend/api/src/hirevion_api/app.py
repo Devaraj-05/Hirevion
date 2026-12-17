@@ -32,6 +32,7 @@ from hirevion_api import (
     platform_admin,
     proctoring_admin,
     public_api,
+    scim,
 )
 from hirevion_api.access.errors import install_access_handlers
 from hirevion_api.access.organization import router as organization_router
@@ -226,6 +227,7 @@ def create_app(
 
     install_problem_handlers(app)
     install_access_handlers(app)
+    scim.install_scim_handlers(app)
     install_idempotency_handler(app)
     app.include_router(health.router)
     app.include_router(clock.router)
@@ -254,6 +256,7 @@ def create_app(
     app.include_router(platform_admin.router)
     app.include_router(api_keys.router)
     app.include_router(public_api.router)
+    app.include_router(scim.router)
     app.include_router(integrations.router)
     app.include_router(candidate_auth_router)
     app.include_router(desktop_admin_router)

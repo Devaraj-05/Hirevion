@@ -37,6 +37,7 @@ from hirevion_core.identity.bootstrap import (
     seed_mfa_emails,
     seed_totp_code,
 )
+from hirevion_core.identity.settings import load_identity_settings
 from hirevion_core.jobs.esco import (
     ATTRIBUTION,
     EscoFormatError,
@@ -69,6 +70,7 @@ from .identity import (
     connect_local_saml,
     connect_local_sso,
     invite_super_admin,
+    issue_local_scim_token,
     reset_rate_limits,
     seed,
     work,
@@ -474,6 +476,27 @@ def sso_dev_command(
     console.print(
         "For `hv api`, set HV_SSO_ALLOW_PRIVATE=true in .env (Keycloak is on this PC, over http)."
     )
+
+
+@app.command("scim-dev")
+def scim_dev_command() -> None:
+    """Issue the seeded organisation's SCIM token (D4-4; development only), replacing the last."""
+    root = repo_root()
+    values = _require_env(root)
+    environment = os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT", "development")
+    if environment == "production":
+        console.print("Refusing to issue a SCIM token with HV_ENVIRONMENT=production.")
+        raise typer.Exit(code=1)
+    try:
+        token = asyncio.run(issue_local_scim_token(environment))
+    except LookupError:
+        console.print("Seed the development organisation first: `uv run hv seed-identity`.")
+        raise typer.Exit(code=1) from None
+    origin = load_identity_settings().web_origin.rstrip("/")
+    console.print(f"{SEED_ORGANIZATION_NAME}'s SCIM token; the previous one stops working.")
+    typer.echo(f"Base URL: {origin}/api/v1/scim/v2")
+    typer.echo(f"Token: {token}")
+    console.print("It is shown only now. Give both to the identity provider's provisioning.")
 
 
 RESUMES_DIR = Path("tools/devcli/.cache/resumes")
