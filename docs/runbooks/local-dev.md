@@ -417,6 +417,10 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - `GET /api/v1/jobs/{id}/screening-results?bucket=eligible&sort=must_have&suggested=true` filters and sorts; the summary counts buckets and categories.
   - The configuration (`PUT /api/v1/jobs/{id}/screening-config`) takes `weights` (must_have, experience, responsibilities, projects, education, preferred; adding up to 100), `credits`, `thresholds` and `policies.gate_skills`.
   - Results made before C8-39 read as `scoring_version` 1 until the job is ranked again.
+- **The screening screens (C8-40, [ADR-0098](../architecture/adr/0098-recruiter-screening-ui.md)):**
+  - A job's Ranking tab lists eligible candidates first, then review, then not eligible; the segmented control shows one list, the switch the suggested shortlist, and the menu another order. The view is in the URL: `?tab=ranking&bucket=eligible&order=must_have&suggested=1&candidate=<application id>`.
+  - A candidate's evaluation sheet shows how the score is made, the skills with their evidence, experience, projects, requirements (verify one with a reason; the job is re-ranked), the AI's judgements, decisions and notes.
+  - The Job Description tab shows the matching criteria and the scoring, each with its edit sheet (`jobs.create`). Changes apply when resumes are ranked again.
 - **The synthetic set and the F1 evaluation:**
   - `uv run hv synth-resumes` writes 200 made-up resumes and `truth.jsonl` to `tools/devcli/.cache/resumes`. Since C8-36, jobs show months on most resumes and the technologies they used; some are contracts, and some people have an internship.
   - `uv run hv eval-resumes` runs them through the pipeline in an organisation of its own, scores 14 fields, checks the exit criteria and writes `docs/evals/2026-10-resume-parse.md`. It uses the AI profile in `.env`; with `HV_AI_PROFILE=mock`, only the exit criteria mean anything.
