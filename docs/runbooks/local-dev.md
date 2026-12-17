@@ -320,6 +320,18 @@ How accounts, sessions and the sign-in lookups work is in
    - The compliance suite is `backend/api/tests/test_scim_compliance.py` (scim2-tester,
      in-process). Microsoft's SCIM Validator or a real Entra ID app needs the API reachable from
      the internet, for example through a tunnel.
+9. **Passkeys and the SSO-only mode** ([ADR-0102](../architecture/adr/0102-passkeys-and-sso-only.md)).
+   - Add a passkey on Account (the password confirms it first), then use "Sign in with a passkey"
+     on the sign-in page. They work on `https://app.hirevion.localhost` and on
+     `http://app.hirevion.localhost:3100` (a `.localhost` host counts as secure). The relying
+     party is the web origin's host; set `HV_WEBAUTHN_RP_ID` only to change it.
+   - Without a phone or a security key, Chrome's DevTools can stand one in: More tools →
+     WebAuthn → "Enable virtual authenticator environment".
+   - The SSO-only mode is API-only: `PUT /api/v1/organization/security` with
+     `{"mfa": "admins", "sso_only": true}` (needs an enabled SSO connection). Organisation
+     admins keep their password and passkeys; everyone else must use single sign-on.
+   - The e2e spec `e2e/auth/passkeys.spec.ts` runs in the sign-in suite (`HV_E2E_API=1`) with
+     Chromium's virtual authenticator.
 
 ### Administration
 
