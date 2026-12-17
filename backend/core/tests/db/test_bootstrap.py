@@ -22,6 +22,7 @@ from hirevion_core.identity.bootstrap import (
     seed_totp_code,
 )
 from hirevion_core.identity.fake_idp import FakeIdp
+from hirevion_core.identity.fake_saml_idp import FakeSamlIdp
 from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.passwords import PasswordPolicy
 from hirevion_core.identity.service import AuthService, LoginOk, MfaChallenge
@@ -179,6 +180,37 @@ async def test_the_local_sso_seed_connects_the_seeded_organisation_to_the_provid
     assert connection.role_mapping == {"hirevion-admins": str(roles["org_admin"])}
     assert connection.default_role_id == roles["recruiter"]
     assert [(d.domain, d.verified_at is not None) for d in domains] == [(SEED_SSO_DOMAIN, True)]
+
+
+async def test_the_local_sso_seed_can_connect_saml_instead(
+    app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    admin = Database(admin_engine)
+    seeded = await seed_identity(admin, app_db, password=SEED_PASSWORD, environment="development")
+    idp = FakeSamlIdp(
+        entity_id="http://127.0.0.1:8180/realms/hirevion-dev",
+        sso_url="http://127.0.0.1:8180/realms/hirevion-dev/protocol/saml",
+    )
+    local = SETTINGS.model_copy(update={"sso_allow_private": True})
+    connection_id = await seed_sso(
+        admin,
+        app_db,
+        environment="development",
+        settings=local,
+        oidc=OidcClient(allow_private=True, transport=FakeIdp().transport()),
+        metadata_xml=idp.metadata(),
+    )
+    async with app_db.tenant(seeded.organization_id) as session:
+        connection = await get_connection(session)
+        roles = {key: id_ for key, id_ in (await session.execute(select(Role.key, Role.id))).all()}
+    assert connection is not None and connection.id == connection_id
+    assert (connection.protocol, connection.issuer, connection.sso_url) == (
+        "saml",
+        idp.entity_id,
+        idp.sso_url,
+    )
+    assert connection.role_mapping == {"hirevion-admins": str(roles["org_admin"])}
+    assert connection.default_role_id == roles["recruiter"]
 
 
 async def test_the_local_sso_seed_never_runs_in_production(

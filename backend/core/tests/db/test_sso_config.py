@@ -122,6 +122,8 @@ async def test_without_the_key_nothing_is_saved(
                 oidc=OidcClient(allow_private=False, transport=idp.transport()),
             )
     assert refused.value.code == "sso-key-missing"
+    async with app_db.tenant(acme) as session:
+        assert await get_connection(session) is None  # nothing was saved
 
 
 async def test_a_mapping_cant_grant_more_than_the_admin_holds(

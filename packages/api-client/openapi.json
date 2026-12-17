@@ -1930,6 +1930,35 @@
         "title": "Body_put_logo",
         "type": "object"
       },
+      "Body_saml_acs": {
+        "properties": {
+          "RelayState": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relaystate"
+          },
+          "SAMLResponse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samlresponse"
+          }
+        },
+        "title": "Body_saml_acs",
+        "type": "object"
+      },
       "Body_submit_job_description": {
         "properties": {
           "file": {
@@ -3519,6 +3548,31 @@
           "severity"
         ],
         "title": "CategoryChoice",
+        "type": "object"
+      },
+      "CertificateOut": {
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 of the certificate, in hex.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "title": "Not After",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "subject",
+          "not_after"
+        ],
+        "title": "CertificateOut",
         "type": "object"
       },
       "ChainStatus": {
@@ -18706,6 +18760,33 @@
         "title": "RunView",
         "type": "object"
       },
+      "SamlServiceProvider": {
+        "description": "What to give a SAML provider: who we are and where answers go.",
+        "properties": {
+          "acs_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acs Urls",
+            "type": "array"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "metadata_url": {
+            "title": "Metadata Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id",
+          "acs_urls",
+          "metadata_url"
+        ],
+        "title": "SamlServiceProvider",
+        "type": "object"
+      },
       "Scopes": {
         "properties": {
           "scopes": {
@@ -20752,11 +20833,29 @@
       },
       "SsoConnectionIn": {
         "properties": {
+          "certificates": {
+            "description": "`saml`: one to three signing certificates (PEM or base64).",
+            "items": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Certificates",
+            "type": "array"
+          },
           "client_id": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`entra` and `oidc` only.",
+            "title": "Client Id"
           },
           "client_secret": {
             "anyOf": [
@@ -20770,7 +20869,7 @@
                 "type": "null"
               }
             ],
-            "description": "Write-only. Leave it out to keep the stored secret.",
+            "description": "Write-only (`entra` and `oidc`). Leave it out to keep the stored secret.",
             "title": "Client Secret"
           },
           "default_role_id": {
@@ -20785,6 +20884,19 @@
             ],
             "description": "New accounts' role when no mapping matches (Recruiter if null).",
             "title": "Default Role Id"
+          },
+          "email_attribute": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`saml`: the attribute with the email, when the NameID isn't one.",
+            "title": "Email Attribute"
           },
           "enabled": {
             "default": true,
@@ -20801,7 +20913,7 @@
                 "type": "null"
               }
             ],
-            "description": "The provider's issuer URL (`oidc` only).",
+            "description": "`oidc`: the provider's issuer URL. `saml`: its entity ID, when no metadata is given.",
             "title": "Issuer"
           },
           "jit_enabled": {
@@ -20810,6 +20922,19 @@
             "title": "Jit Enabled",
             "type": "boolean"
           },
+          "metadata_xml": {
+            "anyOf": [
+              {
+                "maxLength": 524288,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`saml`: the provider's metadata document; or give `issuer`, `sso_url` and `certificates` instead.",
+            "title": "Metadata Xml"
+          },
           "name": {
             "maxLength": 80,
             "minLength": 1,
@@ -20817,10 +20942,11 @@
             "type": "string"
           },
           "provider": {
-            "description": "`entra` (Microsoft Entra ID, one tenant) or `oidc` (any OpenID provider).",
+            "description": "`entra` (Microsoft Entra ID, one tenant), `oidc` (any OpenID provider) or `saml` (any SAML 2.0 provider).",
             "enum": [
               "entra",
-              "oidc"
+              "oidc",
+              "saml"
             ],
             "title": "Provider",
             "type": "string"
@@ -20847,6 +20973,19 @@
             "title": "Role Mapping",
             "type": "object"
           },
+          "sso_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`saml`: the HTTP-Redirect sign-in URL.",
+            "title": "Sso Url"
+          },
           "tenant_id": {
             "anyOf": [
               {
@@ -20863,17 +21002,30 @@
         },
         "required": [
           "provider",
-          "name",
-          "client_id"
+          "name"
         ],
         "title": "SsoConnectionIn",
         "type": "object"
       },
       "SsoConnectionOut": {
         "properties": {
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/CertificateOut"
+            },
+            "title": "Certificates",
+            "type": "array"
+          },
           "client_id": {
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
           },
           "default_role_id": {
             "anyOf": [
@@ -20887,6 +21039,17 @@
             ],
             "title": "Default Role Id"
           },
+          "email_attribute": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Attribute"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -20897,6 +21060,7 @@
             "type": "string"
           },
           "issuer": {
+            "description": "The OIDC issuer, or the SAML provider's entity ID.",
             "title": "Issuer",
             "type": "string"
           },
@@ -20906,6 +21070,14 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "oidc",
+              "saml"
+            ],
+            "title": "Protocol",
             "type": "string"
           },
           "provider": {
@@ -20931,6 +21103,17 @@
             "title": "Role Mapping",
             "type": "object"
           },
+          "sso_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sso Url"
+          },
           "tenant_id": {
             "anyOf": [
               {
@@ -20950,6 +21133,7 @@
         },
         "required": [
           "id",
+          "protocol",
           "provider",
           "name",
           "issuer",
@@ -20960,7 +21144,10 @@
           "default_role_id",
           "role_claim",
           "role_mapping",
-          "updated_at"
+          "updated_at",
+          "sso_url",
+          "certificates",
+          "email_attribute"
         ],
         "title": "SsoConnectionOut",
         "type": "object"
@@ -20982,7 +21169,7 @@
       "SsoSettings": {
         "properties": {
           "callback_url": {
-            "description": "The redirect URI to register with the provider for this connection.",
+            "description": "The redirect URI to register with an OpenID provider for this connection.",
             "title": "Callback Url",
             "type": "string"
           },
@@ -21002,12 +21189,17 @@
             },
             "title": "Domains",
             "type": "array"
+          },
+          "saml": {
+            "$ref": "#/components/schemas/SamlServiceProvider",
+            "description": "Our side, for a SAML provider."
           }
         },
         "required": [
           "connection",
           "domains",
-          "callback_url"
+          "callback_url",
+          "saml"
         ],
         "title": "SsoSettings",
         "type": "object"
@@ -25689,6 +25881,142 @@
           }
         },
         "summary": "Sso Callback",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/saml/acs": {
+      "post": {
+        "description": "The SAML provider's POST (HTTP-POST binding): parks the answer for the sign-in under way,\nthen sends the browser on to finish it, by GET, where its cookie arrives.",
+        "operationId": "saml_acs",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_saml_acs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Saml Acs",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/saml/finish": {
+      "get": {
+        "description": "Checks the parked SAML answer in the browser that started the sign-in, then signs in (or\nconfirms) and sends the browser on.",
+        "operationId": "saml_finish",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Saml Finish",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/saml/metadata": {
+      "get": {
+        "description": "Our SAML 2.0 metadata: the entity ID and assertion consumer services to give the\norganisation's identity provider.",
+        "operationId": "saml_metadata",
+        "responses": {
+          "200": {
+            "content": {
+              "application/samlmetadata+xml": {}
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Saml Metadata",
         "tags": [
           "auth"
         ]
@@ -35333,7 +35661,7 @@
         ]
       },
       "put": {
-        "description": "Creates or replaces the connection, after reading the provider's discovery document.",
+        "description": "Creates or replaces the connection: an OpenID provider's discovery document is read\nfirst; a SAML provider's metadata (or fields) is checked.",
         "operationId": "put_organization_sso_connection",
         "requestBody": {
           "content": {

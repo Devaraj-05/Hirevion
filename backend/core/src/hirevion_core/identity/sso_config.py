@@ -1,10 +1,16 @@
-"""An organisation's single sign-on set-up (D4-2 SP-19, ADR-0087): its connection to an OpenID
-provider and the email domains it has proved it owns. Changes are audited; secrets never are.
+"""An organisation's single sign-on set-up (D4-2 and D4-3 SP-19, ADR-0087, ADR-0100): its
+connection to an OpenID or SAML 2.0 provider and the email domains it has proved it owns. Changes
+are audited; secrets never are.
 
 - **The connection** (one per organisation): Entra ID, pinned to one tenant, or any OpenID
   provider. Saving it reads the provider's discovery document, so a typo fails at once. The
   client secret is sealed with AES-256-GCM under `HV_SSO_KEY`, with the connection's id as
   associated data; leaving it out of a later save keeps the stored one.
+- **A SAML connection** comes from the provider's metadata (pasted) or its fields: its entity
+  ID, its HTTP-Redirect sign-in URL (https; http only for the local Keycloak) and one to three
+  signing certificates, parsed and in date. A new provider (protocol or issuer) unlinks the old
+  one's accounts: its subjects mean nothing to the new one, and linking by verified email
+  starts again.
 - **Roles for new accounts:** a claim's values map to this organisation's roles, with a default
   role (Recruiter unless set). The mapping can't grant permissions the admin saving it lacks.
 - **Domains** are verified by a DNS TXT record `hirevion-verification=<token>` at
@@ -18,13 +24,16 @@ import binascii
 import os
 import re
 import secrets
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from cryptography import x509
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -35,11 +44,23 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound, Refused, Unavailable
 from hirevion_core.identity.oidc import OidcClient, OidcError, entra_issuer
 from hirevion_core.identity.permissions import permissions_for
+from hirevion_core.identity.saml import (
+    IdpMetadata,
+    SamlError,
+    normalise_certificate,
+    parse_metadata,
+)
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
-from hirevion_core.models import Role, RolePermission, SsoConnection, VerifiedDomain
+from hirevion_core.models import (
+    Role,
+    RolePermission,
+    SsoConnection,
+    SsoIdentity,
+    VerifiedDomain,
+)
 
-Provider = Literal["entra", "oidc"]
+Provider = Literal["entra", "oidc", "saml"]
 # Looks up a name's TXT records (the strings of each one, joined).
 TxtResolver = Callable[[str], Awaitable[list[str]]]
 
@@ -90,19 +111,34 @@ def open_client_secret(settings: IdentitySettings, connection_id: UUID, sealed: 
 
 
 @dataclass(frozen=True, slots=True)
+class CertificateView:
+    """A SAML signing certificate as an admin checks it against the provider's: never the
+    certificate itself."""
+
+    fingerprint: str
+    """SHA-256 of the certificate, in hex."""
+    subject: str
+    not_after: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectionView:
     id: UUID
+    protocol: str
     provider: str
     name: str
     issuer: str
     tenant_id: str | None
-    client_id: str
+    client_id: str | None
     enabled: bool
     jit_enabled: bool
     default_role_id: UUID | None
     role_claim: str | None
     role_mapping: dict[str, UUID]
     updated_at: datetime
+    sso_url: str | None = None
+    certificates: tuple[CertificateView, ...] = ()
+    email_attribute: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,9 +154,11 @@ class DomainView:
 class ConnectionInput:
     provider: Provider
     name: str
-    client_id: str
+    # OIDC only (SAML has no client).
+    client_id: str | None
     # None keeps the stored secret (required when there is none yet).
     client_secret: str | None
+    # OIDC: the issuer; SAML: the provider's entity ID, when no metadata is given.
     issuer: str | None = None
     tenant_id: str | None = None
     enabled: bool = True
@@ -128,11 +166,27 @@ class ConnectionInput:
     default_role_id: UUID | None = None
     role_claim: str | None = None
     role_mapping: Mapping[str, UUID] = field(default_factory=dict)
+    # SAML: the provider's metadata, or else its sign-in URL and certificates (PEM or base64).
+    metadata_xml: str | None = None
+    sso_url: str | None = None
+    certificates: Sequence[str] = ()
+    # SAML: the attribute with the email, when the NameID isn't one (`email`, `mail`, ...).
+    email_attribute: str | None = None
+
+
+def certificate_view(pem: str) -> CertificateView:
+    certificate = x509.load_pem_x509_certificate(pem.encode("ascii"))
+    return CertificateView(
+        fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+        subject=certificate.subject.rfc4514_string(),
+        not_after=certificate.not_valid_after_utc,
+    )
 
 
 def connection_view(row: SsoConnection) -> ConnectionView:
     return ConnectionView(
         id=row.id,
+        protocol=row.protocol,
         provider=row.provider,
         name=row.name,
         issuer=row.issuer,
@@ -144,6 +198,9 @@ def connection_view(row: SsoConnection) -> ConnectionView:
         role_claim=row.role_claim,
         role_mapping={value: UUID(str(role)) for value, role in (row.role_mapping or {}).items()},
         updated_at=row.updated_at,
+        sso_url=row.sso_url,
+        certificates=tuple(certificate_view(pem) for pem in row.certificates or []),
+        email_attribute=row.email_attribute,
     )
 
 
@@ -217,6 +274,52 @@ async def _issuer(data: ConnectionInput, oidc: OidcClient) -> tuple[str, str | N
     return issuer, tenant
 
 
+def _sentence(error: SamlError) -> str:
+    text = str(error)
+    return text[:1].upper() + text[1:]
+
+
+def _sso_url(value: str | None, settings: IdentitySettings) -> str:
+    """The provider's sign-in URL the browser is sent to: https (plain http only for the local
+    Keycloak, as `HV_SSO_ALLOW_PRIVATE` says)."""
+    url = (value or "").strip()
+    parts = urlsplit(url)
+    schemes = ("https", "http") if settings.sso_allow_private else ("https",)
+    if (
+        parts.scheme not in schemes
+        or not parts.hostname
+        or len(url) > 1000
+        or any(ord(c) < 33 for c in url)
+    ):
+        raise Invalid("invalid-sso-url", "Give the provider's https sign-in URL", field="sso_url")
+    return url
+
+
+def _saml_provider(data: ConnectionInput, settings: IdentitySettings) -> IdpMetadata:
+    """The provider's entity ID, sign-in URL and certificates, from its metadata or fields."""
+    if data.metadata_xml is not None and data.metadata_xml.strip():
+        try:
+            found = parse_metadata(data.metadata_xml)
+        except SamlError as error:
+            raise Invalid("invalid-metadata", _sentence(error), field="metadata_xml") from error
+    else:
+        entity_id = _text(data.issuer, "issuer", "Give the provider's entity ID", 500)
+        try:
+            certificates = tuple(
+                dict.fromkeys(normalise_certificate(value) for value in data.certificates)
+            )
+        except SamlError as error:
+            raise Invalid("invalid-certificate", _sentence(error), field="certificates") from error
+        if not 1 <= len(certificates) <= 3:
+            raise Invalid(
+                "invalid-certificate",
+                "Give one to three signing certificates",
+                field="certificates",
+            )
+        found = IdpMetadata(entity_id, (data.sso_url or "").strip(), certificates)
+    return IdpMetadata(found.entity_id, _sso_url(found.sso_url, settings), found.certificates)
+
+
 async def save_connection(
     session: AsyncSession,
     actor: Actor,
@@ -226,15 +329,30 @@ async def save_connection(
     oidc: OidcClient,
 ) -> ConnectionView:
     """Creates or replaces the organisation's connection; audited as `sso.connection.saved`."""
-    if data.provider not in ("entra", "oidc"):
-        raise Invalid("invalid-provider", "Choose Entra ID or OpenID Connect", field="provider")
+    if data.provider not in ("entra", "oidc", "saml"):
+        raise Invalid(
+            "invalid-provider", "Choose Entra ID, OpenID Connect or SAML", field="provider"
+        )
+    protocol = "saml" if data.provider == "saml" else "oidc"
     name = _text(data.name, "name", "Give the connection a name (up to 80 characters)", 80)
-    client_id = _text(data.client_id, "client_id", "Give the client ID", 255)
-    secret = (
-        None
-        if data.client_secret is None
-        else _text(data.client_secret, "client_secret", "Give the client secret", 1024)
-    )
+    client_id: str | None = None
+    secret: str | None = None
+    if protocol == "oidc":
+        client_id = _text(data.client_id, "client_id", "Give the client ID", 255)
+        secret = (
+            None
+            if data.client_secret is None
+            else _text(data.client_secret, "client_secret", "Give the client secret", 1024)
+        )
+    email_attribute = None
+    if protocol == "saml" and data.email_attribute is not None and data.email_attribute.strip():
+        email_attribute = data.email_attribute.strip()
+        if not _CLAIM.match(email_attribute):
+            raise Invalid(
+                "invalid-email-attribute",
+                "Name one attribute, like email",
+                field="email_attribute",
+            )
     role_claim = None
     if data.role_claim is not None and data.role_claim.strip():
         role_claim = data.role_claim.strip()
@@ -257,30 +375,52 @@ async def save_connection(
         raise Refused(
             "escalation", "You can't grant permissions you don't hold", detail=", ".join(missing)
         )
-    issuer, tenant = await _issuer(data, oidc)
+    provider: IdpMetadata | None = None
+    if protocol == "saml":
+        provider = _saml_provider(data, settings)
+        issuer, tenant = provider.entity_id, None
+    else:
+        issuer, tenant = await _issuer(data, oidc)
 
     row = (await session.scalars(select(SsoConnection).with_for_update())).one_or_none()
     created = row is None
+    if protocol == "oidc" and secret is None and (row is None or row.client_secret is None):
+        raise Invalid("invalid-client-secret", "Give the client secret", field="client_secret")
+    # Sealed before anything is added, so a missing key leaves nothing behind.
+    connection_id = row.id if row is not None else uuid7()
+    sealed = None if secret is None else seal_client_secret(settings, connection_id, secret)
+    unlinked = 0
     if row is None:
-        if secret is None:
-            raise Invalid("invalid-client-secret", "Give the client secret", field="client_secret")
         row = SsoConnection(
-            id=uuid7(),
+            id=connection_id,
             organization_id=actor.organization_id,
+            protocol=protocol,
             provider=data.provider,
             name=name,
             issuer=issuer,
-            client_id=client_id,
-            client_secret=b"",
             created_by=actor.user_id,
         )
         session.add(row)
-    row.provider, row.name, row.issuer, row.tenant_id = data.provider, name, issuer, tenant
-    row.client_id, row.enabled, row.jit_enabled = client_id, data.enabled, data.jit_enabled
+    elif row.protocol != protocol or row.issuer != issuer:
+        # Another provider: the old one's subjects mean nothing to it.
+        removed = await session.execute(
+            delete(SsoIdentity).where(SsoIdentity.connection_id == row.id)
+        )
+        unlinked = int(getattr(removed, "rowcount", 0) or 0)
+    row.protocol, row.provider, row.name = protocol, data.provider, name
+    row.issuer, row.tenant_id = issuer, tenant
+    row.enabled, row.jit_enabled = data.enabled, data.jit_enabled
     row.default_role_id, row.role_claim = data.default_role_id, role_claim
     row.role_mapping = {value: str(role) for value, role in mapping.items()}
-    if secret is not None:
-        row.client_secret = seal_client_secret(settings, row.id, secret)
+    if provider is not None:
+        row.client_id = row.client_secret = None
+        row.sso_url, row.certificates = provider.sso_url, list(provider.certificates)
+        row.email_attribute = email_attribute
+    else:
+        row.client_id = client_id
+        row.sso_url = row.certificates = row.email_attribute = None
+        if sealed is not None:
+            row.client_secret = sealed
     await session.flush()
     await session.refresh(row)
     await record(
@@ -291,8 +431,13 @@ async def save_connection(
         row.id,
         details={
             "created": created,
+            "protocol": row.protocol,
             "provider": row.provider,
             "issuer": row.issuer,
+            "sso_url": row.sso_url,
+            "certificates": [view.fingerprint for view in connection_view(row).certificates],
+            "email_attribute": row.email_attribute,
+            "unlinked": unlinked,
             "client_id": row.client_id,
             "enabled": row.enabled,
             "jit_enabled": row.jit_enabled,

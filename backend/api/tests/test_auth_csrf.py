@@ -38,6 +38,14 @@ def build() -> FastAPI:
     async def read_things() -> dict[str, bool]:
         return {"ok": True}
 
+    @app.post("/api/v1/auth/sso/saml/acs")
+    async def saml_acs() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.post("/api/v1/auth/sso/saml/acs-other")
+    async def not_the_acs() -> dict[str, bool]:
+        return {"ok": True}
+
     @app.post("/api/v1/things")
     async def make_thing() -> dict[str, bool]:
         return {"ok": True}
@@ -112,6 +120,21 @@ async def test_sign_in_routes_need_the_origin_without_a_cookie(
     foreign = await client.post("/api/v1/auth/login", headers={"Origin": "https://evil.example"})
     absent = await client.post("/api/v1/auth/login")
     assert (allowed.status_code, foreign.status_code, absent.status_code) == (200, 403, 403)
+
+
+async def test_the_saml_acs_takes_the_providers_cross_site_post(
+    client_for: Callable[[FastAPI], AsyncClient],
+) -> None:
+    """An identity provider's page posts the answer from its own origin (ADR-0100). The ACS
+    only parks it; the same-site finish checks the browser, so the exemption opens nothing."""
+    client = signed_in(client_for(build()))
+    posted = await client.post(
+        "/api/v1/auth/sso/saml/acs", headers={"Origin": "https://idp.example.test"}
+    )
+    elsewhere = await client.post(
+        "/api/v1/auth/sso/saml/acs-other", headers={"Origin": "https://idp.example.test"}
+    )
+    assert (posted.status_code, elsewhere.status_code) == (200, 403)
 
 
 async def test_requests_without_the_cookie_are_left_to_their_own_auth(

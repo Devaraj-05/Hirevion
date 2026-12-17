@@ -257,14 +257,16 @@ async def seed_sso(
     environment: str,
     settings: IdentitySettings,
     oidc: OidcClient,
-    issuer: str,
-    client_id: str,
-    client_secret: str,
+    issuer: str | None = None,
+    client_id: str | None = None,
+    client_secret: str | None = None,
+    metadata_xml: str | None = None,
 ) -> UUID:
     """Connects the development organisation (`seed_identity` first) to a local provider, as its
-    admin would: the admins group maps to org_admin, the default role is recruiter, and the
-    realm's email domain counts as verified (a `.test` domain has no DNS to prove it). Running
-    it again updates the same connection. Returns the connection's id."""
+    admin would: by OIDC (issuer and client), or by SAML (its metadata). The admins group maps
+    to org_admin, the default role is recruiter, and the realm's email domain counts as verified
+    (a `.test` domain has no DNS to prove it). Running it again updates the same connection.
+    Returns the connection's id."""
     if environment == "production":
         raise ProductionRefused
     async with admin.unscoped() as session:
@@ -281,22 +283,31 @@ async def seed_sso(
             raise LookupError("the development organisation has no admin (hv seed-identity)")
         roles = {key: id_ for key, id_ in (await session.execute(select(Role.key, Role.id))).all()}
         actor = Actor(admin_id, organization_id, frozenset(permissions_for(["org_admin"])))
-        connection = await save_connection(
-            session,
-            actor,
+        mapping = {
+            "default_role_id": roles["recruiter"],
+            "role_claim": "groups",
+            "role_mapping": {SEED_SSO_ADMIN_GROUP: roles["org_admin"]},
+        }
+        wanted = (
             ConnectionInput(
+                provider="saml",
+                name="Keycloak SAML (local)",
+                client_id=None,
+                client_secret=None,
+                metadata_xml=metadata_xml,
+                **mapping,  # type: ignore[arg-type]
+            )
+            if metadata_xml is not None
+            else ConnectionInput(
                 provider="oidc",
                 name="Keycloak (local)",
                 client_id=client_id,
                 client_secret=client_secret,
                 issuer=issuer,
-                default_role_id=roles["recruiter"],
-                role_claim="groups",
-                role_mapping={SEED_SSO_ADMIN_GROUP: roles["org_admin"]},
-            ),
-            settings=settings,
-            oidc=oidc,
+                **mapping,  # type: ignore[arg-type]
+            )
         )
+        connection = await save_connection(session, actor, wanted, settings=settings, oidc=oidc)
         domain = await session.scalar(
             select(VerifiedDomain).where(VerifiedDomain.domain == SEED_SSO_DOMAIN)
         )

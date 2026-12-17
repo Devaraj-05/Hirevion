@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -166,6 +167,53 @@ def test_sso_dev_connects_the_seeded_organisation_to_the_local_keycloak(
     assert "sso.admin@acme-sso.example.test" in result.output
     assert "sso.recruiter@acme-sso.example.test" in result.output
     assert "HV_SSO_ALLOW_PRIVATE" in result.output
+
+
+def test_sso_dev_saml_connects_with_keycloaks_saml_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sso_repo(tmp_path, "HV_ENVIRONMENT=development\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    seen: dict[str, str] = {}
+
+    def fetch(url: str) -> str:
+        seen["url"] = url
+        return "<md:EntityDescriptor/>"
+
+    async def connect(environment: str, metadata_xml: str) -> str:
+        seen.update(environment=environment, metadata=metadata_xml)
+        return "0190-connection"
+
+    monkeypatch.setattr(cli, "fetch_saml_descriptor", fetch)
+    monkeypatch.setattr(cli, "connect_local_saml", connect)
+    result = runner.invoke(app, ["sso-dev", "--saml"])
+    assert result.exit_code == 0, result.output
+    assert seen == {
+        "url": "http://127.0.0.1:8180/realms/hirevion-dev/protocol/saml/descriptor",
+        "environment": "development",
+        "metadata": "<md:EntityDescriptor/>",
+    }
+    assert "SAML" in result.output and "sso.admin@acme-sso.example.test" in result.output
+
+
+def test_the_realm_has_a_saml_client_for_our_entity_id() -> None:
+    realm = json.loads(
+        (
+            Path(__file__).parents[3]
+            / "infrastructure"
+            / "local"
+            / "keycloak"
+            / "hirevion-dev-realm.json"
+        ).read_text(encoding="utf-8")
+    )
+    client = next(c for c in realm["clients"] if c["protocol"] == "saml")
+    assert client["clientId"] == "https://app.hirevion.localhost/api/v1/auth/sso/saml/metadata"
+    assert client["attributes"]["saml.assertion.signature"] == "true"
+    assert client["attributes"]["saml.client.signature"] == "false"
+    assert "http://app.hirevion.localhost:3100/api/v1/auth/sso/saml/acs" in client["redirectUris"]
+    mapped = {mapper["config"]["attribute.name"] for mapper in client["protocolMappers"]}
+    assert {"email", "groups", "givenName", "surname"} <= mapped
 
 
 def test_sso_dev_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

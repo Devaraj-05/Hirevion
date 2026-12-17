@@ -1,5 +1,5 @@
-"""The organisation's single sign-on (D4-2 SP-19, ADR-0087): its connection to an OpenID provider
-and the email domains it has verified.
+"""The organisation's single sign-on (D4-2 and D4-3 SP-19, ADR-0087, ADR-0100): its connection
+to an OpenID or SAML 2.0 provider and the email domains it has verified.
 
 `admin.security.manage`; changes need a recent confirmation (step-up) and are audited. The
 client secret is write-only. There is no web page for it (the owner removed the admin settings
@@ -20,6 +20,7 @@ from hirevion_api.authz import Principal, requires
 from hirevion_api.routing import api_router
 from hirevion_core.identity.sso import callback_uri
 from hirevion_core.identity.sso_config import (
+    CertificateView,
     ConnectionInput,
     ConnectionView,
     DomainView,
@@ -41,21 +42,46 @@ ManagesSteppedUp = Annotated[Principal, requires("admin.security.manage", step_u
 
 
 class SsoConnectionIn(BaseModel):
-    provider: Literal["entra", "oidc"] = Field(
-        description="`entra` (Microsoft Entra ID, one tenant) or `oidc` (any OpenID provider)."
+    provider: Literal["entra", "oidc", "saml"] = Field(
+        description="`entra` (Microsoft Entra ID, one tenant), `oidc` (any OpenID provider) or "
+        "`saml` (any SAML 2.0 provider)."
     )
     name: str = Field(min_length=1, max_length=80)
     issuer: str | None = Field(
-        default=None, max_length=500, description="The provider's issuer URL (`oidc` only)."
+        default=None,
+        max_length=500,
+        description="`oidc`: the provider's issuer URL. `saml`: its entity ID, when no "
+        "metadata is given.",
     )
     tenant_id: str | None = Field(
         default=None, max_length=64, description="The Entra directory (tenant) ID (`entra` only)."
     )
-    client_id: str = Field(min_length=1, max_length=255)
+    client_id: str | None = Field(
+        default=None, min_length=1, max_length=255, description="`entra` and `oidc` only."
+    )
     client_secret: SecretStr | None = Field(
         default=None,
         max_length=1024,
-        description="Write-only. Leave it out to keep the stored secret.",
+        description="Write-only (`entra` and `oidc`). Leave it out to keep the stored secret.",
+    )
+    metadata_xml: str | None = Field(
+        default=None,
+        max_length=512 * 1024,
+        description="`saml`: the provider's metadata document; or give `issuer`, `sso_url` and "
+        "`certificates` instead.",
+    )
+    sso_url: str | None = Field(
+        default=None, max_length=1000, description="`saml`: the HTTP-Redirect sign-in URL."
+    )
+    certificates: list[Annotated[str, Field(max_length=10_000)]] = Field(
+        default_factory=list,
+        max_length=3,
+        description="`saml`: one to three signing certificates (PEM or base64).",
+    )
+    email_attribute: str | None = Field(
+        default=None,
+        max_length=100,
+        description="`saml`: the attribute with the email, when the NameID isn't one.",
     )
     enabled: bool = True
     jit_enabled: bool = Field(
@@ -73,19 +99,37 @@ class SsoConnectionIn(BaseModel):
     )
 
 
+class CertificateOut(BaseModel):
+    fingerprint: str = Field(description="SHA-256 of the certificate, in hex.")
+    subject: str
+    not_after: datetime
+
+
 class SsoConnectionOut(BaseModel):
     id: UUID
+    protocol: Literal["oidc", "saml"]
     provider: str
     name: str
-    issuer: str
+    issuer: str = Field(description="The OIDC issuer, or the SAML provider's entity ID.")
     tenant_id: str | None
-    client_id: str
+    client_id: str | None
     enabled: bool
     jit_enabled: bool
     default_role_id: UUID | None
     role_claim: str | None
     role_mapping: dict[str, UUID]
     updated_at: datetime
+    sso_url: str | None
+    certificates: list[CertificateOut]
+    email_attribute: str | None
+
+
+class SamlServiceProvider(BaseModel):
+    """What to give a SAML provider: who we are and where answers go."""
+
+    entity_id: str
+    acs_urls: list[str]
+    metadata_url: str
 
 
 class VerifiedDomainOut(BaseModel):
@@ -100,17 +144,25 @@ class SsoSettings(BaseModel):
     connection: SsoConnectionOut | None
     domains: list[VerifiedDomainOut]
     callback_url: str = Field(
-        description="The redirect URI to register with the provider for this connection."
+        description="The redirect URI to register with an OpenID provider for this connection."
     )
+    saml: SamlServiceProvider = Field(description="Our side, for a SAML provider.")
 
 
 class DomainIn(BaseModel):
     domain: str = Field(min_length=3, max_length=253)
 
 
+def _certificate(view: CertificateView) -> CertificateOut:
+    return CertificateOut(
+        fingerprint=view.fingerprint, subject=view.subject, not_after=view.not_after
+    )
+
+
 def _connection(view: ConnectionView) -> SsoConnectionOut:
     return SsoConnectionOut(
         id=view.id,
+        protocol="saml" if view.protocol == "saml" else "oidc",
         provider=view.provider,
         name=view.name,
         issuer=view.issuer,
@@ -122,6 +174,9 @@ def _connection(view: ConnectionView) -> SsoConnectionOut:
         role_claim=view.role_claim,
         role_mapping=view.role_mapping,
         updated_at=view.updated_at,
+        sso_url=view.sso_url,
+        certificates=[_certificate(item) for item in view.certificates],
+        email_attribute=view.email_attribute,
     )
 
 
@@ -140,10 +195,16 @@ async def get_organization_sso(request: Request, principal: Manages) -> SsoSetti
     async with own_tenant(request, principal) as session:
         row = await get_connection(session)
         domains = await list_domains(session)
+    identity = request.app.state.identity
     return SsoSettings(
         connection=_connection(connection_view(row)) if row is not None else None,
         domains=[_domain(domain_view(domain)) for domain in domains],
-        callback_url=callback_uri(request.app.state.identity, None),
+        callback_url=callback_uri(identity, None),
+        saml=SamlServiceProvider(
+            entity_id=identity.saml_entity_id,
+            acs_urls=identity.saml_acs_urls,
+            metadata_url=f"{identity.web_origin.rstrip('/')}/api/v1/auth/sso/saml/metadata",
+        ),
     )
 
 
@@ -151,7 +212,8 @@ async def get_organization_sso(request: Request, principal: Manages) -> SsoSetti
 async def put_organization_sso_connection(
     body: SsoConnectionIn, request: Request, principal: ManagesSteppedUp
 ) -> SsoConnectionOut:
-    """Creates or replaces the connection, after reading the provider's discovery document."""
+    """Creates or replaces the connection: an OpenID provider's discovery document is read
+    first; a SAML provider's metadata (or fields) is checked."""
     data = ConnectionInput(
         provider=body.provider,
         name=body.name,
@@ -164,6 +226,10 @@ async def put_organization_sso_connection(
         default_role_id=body.default_role_id,
         role_claim=body.role_claim,
         role_mapping=body.role_mapping,
+        metadata_xml=body.metadata_xml,
+        sso_url=body.sso_url,
+        certificates=body.certificates,
+        email_attribute=body.email_attribute,
     )
     async with own_tenant(request, principal) as session:
         view = await save_connection(

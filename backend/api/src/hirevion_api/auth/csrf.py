@@ -9,6 +9,10 @@ ADR-0022 for the portal).
 - Requests without the cookie elsewhere authenticate otherwise (bearer tokens) and pass.
 - The candidate portal's routes (`/api/v1/portal/*`) use the candidate's own cookies and the
   portal's origins; every other route the recruiter's. Neither cookie counts on the other side.
+- The SAML assertion consumer service (ADR-0100) takes an identity provider's cross-site form
+  POST by design, so it is exempt. It makes no session and sets no cookie: it only parks the
+  answer for a sign-in under way, under its secret relay state, and the same-site finish checks
+  the browser's binding cookie, so login CSRF stays closed.
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ from hirevion_api.routing import API_PREFIX
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 PORTAL_PREFIX = f"{API_PREFIX}/portal/"
+# Exact paths that take another site's POST (see the module notes).
+CROSS_SITE_POSTS = frozenset({f"{API_PREFIX}/auth/sso/saml/acs"})
 _REFUSAL = (
     "csrf-failed",
     "Request refused",
@@ -68,6 +74,9 @@ class CsrfMiddleware:
             await self.app(scope, receive, send)
             return
         path: str = scope["path"]
+        if path in CROSS_SITE_POSTS:
+            await self.app(scope, receive, send)
+            return
         side = self.portal if path.startswith(PORTAL_PREFIX) else self.recruiter
         headers = Headers(scope=scope)
         cookies = cookie_parser(headers.get("cookie", ""))

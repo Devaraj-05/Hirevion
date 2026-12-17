@@ -60,6 +60,11 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/auth/sso/start": "public",
     "GET /api/v1/auth/sso/callback": "public",
     "POST /api/v1/auth/sso/step-up": "self",
+    # SAML (ADR-0100): the provider's POST, the browser's finish and our metadata come before
+    # any session; the finish checks the cookie that binds the sign-in to the browser.
+    "POST /api/v1/auth/sso/saml/acs": "public",
+    "GET /api/v1/auth/sso/saml/finish": "public",
+    "GET /api/v1/auth/sso/saml/metadata": "public",
     "POST /api/v1/auth/password/forgot": "public",
     "POST /api/v1/auth/password/reset": "public",
     "POST /api/v1/auth/password/set": "public",

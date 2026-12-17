@@ -47,6 +47,22 @@ class IdentitySettings(BaseSettings):
     sso_allow_private: bool = False
     sso_extra_origins: str = ""
     sso_flow_minutes: int = 10
+    # SAML (D4-3, ADR-0100): our entity ID, the same for every organisation's provider; empty
+    # means `<web_origin>/api/v1/auth/sso/saml/metadata`, where our metadata is served.
+    saml_sp_entity_id: str = ""
+
+    @property
+    def saml_entity_id(self) -> str:
+        return self.saml_sp_entity_id.strip() or (
+            f"{self.web_origin.rstrip('/')}/api/v1/auth/sso/saml/metadata"
+        )
+
+    @property
+    def saml_acs_urls(self) -> list[str]:
+        """Our assertion consumer service on each origin a sign-in may start from, ours first."""
+        first = self.web_origin.rstrip("/")
+        others = sorted(origin for origin in self.sso_origins if origin != first)
+        return [f"{origin}/api/v1/auth/sso/saml/acs" for origin in (first, *others)]
 
     @property
     def sso_origins(self) -> frozenset[str]:

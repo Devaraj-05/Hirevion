@@ -1,5 +1,6 @@
-"""Single sign-on (D4-2 SP-19; ADR-0087): an organisation's connection to its identity provider,
-the email domains it has proved it owns, and the provider accounts linked to its users."""
+"""Single sign-on (D4-2 and D4-3 SP-19; ADR-0087, ADR-0100): an organisation's connection to
+its identity provider (OIDC or SAML 2.0), the email domains it has proved it owns, and the
+provider accounts linked to its users."""
 
 from __future__ import annotations
 
@@ -18,25 +19,36 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy import text as sql_text
-from sqlalchemy.dialects.postgresql import CITEXT, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin
 
-PROTOCOLS = ("oidc",)
-PROVIDERS = ("entra", "oidc")
+PROTOCOLS = ("oidc", "saml")
+PROVIDERS = ("entra", "oidc", "saml")
 
 
 class SsoConnection(IdMixin, TenantMixin, Base):
-    """One per organisation. The client secret is sealed under `HV_SSO_KEY` with the
-    connection's id as associated data."""
+    """One per organisation. OIDC: the client secret is sealed under `HV_SSO_KEY` with the
+    connection's id as associated data. SAML: `issuer` is the provider's entity ID, `sso_url`
+    its HTTP-Redirect sign-in URL, and `certificates` the one to three it signs with."""
 
     __tablename__ = "sso_connections"
     __table_args__ = (
-        CheckConstraint("protocol IN ('oidc')", name="protocol"),
-        CheckConstraint("provider IN ('entra', 'oidc')", name="provider"),
+        CheckConstraint("protocol IN ('oidc', 'saml')", name="protocol"),
+        CheckConstraint("provider IN ('entra', 'oidc', 'saml')", name="provider"),
         CheckConstraint("length(name) BETWEEN 1 AND 80", name="name"),
         CheckConstraint("provider <> 'entra' OR tenant_id IS NOT NULL", name="entra_tenant"),
+        CheckConstraint("(protocol = 'saml') = (provider = 'saml')", name="protocol_provider"),
+        CheckConstraint(
+            "protocol <> 'oidc' OR (client_id IS NOT NULL AND client_secret IS NOT NULL)",
+            name="oidc_client",
+        ),
+        CheckConstraint(
+            "protocol <> 'saml' OR (sso_url IS NOT NULL AND certificates IS NOT NULL "
+            "AND cardinality(certificates) BETWEEN 1 AND 3)",
+            name="saml_provider",
+        ),
         UniqueConstraint("organization_id"),
         Index("ix_sso_connections_default_role_id", "default_role_id"),
     )
@@ -46,8 +58,11 @@ class SsoConnection(IdMixin, TenantMixin, Base):
     name: Mapped[str] = mapped_column(Text)
     issuer: Mapped[str] = mapped_column(Text)
     tenant_id: Mapped[str | None] = mapped_column(Text)
-    client_id: Mapped[str] = mapped_column(Text)
-    client_secret: Mapped[bytes] = mapped_column(LargeBinary)
+    client_id: Mapped[str | None] = mapped_column(Text)
+    client_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    sso_url: Mapped[str | None] = mapped_column(Text)
+    certificates: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    email_attribute: Mapped[str | None] = mapped_column(Text)
     enabled: Mapped[bool] = mapped_column(server_default=sql_text("true"))
     jit_enabled: Mapped[bool] = mapped_column(server_default=sql_text("true"))
     default_role_id: Mapped[UUID | None] = mapped_column(

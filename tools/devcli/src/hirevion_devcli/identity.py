@@ -71,6 +71,25 @@ async def connect_local_sso(
         await admin.dispose()
 
 
+async def connect_local_saml(environment: str, metadata_xml: str) -> UUID:
+    """Connects the seeded organisation to the local Keycloak by SAML; returns the connection's
+    id. Keycloak's sign-in URL is plain http on this PC, which only local seeding allows."""
+    core = load_core_settings()
+    admin, db = create_database(core, "admin"), create_database(core, "app")
+    try:
+        return await seed_sso(
+            admin,
+            db,
+            environment=environment,
+            settings=load_identity_settings().model_copy(update={"sso_allow_private": True}),
+            oidc=OidcClient(allow_private=True),
+            metadata_xml=metadata_xml,
+        )
+    finally:
+        await db.dispose()
+        await admin.dispose()
+
+
 async def work() -> None:
     """Runs until cancelled (Ctrl+C)."""
     await run_workers(load_core_settings(), asyncio.Event())

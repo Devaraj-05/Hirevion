@@ -625,6 +625,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/sso/saml/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saml Acs
+         * @description The SAML provider's POST (HTTP-POST binding): parks the answer for the sign-in under way,
+         *     then sends the browser on to finish it, by GET, where its cookie arrives.
+         */
+        post: operations["saml_acs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/saml/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saml Finish
+         * @description Checks the parked SAML answer in the browser that started the sign-in, then signs in (or
+         *     confirms) and sends the browser on.
+         */
+        get: operations["saml_finish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/saml/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saml Metadata
+         * @description Our SAML 2.0 metadata: the entity ID and assertion consumer services to give the
+         *     organisation's identity provider.
+         */
+        get: operations["saml_metadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/sso/start": {
         parameters: {
             query?: never;
@@ -3215,7 +3278,8 @@ export interface paths {
         get?: never;
         /**
          * Put Organization Sso Connection
-         * @description Creates or replaces the connection, after reading the provider's discovery document.
+         * @description Creates or replaces the connection: an OpenID provider's discovery document is read
+         *     first; a SAML provider's metadata (or fields) is checked.
          */
         put: operations["put_organization_sso_connection"];
         post?: never;
@@ -5702,6 +5766,13 @@ export interface components {
              */
             file: string;
         };
+        /** Body_saml_acs */
+        Body_saml_acs: {
+            /** Relaystate */
+            RelayState?: string | null;
+            /** Samlresponse */
+            SAMLResponse?: string | null;
+        };
         /** Body_submit_job_description */
         Body_submit_job_description: {
             /**
@@ -6322,6 +6393,21 @@ export interface components {
             name: string;
             /** Severity */
             severity: string;
+        };
+        /** CertificateOut */
+        CertificateOut: {
+            /**
+             * Fingerprint
+             * @description SHA-256 of the certificate, in hex.
+             */
+            fingerprint: string;
+            /**
+             * Not After
+             * Format: date-time
+             */
+            not_after: string;
+            /** Subject */
+            subject: string;
         };
         /** ChainStatus */
         ChainStatus: {
@@ -11610,6 +11696,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * SamlServiceProvider
+         * @description What to give a SAML provider: who we are and where answers go.
+         */
+        SamlServiceProvider: {
+            /** Acs Urls */
+            acs_urls: string[];
+            /** Entity Id */
+            entity_id: string;
+            /** Metadata Url */
+            metadata_url: string;
+        };
         /** Scopes */
         Scopes: {
             /** Scopes */
@@ -12417,11 +12515,19 @@ export interface components {
         };
         /** SsoConnectionIn */
         SsoConnectionIn: {
-            /** Client Id */
-            client_id: string;
+            /**
+             * Certificates
+             * @description `saml`: one to three signing certificates (PEM or base64).
+             */
+            certificates?: string[];
+            /**
+             * Client Id
+             * @description `entra` and `oidc` only.
+             */
+            client_id?: string | null;
             /**
              * Client Secret
-             * @description Write-only. Leave it out to keep the stored secret.
+             * @description Write-only (`entra` and `oidc`). Leave it out to keep the stored secret.
              */
             client_secret?: string | null;
             /**
@@ -12430,13 +12536,18 @@ export interface components {
              */
             default_role_id?: string | null;
             /**
+             * Email Attribute
+             * @description `saml`: the attribute with the email, when the NameID isn't one.
+             */
+            email_attribute?: string | null;
+            /**
              * Enabled
              * @default true
              */
             enabled: boolean;
             /**
              * Issuer
-             * @description The provider's issuer URL (`oidc` only).
+             * @description `oidc`: the provider's issuer URL. `saml`: its entity ID, when no metadata is given.
              */
             issuer?: string | null;
             /**
@@ -12445,14 +12556,19 @@ export interface components {
              * @default true
              */
             jit_enabled: boolean;
+            /**
+             * Metadata Xml
+             * @description `saml`: the provider's metadata document; or give `issuer`, `sso_url` and `certificates` instead.
+             */
+            metadata_xml?: string | null;
             /** Name */
             name: string;
             /**
              * Provider
-             * @description `entra` (Microsoft Entra ID, one tenant) or `oidc` (any OpenID provider).
+             * @description `entra` (Microsoft Entra ID, one tenant), `oidc` (any OpenID provider) or `saml` (any SAML 2.0 provider).
              * @enum {string}
              */
-            provider: "entra" | "oidc";
+            provider: "entra" | "oidc" | "saml";
             /**
              * Role Claim
              * @description The ID-token claim the mapping reads.
@@ -12466,6 +12582,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Sso Url
+             * @description `saml`: the HTTP-Redirect sign-in URL.
+             */
+            sso_url?: string | null;
+            /**
              * Tenant Id
              * @description The Entra directory (tenant) ID (`entra` only).
              */
@@ -12473,10 +12594,14 @@ export interface components {
         };
         /** SsoConnectionOut */
         SsoConnectionOut: {
+            /** Certificates */
+            certificates: components["schemas"]["CertificateOut"][];
             /** Client Id */
-            client_id: string;
+            client_id: string | null;
             /** Default Role Id */
             default_role_id: string | null;
+            /** Email Attribute */
+            email_attribute: string | null;
             /** Enabled */
             enabled: boolean;
             /**
@@ -12484,12 +12609,20 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Issuer */
+            /**
+             * Issuer
+             * @description The OIDC issuer, or the SAML provider's entity ID.
+             */
             issuer: string;
             /** Jit Enabled */
             jit_enabled: boolean;
             /** Name */
             name: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "oidc" | "saml";
             /** Provider */
             provider: string;
             /** Role Claim */
@@ -12498,6 +12631,8 @@ export interface components {
             role_mapping: {
                 [key: string]: string;
             };
+            /** Sso Url */
+            sso_url: string | null;
             /** Tenant Id */
             tenant_id: string | null;
             /**
@@ -12518,12 +12653,14 @@ export interface components {
         SsoSettings: {
             /**
              * Callback Url
-             * @description The redirect URI to register with the provider for this connection.
+             * @description The redirect URI to register with an OpenID provider for this connection.
              */
             callback_url: string;
             connection: components["schemas"]["SsoConnectionOut"] | null;
             /** Domains */
             domains: components["schemas"]["VerifiedDomainOut"][];
+            /** @description Our side, for a SAML provider. */
+            saml: components["schemas"]["SamlServiceProvider"];
         };
         /** SsoStartRequest */
         SsoStartRequest: {
@@ -14682,6 +14819,122 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saml_acs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_saml_acs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saml_finish: {
+        parameters: {
+            query?: {
+                state?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saml_metadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/samlmetadata+xml": unknown;
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

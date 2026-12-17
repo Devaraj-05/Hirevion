@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import aiosmtplib
+import httpx
 import segno
 import typer
 from azure.storage.blob import BlobServiceClient
@@ -64,7 +65,14 @@ from .backup import (
 from .checks import CheckResult
 from .envfile import generate_local_secrets, init_env, parse_env, sync_env
 from .hosts import HOSTS_PATH, ensure_hosts
-from .identity import connect_local_sso, invite_super_admin, reset_rate_limits, seed, work
+from .identity import (
+    connect_local_saml,
+    connect_local_sso,
+    invite_super_admin,
+    reset_rate_limits,
+    seed,
+    work,
+)
 from .livekit import (
     Grants,
     build_token,
@@ -408,10 +416,23 @@ def reset_limits_command() -> None:
 KEYCLOAK_REALM = Path("infrastructure/local/keycloak/hirevion-dev-realm.json")
 KEYCLOAK_ISSUER = "http://127.0.0.1:8180/realms/hirevion-dev"
 KEYCLOAK_CLIENT = "hirevion-web"
+KEYCLOAK_SAML_DESCRIPTOR = f"{KEYCLOAK_ISSUER}/protocol/saml/descriptor"
+
+
+def fetch_saml_descriptor(url: str) -> str:
+    """Keycloak's SAML metadata (the local one, over http)."""
+    response = httpx.get(url, timeout=10)
+    response.raise_for_status()
+    return response.text
 
 
 @app.command("sso-dev")
-def sso_dev_command() -> None:
+def sso_dev_command(
+    saml: Annotated[
+        bool,
+        typer.Option("--saml", help="Connect by SAML 2.0 (D4-3) instead of OpenID Connect."),
+    ] = False,
+) -> None:
     """Connect the seeded organisation to the local Keycloak (`hv up --sso`; development only)."""
     root = repo_root()
     values = _require_env(root)
@@ -422,9 +443,19 @@ def sso_dev_command() -> None:
     realm = json.loads((root / KEYCLOAK_REALM).read_text(encoding="utf-8"))
     client = next(c for c in realm["clients"] if c["clientId"] == KEYCLOAK_CLIENT)
     try:
-        asyncio.run(
-            connect_local_sso(environment, KEYCLOAK_ISSUER, KEYCLOAK_CLIENT, client["secret"])
-        )
+        if saml:
+            try:
+                descriptor = fetch_saml_descriptor(KEYCLOAK_SAML_DESCRIPTOR)
+            except httpx.HTTPError:
+                console.print(
+                    f"Keycloak isn't answering at {KEYCLOAK_ISSUER}: `uv run hv up --sso`."
+                )
+                raise typer.Exit(code=1) from None
+            asyncio.run(connect_local_saml(environment, descriptor))
+        else:
+            asyncio.run(
+                connect_local_sso(environment, KEYCLOAK_ISSUER, KEYCLOAK_CLIENT, client["secret"])
+            )
     except LookupError:
         console.print("Seed the development organisation first: `uv run hv seed-identity`.")
         raise typer.Exit(code=1) from None
@@ -434,7 +465,8 @@ def sso_dev_command() -> None:
     except Invalid:
         console.print(f"Keycloak isn't answering at {KEYCLOAK_ISSUER}: `uv run hv up --sso`.")
         raise typer.Exit(code=1) from None
-    console.print(f"{SEED_ORGANIZATION_NAME} signs in with Keycloak ({KEYCLOAK_ISSUER}).")
+    how = "SAML 2.0" if saml else "OpenID Connect"
+    console.print(f"{SEED_ORGANIZATION_NAME} signs in with Keycloak by {how} ({KEYCLOAK_ISSUER}).")
     for user in realm["users"]:
         groups = ", ".join(group.strip("/") for group in user.get("groups", []))
         password = user["credentials"][0]["value"]

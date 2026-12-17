@@ -1,4 +1,5 @@
-"""Signing in with an organisation's identity provider (D4-2 SP-19, ADR-0087).
+"""Signing in with an organisation's identity provider (D4-2 and D4-3 SP-19, ADR-0087,
+ADR-0100), by OpenID Connect or SAML 2.0.
 
 - **Home-realm discovery:** the email's domain finds the organisation that verified it and has
   an enabled connection (`auth_sso_for_domain`, before anyone is signed in).
@@ -14,8 +15,14 @@
   roles mapped from a claim.
 - **Two-step sign-in:** an SSO sign-in doesn't ask for Hirevion's code: the organisation's
   provider owns MFA for its people (ADR-0087 on ADR-0086).
-- **Step-up:** the provider is asked to sign the person in again (`prompt=login`, `max_age=0`);
-  a fresh `auth_time`, the same linked account and the same session mark that session stepped up.
+- **Step-up:** the provider is asked to sign the person in again (`prompt=login`, `max_age=0`;
+  SAML's `ForceAuthn`); a fresh sign-in time, the same linked account and the same session mark
+  that session stepped up.
+- **SAML:** the AuthnRequest goes by HTTP-Redirect with the state as its RelayState. The answer
+  comes back as a cross-site POST, which brings no Lax cookie, so the ACS only parks it (two
+  minutes, for a flow under way) and the browser comes back by GET to finish: the binding cookie
+  is checked there, then the answer (`saml.validate`), then that its assertion wasn't used
+  before. Its NameID is the subject; the email, name and roles come from its attributes.
 
 Every outcome in an organisation is audited there; secrets and tokens never are.
 """
@@ -27,6 +34,7 @@ import hmac
 import json
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -42,6 +50,23 @@ from hirevion_core.access.scope import default_scope
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.db.session import Database
 from hirevion_core.identity.oidc import Expected, OidcClient, OidcError, pkce_pair
+from hirevion_core.identity.saml import (
+    EMAIL_ATTRIBUTES,
+    EMAIL_FORMAT,
+    FAMILY_NAME_ATTRIBUTES,
+    GIVEN_NAME_ATTRIBUTES,
+    MAX_RESPONSE_BYTES,
+    NAME_ATTRIBUTES,
+    SKEW,
+    UNSPECIFIED_FORMAT,
+    Assertion,
+    SamlError,
+    authn_request,
+    new_request_id,
+    redirect_url,
+    validate,
+)
+from hirevion_core.identity.saml import Expected as SamlExpected
 from hirevion_core.identity.service import LoginOk
 from hirevion_core.identity.sessions import SessionContext, create_session, mark_stepped_up
 from hirevion_core.identity.settings import IdentitySettings
@@ -57,7 +82,14 @@ from hirevion_core.models import (
 )
 
 CALLBACK_PATH = "/api/v1/auth/sso/callback"
+ACS_PATH = "/api/v1/auth/sso/saml/acs"
+SAML_FINISH_PATH = "/api/v1/auth/sso/saml/finish"
 _FLOW_KEY = "sso:flow:"
+_SAML_KEY = "sso:saml:"
+_USED_KEY = "sso:saml-used:"
+_PARK_SECONDS = 120
+# The most a parked answer may be: the largest response, base64'd.
+SAML_MAX_ENCODED = MAX_RESPONSE_BYTES * 4 // 3 + 4
 RefusalReason = Literal["failed", "expired", "cancelled", "no-account", "disabled", "domain"]
 
 
@@ -111,12 +143,20 @@ def safe_next(value: str | None) -> str:
     return value
 
 
-def callback_uri(settings: IdentitySettings, origin: str | None) -> str:
-    """The callback on the origin the sign-in started from, when that is one of ours."""
+def _origin(settings: IdentitySettings, origin: str | None) -> str:
+    """The origin the sign-in started from, when that is one of ours; else ours."""
     chosen = (origin or "").rstrip("/")
-    if chosen not in settings.sso_origins:
-        chosen = settings.web_origin.rstrip("/")
-    return f"{chosen}{CALLBACK_PATH}"
+    return chosen if chosen in settings.sso_origins else settings.web_origin.rstrip("/")
+
+
+def callback_uri(settings: IdentitySettings, origin: str | None) -> str:
+    """The OIDC callback on the origin the sign-in started from, when that is one of ours."""
+    return f"{_origin(settings, origin)}{CALLBACK_PATH}"
+
+
+def acs_uri(settings: IdentitySettings, origin: str | None) -> str:
+    """The SAML assertion consumer service on the origin the sign-in started from."""
+    return f"{_origin(settings, origin)}{ACS_PATH}"
 
 
 def _digest(value: str) -> str:
@@ -152,6 +192,40 @@ def _name(claims: dict[str, Any], email: str) -> str:
         if isinstance(candidate, str) and candidate.strip():
             return " ".join(candidate.split())[:200]
     return email.split("@", 1)[0][:200]
+
+
+def _first(attributes: dict[str, list[str]], names: tuple[str, ...]) -> str | None:
+    for name in names:
+        for value in attributes.get(name, []):
+            if value.strip():
+                return value.strip()
+    return None
+
+
+def saml_claims(assertion: Assertion, connection: SsoConnection) -> dict[str, Any]:
+    """A verified assertion as the claims an OIDC sign-in would bring: its NameID the subject,
+    the email from the configured attribute, else an emailAddress NameID, else the usual
+    attributes; the name; and the role attribute's values."""
+    attributes = assertion.attributes
+    if connection.email_attribute:
+        email = _first(attributes, (connection.email_attribute,))
+    elif assertion.name_id_format == EMAIL_FORMAT:
+        email = assertion.name_id
+    else:
+        email = _first(attributes, EMAIL_ATTRIBUTES)
+        if email is None and assertion.name_id_format == UNSPECIFIED_FORMAT:
+            email = assertion.name_id if assertion.name_id.count("@") == 1 else None
+    claims: dict[str, Any] = {
+        "sub": assertion.name_id,
+        "name": _first(attributes, NAME_ATTRIBUTES),
+        "given_name": _first(attributes, GIVEN_NAME_ATTRIBUTES),
+        "family_name": _first(attributes, FAMILY_NAME_ATTRIBUTES),
+    }
+    if email is not None:
+        claims["email"] = email
+    if connection.role_claim:
+        claims[connection.role_claim] = list(attributes.get(connection.role_claim, []))
+    return claims
 
 
 def _claim_values(claims: dict[str, Any], claim: str | None) -> list[str]:
@@ -262,6 +336,12 @@ class SsoService:
         prompt: str | None = None,
         max_age: int | None = None,
     ) -> SsoStart:
+        if connection.protocol == "saml":
+            return await self._begin_saml(connection, origin=origin, flow=flow)
+        if connection.client_id is None:
+            raise Unavailable(
+                "sso-provider-unavailable", "Your organisation's sign-in can't be reached"
+            )
         try:
             provider = await self._oidc.provider(connection.issuer)
         except OidcError as error:
@@ -298,7 +378,46 @@ class SsoService:
         )
         return SsoStart(url, binding)
 
+    async def _begin_saml(
+        self, connection: SsoConnection, *, origin: str | None, flow: dict[str, Any]
+    ) -> SsoStart:
+        if not connection.sso_url:
+            raise Unavailable(
+                "sso-provider-unavailable", "Your organisation's sign-in can't be reached"
+            )
+        state, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        request_id = new_request_id()
+        acs = acs_uri(self._settings, origin)
+        record = {
+            **flow,
+            "protocol": "saml",
+            "organization_id": str(connection.organization_id),
+            "connection_id": str(connection.id),
+            "request_id": request_id,
+            "acs_url": acs,
+            "binding": _digest(binding),
+        }
+        await self._redis.set(
+            _FLOW_KEY + _digest(state),
+            json.dumps(record),
+            ex=int(self._settings.sso_flow_window.total_seconds()),
+        )
+        request = authn_request(
+            request_id=request_id,
+            issued_at=_now(),
+            destination=connection.sso_url,
+            acs_url=acs,
+            sp_entity_id=self._settings.saml_entity_id,
+            force_authn=flow["kind"] == "step_up",
+        )
+        return SsoStart(redirect_url(connection.sso_url, request, state), binding)
+
     # Finishing
+
+    async def _take(self, state: str | None) -> dict[str, Any] | None:
+        """The flow `state` names, once: it is gone after."""
+        raw = await self._redis.getdel(_FLOW_KEY + _digest(state)) if state else None
+        return None if raw is None else dict(json.loads(raw))
 
     async def finish(
         self,
@@ -311,23 +430,76 @@ class SsoService:
         ip: str | None,
         user_agent: str | None,
     ) -> SsoOutcome:
-        """The provider sent the browser back: sign in, step up, or say why not."""
-        raw = await self._redis.getdel(_FLOW_KEY + _digest(state)) if state else None
-        if raw is None:
+        """The OpenID provider sent the browser back: sign in, step up, or say why not."""
+        flow = await self._take(state)
+        if flow is None:
             return SsoRefused("expired", "/")
-        flow: dict[str, Any] = json.loads(raw)
+
+        async def claims() -> tuple[SsoConnection, dict[str, Any]]:
+            if flow.get("protocol", "oidc") != "oidc":
+                raise _Refusal("failed", "the sign-in wasn't started with OpenID Connect")
+            if error:
+                reason: RefusalReason = "cancelled" if error == "access_denied" else "failed"
+                raise _Refusal(reason, f"the provider answered {error[:40]}")
+            if not code:
+                raise _Refusal("failed", "the provider sent no code")
+            return await self._claims(flow, code)
+
+        return await self._complete(flow, binding, current, ip, user_agent, claims)
+
+    async def park_saml_response(self, relay_state: str | None, response: str | None) -> bool:
+        """The ACS keeps a posted answer for the browser to finish with, two minutes at most,
+        and only for a SAML sign-in under way; nothing is checked yet."""
+        if not relay_state or not response or len(response) > SAML_MAX_ENCODED:
+            return False
+        key = _digest(relay_state)
+        raw = await self._redis.get(_FLOW_KEY + key)
+        if raw is None or json.loads(raw).get("protocol") != "saml":
+            return False
+        return bool(await self._redis.set(_SAML_KEY + key, response, ex=_PARK_SECONDS, nx=True))
+
+    async def finish_saml(
+        self,
+        *,
+        state: str | None,
+        binding: str | None,
+        current: SessionContext | None,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> SsoOutcome:
+        """The browser came back from the ACS: check the parked answer, then sign in or step up,
+        or say why not."""
+        flow = await self._take(state)
+        parked = await self._redis.getdel(_SAML_KEY + _digest(state)) if state else None
+        if flow is None:
+            return SsoRefused("expired", "/")
+
+        async def claims() -> tuple[SsoConnection, dict[str, Any]]:
+            if flow.get("protocol") != "saml":
+                raise _Refusal("failed", "the sign-in wasn't started with SAML")
+            if parked is None:
+                raise _Refusal("failed", "the provider's answer didn't arrive")
+            answer = parked.decode("ascii") if isinstance(parked, bytes) else str(parked)
+            return await self._saml_claims(flow, answer)
+
+        return await self._complete(flow, binding, current, ip, user_agent, claims)
+
+    async def _complete(
+        self,
+        flow: dict[str, Any],
+        binding: str | None,
+        current: SessionContext | None,
+        ip: str | None,
+        user_agent: str | None,
+        claims_of: Callable[[], Awaitable[tuple[SsoConnection, dict[str, Any]]]],
+    ) -> SsoOutcome:
         step_up = flow["kind"] == "step_up"
         next_path = safe_next(flow.get("next"))
         organization_id = UUID(flow["organization_id"])
         try:
             if not binding or not hmac.compare_digest(_digest(binding), flow["binding"]):
                 raise _Refusal("failed", "the sign-in was started in another browser")
-            if error:
-                reason: RefusalReason = "cancelled" if error == "access_denied" else "failed"
-                raise _Refusal(reason, f"the provider answered {error[:40]}")
-            if not code:
-                raise _Refusal("failed", "the provider sent no code")
-            connection, claims = await self._claims(flow, code)
+            connection, claims = await claims_of()
             if step_up:
                 await self._step_up(flow, connection, claims, current, ip, user_agent)
                 return SsoSteppedUp(next_path)
@@ -361,6 +533,12 @@ class SsoService:
             if connection is None or not connection.enabled:
                 raise _Refusal("failed", "the connection was removed or turned off")
             session.expunge(connection)
+        if (
+            connection.protocol != "oidc"
+            or connection.client_id is None
+            or connection.client_secret is None
+        ):
+            raise _Refusal("failed", "the connection is no longer OpenID Connect")
         try:
             provider = await self._oidc.provider(connection.issuer)
             token = await self._oidc.exchange_code(
@@ -386,6 +564,40 @@ class SsoService:
         except OidcError as error:
             raise _Refusal("failed", str(error)) from error
         return connection, claims
+
+    async def _saml_claims(
+        self, flow: dict[str, Any], answer: str
+    ) -> tuple[SsoConnection, dict[str, Any]]:
+        async with self._db.tenant(UUID(flow["organization_id"])) as session:
+            connection = await session.get(SsoConnection, UUID(flow["connection_id"]))
+            if connection is None or not connection.enabled:
+                raise _Refusal("failed", "the connection was removed or turned off")
+            session.expunge(connection)
+        if connection.protocol != "saml" or not connection.certificates:
+            raise _Refusal("failed", "the connection is no longer SAML")
+        now = _now()
+        after = flow.get("auth_after")
+        expected = SamlExpected(
+            sp_entity_id=self._settings.saml_entity_id,
+            acs_url=str(flow["acs_url"]),
+            request_id=str(flow["request_id"]),
+            idp_entity_id=connection.issuer,
+            certificates=tuple(connection.certificates),
+            now=now,
+            authn_after=None if after is None else datetime.fromtimestamp(int(after), UTC),
+        )
+        try:
+            assertion = validate(answer, expected)
+        except SamlError as error:
+            raise _Refusal(error.reason, str(error)) from error
+        # An assertion counts once, for as long as it would be accepted.
+        lasting = int((assertion.expires_at - now + SKEW).total_seconds())
+        first_use = await self._redis.set(
+            f"{_USED_KEY}{connection.id}:{_digest(assertion.id)}", "1", ex=max(lasting, 1), nx=True
+        )
+        if not first_use:
+            raise _Refusal("failed", "the assertion was used before")
+        return connection, saml_claims(assertion, connection)
 
     async def _sign_in(
         self,
@@ -584,7 +796,10 @@ class SsoService:
 
 
 __all__ = [
+    "ACS_PATH",
     "CALLBACK_PATH",
+    "SAML_FINISH_PATH",
+    "SAML_MAX_ENCODED",
     "RefusalReason",
     "SsoOutcome",
     "SsoRefused",
@@ -592,6 +807,8 @@ __all__ = [
     "SsoSignedIn",
     "SsoStart",
     "SsoSteppedUp",
+    "acs_uri",
     "callback_uri",
     "safe_next",
+    "saml_claims",
 ]
