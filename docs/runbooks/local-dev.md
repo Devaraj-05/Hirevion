@@ -309,6 +309,17 @@ How accounts, sessions and the sign-in lookups work is in
      `HV_E2E_API=1 HV_E2E_SSO=1 pnpm exec playwright test e2e/auth/sso.spec.ts` after `hv sso-dev`,
      or `HV_E2E_API=1 HV_E2E_SAML=1 pnpm exec playwright test e2e/auth/saml.spec.ts` after
      `hv sso-dev --saml`.
+8. **SCIM provisioning** ([ADR-0101](../architecture/adr/0101-scim-provisioning.md)).
+   - `uv run hv scim-dev` issues the seeded organisation's SCIM token and prints it with the base
+     URL (`<HV_WEB_ORIGIN>/api/v1/scim/v2`). Each run replaces the last token. It is shown only
+     then; keep it out of files you commit.
+   - Try it against `hv api` directly, for example
+     `curl -H "Authorization: Bearer <token>" http://127.0.0.1:8000/api/v1/scim/v2/Users`.
+   - Roles follow the SSO connection's role mapping (`hv sso-dev` maps `hirevion-admins` to
+     org_admin). Without a connection, SCIM's accounts are recruiters.
+   - The compliance suite is `backend/api/tests/test_scim_compliance.py` (scim2-tester,
+     in-process). Microsoft's SCIM Validator or a real Entra ID app needs the API reachable from
+     the internet, for example through a tunnel.
 
 ### Administration
 
