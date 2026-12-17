@@ -16,6 +16,9 @@ _NAMES = (
     "experience_level",
     "template",
     "existing",
+    "criteria",
+    "passages",
+    "passage",
 )
 _TAGS = re.compile(rf"<(\s*/?\s*)({'|'.join(_NAMES)})\b", re.IGNORECASE)
 

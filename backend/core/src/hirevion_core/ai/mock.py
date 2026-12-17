@@ -174,12 +174,20 @@ class MockLLM(_Mock):
 
 
 class MockEmbeddings(_Mock):
+    # Tests may name another model, or script a purpose's vectors with a function of the texts.
+    model = "mock-embedding"
+
     async def embed(self, ctx: AiContext, texts: Sequence[str]) -> Embeddings:
-        model, dimensions = "mock-embedding", self.settings.embedding_dimensions
+        model, dimensions = self.model, self.settings.embedding_dimensions
 
         async def run() -> Embeddings:
             self._begin()
-            vectors = [fake_vector(text, dimensions) for text in texts]
+            scripted = self.scripted.get(ctx.purpose)
+            vectors = (
+                scripted(list(texts))
+                if callable(scripted)
+                else [fake_vector(text, dimensions) for text in texts]
+            )
             return Embeddings(vectors, model, max(1, sum(len(text) for text in texts) // 4))
 
         return await self.recorder.call(

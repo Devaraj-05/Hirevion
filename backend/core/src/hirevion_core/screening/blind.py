@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from pathlib import PurePath
 from typing import Any
 
 from hirevion_core.documents import pii
 from hirevion_core.documents.sections import detect
+from hirevion_core.models import Candidate, Document
 
 # Bumped when the rules change, so results made under older (leakier) rules are not reused.
 BLIND_VERSION = "blind-v2"
@@ -157,3 +159,14 @@ def blind_text(text: str, profile: dict[str, Any], extra_names: Iterable[str] = 
         kept.append(line)
     blind = "\n".join(kept)
     return re.sub(r"\n{3,}", "\n\n", blind).strip()
+
+
+def own_names(candidate: Candidate, document: Document | None) -> list[str]:
+    """The candidate's name as the record holds it, unless the record only holds a stand-in
+    made from the resume's file name ("Resume", "CV") or "Unnamed candidate": those are not who
+    the resume is about, and their words would take working lines out of it."""
+    name = candidate.name.strip()
+    stem = PurePath(document.filename or "").stem if document is not None else ""
+    if not name or name == "Unnamed candidate" or name == stem:
+        return []
+    return [name]

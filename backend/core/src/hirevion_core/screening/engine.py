@@ -12,7 +12,6 @@ import hashlib
 import json
 import math
 from collections.abc import Sequence
-from pathlib import PurePath
 from typing import Any
 from uuid import UUID
 
@@ -42,7 +41,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.screening import config, eligibility
 from hirevion_core.screening.assess import PROMPT_VERSION, assess
-from hirevion_core.screening.blind import BLIND_VERSION, blind_text
+from hirevion_core.screening.blind import BLIND_VERSION, blind_text, own_names
 from hirevion_core.screening.factors import (
     CandidateSkillIn,
     JobSkillIn,
@@ -323,17 +322,6 @@ async def assess_eligibility(
     )
 
 
-def _own_names(candidate: Candidate, document: Document | None) -> list[str]:
-    """The candidate's name as the record holds it, unless the record only holds a stand-in
-    made from the resume's file name ("Resume", "CV") or "Unnamed candidate": those are not who
-    the resume is about, and their words would take working lines out of it."""
-    name = candidate.name.strip()
-    stem = PurePath(document.filename or "").stem if document is not None else ""
-    if not name or name == "Unnamed candidate" or name == stem:
-        return []
-    return [name]
-
-
 async def screen_application(
     db: Database, ai: AiServices, organization_id: UUID, application_id: UUID
 ) -> ScreeningResult | None:
@@ -374,7 +362,7 @@ async def screen_application(
         )
         text = (document.text if document else None) or ""
         resume = (
-            blind_text(text, resume_read.profile, extra_names=_own_names(candidate, document))
+            blind_text(text, resume_read.profile, extra_names=own_names(candidate, document))
             if settings.blind
             else text
         )

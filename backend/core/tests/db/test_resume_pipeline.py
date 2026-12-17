@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.ai import AiServices, build_ai
-from hirevion_core.ai.mock import MockLLM, MockOCR
+from hirevion_core.ai.mock import MockEmbeddings, MockLLM, MockOCR
 from hirevion_core.ai.settings import AiSettings
-from hirevion_core.ai.types import ChatMessage
+from hirevion_core.ai.types import AiUnavailable, ChatMessage
 from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
 from hirevion_core.candidates.resumes import resume_intelligence, resume_profile
 from hirevion_core.db.session import Database
@@ -25,7 +25,8 @@ from hirevion_core.documents.scan import FakeScanner
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.jobs import jobs
 from hirevion_core.jobs.jobs import JobChanges
-from hirevion_core.models import Application, Candidate, Document, Job, Skill
+from hirevion_core.models import Application, Candidate, Document, DocumentPassage, Job, Skill
+from hirevion_core.screening.passages import RESUME_PURPOSE
 from hirevion_core.storage.paths import BlobPath
 
 pytestmark = pytest.mark.db
@@ -181,6 +182,72 @@ async def test_a_parsed_resume_keeps_its_intelligence(
         # A resume parsed before C8-36 has it worked out when read, not saved.
         parsed.extraction = {k: v for k, v in parsed.extraction.items() if k != "intelligence"}
         assert await resume_intelligence(session, parsed) == intelligence
+
+
+async def passages_of(app_db: Database, actor: Actor, document_id: UUID) -> list[DocumentPassage]:
+    async with app_db.tenant(actor.organization_id) as session:
+        return list(
+            (
+                await session.scalars(
+                    select(DocumentPassage).where(DocumentPassage.document_id == document_id)
+                )
+            ).all()
+        )
+
+
+async def test_a_parsed_resume_keeps_its_passages(
+    app_db: Database, blobs: MemoryBlobs, services: DocumentServices, acme: Actor
+) -> None:
+    """C8-38: embedded once, after the parse, in the resume's own words."""
+    job = await new_job(app_db, acme)
+    document = await upload(app_db, acme, job, ASHA.encode(), "asha.txt", blobs)
+    await process_document(services, acme.organization_id, document.id)
+
+    [job_passage] = await passages_of(app_db, acme, document.id)
+    assert (job_passage.kind, job_passage.ordinal, job_passage.text) == (
+        "position",
+        0,
+        "Senior Engineer, Acme Software",
+    )
+    assert (job_passage.model, len(job_passage.embedding)) == ("mock-embedding", 1536)
+
+
+async def test_an_embedding_failure_keeps_the_parse(
+    app_db: Database, blobs: MemoryBlobs, services: DocumentServices, acme: Actor
+) -> None:
+    def down(texts: list[str]) -> list[list[float]]:
+        raise AiUnavailable("the embedding endpoint is down")
+
+    assert isinstance(services.ai.embeddings, MockEmbeddings)
+    services.ai.embeddings.scripted[RESUME_PURPOSE] = down
+    job = await new_job(app_db, acme)
+    document = await upload(app_db, acme, job, ASHA.encode(), "asha.txt", blobs)
+    await process_document(services, acme.organization_id, document.id)
+
+    assert (await reload(app_db, acme, document.id)).status == "parsed"
+    assert await passages_of(app_db, acme, document.id) == []
+
+
+async def test_a_reused_copy_takes_its_originals_passages(
+    app_db: Database, blobs: MemoryBlobs, services: DocumentServices, acme: Actor
+) -> None:
+    job = await new_job(app_db, acme)
+    first = await upload(app_db, acme, job, ASHA.encode(), "asha.txt", blobs)
+    await process_document(services, acme.organization_id, first.id)
+    assert isinstance(services.ai.embeddings, MockEmbeddings)
+    calls = services.ai.embeddings.calls
+
+    again = await upload(app_db, acme, await new_job(app_db, acme), ASHA.encode(), "a.txt", blobs)
+    await process_document(services, acme.organization_id, again.id)
+    assert services.ai.embeddings.calls == calls
+    original, copied = (
+        await passages_of(app_db, acme, first.id),
+        await passages_of(app_db, acme, again.id),
+    )
+    assert [(p.kind, p.text, p.model) for p in copied] == [
+        (p.kind, p.text, p.model) for p in original
+    ]
+    assert [list(p.embedding) for p in copied] == [list(p.embedding) for p in original]
 
 
 async def test_a_zip_becomes_resumes_and_an_infected_entry_is_quarantined(

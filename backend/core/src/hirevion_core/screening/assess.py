@@ -81,11 +81,17 @@ class Assessment:
     model: str
 
 
+def about_the_person(text: str) -> bool:
+    """Whether `text` speaks of who someone is (gender, age, family, religion, caste, health, ...)
+    rather than of their work: what the AI writes so is never shown."""
+    return bool(_PROTECTED.search(text))
+
+
 def _short(items: list[str]) -> list[str]:
     return [
         " ".join(item.split())[:200]
         for item in items
-        if item.strip() and not _PROTECTED.search(item)
+        if item.strip() and not about_the_person(item)
     ]
 
 

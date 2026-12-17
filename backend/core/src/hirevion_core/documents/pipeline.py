@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
@@ -28,6 +29,7 @@ from hirevion_core.ai import AiServices
 from hirevion_core.ai.types import (
     AiBudgetExceeded,
     AiContext,
+    AiError,
     AiOutputInvalid,
     AiRequestError,
 )
@@ -47,7 +49,10 @@ from hirevion_core.jobs import jobs
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Candidate, Document, Job, JobSkill
 from hirevion_core.observability import signals
+from hirevion_core.screening import passages
 from hirevion_core.storage.paths import BlobPath
+
+log = logging.getLogger(__name__)
 
 # How much of a document's text is embedded (the start says the most).
 EMBED_CHARACTERS = 8_000
@@ -392,6 +397,24 @@ async def _process_resume(
         await _fail(services, organization_id, claimed.id, "budget-exceeded")
         return
     await _save_resume(services, organization_id, claimed.id, result, flags, vector, masked.text)
+    await _keep_passages(services, organization_id, claimed.id, result.profile)
+
+
+async def _keep_passages(
+    services: DocumentServices, organization_id: UUID, document_id: UUID, profile: dict[str, Any]
+) -> None:
+    """The resume's passages for semantic retrieval (C8-38, ADR-0096), embedded once, after the
+    parse is saved. A failure leaves the parse as it is: matching embeds them when it needs them."""
+    cut = passages.resume_passages(profile)
+    if not cut:
+        return
+    try:
+        made = await passages.embed_resume(services.ai, organization_id, cut, document_id)
+    except AiError as error:
+        log.warning("resume passages not embedded for %s: %s", document_id, type(error).__name__)
+        return
+    async with services.db.tenant(organization_id) as session:
+        await passages.save(session, organization_id, cut, made, document_id=document_id)
 
 
 async def _save_resume(
@@ -442,6 +465,8 @@ async def _reuse_copy(
         document.flags = {**copy.flags, "duplicate_of": str(copy.id)}
         await profiles.ensure_application(session, document, candidate)
         document.status, document.error_code = "parsed", None
+        # The same words, so the same passages: no AI call (C8-38).
+        await passages.copy(session, source=copy.id, target=document.id)
     return True
 
 
