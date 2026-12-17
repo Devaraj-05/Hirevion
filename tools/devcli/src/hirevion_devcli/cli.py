@@ -445,6 +445,7 @@ def sso_dev_command() -> None:
 
 
 RESUMES_DIR = Path("tools/devcli/.cache/resumes")
+SCENARIOS_DIR = Path("tools/devcli/.cache/scenarios")
 RESUME_REPORT = Path("docs/evals/2026-10-resume-parse.md")
 
 
@@ -453,8 +454,27 @@ def synth_resumes_command(
     out: Annotated[Path, typer.Option(help="Where to write the files.")] = RESUMES_DIR,
     count: Annotated[int, typer.Option(min=1, max=200)] = 200,
     seed: Annotated[int, typer.Option(help="Same seed, same resumes.")] = 7,
+    scenarios: Annotated[
+        bool,
+        typer.Option(
+            "--scenarios",
+            help="Write the labelled screening scenarios instead (C8-41) to "
+            "tools/devcli/.cache/scenarios.",
+        ),
+    ] = False,
 ) -> None:
-    """Write the synthetic resumes, with their true values, for `hv eval-resumes`."""
+    """Write the synthetic resumes, with their true values, for `hv eval-resumes`; or, with
+    --scenarios, the labelled screening scenarios `hv eval-screening` measures."""
+    if scenarios:
+        from .screening_scenarios import write
+
+        place = out if out != RESUMES_DIR else SCENARIOS_DIR
+        target = place if place.is_absolute() else repo_root() / place
+        items = write(target)
+        console.print(
+            f"Wrote {len(items)} scenario resumes, jobs.json and truth.jsonl to {target}."
+        )
+        return
     from .synthetic_resumes import generate
 
     target = out if out.is_absolute() else repo_root() / out
@@ -710,32 +730,57 @@ def eval_resumes_command(
         raise typer.Exit(code=1)
 
 
-SCREENING_REPORT = Path("docs/evals/2026-10-screening.md")
+SCREENING_REPORT = Path("docs/evals/2026-12-screening-v2.md")
 
 
 @app.command("eval-screening")
 def eval_screening_command(
-    directory: Annotated[
-        Path, typer.Option("--dir", help="From `hv synth-resumes`.")
-    ] = RESUMES_DIR,
-    limit: Annotated[int, typer.Option(min=10, max=200, help="Candidates per job.")] = 60,
+    split: Annotated[
+        str, typer.Option(help="dev, test or both (dev calibrates; test is checked once).")
+    ] = "both",
+    ai: Annotated[
+        str,
+        typer.Option(
+            help="stand-ins (bag-of-words embeddings and a lexical reader, no cost) or live "
+            "(the configured AI: one evidence call per candidate)."
+        ),
+    ] = "stand-ins",
+    runs: Annotated[
+        int, typer.Option(min=1, max=2, help="2 screens dev twice, for stability.")
+    ] = 2,
+    calibrate: Annotated[
+        bool, typer.Option(help="Choose credits and thresholds on dev, for test.")
+    ] = True,
     report: Annotated[Path, typer.Option(help="Where to write the results.")] = SCREENING_REPORT,
 ) -> None:
-    """Rank the evaluation candidates for three made-up jobs and score the ranking (run
-    `hv eval-resumes` first)."""
-    from .screening_eval import TARGET_NDCG, evaluate
+    """Screen the labelled scenarios (C8-41): matching, eligibility, scoring and ranking on a
+    perfect parse, calibrated on dev and checked once on test."""
+    from .screening_eval import TARGET_NDCG, evaluate, markdown
+    from .screening_scenarios import in_split, scenarios
 
+    if split not in ("dev", "test", "both") or ai not in ("stand-ins", "live"):
+        console.print("--split is dev, test or both; --ai is stand-ins or live.")
+        raise typer.Exit(code=2)
     _require_env(repo_root())
-    source = directory if directory.is_absolute() else repo_root() / directory
-    result, profile = asyncio.run(evaluate(source / "truth.jsonl", limit=limit, log=console.print))
+    outcome = asyncio.run(
+        evaluate(
+            in_split(scenarios(), split),
+            live=ai == "live",
+            calibrate_on_dev=calibrate,
+            runs=runs,
+            log=console.print,
+        )
+    )
     target = report if report.is_absolute() else repo_root() / report
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(result.markdown(profile), encoding="utf-8")
+    target.write_text(markdown(outcome), encoding="utf-8", newline="\n")
+    final = outcome.test or outcome.dev
     console.print(
-        f"Mean NDCG@10 {result.ndcg:.3f} (target {TARGET_NDCG}): "
-        f"{'met' if result.met() else 'NOT met'}. Report: {target}"
+        f"NDCG@10 {final.ndcg:.3f} (target {TARGET_NDCG}), skills precision "
+        f"{final.skills.precision:.3f} recall {final.skills.recall:.3f}, eligibility "
+        f"{final.eligibility:.3f}: {'met' if final.met() else 'NOT met'}. Report: {target}"
     )
-    if not result.met():
+    if not final.met():
         raise typer.Exit(code=1)
 
 

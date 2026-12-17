@@ -170,7 +170,7 @@ async def test_an_application_is_scored_from_its_evidence(
     assert categories["responsibilities"]["score"] == 0.0  # nothing judged it
     assert categories["education"]["applicable"] is False
     # (35 x 0.3917 + 25 x 0.8) / 90 of the weights that apply.
-    assert (result.score, result.match_category) == (37, "limited")
+    assert (result.score, result.match_category) == (37, "partial")
     assert (result.relevant_months, result.total_months) == (72, 72)
     assert result.required_coverage == round(2 / 3, 4)
 

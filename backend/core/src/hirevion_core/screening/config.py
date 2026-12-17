@@ -45,10 +45,12 @@ DEFAULT_CREDITS: dict[str, float] = {
     "below_minimum": 0.5,  # the most a skill shown below its minimum evidence counts
     "stale": 0.8,  # the factor for a skill last used more than five years ago
 }
+# Set on the dev split of the labelled scenarios (C8-41, ADR-0099): the categories that best
+# match what each family calls for. The credits above kept their values there.
 DEFAULT_THRESHOLDS: dict[str, float] = {
-    "strong": 80,
-    "good": 65,
-    "partial": 45,
+    "strong": 90,
+    "good": 70,
+    "partial": 35,
     "coverage": 0.4,  # below this share of criteria judged, the category is "review"
 }
 DEFAULT_POLICIES: dict[str, str] = {"gate_skills": "not_eligible"}

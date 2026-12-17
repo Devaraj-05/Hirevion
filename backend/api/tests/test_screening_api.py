@@ -86,7 +86,7 @@ async def test_configuration_inherits_and_validates(
     assert (inherited["inherited"], inherited["weights"]["must_have"]) == (True, 35)
     assert (inherited["credits"]["professional"], inherited["thresholds"]["strong"]) == (
         1.0,
-        80,
+        90,
     )
 
     bad = await recruiter.put(

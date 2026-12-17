@@ -66,7 +66,7 @@ async def test_a_job_inherits_the_default_until_it_has_its_own(
         )
         assert again.version == 2
         assert (again.credits["mentioned"], again.credits["professional"]) == (0.2, 1.0)
-        assert (again.thresholds["strong"], again.thresholds["good"]) == (85, 65)
+        assert (again.thresholds["strong"], again.thresholds["good"]) == (85, 70)
         assert again.policies == {"gate_skills": "review"}
 
         await config.reset(session, acme, job.id)
@@ -91,7 +91,7 @@ async def test_weights_must_be_known_whole_and_add_up_to_100(app_db: Database, a
         ({"credits": {"vibes": 0.5}}, "unknown-credit", "credits"),
         ({"credits": {"project": 1.5}}, "invalid-credit", "credits"),
         ({"credits": {"mentioned": 0.9}}, "credits-order", "credits"),
-        ({"thresholds": {"good": 85}}, "thresholds-order", "thresholds"),
+        ({"thresholds": {"good": 95}}, "thresholds-order", "thresholds"),
         ({"thresholds": {"coverage": 2}}, "invalid-threshold", "thresholds"),
         ({"policies": {"gate_skills": "reject"}}, "invalid-policy", "policies"),
     ],
@@ -99,7 +99,7 @@ async def test_weights_must_be_known_whole_and_add_up_to_100(app_db: Database, a
 async def test_credits_thresholds_and_policies_are_checked(
     app_db: Database, acme: Actor, changes: dict[str, object], code: str, field: str
 ) -> None:
-    assert DEFAULT_THRESHOLDS["strong"] == 80
+    assert DEFAULT_THRESHOLDS["strong"] == 90  # set on the dev split (C8-41)
     async with app_db.tenant(acme.organization_id) as session:
         with pytest.raises(Invalid) as refusal:
             await config.save(session, acme, None, **changes)  # type: ignore[arg-type]

@@ -229,7 +229,7 @@ def test_contributions_add_up_and_the_category_follows_the_thresholds() -> None:
     total = sum(c["contribution"] for c in result["categories"].values())
     assert round(total) == result["score"]
     # must-have 0.5 x 35, experience 0.5 x 25, responsibilities 0.5 x 15, projects (stands in)
-    # 0.5 x 10: all at half, so 50: "partial" (45 to 64).
+    # 0.5 x 10: all at half, so 50: "partial" (35 to 69).
     assert (result["score"], result["match_category"]) == (50, "partial")
     strong = scored(matching([skill("Python")], [judged("responsibility", "match", 0)]))
     assert strong["match_category"] == "strong"
