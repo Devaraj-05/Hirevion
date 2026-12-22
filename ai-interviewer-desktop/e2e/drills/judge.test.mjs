@@ -85,6 +85,8 @@ describe("judge", () => {
   });
 
   it("counts an evaluated interview as ended", () => {
-    expect(failed(judge(verified({ status: "evaluated", events: {} }), { events: [] }, fault))).toEqual([]);
+    expect(
+      failed(judge(verified({ status: "evaluated", events: {} }), { events: [] }, fault)),
+    ).toEqual([]);
   });
 });
