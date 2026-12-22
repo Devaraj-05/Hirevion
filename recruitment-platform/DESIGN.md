@@ -259,8 +259,15 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
 ### Sheets and dialogs
 
 - **Sheets** come from the right, for upload, edit, invite and details. Each has a title, a one-line description, fields, and actions at the bottom right (Cancel, then the primary).
+- **The resume preview** (`src/candidates/resume-preview.tsx`) is a wide sheet (up to 52rem) opened by a candidate's name or "Open resume": Pages or Text as a segmented control, and "Download the original" at the bottom. Pages are pictures on white in both themes; the file itself is never opened in the page.
 - **Dialogs** confirm destructive or consequential steps. The title asks the question ("Deactivate Asha Rao?") and the body says the consequence ("They are signed out everywhere and can't sign in until you reactivate them.").
 - **Step-up:** changes behind it (inviting, deactivating) prompt "Confirm your password" once, then retry.
+
+### Bulk actions
+
+- **The selection bar** (`src/screening/selection-bar.tsx`) is `.chrome`, stuck to the bottom of the window while the list scrolls under it, so choosing never moves a row: "3 chosen", Clear, then the actions, with one primary. It says "chosen": "selected" is a hiring decision.
+- **A bulk dialog names everyone it acts on** (`src/candidates/chosen-people.tsx`), each removable, and says who is left out and why.
+- **List rows are one line.** What doesn't fit is in the record's sheet.
 
 ### Status badges
 

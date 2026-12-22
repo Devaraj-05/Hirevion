@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as candidatesApi from "@/candidates/api";
-import { resetNavigation } from "@/test/navigation";
+import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as jobsApi from "./api";
 import { ResumesTab } from "./resumes-tab";
@@ -16,6 +16,7 @@ vi.mock("@/candidates/api", async (importOriginal) => ({
   uploadResume: vi.fn(),
   listResumes: vi.fn(),
   getResumeSummary: vi.fn(),
+  getResumePreview: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -35,6 +36,7 @@ function resume(overrides: Partial<candidatesApi.ResumeDocument>): candidatesApi
     parent_id: null,
     flags: {},
     candidate: { id: "c-1", name: "Asha Rao" },
+    viewable: true,
     created_at: "2026-10-03T00:00:00Z",
     updated_at: "2026-10-03T00:00:00Z",
     ...overrides,
@@ -89,6 +91,35 @@ describe("ResumesTab", () => {
     const calls = vi.mocked(candidatesApi.listResumes).mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 120));
     expect(vi.mocked(candidatesApi.listResumes).mock.calls.length).toBe(calls);
+  });
+
+  it("leads with the candidate, whose name opens the resume", async () => {
+    const user = userEvent.setup();
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({
+      items: [
+        resume({}),
+        resume({
+          id: "doc-2",
+          filename: "new.pdf",
+          status: "scanning",
+          candidate: null,
+          viewable: false,
+        }),
+      ],
+      next_cursor: null,
+    });
+    vi.mocked(candidatesApi.getResumePreview).mockReturnValue(new Promise(() => {}));
+    renderAdmin(<ResumesTab job={job()} canUpload />);
+    const table = await screen.findByRole("table", { name: "Resumes for this job" });
+    expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Candidate");
+    expect(within(table).queryByRole("button", { name: /new\.pdf/ })).not.toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: /^Asha Rao.*asha\.pdf/ }));
+    expect(await screen.findByRole("dialog", { name: "Asha Rao's resume" })).toBeInTheDocument();
+    expect(candidatesApi.getResumePreview).toHaveBeenCalledWith("doc-1", 1);
+    expect(router.replace).toHaveBeenLastCalledWith("/jobs/j-1?resume=doc-1", { scroll: false });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(router.replace).toHaveBeenLastCalledWith("/jobs/j-1", { scroll: false });
   });
 
   it("does not poll while its tab is hidden", async () => {

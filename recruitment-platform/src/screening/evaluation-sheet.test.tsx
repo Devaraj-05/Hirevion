@@ -64,6 +64,7 @@ function screening(
     job_id: "j-1",
     stage: "ranked",
     rank: 1,
+    document_id: "d-1",
     candidate: { id: "c-1", name: "Asha Rao", headline: null, location: null, flags: {} },
     result: {
       id: "r-1",

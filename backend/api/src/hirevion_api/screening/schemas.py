@@ -268,6 +268,8 @@ class ApplicationScreening(BaseModel):
     job_id: UUID
     stage: Stage
     rank: int | None
+    document_id: UUID | None
+    """The resume the candidate applied with, to open (ADR-0106)."""
     candidate: CandidateBrief
     result: ScreeningResultResponse | None
     history: list[HistoryEntry]

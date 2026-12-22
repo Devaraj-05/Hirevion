@@ -8,6 +8,7 @@ import { apiClient } from "@/data/api";
 
 type Schemas = components["schemas"];
 export type ResumeDocument = Schemas["ResumeDocumentResponse"];
+export type ResumePreview = Schemas["ResumePreview"];
 export type ResumeSummary = Schemas["ResumeSummary"];
 export type CandidateSummary = Schemas["CandidateSummary"];
 export type Candidate = Schemas["CandidateResponse"];
@@ -112,6 +113,17 @@ export async function getCandidate(id: string): Promise<Candidate> {
     (
       await apiClient().GET("/api/v1/candidates/{candidate_id}", {
         params: { path: { candidate_id: id } },
+      })
+    ).data,
+  );
+}
+
+/** A few pages of a resume from page `page`, drawn, and its text (ADR-0106); audited. */
+export async function getResumePreview(documentId: string, page: number): Promise<ResumePreview> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/documents/{document_id}/preview", {
+        params: { path: { document_id: documentId }, query: { page } },
       })
     ).data,
   );

@@ -6,5 +6,6 @@ export const keys = {
   list: ["candidates", "list"] as const,
   candidate: (id: string) => ["candidates", "detail", id] as const,
   resumes: (jobId: string) => ["jobs", "detail", jobId, "resumes"] as const,
+  resumePreview: (documentId: string) => ["documents", documentId, "preview"] as const,
   applications: (jobId: string) => ["jobs", "detail", jobId, "applications"] as const,
 };

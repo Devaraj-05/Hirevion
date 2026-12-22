@@ -1431,6 +1431,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Resume
+         * @description A resume to read, a few pages at a time (ADR-0106). The upload is untrusted, so what comes
+         *     back is JSON: pictures drawn from its pages, and its text; never the file, nor a link to it.
+         *     Each request is checked afresh and audited.
+         */
+        get: operations["preview_resume"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/retry": {
         parameters: {
             query?: never;
@@ -2843,7 +2865,7 @@ export interface paths {
          * @description The job's screened candidates (PRD §16): by rank (eligible first, then review, then
          *     not eligible; C8-39), or highest first by score, must-have score, relevant experience,
          *     responsibilities or required coverage. `suggested` keeps the suggested shortlist:
-         *     eligible, and strong or good.
+         *     eligible, and strong or good. `q` finds people among them, each with the rank they hold.
          */
         get: operations["screening_results"];
         put?: never;
@@ -5809,6 +5831,8 @@ export interface components {
              */
             application_id: string;
             candidate: components["schemas"]["CandidateBrief"];
+            /** Document Id */
+            document_id: string | null;
             /** History */
             history: components["schemas"]["HistoryEntry"][];
             /**
@@ -10338,6 +10362,13 @@ export interface components {
             account: components["schemas"]["PortalAccount"];
             organization: components["schemas"]["PortalOrganization"];
         };
+        /** PreviewPage */
+        PreviewPage: {
+            /** Image */
+            image: string;
+            /** Number */
+            number: number;
+        };
         /**
          * PreviewResponse
          * @description C8-3: watch the phone's camera (`phone_identity`) in the interview's room, hidden.
@@ -11712,6 +11743,33 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Viewable */
+            viewable: boolean;
+        };
+        /**
+         * ResumePreview
+         * @description A resume to read (ADR-0106): pictures of its pages when it is a PDF or an image, and its
+         *     text. Never the file itself.
+         */
+        ResumePreview: {
+            candidate: components["schemas"]["CandidateRef"] | null;
+            /** Content Type */
+            content_type: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Filename */
+            filename: string | null;
+            /** Next Page */
+            next_page: number | null;
+            /** Page Count */
+            page_count: number;
+            /** Pages */
+            pages: components["schemas"]["PreviewPage"][];
+            /** Text */
+            text: string | null;
         };
         /**
          * ResumeSummary
@@ -16937,6 +16995,49 @@ export interface operations {
             };
         };
     };
+    preview_resume: {
+        parameters: {
+            query?: {
+                /** @description The first page to show. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumePreview"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     retry_document: {
         parameters: {
             query?: never;
@@ -20321,6 +20422,8 @@ export interface operations {
                 category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
                 suggested?: boolean;
                 sort?: "rank" | "score" | "must_have" | "relevant_experience" | "responsibilities" | "required_coverage";
+                /** @description Part of the name or email, or the phone. */
+                q?: string | null;
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */

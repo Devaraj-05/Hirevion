@@ -13,10 +13,11 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, FileText } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { ResumePreview } from "@/candidates/resume-preview";
 import { QueryFailed } from "@/data/query-failed";
 import {
   type ApplicationAction,
@@ -230,6 +231,8 @@ export function EvaluationSheet({
   onClose: () => void;
 }) {
   const t = useTranslations("screening");
+  const resumes = useTranslations("candidates.resumePreview");
+  const [reading, setReading] = useState(false);
   const detail = useQuery({
     queryKey: keys.application(applicationId),
     queryFn: () => getApplicationScreening(applicationId),
@@ -237,6 +240,7 @@ export function EvaluationSheet({
   const person = detail.data?.candidate.name ?? name;
   const place = detail.data?.rank ?? rank;
   const result = detail.data?.result;
+  const documentId = detail.data?.document_id;
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent
@@ -248,6 +252,9 @@ export function EvaluationSheet({
               ? t("evidence.title", { name: person, rank: place })
               : t("evidence.titleUnranked", { name: person })
         }
+        {...(detail.data?.candidate.headline
+          ? { description: detail.data.candidate.headline }
+          : {})}
         closeLabel={t("evidence.close")}
         footer={
           canSchedule ? (
@@ -260,6 +267,15 @@ export function EvaluationSheet({
           ) : undefined
         }
       >
+        {documentId ? (
+          <Button size="sm" variant="secondary" className="mb-5" onClick={() => setReading(true)}>
+            <FileText className="size-4" aria-hidden />
+            {resumes("open")}
+          </Button>
+        ) : null}
+        {documentId && reading ? (
+          <ResumePreview documentId={documentId} name={person} onClose={() => setReading(false)} />
+        ) : null}
         {detail.isPending ? (
           <Skeleton className="h-64 w-full" />
         ) : detail.isError ? (

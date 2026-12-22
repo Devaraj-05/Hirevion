@@ -55,6 +55,7 @@ from hirevion_core.access import UNSET
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import NotFound
 from hirevion_core.access.scope import resource_scope
+from hirevion_core.candidates import candidates
 from hirevion_core.jobs import jobs
 from hirevion_core.models import (
     Application,
@@ -405,11 +406,14 @@ async def screening_results(
     category: MatchCategory | None = None,
     suggested: bool = False,
     sort: ResultSort = "rank",
+    q: Annotated[
+        str | None, Query(max_length=200, description="Part of the name or email, or the phone.")
+    ] = None,
 ) -> Page[RankedApplication]:
     """The job's screened candidates (PRD §16): by rank (eligible first, then review, then
     not eligible; C8-39), or highest first by score, must-have score, relevant experience,
     responsibilities or required coverage. `suggested` keeps the suggested shortlist:
-    eligible, and strong or good."""
+    eligible, and strong or good. `q` finds people among them, each with the rank they hold."""
     async with own_tenant(request, principal) as session:
         await _job_in_scope(session, principal, job_id)
         statement = (
@@ -427,6 +431,10 @@ async def screening_results(
             statement = statement.where(
                 Application.bucket == "eligible",
                 ScreeningResult.match_category.in_(SUGGESTED),
+            )
+        if q and q.strip():
+            statement = statement.join(Candidate, Candidate.id == Application.candidate_id).where(
+                candidates.matching(q.strip())
             )
         if sort == "rank":
             rows, next_cursor = await paginate(
@@ -505,6 +513,7 @@ async def application_screening(
             job_id=application.job_id,
             stage=application.stage,  # type: ignore[arg-type]
             rank=application.rank,
+            document_id=application.document_id,
             candidate=_brief(candidate),
             result=_result(result, found.get(application.id, {})) if result else None,
             history=[HistoryEntry.model_validate(entry) for entry in history],
