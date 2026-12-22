@@ -29,6 +29,8 @@ class Turn:
     start_ms: int
     end_ms: int
     question_id: str | None = None
+    confidence: float | None = None
+    """How sure the speech recognition was of these words, 0 to 1; None when it isn't known."""
 
 
 @dataclass(frozen=True, slots=True)

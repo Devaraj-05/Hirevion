@@ -13,6 +13,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from hirevion_core.coding.languages import offer
 from hirevion_core.engine import phrasing
 from hirevion_core.engine.context import InterviewContext, LibraryQuestion
 from hirevion_core.engine.state import (
@@ -92,6 +93,8 @@ def pool_question(item: dict[str, Any]) -> PoolQuestion:
         time_limit_seconds=item.get("time_limit_seconds"),
         workspace=WORKSPACES.get(kind, "none"),
         languages=[str(lang) for lang in item.get("languages") or []],
+        # Plans stored before C9 have none: their questions get the engine's own follow-ups.
+        follow_up_rules=[dict(r) for r in item.get("follow_up_rules") or []],
         concept=item.get("concept"),
     )
 
@@ -361,6 +364,8 @@ def pick_coding(state: InterviewState) -> PoolQuestion | None:
     )
     if choice is not None:
         choice.used = True
-        if not choice.languages:
-            choice.languages = list(state.coding.languages)
+        # Only what suits the question: a query in SQL, a Spring Boot method in Java (C9).
+        choice.languages = offer(
+            choice.languages, state.coding.languages, text=choice.text, skill=choice.skill
+        )
     return choice

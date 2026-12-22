@@ -49,6 +49,7 @@ RESULT_FIELDS = (
     "hiring_status",
     "completed_at",
     "skills",
+    "withheld_reason",
 )
 
 
@@ -216,6 +217,7 @@ class CustomRestAdapter:
             "hiring_status": result.hiring_status,
             "completed_at": result.completed_at.isoformat() if result.completed_at else None,
             "skills": result.skills,
+            "withheld_reason": result.withheld_reason,
         }
         fields = section.get("fields") or {name: name for name in RESULT_FIELDS}
         body = {key: neutral[value] for key, value in fields.items()}

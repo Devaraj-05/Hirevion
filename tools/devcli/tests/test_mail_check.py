@@ -58,7 +58,8 @@ def test_the_server_is_described_without_its_password() -> None:
         "from Hirevion <recruiting.team@example.test>"
     )
     assert "an app password" not in said
-    assert describe_smtp(MailSettings()) == (
+    own = MailSettings(smtp_host="127.0.0.1", smtp_port=1025)
+    assert describe_smtp(own) == (
         "127.0.0.1:1025 without TLS, not signed in, from Hirevion <no-reply@hirevion.localhost>"
     )
 

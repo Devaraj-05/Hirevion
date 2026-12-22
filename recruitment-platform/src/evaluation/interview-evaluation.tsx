@@ -17,14 +17,20 @@ import { CodePanel, NotesPanel, TranscriptPanel } from "@/review/panels";
 import { MediaPlayer } from "@/review/player";
 import { ScoresPanel } from "@/review/scores-panel";
 import { timelineEnd } from "@/review/sync";
+import { BlindForm } from "@/scoring/blind-form";
+import { ScoreSheets } from "@/scoring/score-sheets";
 import { evaluationHref } from "./api";
+import { WorthChecking } from "./attention";
+import { CandidateFeedback } from "./candidate-feedback";
+import { CodingReview } from "./coding-review";
 import { DecisionQueue } from "./decision-queue";
+import { EndedNotice } from "./ended";
 import type { EvaluationAccess } from "./evaluation-page";
 import { heldAt } from "./finished-interviews";
 import { ProctoringTab } from "./proctoring";
-import { ScoreText, useDuration } from "./score";
+import { OverallScore, useDuration } from "./score";
 
-const TABS = ["summary", "conversation", "proctoring", "code"] as const;
+const TABS = ["summary", "conversation", "proctoring", "code", "feedback"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Whether the interview set a coding question (C8-11): only then is there code to read. */
@@ -40,6 +46,9 @@ function hadCoding(interview: Interview): boolean {
  * the Result above the tabs; the tabs follow the address (`?tab=`) and stay mounted once opened,
  * so the recording keeps its place while the reader looks at the proctoring. A time anywhere on
  * the page opens the conversation there (`?tab=conversation&t=<ms>`).
+ *
+ * A reader who was asked to score the interview by themselves (C9, Q73) sees only that form
+ * until they send it: the score, the result and everyone else's view would sway them.
  */
 export function InterviewEvaluation({
   interview,
@@ -55,7 +64,10 @@ export function InterviewEvaluation({
   const search = useSearchParams();
   const job = jobId ?? interview.job_id;
   const tabs = TABS.filter(
-    (tab) => (tab !== "proctoring" || access.events) && (tab !== "code" || hadCoding(interview)),
+    (tab) =>
+      (tab !== "proctoring" || access.events) &&
+      (tab !== "code" || hadCoding(interview)) &&
+      (tab !== "feedback" || access.feedback),
   );
   const asked = search.get("tab");
   const shown: Tab = tabs.find((tab) => tab === asked) ?? "summary";
@@ -71,12 +83,22 @@ export function InterviewEvaluation({
     [router, job, interview.id],
   );
 
+  if (interview.score_hidden) {
+    return (
+      <div className="grid gap-6">
+        <Header interview={interview} canOpenJob={access.pickJob} />
+        <BlindForm id={interview.id} />
+      </div>
+    );
+  }
+
   return (
     <EvidenceJumpContext.Provider value={listen}>
       <div className="grid gap-6">
         <div className="grid gap-3">
           {interview.hiring_status ? <DecisionQueue interviewId={interview.id} /> : null}
           <Header interview={interview} canOpenJob={access.pickJob} />
+          <EndedNotice reason={interview.ended_reason} />
         </div>
         <div>
           <SectionTabs
@@ -99,16 +121,14 @@ export function InterviewEvaluation({
                   // The evaluation card's parts span two columns of their host: every part
                   // here spans both, so all of them are the page's full width.
                   <div className="grid gap-4 lg:grid-cols-2">
-                    <div className="grid lg:col-span-2">
+                    <div className="grid gap-4 lg:col-span-2">
                       <InterviewSummary interviewId={interview.id} reportHref={null} />
+                      <WorthChecking id={interview.id} canManage={access.manage} />
                     </div>
-                    <EvaluationCard
-                      id={interview.id}
-                      canRerun={access.rerun}
-                      canMeasure={access.measure}
-                    />
-                    <div className="grid lg:col-span-2">
+                    <EvaluationCard id={interview.id} canRerun={access.rerun} />
+                    <div className="grid gap-4 lg:col-span-2">
                       <ScoresPanel id={interview.id} canModify={access.modifyScores} />
+                      <ScoreSheets id={interview.id} canChoose={access.pickJob} />
                     </div>
                   </div>
                 ) : tab === "conversation" ? (
@@ -120,8 +140,17 @@ export function InterviewEvaluation({
                     canReview={access.reviewEvents}
                     onJump={listen}
                   />
+                ) : tab === "code" ? (
+                  <div className="grid gap-4">
+                    <CodingReview id={interview.id} />
+                    <CodePanel id={interview.id} />
+                  </div>
                 ) : (
-                  <CodePanel id={interview.id} />
+                  <CandidateFeedback
+                    id={interview.id}
+                    name={interview.candidate.name}
+                    canRelease={access.release}
+                  />
                 )}
               </div>
             ))}
@@ -185,14 +214,13 @@ function Header({ interview, canOpenJob }: { interview: Interview; canOpenJob: b
             {t("score")}
           </dt>
           <dd className="text-lg">
-            {interview.overall_score === null || interview.overall_score === undefined ? (
-              <span className="text-muted-foreground text-sm">{t("notScored")}</span>
-            ) : (
-              <ScoreText score={interview.overall_score} />
-            )}
+            <OverallScore
+              of={interview}
+              none={<span className="text-muted-foreground text-sm">{t("notScored")}</span>}
+            />
           </dd>
         </div>
-        {interview.hiring_status ? (
+        {interview.hiring_status && !interview.score_hidden ? (
           <div className="grid gap-1">
             <dt className="text-muted-foreground text-xs uppercase tracking-[0.08em]">
               {t("result")}

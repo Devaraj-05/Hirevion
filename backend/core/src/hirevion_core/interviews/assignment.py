@@ -28,12 +28,19 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import invitations
 from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS, By, record_event, transition
 from hirevion_core.interviews.plan import queue_plan
-from hirevion_core.interviews.templates import PROCTORING_PRESETS, standard_template
+from hirevion_core.interviews.templates import (
+    PROCTORING_PRESETS,
+    InterviewRules,
+    interview_rules,
+    require_allowed,
+    standard_template,
+)
 from hirevion_core.models import (
     Application,
     Candidate,
     Interview,
     InterviewEvent,
+    InterviewQuestionPlan,
     InterviewReviewer,
     InterviewTemplate,
     InterviewTemplateVersion,
@@ -42,6 +49,7 @@ from hirevion_core.models import (
     Organization,
     User,
 )
+from hirevion_core.models.coding import CODING_WEIGHT_MAX
 from hirevion_core.models.interview import ACTIVE_STATUSES
 from hirevion_core.outbox import publish_event
 from hirevion_core.screening.engine import record_stage
@@ -103,6 +111,8 @@ class CodingChoice:
     languages: Sequence[str] = ("python",)
     minutes: int = 20
     difficulty: str = "medium"
+    weight: int | None = None
+    """How much it counts in the result, 0 to 50 percent (Q77); None: the template's say."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,22 +171,33 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def coding_policy(version: InterviewTemplateVersion, choice: CodingChoice | None) -> dict[str, Any]:
+def coding_policy(
+    version: InterviewTemplateVersion, choice: CodingChoice | None, default_weight: int = 0
+) -> dict[str, Any]:
     """The interview's coding question: the recruiter's choice when scheduling, else the
-    template's (C8-11)."""
+    template's (C8-11). How much it counts is the first of the recruiter's, the template's and
+    the organisation's that says so, and nothing when no coding question is asked (Q77)."""
+    enabled = bool(version.coding.get("enabled")) if choice is None else choice.enabled
+    said = choice.weight if choice is not None else None
+    if said is None:
+        said = version.coding.get("weight")
+    weight = (default_weight if said is None else int(said)) if enabled else 0
     if choice is None:
-        return {**dict(version.coding), "source": "template"}
+        return {**dict(version.coding), "weight": weight, "source": "template"}
     return {
         "enabled": choice.enabled,
         "languages": list(choice.languages),
         "minutes": choice.minutes,
         "difficulty": choice.difficulty,
+        "weight": weight,
         "source": "scheduling",
     }
 
 
 def policy_snapshot(
-    version: InterviewTemplateVersion, coding: CodingChoice | None = None
+    version: InterviewTemplateVersion,
+    coding: CodingChoice | None = None,
+    default_weight: int = 0,
 ) -> dict[str, Any]:
     """The interview's operating rules, copied once from its template version: they never change
     afterwards, whatever happens to the template (PRD §80)."""
@@ -190,7 +211,7 @@ def policy_snapshot(
         "checks": list(PROCTORING_PRESETS[level]),
         "third_eye": version.third_eye,
         "recording": dict(version.recording),
-        "coding": coding_policy(version, coding),
+        "coding": coding_policy(version, coding, default_weight),
         "question_count": version.question_count,
         "question_types": list(version.question_types),
         "difficulty": dict(version.difficulty),
@@ -310,6 +331,30 @@ async def _require_open_application(session: AsyncSession, interview: Interview)
         )
 
 
+APPROVAL_NEEDED = "questions-not-approved"
+HELD = "invitation.held"
+"""The history's entry for an invitation that waits for the questions to be approved."""
+
+
+async def questions_approved(session: AsyncSession, interview: Interview) -> bool:
+    """Whether a recruiter approved this interview's questions as they stand now."""
+    plan = await session.get(InterviewQuestionPlan, interview.id)
+    return plan is not None and plan.status == "ready" and plan.approved_version == plan.version
+
+
+async def _require_approval(session: AsyncSession, interview: Interview) -> None:
+    """With `plan_approval` on, a first invitation waits until a recruiter approved the
+    questions. Only the invitation: a candidate who has one is never stopped at the door."""
+    if interview.invited_at is not None:
+        return
+    if (await interview_rules(session)).plan_approval and not await questions_approved(
+        session, interview
+    ):
+        raise Conflict(
+            APPROVAL_NEEDED, "Approve this interview's questions first, then it can be sent"
+        )
+
+
 async def invite(
     session: AsyncSession,
     actor: Actor | None,
@@ -328,6 +373,7 @@ async def invite(
         )
     if interview.status == "scheduled":
         await _require_open_application(session, interview)
+        await _require_approval(session, interview)
     sent = await invitations.send(
         session,
         interview,
@@ -359,6 +405,7 @@ async def _assign_one(
     settings: IdentitySettings,
     now: datetime,
     standard: Callable[[], Awaitable[UUID]],
+    rules: InterviewRules,
 ) -> Interview | Skipped:
     def skip(code: str, reason: str) -> Skipped:
         return Skipped(application.id, code, reason)
@@ -409,7 +456,7 @@ async def _assign_one(
         timezone=timezone,
         locale=organization.default_locale,
         duration_minutes=minutes,
-        policy=policy_snapshot(version, assignment.coding),
+        policy=policy_snapshot(version, assignment.coding, rules.coding_weight),
         questions=[dict(item) for item in version.questions],
         team_id=job.team_id,
         recruiter_id=job.recruiter_id or actor.user_id,
@@ -449,7 +496,10 @@ async def _assign_one(
     )
     await queue_plan(session, interview)  # the worker prepares its questions (C8-10)
     await _set_reviewers(session, actor, interview, reviewer_ids)
-    if assignment.invite:
+    if assignment.invite and rules.plan_approval:
+        # The recruiter reads the questions first; approving them sends this invitation.
+        await record_event(session, interview, HELD, By.user(actor), from_status="scheduled")
+    elif assignment.invite:
         await invite(session, actor, interview, settings=settings, now=now)
     return interview
 
@@ -489,6 +539,16 @@ async def assign(
             assignment.duration_minutes or version.duration_minutes,
             now=moment,
         )
+    rules = await interview_rules(session)
+    choice = assignment.coding
+    if choice is not None and choice.enabled:
+        require_allowed(choice.languages, rules.languages)
+        if choice.weight is not None and not 0 <= choice.weight <= CODING_WEIGHT_MAX:
+            raise Invalid(
+                "invalid-coding-weight",
+                f"Coding can count for 0 to {CODING_WEIGHT_MAX} percent",
+                field="coding",
+            )
     reviewer_ids = await _reviewers(session, assignment.reviewer_ids)
     organization = await session.get_one(Organization, actor.organization_id)
     _timezone(assignment.timezone, organization.timezone)
@@ -534,6 +594,7 @@ async def assign(
             settings,
             moment,
             standard,
+            rules,
         )
         if isinstance(outcome, Skipped):
             result.skipped.append(outcome)
@@ -712,6 +773,7 @@ async def reschedule(
     check_window(starts_at, expires_at, interview.duration_minutes, now=moment)
     if interview.status == "expired":
         await _require_open_application(session, interview)
+        await _require_approval(session, interview)
         # The candidate may have been given another interview since this one expired.
         other = await session.scalar(
             select(Interview.id).where(

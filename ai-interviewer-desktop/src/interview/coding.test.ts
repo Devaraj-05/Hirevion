@@ -61,6 +61,8 @@ describe("the code in the box", () => {
     expect(languageName("javascript")).toBe("JavaScript");
     expect(languageName("sql")).toBe("SQL");
     expect(languageName("cobol")).toBe("cobol");
+    expect(languageName("cpp")).toBe("C++");
+    expect(languageName("csharp")).toBe("C#");
     expect(codeBytes("é")).toBe(2);
     expect(MAX_CODE_BYTES).toBe(262_144);
   });

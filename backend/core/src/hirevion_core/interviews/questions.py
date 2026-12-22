@@ -22,14 +22,16 @@ from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.db.search import like_escape
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Question, QuestionVersion
+from hirevion_core.models.coding import CODING_LANGUAGES, LANGUAGE_NAMES
 from hirevion_core.models.interview_config import (
     DIFFICULTIES,
     QUESTION_CATEGORIES,
     QUESTION_TYPES,
 )
 
-# PRD §45's coding languages.
-CODING_LANGUAGES = ("python", "javascript", "typescript", "sql")
+_NAMES = list(LANGUAGE_NAMES.values())
+LANGUAGE_CHOICE = f"Use {', '.join(_NAMES[:-1])} or {_NAMES[-1]}"
+"""What a refusal of an unknown coding language says."""
 FOLLOW_UP_WHEN = ("strong", "partial", "weak")
 CATEGORY_OF_TYPE = {
     "technical": "technical",
@@ -160,9 +162,7 @@ def _check(fields: QuestionFields) -> _Clean:
         given = fields.coding or {}
         languages = [str(lang).lower() for lang in given.get("languages", ["python"])]
         if not languages or any(lang not in CODING_LANGUAGES for lang in languages):
-            raise Invalid(
-                "invalid-language", "Use Python, JavaScript, TypeScript or SQL", field="coding"
-            )
+            raise Invalid("invalid-language", LANGUAGE_CHOICE, field="coding")
         starters = given.get("starter_code") or {}
         coding = {
             "languages": languages,

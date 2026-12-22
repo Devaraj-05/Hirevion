@@ -222,6 +222,9 @@ class OrganizationSettings(Base):
     # Sign-in security (D4-1): `mfa` is who must use two-step sign-in (`optional`, `admins`,
     # the default, or `everyone`).
     security: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    # Coding (C9): `languages` are the ones the organisation allows, of
+    # `models.coding.CODING_LANGUAGES`; missing means all of them.
+    coding: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     # The template scheduling uses when none is chosen and the job has none (C8-25): made on
     # first use from the interview defaults.
     standard_template_id: Mapped[UUID | None] = mapped_column(

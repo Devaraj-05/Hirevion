@@ -8,6 +8,7 @@ cut, never the text, and there are no keystrokes (§48: no unnecessary raw keyst
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal, get_args
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, Integer, Text, func
@@ -15,7 +16,25 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin
 
-CODING_LANGUAGES = ("python", "javascript", "typescript", "sql")
+CodingLanguage = Literal["python", "javascript", "typescript", "sql", "java", "csharp", "cpp", "go"]
+CODING_LANGUAGES: tuple[str, ...] = get_args(CodingLanguage)
+"""The languages a coding question can be answered in (PRD §45; C9 added Java, C#, C++ and Go).
+The one list: everything in Python imports it or its type. A new language also needs a
+migration, for `coding_submissions`' check, and the web and desktop apps' own lists."""
+LANGUAGE_NAMES: dict[str, str] = {
+    "python": "Python",
+    "javascript": "JavaScript",
+    "typescript": "TypeScript",
+    "sql": "SQL",
+    "java": "Java",
+    "csharp": "C#",
+    "cpp": "C++",
+    "go": "Go",
+}
+"""The name people read, in reports, emails, prompts and errors."""
+CODING_WEIGHT_DEFAULT, CODING_WEIGHT_MAX = 0, 50
+"""How much the coding score may count in the overall score, in percent. 0 keeps it beside the
+overall score, as every interview before C9 has it."""
 SUBMISSION_SOURCES = ("submitted", "time_limit", "closed")
 """`submitted`: the candidate pressed Submit. `time_limit`: the question's time ran out and the
 last saved text was kept. `closed`: the question ended another way (a spoken answer, the

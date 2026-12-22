@@ -46,6 +46,12 @@ vi.mock("@/review/scores-panel", () => ({ ScoresPanel: () => <p>Scores panel</p>
 vi.mock("@/review/player", () => ({
   MediaPlayer: ({ offset }: { offset: number }) => <p>{`Player at ${offset}`}</p>,
 }));
+vi.mock("./attention", () => ({ WorthChecking: () => <p>Worth checking</p> }));
+vi.mock("./coding-review", () => ({ CodingReview: () => <p>Coding marks</p> }));
+vi.mock("./candidate-feedback", () => ({ CandidateFeedback: () => <p>Feedback editor</p> }));
+vi.mock("@/scoring/blind-form", () => ({ BlindForm: () => <p>Blind scoring form</p> }));
+vi.mock("@/scoring/score-sheets", () => ({ ScoreSheets: () => <p>Scored by people</p> }));
+vi.mock("@/scoring/waiting", () => ({ WaitingForMyScores: () => <p>Waiting for you</p> }));
 vi.mock("@/review/panels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/review/panels")>()),
   TranscriptPanel: () => <p>Transcript panel</p>,
@@ -59,7 +65,9 @@ const ACCESS: EvaluationAccess = {
   reviewEvents: true,
   modifyScores: true,
   rerun: false,
-  measure: false,
+  manage: true,
+  feedback: false,
+  release: false,
 };
 
 const BACKEND = {
@@ -97,6 +105,8 @@ function finished(
     hiring_status: "interview_completed",
     result_choices: ["selected", "rejected", "on_hold", "additional_review"],
     overall_score: 7.4,
+    score_hidden: false,
+    questions_approval: "not_needed",
     started_at: START,
     ended_at: at(32 * 60),
     ...overrides,
@@ -226,6 +236,50 @@ describe("EvaluationOverview: one interview", () => {
     expect(await screen.findByText("Summary at a glance")).toBeVisible();
     expect(screen.getByText("Evaluation card")).toBeVisible();
     expect(screen.getByText("Scores panel")).toBeVisible();
+    expect(screen.getByText("Worth checking")).toBeVisible();
+    expect(screen.getByText("Scored by people")).toBeVisible();
+  });
+
+  it("says near the top why an interview ended early, and that there isn't enough to score", async () => {
+    vi.mocked(interviews.getInterview).mockResolvedValue({
+      ...detail(),
+      overall_score: null,
+      withheld_reason: "too_few_answers",
+      ended_reason: "candidate_unwell",
+    });
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2");
+    show();
+    expect(await screen.findByText("The candidate didn't feel well.")).toBeVisible();
+    const heading = screen.getByRole("heading", { level: 2, name: "Ravi Kumar" });
+    expect(heading.closest("section")).toHaveTextContent("Not enough to score");
+  });
+
+  it("shows only the scoring form to someone scoring the interview by themselves", async () => {
+    vi.mocked(interviews.getInterview).mockResolvedValue({
+      ...detail(),
+      overall_score: null,
+      score_hidden: true,
+    });
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2");
+    show();
+    expect(await screen.findByText("Blind scoring form")).toBeVisible();
+    expect(screen.getByText("Hidden until you've scored it")).toBeVisible();
+    for (const hidden of ["Summary at a glance", "Evaluation card", "Scores panel"]) {
+      expect(screen.queryByText(hidden)).toBeNull();
+    }
+    expect(screen.queryByRole("navigation", { name: "Evaluation of Ravi Kumar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Result for Ravi Kumar/ })).toBeNull();
+  });
+
+  it("adds the Candidate feedback tab for a reader who may see it", async () => {
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=feedback");
+    show({ feedback: true, release: true });
+    const tabs = await screen.findByRole("navigation", { name: "Evaluation of Ravi Kumar" });
+    expect(within(tabs).getByRole("link", { name: "Candidate feedback" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await screen.findByText("Feedback editor")).toBeVisible();
   });
 
   it("adds the Code tab only when the interview had a coding question", async () => {
@@ -238,6 +292,7 @@ describe("EvaluationOverview: one interview", () => {
       "page",
     );
     expect(await screen.findByText("Code panel")).toBeVisible();
+    expect(screen.getByText("Coding marks")).toBeVisible();
   });
 
   it("leaves Proctoring out for a reader who may not see it", async () => {

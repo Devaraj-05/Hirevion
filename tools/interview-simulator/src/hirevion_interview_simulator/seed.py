@@ -29,9 +29,9 @@ from hirevion_core.interviews.templates import BUILT_IN_DEFAULTS
 from hirevion_core.models import CandidateAccount
 from hirevion_interview_simulator.coding import (
     CODING_CONCEPTS,
-    CODING_LANGUAGES,
     CODING_QUESTION,
     CODING_SKILL,
+    QUESTION_LANGUAGES,
     STARTER_CODE,
 )
 
@@ -190,7 +190,7 @@ async def _coding_question(conn: Any, organization_id: UUID) -> None:
             "skill": CODING_SKILL,
             "concepts": list(CODING_CONCEPTS),
             "coding": json.dumps(
-                {"languages": list(CODING_LANGUAGES), "starter_code": STARTER_CODE}
+                {"languages": list(QUESTION_LANGUAGES), "starter_code": STARTER_CODE}
             ),
         },
     )
@@ -309,7 +309,7 @@ async def seed_interview(
                 ),
                 "difficulty": json.dumps({"easy": 34, "medium": 33, "hard": 33}),
                 "coding": json.dumps(
-                    {"enabled": True, "languages": list(CODING_LANGUAGES), "minutes": 10}
+                    {"enabled": True, "languages": list(QUESTION_LANGUAGES), "minutes": 10}
                     if coding
                     else {"enabled": False, "languages": ["python"], "minutes": 20}
                 ),

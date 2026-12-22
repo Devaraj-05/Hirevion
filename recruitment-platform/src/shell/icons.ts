@@ -3,6 +3,7 @@ import {
   CircleUser,
   ClipboardCheck,
   type LucideIcon,
+  Settings,
   ShieldCheck,
   Users,
   Video,
@@ -15,5 +16,6 @@ export const SECTION_ICONS: Record<Section, LucideIcon> = {
   evaluation: ClipboardCheck,
   account: CircleUser,
   admin: Users,
+  settings: Settings,
   platform: ShieldCheck,
 };

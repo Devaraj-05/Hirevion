@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from hirevion_core.evaluation.points import slot_points
 from hirevion_core.models import Application, Job
 from hirevion_core.reports import blocks as b
 from hirevion_core.reports.blocks import Block, Document, Section
@@ -19,7 +20,9 @@ from hirevion_core.reports.labels import (
     HIRING_LABELS,
     RECOMMENDATION_LABELS,
     STATUS_LABELS,
+    flag_label,
 )
+from hirevion_core.reports.scoring import overall_text, points_text
 from hirevion_core.reports.timeline import candidate_entries
 
 SECTION_KEYS = (
@@ -116,9 +119,9 @@ def _interviews(c360: Candidate360) -> Section:
                 data.job.title,
                 STATUS_LABELS.get(data.interview.status),
                 b.day(data.interview.started_at, data.timezone),
-                b.score(view.overall.value) if view else None,
+                overall_text(view) if view else None,
                 b.score(view.communication.value) if view else None,
-                ", ".join(data.evaluation.flags)
+                "; ".join(flag_label(flag) for flag in data.evaluation.flags)
                 if data.evaluation and data.evaluation.flags
                 else None,
             ]
@@ -185,7 +188,7 @@ def _coding(c360: Candidate360) -> Section:
                 f"IV-{data.interview.number:04d}",
                 str(len(questions)),
                 str(len(data.submissions)),
-                b.score(slot.get("score")) if slot.get("score") is not None else None,
+                points_text(slot_points(slot)),
                 f"{notable} question(s) with notable signals" if notable else "None notable",
             ]
         )

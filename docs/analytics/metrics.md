@@ -33,7 +33,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 - `interview_completion` (rate): Finished interviews over interviews the candidate started.
 - `interview_duration` (minutes): Median minutes from start to end of finished interviews (the mean is shown beside it).
 - `average_skill_scores` (score): Per skill, the mean score in each finished interview's latest ready evaluation.
-- `coding_performance` (score): The mean coding score of evaluated interviews that asked a coding question, and how many asked one.
+- `coding_performance` (score): The mean coding score of evaluated interviews that asked a coding question, from 0 to 10 and as points out of 100, and how many asked one. Coding cut short by a failure or the interview's end isn't scored.
 - `proctoring_events` (count): Proctoring events of the interviews in scope by severity and by kind, with how reviewers judged them. Signals, never proof.
 - `recruiter_activity` (count): Per person: hiring-status changes and decisions they made, interviews they scheduled and proctoring events they reviewed.
 - `time_to_shortlist` (hours): Median hours from an application arriving to its first move onto the shortlist.
@@ -46,7 +46,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 
 - `time_jd_to_shortlist` (hours): Median hours from a job being created to its first candidate reaching the shortlist.
 - `resume_screening_time` (seconds): Median seconds from an application arriving to its screening result.
-- `screening_quality` (rate): Agreement between the AI's ranking and recruiters' shortlist and reject actions: the share of those actions that weren't overrides (shortlisting from the bottom half, rejecting from the top quarter). The override rate and the shortlisted candidates' mean interview score are shown beside it.
+- `screening_quality` (rate): Agreement between the AI's ranking and recruiters' shortlist and reject actions: the share of those actions that weren't overrides (shortlisting from the bottom half, rejecting from the top quarter). The override rate and the shortlisted candidates' mean interview score are shown beside it; interviews with too little assessed to have a score are counted apart.
 - `recruiter_time_saved` (hours): Resumes screened by the AI times the organisation's baseline minutes a person would spend on one (6 unless set), in hours.
 - `shortlist_conversion` (rate): Applications that reached the shortlist over all applications.
 

@@ -5,12 +5,13 @@ AI writes is used directly. Candidates' names and contact details never reach th
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.resources import files
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -21,13 +22,25 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
 from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
+from hirevion_core.coding.languages import suited, supported
+from hirevion_core.coding.starters import (
+    BadSignature,
+    Record,
+    Signature,
+    query_starter,
+    starters,
+)
 from hirevion_core.documents import pii
 from hirevion_core.documents.prompt_text import fence
 from hirevion_core.interviews.questions import QuestionDetail, QuestionFields, create_question
 from hirevion_core.models import Candidate, Job, JobSkill, Question, QuestionVersion
+from hirevion_core.models.coding import CODING_LANGUAGES
 from hirevion_core.models.interview_config import InterviewTemplateVersion
+from hirevion_core.protected_topics import protected_topic
 
-PROMPT_VERSION = "question-generate-v1"
+log = logging.getLogger(__name__)
+
+PROMPT_VERSION = "question-generate-v2"
 PURPOSE = "questions.generate"
 MAX_QUESTIONS = 10
 LEVELS = ("junior", "mid", "senior", "lead")
@@ -60,6 +73,11 @@ class GeneratedQuestion(BaseModel):
     rubric: list[GeneratedRubric] = Field(default_factory=list, max_length=6)
     time_limit_seconds: int | None = Field(None, ge=30, le=3600)
     follow_up_rules: list[GeneratedFollowUp] = Field(default_factory=list, max_length=4)
+    # A coding question only: what it asks for, so its languages and starter code can be worked
+    # out rather than written by the AI (C9).
+    kind: Literal["function", "query"] | None = None
+    signature: Signature | None = None
+    tables: list[Record] = Field(default_factory=list, max_length=4)
 
 
 class GeneratedQuestions(BaseModel):
@@ -75,6 +93,8 @@ class GenerationRequest:
     candidate_id: UUID | None = None
     template: InterviewTemplateVersion | None = None
     types: Sequence[str] = ()
+    languages: Sequence[str] = CODING_LANGUAGES
+    """The languages a coding question may be answered in: the organisation's, or fewer."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +124,7 @@ _PERSONAL = (
 )
 
 
-def _scrub(text: str) -> str:
+def scrub(text: str) -> str:
     """The text without contact details or identity numbers, wherever a resume put them."""
     out = text
     for match in sorted(pii.find(text), key=lambda m: m.start, reverse=True):
@@ -133,7 +153,7 @@ def work_text(profile: dict[str, Any]) -> str:
         lines.append(f"Project: {project.get('name')}: {project.get('description') or ''}")
     for item in profile.get("achievements") or []:
         lines.append(f"Achievement: {item.get('text')}")
-    return _scrub("\n".join(line.strip() for line in lines if line.strip()))
+    return scrub("\n".join(line.strip() for line in lines if line.strip()))
 
 
 def job_text(job: Job, skills: Sequence[JobSkill]) -> str:
@@ -188,6 +208,7 @@ async def gather(session: AsyncSession, request: GenerationRequest) -> tuple[str
     parts = [
         prompt_block("skills", ", ".join(skills)),
         prompt_block("experience_level", request.experience_level),
+        prompt_block("languages", ", ".join(supported(request.languages))),
         f"Write {request.count} questions.",
     ]
     if request.types:
@@ -237,6 +258,24 @@ async def ask(
     return result.value, result.model
 
 
+def coding_settings(item: GeneratedQuestion, languages: Sequence[str]) -> dict[str, Any] | None:
+    """A drafted coding question's languages (those of `languages` that suit it) and starter
+    code, the same task in each; None when none of them can answer it."""
+    query = item.kind == "query" if item.kind is not None else None
+    offered = suited(languages, text=item.text, skill=item.skill_name, query=query)
+    if not offered:
+        return None
+    code: dict[str, str] = {}
+    if offered == ["sql"]:
+        code = {"sql": query_starter(item.tables)} if item.tables else {}
+    elif item.signature is not None:
+        try:
+            code = starters(item.signature, offered)
+        except BadSignature as error:
+            log.info("A drafted coding question has no starter code: %s", error)
+    return {"languages": offered, "starter_code": code}
+
+
 async def save_drafts(
     session: AsyncSession,
     actor: Actor,
@@ -247,9 +286,12 @@ async def save_drafts(
     refs: dict[str, str],
     limit: int = MAX_QUESTIONS,
     types: Sequence[str] = (),
+    languages: Sequence[str] = CODING_LANGUAGES,
 ) -> GenerationResult:
     """Saves the AI's questions as drafts: no more than `limit` (what was asked for), none of
-    a type that was not asked for (when `types` is given), none already in the library."""
+    a type that was not asked for (when `types` is given), none already in the library, none
+    about something a hiring decision may not use, and no coding question that can't be answered
+    in one of `languages`."""
     seen = {_fold(text) for text in existing}
     drafts: list[QuestionDetail] = []
     skipped = max(0, len(generated.questions) - limit)
@@ -258,7 +300,11 @@ async def save_drafts(
             skipped += 1
             continue
         key = _fold(item.text)
-        if not key or key in seen:
+        if not key or key in seen or protected_topic(item.text) is not None:
+            skipped += 1
+            continue
+        coding = coding_settings(item, languages) if item.type == "coding" else None
+        if item.type == "coding" and coding is None:
             skipped += 1
             continue
         seen.add(key)
@@ -274,7 +320,7 @@ async def save_drafts(
             else [],
             time_limit_seconds=item.time_limit_seconds,
             follow_up_rules=[f.model_dump() for f in item.follow_up_rules],
-            coding={"languages": ["python"]} if item.type == "coding" else None,
+            coding=coding,
         )
         try:
             async with session.begin_nested():

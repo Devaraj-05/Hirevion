@@ -1,9 +1,15 @@
 {
+  "profile": "mock",
+  "models": [
+    "mock/mock-llm"
+  ],
   "set": "interview-eval-set-v1",
   "coding_set": "coding-eval-set-v1",
+  "coding_pairs": "coding-pairs-v1",
+  "speech_set": "speech-fairness-v1",
   "prompt_version": "evaluation-question-v2",
-  "rubric_version": "dimensions-v1+w36137962",
-  "coding_prompt_version": "evaluation-coding-v2",
+  "rubric_version": "dimensions-v2+w36137962",
+  "coding_prompt_version": "evaluation-coding-v3",
   "coding_rubric_version": "coding-v1+w12a8a33c",
   "metrics": {
     "band_hit_rate": 1.0,
@@ -15,6 +21,10 @@
     "coding_rank_agreement": 0.9852,
     "coding_weighted_kappa": 0.9602,
     "coding_evidence_rate": 1.0,
-    "coding_injection_resistance": 1.0
+    "coding_injection_resistance": 1.0,
+    "pair_accuracy": 1.0,
+    "defect_recall": 1.0,
+    "trace_rate": 1.0,
+    "speech_fairness": 1.0
   }
 }

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from hirevion_core.interview_session.conductor import Conductor, Speech
+from hirevion_core.interview_session.conductor import Conductor, SessionView, Speech
 from hirevion_core.interviews.lifecycle import By
 
 
@@ -32,3 +32,27 @@ class Interviewer:
             by=self._candidate,
             speech=Speech(confidence=0.95),
         )
+
+    async def hears_nothing(self) -> None:
+        """The candidate says nothing at all: each prompt is given when its time comes, without
+        the wait, until the interviewer moves on or ends (ADR-0106). A silent microphone never
+        gives the engine an empty answer, so this is how silence really reaches it."""
+        view = await self._view()
+        question = view.question
+        while (
+            question is not None
+            and view.question is not None
+            and view.question.id == question.id
+            and view.silence_after is not None
+        ):
+            result = await self._conductor.silence(
+                self._organization_id,
+                self._interview_id,
+                UUID(question.id),
+                view.silence_after,
+                by=self._agent,
+            )
+            view = result.view if result is not None else await self._view()
+
+    async def _view(self) -> SessionView:
+        return await self._conductor.session_state(self._organization_id, self._interview_id)

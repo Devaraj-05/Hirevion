@@ -7,6 +7,7 @@ import { requireRoute } from "@/auth/server";
 import { type PageBodyProps, PlaceholderBody } from "./bodies";
 import { PageHeader } from "./page-header";
 import { RouteTabs } from "./route-tabs";
+import { SettingsLayout } from "./settings-layout";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -21,6 +22,7 @@ function toSearchParams(raw: RawSearchParams): URLSearchParams {
 /**
  * A page that checks its manifest route, then renders its title (with `Actions` beside it), its
  * section's tabs and a body (by default the placeholder naming the sub-project that fills it).
+ * A settings page also gets the list of settings beside it.
  */
 export function guardedPage(
   path: RoutePath,
@@ -33,6 +35,7 @@ export function guardedPage(
     if (!session) return <Forbidden />;
     const params = toSearchParams(await searchParams);
     const titles = await getTranslations("routes");
+    const body = <Body session={session} route={route} params={params} />;
     return (
       <>
         <PageHeader
@@ -42,7 +45,13 @@ export function guardedPage(
           }
         />
         <RouteTabs path={path} session={session} params={params} />
-        <Body session={session} route={route} params={params} />
+        {route.section === "settings" && !route.nav ? (
+          <SettingsLayout session={session} path={path}>
+            {body}
+          </SettingsLayout>
+        ) : (
+          body
+        )}
       </>
     );
   };

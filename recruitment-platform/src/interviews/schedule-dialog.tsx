@@ -1,5 +1,6 @@
 "use client";
 
+import { isApiProblem } from "@hirevion/api-client";
 import {
   Button,
   Checkbox,
@@ -12,19 +13,19 @@ import {
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
 import { keys as jobKeys } from "@/jobs/queries";
 import { TRANSITIONS } from "@/jobs/status";
-import { getInterviewDefaults } from "./api";
+import { CODING_LANGUAGES, type CodingLanguage } from "@/questions/api";
+import { defaultsKey, getInterviewDefaults, type InterviewDefaults } from "./api";
 import {
   assignInterviews,
   type BulkResult,
-  CODING_LANGUAGES,
   type CodingChoice,
-  type CodingLanguage,
   interviewKeys,
   isoToLocal,
   localToIso,
@@ -40,12 +41,24 @@ const CODING_MAX = 45;
 const CODING_ROOM = 10;
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
-const OFF: CodingChoice = {
-  enabled: false,
-  languages: ["python"],
-  minutes: 20,
-  difficulty: "medium",
-};
+/** Coding is at most half of the overall score (the server's rule). */
+const WEIGHT_MAX = 50;
+
+/** The languages the organisation lets candidates answer in: all of them until it's known. */
+function allowedLanguages(defaults: InterviewDefaults | undefined): readonly CodingLanguage[] {
+  const allowed = defaults?.allowed_coding_languages;
+  return allowed?.length
+    ? CODING_LANGUAGES.filter((one) => allowed.includes(one))
+    : CODING_LANGUAGES;
+}
+
+/** The languages ticked at first: the organisation's own choice, else the first it allows. */
+function firstLanguages(defaults: InterviewDefaults | undefined): CodingLanguage[] {
+  const allowed = allowedLanguages(defaults);
+  const usual = (defaults?.coding?.languages ?? []) as string[];
+  const both = allowed.filter((one) => usual.includes(one));
+  return both.length > 0 ? both : allowed.slice(0, 1);
+}
 
 function lengthFrom(minutes: number | undefined): number {
   return LENGTHS.find((one) => one === minutes) ?? FALLBACK_LENGTH;
@@ -88,6 +101,7 @@ export function ScheduleDialog({
   onCancel: () => void;
 }) {
   const t = useTranslations("interviews.schedule");
+  const languageNames = useTranslations("questions.languages");
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const id = useId();
@@ -105,16 +119,23 @@ export function ScheduleDialog({
   });
   const [chosenLength, setChosenLength] = useState<number | null>(null);
   const [coding, setCoding] = useState(false);
-  const [languages, setLanguages] = useState<CodingLanguage[]>(["python"]);
+  // Unset until the recruiter changes them: they follow the organisation's defaults.
+  const [chosenLanguages, setChosenLanguages] = useState<CodingLanguage[] | null>(null);
+  const [chosenWeight, setChosenWeight] = useState<string | null>(null);
   const [minutes, setMinutes] = useState("20");
   const [level, setLevel] = useState<CodingChoice["difficulty"]>("medium");
   const [invite, setInvite] = useState(true);
   const defaults = useQuery({
-    queryKey: ["interview-defaults"],
+    queryKey: defaultsKey,
     queryFn: getInterviewDefaults,
     staleTime: 5 * 60_000,
   });
   const length = chosenLength ?? lengthFrom(defaults.data?.duration_minutes);
+  const allowed = allowedLanguages(defaults.data);
+  const languages = (chosenLanguages ?? firstLanguages(defaults.data)).filter((one) =>
+    allowed.includes(one),
+  );
+  const weight = chosenWeight ?? String(defaults.data?.coding?.weight ?? 0);
   const state = jobState(job);
 
   const opens = Date.parse(startsAt);
@@ -134,6 +155,19 @@ export function ScheduleDialog({
     !(Number.isInteger(minutesValue) && minutesValue >= CODING_MIN && minutesValue <= codingMax)
       ? t("coding.minutesInvalid", { max: codingMax, length })
       : null;
+  const languagesError = coding && languages.length === 0 ? t("coding.languagesMissing") : null;
+  const weightValue = Number(weight);
+  const weightError =
+    coding &&
+    !(
+      weight.trim() !== "" &&
+      Number.isInteger(weightValue) &&
+      weightValue >= 0 &&
+      weightValue <= WEIGHT_MAX
+    )
+      ? t("coding.weightInvalid", { max: WEIGHT_MAX })
+      : null;
+  const invalid = Boolean(windowError || minutesError || languagesError || weightError);
 
   const schedule = useMutation({
     mutationFn: async () => {
@@ -149,11 +183,18 @@ export function ScheduleDialog({
         coding: coding
           ? {
               enabled: true,
-              languages: languages.length > 0 ? languages : ["python"],
+              languages,
               minutes: minutesValue,
               difficulty: level,
+              weight: weightValue,
             }
-          : OFF,
+          : {
+              enabled: false,
+              languages: allowed.slice(0, 1),
+              minutes: 20,
+              difficulty: "medium",
+              weight: null,
+            },
       });
     },
     onSuccess: (result) => {
@@ -163,12 +204,18 @@ export function ScheduleDialog({
         toast.success(t("scheduled", { count: result.created.length }), {});
       }
     },
-    onError: problems.show,
+    onError: (error) => {
+      // The allowed languages may have changed since they were read.
+      if (isApiProblem(error) && error.code === "coding-language-not-allowed") {
+        void queryClient.invalidateQueries({ queryKey: defaultsKey });
+      }
+      problems.show(error);
+    },
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (windowError || minutesError || state === "blocked") return;
+    if (invalid || state === "blocked") return;
     schedule.mutate();
   }
 
@@ -278,32 +325,38 @@ export function ScheduleDialog({
               </div>
               {coding ? (
                 <div className="grid gap-4 pl-7">
-                  <fieldset className="grid gap-2">
+                  <fieldset
+                    className="grid gap-2"
+                    aria-describedby={languagesError ? `${id}-languages-error` : undefined}
+                  >
                     <legend className="mb-2 text-muted-foreground text-xs">
                       {t("coding.languagesLabel")}
                     </legend>
                     <div className="flex flex-wrap gap-x-5 gap-y-2">
-                      {CODING_LANGUAGES.map((lang) => (
+                      {allowed.map((lang) => (
                         <div key={lang} className="flex items-center gap-2">
                           <Checkbox
                             id={`${id}-lang-${lang}`}
                             checked={languages.includes(lang)}
                             onCheckedChange={(checked) =>
-                              setLanguages((now) =>
+                              setChosenLanguages(
                                 checked === true
-                                  ? CODING_LANGUAGES.filter(
-                                      (one) => one === lang || now.includes(one),
-                                    )
-                                  : now.filter((one) => one !== lang),
+                                  ? allowed.filter((one) => one === lang || languages.includes(one))
+                                  : languages.filter((one) => one !== lang),
                               )
                             }
                           />
-                          <Label htmlFor={`${id}-lang-${lang}`}>
-                            {t(`coding.languages.${lang}`)}
-                          </Label>
+                          <Label htmlFor={`${id}-lang-${lang}`}>{languageNames(lang)}</Label>
                         </div>
                       ))}
                     </div>
+                    {languagesError ? (
+                      <p id={`${id}-languages-error`} role="alert" className="text-danger text-xs">
+                        {languagesError}
+                      </p>
+                    ) : allowed.length < CODING_LANGUAGES.length ? (
+                      <p className="text-muted-foreground text-xs">{t("coding.allowed")}</p>
+                    ) : null}
                   </fieldset>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="grid gap-1.5">
@@ -341,6 +394,36 @@ export function ScheduleDialog({
                       </p>
                     ) : null}
                   </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-weight`}>{t("coding.weight")}</Label>
+                    <Input
+                      id={`${id}-weight`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={WEIGHT_MAX}
+                      step={5}
+                      className="w-24"
+                      value={weight}
+                      aria-invalid={weightError ? true : undefined}
+                      aria-describedby={`${id}-weight-hint`}
+                      onChange={(event) => setChosenWeight(event.target.value)}
+                    />
+                    <p
+                      id={`${id}-weight-hint`}
+                      className={
+                        weightError ? "text-danger text-xs" : "text-muted-foreground text-xs"
+                      }
+                    >
+                      {weightError ??
+                        (weightValue === 0
+                          ? t("coding.weightNone")
+                          : t("coding.weightHint", {
+                              weight: weightValue,
+                              rest: 100 - weightValue,
+                            }))}
+                    </p>
+                  </div>
                   <p className="text-muted-foreground text-xs">{t("coding.hint")}</p>
                 </div>
               ) : null}
@@ -355,7 +438,11 @@ export function ScheduleDialog({
                 <Label htmlFor={`${id}-invite`}>{t("invite")}</Label>
               </div>
               <p className="pl-7 text-muted-foreground text-xs">
-                {invite ? t("inviteHint") : t("laterHint")}
+                {invite
+                  ? defaults.data?.plan_approval
+                    ? t("approvalHint")
+                    : t("inviteHint")
+                  : t("laterHint")}
               </p>
             </div>
             {job && state !== "open" ? (
@@ -374,15 +461,7 @@ export function ScheduleDialog({
               <Button type="button" variant="ghost" onClick={onCancel}>
                 {t("cancel")}
               </Button>
-              <Button
-                type="submit"
-                disabled={
-                  schedule.isPending ||
-                  state === "blocked" ||
-                  Boolean(windowError) ||
-                  Boolean(minutesError)
-                }
-              >
+              <Button type="submit" disabled={schedule.isPending || state === "blocked" || invalid}>
                 {state === "opens" || state === "resumes"
                   ? t(`submit.${state}.${invite ? "invite" : "schedule"}`)
                   : invite
@@ -424,6 +503,9 @@ function Outcome({
 }) {
   const t = useTranslations("interviews.schedule");
   const sent = result.created.filter((item) => item.status === "invited").length;
+  const held = result.created.filter(
+    (item) => item.status === "scheduled" && item.questions_approval === "waiting",
+  );
   return (
     <div className="grid gap-4">
       <div role="status" className="flex items-start gap-3 rounded-xl bg-surface-muted p-4">
@@ -437,6 +519,21 @@ function Outcome({
           <p className="font-medium">{t("scheduled", { count: result.created.length })}</p>
           {invited && result.created.length > 0 ? (
             <p className="text-muted-foreground text-sm">{t("invited", { count: sent })}</p>
+          ) : null}
+          {held.length > 0 ? (
+            <p className="mt-1 text-sm">
+              {t(invited ? "heldInvites" : "heldQuestions", { count: held.length })}{" "}
+              <Link
+                href={
+                  held.length === 1 && held[0]
+                    ? `/interviews/${held[0].id}/questions`
+                    : "/interviews?view=all"
+                }
+                className="text-accent underline-offset-4 hover:underline"
+              >
+                {t("reviewQuestions", { count: held.length })}
+              </Link>
+            </p>
           ) : null}
         </div>
       </div>

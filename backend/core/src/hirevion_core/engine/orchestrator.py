@@ -4,6 +4,12 @@ follow-up wants one, has it phrased (`FollowUpGenerator.phrase`); then a step mu
 and returns a `Turn`: what the AI says, the question it asked, the answer to record, the
 questions it closed and whether the interview is now complete.
 
+What the candidate asks for along the way (ADR-0106) is answered without costing them the question:
+to hear it again, a moment, help, whether anyone is there, about the job. Asking to stop is
+confirmed once and then done. Silence has its own steps (`silence`). Between questions the choice
+leans towards what they just said (`choice`), a skill isn't left before an easier question was
+offered, and time left after the coding question goes back to the skills.
+
 The stages run START → INTRODUCTION → the per-skill EASY → MEDIUM → HARD ladder, with
 ADAPTIVE FOLLOW-UP entered from any rung → CODING (if configured) → FINAL QUESTIONS →
 COMPLETION → EVALUATION (the hand-off to SP-10).
@@ -12,18 +18,27 @@ COMPLETION → EVALUATION (the hand-off to SP-10).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from hirevion_core.engine import faq, phrasing
+from hirevion_core.engine import bridges, choice, faq, integrity, meaning, phrasing, silence
 from hirevion_core.engine.analysis import Analysed
 from hirevion_core.engine.coding import CodingController
 from hirevion_core.engine.completion import CompletionEvaluator
 from hirevion_core.engine.context import FaqEntry, InterviewContext
 from hirevion_core.engine.difficulty import DifficultyController
 from hirevion_core.engine.followups import FollowUpGenerator, FollowUpPlan
-from hirevion_core.engine.guardrails import classify, fingerprint, integrity_flags
-from hirevion_core.engine.planner import QuestionPlanner, has_fresh, pick, seed_for
+from hirevion_core.engine.guardrails import fingerprint, integrity_flags, speakable
+from hirevion_core.engine.intents import KEEPS_OPEN, classify, confirms, words
+from hirevion_core.engine.planner import (
+    QuestionPlanner,
+    _ladder,
+    _unused,
+    has_fresh,
+    pick,
+    seed_for,
+)
+from hirevion_core.engine.silence import SilenceSettings
 from hirevion_core.engine.skills import SkillMatrixBuilder
 from hirevion_core.engine.state import (
     AskedQuestion,
@@ -34,16 +49,34 @@ from hirevion_core.engine.state import (
     PoolQuestion,
     QualityMark,
     QuestionKind,
+    SilenceState,
+    SkillState,
     Source,
     Stage,
     StageMark,
+    StopRequest,
 )
-from hirevion_core.engine.timing import FINAL_MINIMUM, RESERVE, TimeController
+from hirevion_core.engine.timing import EXTRA_MINIMUM, FINAL_MINIMUM, RESERVE, TimeController
 from hirevion_core.ids import uuid7
+from hirevion_core.protected_topics import about_the_person, protected_topic
 
 FAQ_LIMIT = 3
 RUNG_STAGES: dict[str, Stage] = {"easy": "easy", "medium": "medium", "hard": "hard"}
 MANIPULATION_LIMIT = 2
+ABUSE_LIMIT = 2
+"""Abuse is met calmly each time; from the second, a person is told."""
+WEAK_LIMIT = 2
+"""Weak answers in a row before an easier question, and then before leaving the skill."""
+ANSWERS_PER_REQUIRED = 3
+"""How many answered questions a required skill should have before anyone is judged on it. An
+interview comes back to a skill it left, with its easier questions, until every required one has
+them, and then for as long as there is time: it lasts its full length whoever is answering (owner,
+2026-11-16; product audit Q54: a weak candidate's 60 minutes were over after 12)."""
+STOP_ASKS = 3
+STOP_FORGOTTEN = timedelta(seconds=120)
+EARLIEST_REPLY = timedelta(seconds=1.5)
+"""Speech that began sooner than this after a question was put can't be an answer to it: nobody
+has heard it yet (ADR-0106)."""
 
 
 class EngineError(Exception):
@@ -75,6 +108,11 @@ class Turn:
     """Things worth an interview event: a guardrail flag, a dropped skill, a skipped stage."""
     completed: str | None = None
     notice: dict[str, Any] | None = None
+    candidate_questions: list[str] = field(default_factory=list)
+    """What the candidate asked and the FAQ couldn't answer: kept for the hiring team."""
+    said_about: str | None = None
+    """The question the candidate's words belong to when it isn't the open one: a transcript
+    that arrived after the interviewer had moved on (ADR-0106)."""
 
     @property
     def text(self) -> str:
@@ -113,6 +151,7 @@ def build_state(
             difficulty=str(coding["difficulty"]) if coding.get("difficulty") else None,
         ),
         faq=[{"question": e.question, "answer": e.answer} for e in context.faq],
+        language=str(context.policy.get("language") or "en-IN"),
         stages=[StageMark(stage="start", at=now)],
     )
     state.pool = QuestionPlanner().plan(context, skills, hooks, seed)
@@ -122,7 +161,8 @@ def build_state(
 
 
 class Orchestrator:
-    def __init__(self) -> None:
+    def __init__(self, silence_settings: SilenceSettings | None = None) -> None:
+        self.silence_settings = silence_settings or SilenceSettings()
         self.difficulty = DifficultyController()
         self.follow_ups = FollowUpGenerator()
         self.coding = CodingController()
@@ -131,14 +171,41 @@ class Orchestrator:
 
     # What the caller needs to know before a step.
 
-    def needs_analysis(self, state: InterviewState, text: str) -> bool:
+    def needs_analysis(
+        self, state: InterviewState, text: str, spoken_at: datetime | None = None
+    ) -> bool:
         question = state.current
         if question is None or question.kind not in ("main", "follow_up"):
             return False
-        return classify(text) == "answer"
+        if self.belongs_to_earlier(state, spoken_at) is not None:
+            return False
+        if state.stopping is not None and confirms(text) is not None:
+            return False
+        return classify(text) == "answer" and self._to_a_prompt(state, text) is None
+
+    def belongs_to_earlier(
+        self, state: InterviewState, spoken_at: datetime | None
+    ) -> AskedSummary | None:
+        """The question that was open when speech that began at `spoken_at` began, when it isn't
+        the one open now (product audit Q60). None: the words are about the open question."""
+        question = state.current
+        if spoken_at is None or question is None:
+            return None
+        if spoken_at >= question.asked_at + EARLIEST_REPLY:
+            return None
+        earlier = [
+            q
+            for q in state.questions_asked
+            if q.id != question.id and q.asked_at is not None and q.asked_at <= spoken_at
+        ]
+        return earlier[-1] if earlier else None
 
     def follow_up_plan(
-        self, state: InterviewState, analysed: Analysed | None, now: datetime
+        self,
+        state: InterviewState,
+        analysed: Analysed | None,
+        now: datetime,
+        answer: str = "",
     ) -> FollowUpPlan | None:
         question = state.current
         if question is None or analysed is None:
@@ -152,6 +219,7 @@ class Orchestrator:
             analysis.quality,
             analysis.missing_concepts,
             time_ok=self.time.follow_up_fits(state, now),
+            answer=answer,
         )
 
     def due(self, state: InterviewState, now: datetime) -> bool:
@@ -159,6 +227,12 @@ class Orchestrator:
         if state.ended or state.current is None:
             return False
         return self.time.remaining(state, now) <= 0 or self.time.overdue(state.current, now)
+
+    def silence_after(self, state: InterviewState) -> float | None:
+        """After how many seconds of quiet `silence()` would act; None when quiet is fine (the
+        candidate is writing code, or no question is open)."""
+        step = silence.due(state, self.silence_settings)
+        return step[0] if step is not None else None
 
     # Steps.
 
@@ -187,41 +261,58 @@ class Orchestrator:
         analysed: Analysed | None = None,
         follow_up_text: str | None = None,
         acknowledged: bool = False,
+        heard_at: datetime | None = None,
+        spoken_at: datetime | None = None,
+        signs: integrity.Integrity | None = None,
     ) -> Turn:
         """`acknowledged`: the agent already played a short acknowledgement while the answer was
-        analysed (voice mode), so the turn doesn't start with another."""
+        analysed (voice mode), so the turn doesn't start with another. `heard_at`: when the
+        answer ended, if that was before `now` (the analysis takes a moment, and it isn't the
+        candidate's). `spoken_at`: when it began, if known. `signs`: what `integrity.look` saw."""
         question = self._open(state)
+        self._forget_old_stop(state, now)
+        earlier = self.belongs_to_earlier(state, spoken_at)
+        prompted = self._to_a_prompt(state, text)
+        if words(text):
+            state.silence = SilenceState(hold=state.silence.hold)
+        if state.stopping is not None:
+            decided = self._stopping(state, state.stopping, question, text, now)
+            if decided is not None:
+                return decided
         if question.kind == "coding":
-            return self._talking_through(question, text)
+            return self._talking_through(state, question, text, earlier, now)
         turn = Turn()
         self.time.remaining(state, now)
         intent = classify(text, final_questions=question.kind == "final")
+        if intent in ("stop", "unwell"):
+            return self._ask_to_stop(state, turn, question, intent, now)
+        if earlier is not None and intent not in KEEPS_OPEN - {"filler"}:
+            return self._late(state, turn, earlier, text, intent, now)
+        if prompted is not None:
+            turn.say.append(prompted)
+            return turn
+        reply = self._reply(state, turn, question, text, intent)
+        if reply is not None:
+            return reply
         manipulation = intent == "manipulation" or bool(
             analysed and analysed.analysis.manipulation and question.kind != "final"
         )
-        if intent == "repeat":
-            turn.say.append(phrasing.repeat(question.text))
-            return turn
-        if intent == "clarify":
-            turn.say.append(phrasing.clarify(question.text))
-            return turn
-        if intent == "moment":
-            turn.say.append(phrasing.MOMENT)
-            return turn
         if manipulation:
             return self._manipulation(state, turn, question, text, now)
         if question.kind == "introduction":
             self._record(turn, question, text, None, {}, [], late=False)
             self._close(state, turn, question, "answered", now)
-            if not acknowledged:
-                turn.say.append(phrasing.ack(state.seed + question.position))
-            self._advance(state, turn, now)
+            if intent in ("skip", "dont_know"):
+                turn.say.append(phrasing.SKIPPED)
+            elif not acknowledged:
+                turn.say.append(self._ack(state))
+            self._advance(state, turn, now, said=text)
             return self._with_notice(state, turn)
         if question.kind == "final":
             return self._with_notice(state, self._final(state, turn, question, text, intent, now))
 
-        late = self.time.late(question, now)
-        if intent in ("silence", "dont_know") or analysed is None:
+        late = self.time.late(question, heard_at or now)
+        if intent in ("silence", "dont_know", "skip") or analysed is None:
             quality = "no_answer"
             analysis: dict[str, Any] = {"source": "guardrail", "intent": intent}
             off_topic = False
@@ -231,67 +322,394 @@ class Orchestrator:
             analysis = {**analysed.analysis.model_dump(), "source": analysed.source}
             if analysed.model:
                 analysis["model"] = analysed.model
+            if analysed.source == "heuristic":
+                analysis["rough"] = True  # the evaluation judges the text again, from the start
             off_topic = analysed.analysis.off_topic
             missing = list(analysed.analysis.missing_concepts)
         flags = ["off_topic"] if off_topic else []
         if late:
             flags.append("late")
         if intent == "answer":
-            flags += integrity_flags(text, state.answer_prints)
-            state.answer_prints.append(fingerprint(text))
-            for flag in flags:
-                if flag in ("ai_text_suspected", "repeated_answer") and flag not in state.flags:
-                    state.flags.append(flag)
+            flags += self._signs(state, turn, question, text, analysis, signs)
         plan = None
         if quality != "no_answer":
-            plan = self.follow_up_plan(state, analysed, now)
+            plan = self.follow_up_plan(state, analysed, now, text)
         self._record(turn, question, text, quality, analysis, flags, late=late)
         self._close(state, turn, question, "answered", now)
         self._score(state, question, quality)
-        if intent == "dont_know":
-            turn.say.append(phrasing.DONT_KNOW)
+        skill = state.skill(question.skill)
+        leaving = plan is None and skill is not None and self._gives_up(state, turn, skill)
+        if intent in ("dont_know", "skip"):
+            settled = phrasing.DONT_KNOW if intent == "dont_know" else phrasing.SKIPPED
+            turn.say.append(settled.split(",")[0] + "." if leaving else settled)
         elif intent == "silence":
             turn.say.append(phrasing.NO_ANSWER)
         elif off_topic:
             turn.say.append(phrasing.OFF_TOPIC)
         elif not acknowledged:
-            turn.say.append(phrasing.ack(state.seed + question.position))
+            turn.say.append(self._ack(state))
+        if quality == "strong" and question.kind == "main":
+            asked_deeper = plan is not None and plan.kind == "deeper"
+            state.since_deeper = 0 if asked_deeper else state.since_deeper + 1
+            if plan is not None and asked_deeper:
+                angle = plan.angle or "rule"
+                state.deeper.append(angle if plan.term or plan.rule else f"open:{angle}")
         if plan is not None:
+            wording = follow_up_text if speakable(follow_up_text) else plan.text
+            reference: dict[str, Any] = {"rule": plan.kind} if plan.rule else {}
+            if not plan.rule:
+                reference = {"generated": plan.kind}
+                if plan.term:
+                    reference["mentioned"] = plan.term
+                    state.named.append(plan.term)
+                if plan.angle:
+                    reference["angle"] = plan.angle
             self._ask(
                 state,
                 turn,
                 now,
                 kind="follow_up",
                 stage="follow_up",
-                text=follow_up_text or plan.text,
+                text=wording or plan.text,
                 source="follow_up",
-                source_ref={"rule": plan.kind} if plan.rule else {"generated": plan.kind},
+                source_ref=reference,
                 parent=question,
                 missing=missing,
             )
             question.follow_ups += 1
             return self._with_notice(state, turn)
-        skill = state.skill(question.skill)
-        if skill is not None and skill.weak_streak >= 2 and skill.remaining > 0:
-            skill.dropped = True
-            turn.say.append(phrasing.SKIP_SKILL)
-            turn.events.append(("skill.dropped", {"skill": skill.name, "reason": "weak_answers"}))
-        self._advance(state, turn, now)
+        self._advance(state, turn, now, said=text if intent == "answer" else "", left=leaving)
         return self._with_notice(state, turn)
 
-    def _talking_through(self, question: AskedQuestion, text: str) -> Turn:
-        """What the candidate says while they code (ADR-0104, owner 2026-12-22): a coding question
-        is answered by voice and in the code area together. The caller keeps the words in the
-        transcript, for the evaluation; the AI stays quiet, so it doesn't break their thinking,
-        unless they ask to hear the question again. Nothing said closes the question: only
-        Submit, its time limit or the interview's end does (owner, 2026-12-02: a doubt asked
-        while coding once ended the round)."""
-        turn = Turn()
-        intent = classify(text)
+    # Requests, stopping and silence (ADR-0106).
+
+    def _to_a_prompt(self, state: InterviewState, text: str) -> str | None:
+        """What to say when the candidate's few words answer what the interviewer last said, not
+        its question: "yes" to "would you like me to repeat it?", "hello" to "check your
+        microphone", "yes" to "do you have any questions?". None when they don't."""
+        question = state.current
+        if question is None or question.kind == "coding" or state.stopping is not None:
+            return None
+        intent, count = classify(text), len(words(text))
+        if question.kind == "final":
+            if intent == "answer" and (
+                faq.has_a_question(text) or (count <= 3 and confirms(text) is True)
+            ):
+                return phrasing.GO_AHEAD
+            return None
+        quietly = state.silence
+        if quietly.paused or quietly.step >= len(silence.STEPS):
+            greeting = intent in ("hearing", "filler")
+            if greeting or (count <= 5 and intent == "answer" and confirms(text) is not None):
+                return phrasing.SILENCE_BACK.format(question=question.text)
+        elif quietly.step == 1 and count <= 4 and intent == "answer":
+            wanted = confirms(text)
+            if wanted is not None:
+                return phrasing.repeat(question.text) if wanted else phrasing.MOMENT
+        return None
+
+    def _reply(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        question: AskedQuestion,
+        text: str,
+        intent: str,
+    ) -> Turn | None:
+        """The reply to something that isn't an answer; the question stays open. None when the
+        words are an answer, or another step deals with them."""
+        final = question.kind == "final"
+        if intent == "filler":
+            return turn  # a thinking sound: nothing to say to it
         if intent == "repeat":
             turn.say.append(phrasing.repeat(question.text))
         elif intent == "clarify":
             turn.say.append(phrasing.clarify(question.text))
+        elif intent == "moment":
+            state.silence.hold = self.silence_settings.moment
+            turn.say.append(phrasing.MOMENT)
+        elif intent == "hearing":
+            turn.say.append(phrasing.hearing(state.position))
+        elif intent == "identity":
+            turn.say.append(phrasing.IDENTITY)
+        elif intent == "time_left":
+            turn.say.append(phrasing.time_left(state.remaining_seconds))
+        elif intent == "language":
+            turn.say.append(phrasing.language_reply(state.language))
+        elif intent == "complaint":
+            turn.say.append(phrasing.COMPLAINT)
+            turn.events.append(("candidate.complained", {"question_id": question.id}))
+        elif intent == "abuse":
+            self._abuse(state, turn, question)
+        elif intent == "hint" and not final:
+            question.hints += 1
+            turn.say.append(phrasing.hint(question.text, question.hints))
+        elif intent == "scope" and not final:
+            turn.say.append(phrasing.SCOPE)
+        elif intent == "feedback" and not final:
+            turn.say.append(phrasing.FEEDBACK)
+            turn.say.append(phrasing.BACK_TO_QUESTION.format(question=question.text))
+        elif intent == "job_question" and not final:
+            self._answer_from_faq(state, turn, text)
+            if question.kind != "coding":  # on their screen all along
+                turn.say.append(phrasing.BACK_TO_QUESTION.format(question=question.text))
+        else:
+            return None
+        return turn
+
+    def _abuse(self, state: InterviewState, turn: Turn, question: AskedQuestion) -> None:
+        state.abuse += 1
+        turn.say.append(phrasing.ABUSE)
+        if state.abuse >= ABUSE_LIMIT:
+            if "abusive_language" not in state.flags:
+                state.flags.append("abusive_language")
+            turn.events.append(
+                (
+                    "guardrail.flagged",
+                    {"question_id": question.id, "kind": "abuse", "times": state.abuse},
+                )
+            )
+
+    def _answer_from_faq(self, state: InterviewState, turn: Turn, text: str) -> FaqEntry | None:
+        """Answers a question about the job from the FAQ, or passes it on to the hiring team."""
+        entries = [FaqEntry(e["question"], e["answer"]) for e in state.faq]
+        entry = faq.match(text, entries)
+        if entry is not None and speakable(entry.answer):
+            turn.say.append(entry.answer)
+            turn.events.append(("faq.answered", {"faq": entry.question}))
+            return entry
+        turn.say.append(phrasing.FAQ_UNKNOWN)
+        turn.events.append(("faq.unanswered", {"question": text[:500]}))
+        turn.candidate_questions.append(text.strip()[:2000])
+        return None
+
+    def _forget_old_stop(self, state: InterviewState, now: datetime) -> None:
+        if state.stopping is not None and now - state.stopping.asked_at > STOP_FORGOTTEN:
+            state.stopping = None
+
+    def _ask_to_stop(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        question: AskedQuestion,
+        kind: Literal["stop", "unwell"],
+        now: datetime,
+    ) -> Turn:
+        """The first time they ask to stop: a kind question, and the open question stays open. At
+        the final questions every question has been asked, so the interview simply closes."""
+        if question.kind == "final":
+            self._complete(state, turn, now, "finished")
+            return turn
+        state.stopping = StopRequest(kind=kind, asked_at=now)
+        turn.events.append(("stop.requested", {"kind": kind, "question_id": question.id}))
+        turn.say.append(phrasing.UNWELL_CONFIRM if kind == "unwell" else phrasing.STOP_CONFIRM)
+        return turn
+
+    def _stopping(
+        self,
+        state: InterviewState,
+        request: StopRequest,
+        question: AskedQuestion,
+        text: str,
+        now: datetime,
+    ) -> Turn | None:
+        """What they said to "would you like to stop?"; None when they went on with the
+        interview instead, and their words are an answer like any other."""
+        turn = Turn()
+        count = len(words(text))
+        decided = confirms(text)
+        intent = classify(text)
+        if question.kind == "coding" and decided is True and count > 4 and intent == "answer":
+            decided = None  # talking to themselves: "yes, that works now"
+        if decided is True:
+            if intent == "unwell":
+                request.kind = "unwell"
+            return self._stop(state, turn, request, question, now, confirmed=True)
+        if decided is False:
+            state.stopping = None
+            turn.events.append(("stop.withdrawn", {"question_id": question.id}))
+            turn.say.append(phrasing.CARRY_ON.format(question=question.text))
+            return turn
+        unclear = intent in KEEPS_OPEN | {"silence"} or count <= 3
+        if unclear and request.asks < STOP_ASKS:
+            request.asks += 1
+            request.asked_at = now
+            turn.say.append(phrasing.STOP_ASK_AGAIN)
+            return turn
+        state.stopping = None
+        return None
+
+    def _stop(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        request: StopRequest,
+        question: AskedQuestion,
+        now: datetime,
+        *,
+        confirmed: bool,
+    ) -> Turn:
+        """Ends the interview because the candidate asked to. The question it cut off is noted
+        (`interrupted_question`), so nothing holds it against them."""
+        reason = "candidate_unwell" if request.kind == "unwell" else "candidate_ended"
+        turn.events.append(
+            (
+                "stop.confirmed",
+                {"reason": reason, "question_id": question.id, "confirmed": confirmed},
+            )
+        )
+        self._complete(state, turn, now, reason)
+        return turn
+
+    def silence(self, state: InterviewState, quiet: float, now: datetime) -> Turn:
+        """`quiet` seconds without a word since the interviewer finished (ADR-0106, product audit
+        Q47): a gentle prompt, the question again, a check of the microphone, then on to the next
+        question; after two in a row without a word, one longer wait and a kind end."""
+        turn = Turn()
+        question = state.current
+        due = silence.due(state, self.silence_settings)
+        if due is None or question is None or quiet < due[0]:
+            return turn
+        step, quietly = due[1], state.silence
+        self.time.remaining(state, now)
+        if step not in ("lost", "stop", "finish"):
+            quietly.step += 1
+            quietly.at = quiet
+        turn.events.append(
+            ("silence", {"question_id": question.id, "step": step, "seconds": round(quiet)})
+        )
+        if state.stopping is not None:
+            if step == "stop":
+                return self._stop(state, turn, state.stopping, question, now, confirmed=False)
+            state.stopping.asks += 1
+            state.stopping.asked_at = now
+            turn.say.append(phrasing.STOP_ASK_AGAIN)
+        elif step == "nudge":
+            turn.say.append(
+                phrasing.SILENCE_FINAL if question.kind == "final" else phrasing.SILENCE_NUDGE
+            )
+        elif step == "repeat":
+            turn.say.append(phrasing.SILENCE_REPEAT.format(question=question.text))
+        elif step == "microphone":
+            turn.say.append(phrasing.SILENCE_MICROPHONE)
+            turn.notice = self._microphone_notice()
+        elif step == "finish":
+            self._close(state, turn, question, "answered", now)
+            self._complete(state, turn, now, "finished")
+        elif step == "end":
+            turn.events.append(
+                ("interview.no_sound", {"question_id": question.id, "questions": quietly.lost + 1})
+            )
+            self._complete(state, turn, now, "technical")
+        elif quietly.lost + 1 >= silence.LOST_LIMIT:
+            quietly.paused = True
+            quietly.at = quiet
+            turn.say.append(phrasing.SILENCE_PAUSE)
+            turn.notice = self._microphone_notice()
+        else:
+            self._close(state, turn, question, "timed_out", now)
+            turn.events.append(("question.no_sound", {"question_id": question.id}))
+            state.silence = SilenceState(lost=quietly.lost + 1)
+            turn.say.append(phrasing.SILENCE_LOST)
+            self._advance(state, turn, now)
+        return turn
+
+    @staticmethod
+    def _microphone_notice() -> dict[str, Any]:
+        """Shown as well as said: someone who can't be heard often can't hear either."""
+        return {"kind": "microphone", "id": str(uuid7()), "text": phrasing.MICROPHONE_NOTICE}
+
+    def _late(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        earlier: AskedSummary,
+        text: str,
+        intent: str,
+        now: datetime,
+    ) -> Turn:
+        """The end of an answer that arrived after its question was closed (product audit Q60):
+        it joins that answer, and the open question stays open. The evaluation reads all of an
+        answer's parts together."""
+        turn.said_about = earlier.id
+        if intent != "answer" or earlier.kind in ("coding", "final"):
+            return turn  # kept in the transcript, under the question it was about
+        turn.answer = RecordedAnswer(
+            earlier.id,
+            text,
+            None,
+            {"source": "late_transcript", "intent": intent},
+            ["late_transcript"],
+            False,
+        )
+        if earlier.status == "timed_out":
+            # They had answered after all; the words were slow to arrive.
+            earlier.status = "answered"
+            turn.closed.append((earlier.id, "answered"))
+            state.silence = SilenceState()
+        turn.events.append(("answer.joined", {"question_id": earlier.id}))
+        return turn
+
+    def _signs(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        question: AskedQuestion,
+        text: str,
+        analysis: dict[str, Any],
+        signs: integrity.Integrity | None,
+    ) -> list[str]:
+        """The integrity flags of an answer, with the reasons kept beside its analysis for the
+        person who reads it. A single weak sign is only a note; no score ever changes."""
+        found = signs or integrity.look(text, earlier=state.answer_prints)
+        flags = integrity_flags(text, state.answer_prints)
+        state.answer_prints.append(fingerprint(text))
+        if found.level != "none":
+            analysis["integrity"] = found.as_json()
+        if found.level == "review":
+            flags.append(integrity.FLAG)
+            turn.events.append(
+                (
+                    "integrity.review",
+                    {
+                        "question_id": question.id,
+                        "reasons": [reason.detail for reason in found.reasons],
+                    },
+                )
+            )
+        state.flags += [flag for flag in flags if flag not in state.flags]
+        return flags
+
+    @staticmethod
+    def _ack(state: InterviewState) -> str:
+        return bridges.choose(state, "ack", phrasing.ACKS)
+
+    def _talking_through(
+        self,
+        state: InterviewState,
+        question: AskedQuestion,
+        text: str,
+        earlier: AskedSummary | None,
+        now: datetime,
+    ) -> Turn:
+        """What the candidate says while they code (ADR-0104, owner 2026-12-22): a coding question
+        is answered by voice and in the code area together. The caller keeps the words in the
+        transcript, for the evaluation; the AI stays quiet, so it doesn't break their thinking,
+        unless they ask it something: to hear the question again, whether it is there, about the
+        job, or to stop the interview (ADR-0106). Nothing said closes the question: only Submit,
+        its time limit or the interview's end does (owner, 2026-12-02: a doubt asked while coding
+        once ended the round)."""
+        turn = Turn()
+        self.time.remaining(state, now)
+        intent = classify(text)
+        if intent in ("stop", "unwell") and len(words(text)) > 2:
+            # "Okay, stop" is said to the code; a sentence about leaving is said to us.
+            return self._ask_to_stop(state, turn, question, intent, now)
+        if earlier is not None:
+            return self._late(state, turn, earlier, text, intent, now)
+        asks = ("repeat", "clarify", "hearing", "identity", "time_left", "job_question", "language")
+        if intent in asks or (intent == "hint" and "answer" not in text.casefold()):
+            self._reply(state, turn, question, text, intent)
         return turn
 
     def submit_code(
@@ -303,6 +721,7 @@ class Orchestrator:
         question = self._open(state)
         if question.kind != "coding":
             raise EngineError("not-a-coding-question", "The open question isn't a coding question")
+        state.stopping = None
         turn = Turn()
         self.time.remaining(state, now)
         late = self.time.late(question, now)
@@ -332,8 +751,10 @@ class Orchestrator:
         question = self._open(state)
         turn = Turn()
         if action == "repeat":
+            state.silence = SilenceState(hold=state.silence.hold, lost=state.silence.lost)
             turn.say.append(phrasing.repeat(question.text))
         elif action == "need_a_moment":
+            state.silence = SilenceState(hold=self.silence_settings.moment, lost=state.silence.lost)
             turn.say.append(phrasing.MOMENT)
         return turn
 
@@ -367,6 +788,7 @@ class Orchestrator:
             # The question is asked again, so its time limit starts again: time away (or the
             # AI's restart) mustn't count against the candidate.
             state.current.asked_at = now
+            state.silence = SilenceState()
             turn.say.append(phrasing.repeat(state.current.text))
         return turn
 
@@ -450,9 +872,14 @@ class Orchestrator:
         )
         state.position += 1
         state.current = question
+        state.silence = SilenceState(lost=state.silence.lost)
         state.questions_asked.append(
             AskedSummary(
-                id=question.id, kind=kind, skill=question.skill, difficulty=question.difficulty
+                id=question.id,
+                kind=kind,
+                skill=question.skill,
+                difficulty=question.difficulty,
+                asked_at=now,
             )
         )
         turn.asked = question
@@ -481,6 +908,7 @@ class Orchestrator:
         for summary in state.questions_asked:
             if summary.id == question.id:
                 summary.status = status
+                summary.closed_at = now
         if state.current is not None and state.current.id == question.id:
             state.current = None
 
@@ -537,18 +965,15 @@ class Orchestrator:
     ) -> Turn:
         self._record(turn, question, text, None, {"intent": intent}, [], late=False)
         self._close(state, turn, question, "answered", now)
-        if intent in ("no_more", "silence", "dont_know"):
+        if intent in ("no_more", "silence", "dont_know", "skip"):
             self._complete(state, turn, now, "finished")
             return turn
-        entries = [FaqEntry(e["question"], e["answer"]) for e in state.faq]
-        entry = faq.match(text, entries)
         state.faq_asked += 1
-        if entry is not None:
-            turn.say.append(entry.answer)
-            turn.events.append(("faq.answered", {"faq": entry.question}))
+        entry = None
+        if faq.asks(text) or faq.job_topics(text):
+            entry = self._answer_from_faq(state, turn, text)
         else:
-            turn.say.append(phrasing.FAQ_UNKNOWN)
-            turn.events.append(("faq.unanswered", {"question": text[:500]}))
+            turn.say.append(phrasing.NOTED)  # a remark, not a question: it is in the transcript
         remaining = self.time.remaining(state, now)
         if state.faq_asked >= FAQ_LIMIT or remaining < FINAL_MINIMUM:
             self._complete(state, turn, now, "finished")
@@ -565,25 +990,114 @@ class Orchestrator:
         )
         return turn
 
-    def _next_skill(self, state: InterviewState) -> Any:
+    def _next_skill(self, state: InterviewState, said: str) -> SkillState | None:
+        """The skill in hand while it has questions left; then the next, required and uncovered
+        ones first, leaning towards one the candidate just named (ADR-0106)."""
         current = state.skill(state.current_topic)
         if current is not None and current.remaining > 0:
             return current
-        return next((s for s in state.skills if s.remaining > 0), None)
+        return choice.next_skill(state, said, [s for s in state.skills if s.remaining > 0])
 
-    def _advance(self, state: InterviewState, turn: Turn, now: datetime) -> None:
+    def _easier(self, state: InterviewState, skill: SkillState) -> bool:
+        """Whether the skill has an easier question than its last one still to ask, or another
+        as easy when that was the easiest kind."""
+        order = {"easy": 0, "medium": 1, "hard": 2}
+        last = order.get(skill.rung or "medium", 1)
+        return any(
+            order.get(q.difficulty, 1) <= max(0, last - 1)
+            for q in _ladder(_unused(state, skill.name))
+        )
+
+    def _gives_up(self, state: InterviewState, turn: Turn, skill: SkillState) -> bool:
+        """After repeated weak answers (§38): one easier question first; weak again, and the
+        interview moves on to another skill. True when it does."""
+        if skill.weak_streak < WEAK_LIMIT or skill.dropped:
+            return False
+        if not skill.eased and self._easier(state, skill):
+            skill.eased = True
+            if skill.remaining <= 0:
+                skill.target = skill.asked + 1
+            turn.events.append(("skill.eased", {"skill": skill.name}))
+            return False
+        skill.dropped = True
+        if skill.returned:
+            return False  # it was left before; coming and going isn't announced every time
+        turn.events.append(("skill.dropped", {"skill": skill.name, "reason": "weak_answers"}))
+        return True
+
+    def _come_back(self, state: InterviewState, remaining: int) -> SkillState | None:
+        """A skill that was left, to return to with an easier question while there is time:
+        required ones short of answers first, then the one asked least, and another than the last
+        when there is one. Only a hard question left isn't worth it to anybody."""
+        if remaining <= RESERVE + EXTRA_MINIMUM:
+            return None
+        left = [
+            s
+            for s in state.skills
+            if s.dropped and any(q.difficulty != "hard" for q in _ladder(_unused(state, s.name)))
+        ]
+        return min(
+            left,
+            key=lambda s: (
+                not (s.required and s.answered < ANSWERS_PER_REQUIRED),
+                s.name == state.current_topic,
+                s.asked,
+            ),
+            default=None,
+        )
+
+    def _pick(self, state: InterviewState, turn: Turn, skill: SkillState, rung: str) -> Any:
+        """The skill's next question, passing over any the interviewer mustn't say (product audit
+        Q52): a pinned or library question goes through the same guard as a generated one."""
+        while (chosen := pick(state, skill, rung)) is not None:
+            topic = protected_topic(chosen.text)
+            if topic is None and chosen.source == "resume":
+                quote = str(chosen.source_ref.get("quote") or chosen.text)
+                topic = "about_the_person" if about_the_person(quote) else None
+            if topic is None:
+                return chosen
+            turn.events.append(("question.withheld", {"key": chosen.key, "topic": topic}))
+        return None
+
+    def _advance(
+        self,
+        state: InterviewState,
+        turn: Turn,
+        now: datetime,
+        *,
+        said: str = "",
+        left: bool = False,
+    ) -> None:
+        """Asks what comes next. `said`: the answer just given, which may favour one of several
+        equal questions; `left`: the last topic is being left after weak answers, which is worth
+        a kind sentence when the interview does go on to something else."""
         remaining = self.time.remaining(state, now)
         if remaining <= 0:
             self._complete(state, turn, now, "time_up")
             return
-        if state.stage in ("introduction", "easy", "medium", "hard", "follow_up"):
+        after_coding = state.stage == "coding" and state.coding.status in ("done", "skipped")
+        if after_coding or state.stage in (
+            "introduction",
+            "easy",
+            "medium",
+            "hard",
+            "follow_up",
+        ):
             cut = self.time.shrink(state, now)
             if cut:
                 turn.events.append(("plan.shortened", {"skills": cut}))
             extra = self.time.extend(state, now, fresh=lambda skill: has_fresh(state, skill))
             if extra:
                 turn.events.append(("plan.extended", {"skill": extra}))
-            skill = self._next_skill(state) if remaining > RESERVE else None
+            skill = self._next_skill(state, said) if remaining > RESERVE else None
+            back = False
+            if skill is None and not self.coding.due(state):
+                skill = self._come_back(state, remaining)
+                back = skill is not None
+                if skill is not None:
+                    skill.dropped = False
+                    skill.returned += 1
+                    skill.target = skill.asked + 1
             if skill is None and remaining <= RESERVE:
                 # Out of time for the ladder: an uncovered required skill still gets its question.
                 skill = next(
@@ -591,26 +1105,39 @@ class Orchestrator:
                     None,
                 )
             if skill is not None:
-                rung = self.difficulty.next_rung(skill)
-                chosen = pick(state, skill, rung)
+                easier = back or (skill.eased and skill.weak_streak >= WEAK_LIMIT)
+                rung = "easy" if easier else self.difficulty.next_rung(skill)
+                liked = choice.prefer(state, skill, rung, said)
+                chosen = self._pick(state, turn, skill, rung)
                 if chosen is None:
                     # Nothing new to ask for this skill: it is done, never repeated (C8-10).
                     skill.target = skill.asked
                     turn.events.append(("plan.exhausted", {"skill": skill.name}))
-                    self._advance(state, turn, now)
+                    self._advance(state, turn, now, said=said, left=left)
                     return
                 first = all(s.asked == 0 for s in state.skills)
-                prefix = (
-                    phrasing.transition(skill.name, first)
-                    if skill.name != state.current_topic
-                    else None
+                switching = skill.name != state.current_topic
+                picked = liked if liked is not None and liked.question is chosen else None
+                term = self._named(state, said, skill, chosen, switching=switching, liked=picked)
+                if after_coding:
+                    turn.say.append(phrasing.MORE_TIME)
+                elif left and switching:
+                    turn.say.append(bridges.choose(state, "leaving", bridges.LEAVING))
+                prefix = bridges.lead_in(
+                    state,
+                    skill.name,
+                    first=first,
+                    switching=switching,
+                    term=term,
+                    easier=easier,
+                    coming_back=skill.returned == 1 and back and switching,
                 )
                 state.current_topic = skill.name
                 state.difficulty = chosen.difficulty
                 skill.asked += 1
                 skill.rung = chosen.difficulty
                 stage = RUNG_STAGES.get(chosen.difficulty, "medium")
-                self._ask(
+                asked = self._ask(
                     state,
                     turn,
                     now,
@@ -619,8 +1146,23 @@ class Orchestrator:
                     text=chosen.text,
                     source=chosen.source,
                     pool=chosen,
-                    prefix=prefix,
+                    prefix=prefix or None,
                 )
+                if term is not None:
+                    state.named.append(term.text)
+                if picked is not None or term is not None:
+                    turn.events.append(
+                        (
+                            "question.chosen",
+                            {
+                                "question_id": asked.id,
+                                "skill": skill.name,
+                                "because": "mentioned",
+                                "shared": list(picked.shared) if picked else [],
+                                "term": term.text if term else None,
+                            },
+                        )
+                    )
                 return
         if state.stage != "coding" and self.coding.due(state):
             limit = self.time.coding_limit(state, now)
@@ -649,6 +1191,10 @@ class Orchestrator:
                     {"reason": "no-time" if limit is None else "no-question"},
                 )
             )
+            if state.stage not in ("start", "final_questions") and remaining > RESERVE:
+                # The time kept for it goes back to the skills (ADR-0106).
+                self._advance(state, turn, now, said=said, left=left)
+                return
         if state.stage != "final_questions" and self.time.remaining(state, now) > FINAL_MINIMUM:
             self._ask(
                 state,
@@ -662,10 +1208,39 @@ class Orchestrator:
             return
         self._complete(state, turn, now, "finished")
 
+    @staticmethod
+    def _named(
+        state: InterviewState,
+        said: str,
+        skill: SkillState,
+        chosen: PoolQuestion,
+        *,
+        switching: bool,
+        liked: choice.Choice | None,
+    ) -> bridges.Term | None:
+        """The thing the candidate named that leads into this question, if one truly does: the
+        question is about it, or it is the skill the interview turns to."""
+        about = " ".join(
+            part for part in (chosen.concept, chosen.topic, *chosen.expected_concepts) if part
+        )
+        subject = meaning.concepts(about or chosen.text)
+        for term in bridges.mentioned(state, said):
+            named = meaning.concepts(term.text)
+            if term.text in state.named:
+                continue
+            if switching and named and named <= meaning.concepts(skill.name):
+                return term
+            if liked is not None and named and named <= subject:
+                return term
+        return None
+
     def _complete(self, state: InterviewState, turn: Turn, now: datetime, reason: str) -> None:
         question = state.current
         if question is not None:
             self._close(state, turn, question, "skipped", now)
+            if question.kind != "final" and reason != "finished":
+                state.interrupted_question = question.id
+        state.stopping = None
         state.ended_reason = reason
         state.enter("completion", now)
         turn.say.append(phrasing.closing(state, reason))

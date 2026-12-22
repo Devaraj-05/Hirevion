@@ -20,6 +20,17 @@ from hirevion_core.reports.labels import (
     HIRING_LABELS,
     SEVERITY_LABELS,
     STATUS_LABELS,
+    flag_label,
+)
+from hirevion_core.reports.scoring import (
+    fallback_note,
+    listen_notice,
+    overall_rows,
+    overall_text,
+    question_count,
+    score_text,
+    unanswered_table,
+    withheld_notice,
 )
 from hirevion_core.reports.timeline import Entry, allowed_sources, interview_entries
 
@@ -85,15 +96,6 @@ def integrity_line(data: InterviewData) -> str:
     )
 
 
-def _score_text(value: Any) -> str:
-    """The shown score, with the AI's beside it when a person changed it."""
-    if value is None:
-        return b.DASH
-    if value.change is None:
-        return b.score(value.value)
-    return f"{b.score(value.value)} (AI: {b.score(value.ai)})"
-
-
 def executive_summary(data: InterviewData, sources: Collection[str]) -> Section:
     interview, evaluation, view = data.interview, data.evaluation, data.scores
     rows: list[tuple[str, str | None]] = [
@@ -108,11 +110,13 @@ def executive_summary(data: InterviewData, sources: Collection[str]) -> Section:
         content += [b.facts(rows), b.notice(NOT_EVALUATED)]
     else:
         rows += [
-            ("Overall score", _score_text(view.overall) + " of 10"),
-            ("Communication", _score_text(view.communication) + " of 10"),
-            ("Evaluation flags", ", ".join(evaluation.flags) or "None"),
+            ("Overall score", overall_text(view, of_ten=True)),
+            *overall_rows(data),
+            ("Communication", score_text(view.communication, of_ten=True)),
+            ("Evaluation flags", "; ".join(flag_label(f) for f in evaluation.flags) or "None"),
         ]
         content.append(b.facts(rows))
+        content += [*withheld_notice(data), *listen_notice(data), *fallback_note(data)]
         content.append(
             b.table(
                 "Skill scores",
@@ -120,8 +124,8 @@ def executive_summary(data: InterviewData, sources: Collection[str]) -> Section:
                 [
                     [
                         item["skill"],
-                        _score_text(view.skills.get(item["skill"])),
-                        str(item.get("questions", 0)),
+                        score_text(view.skills.get(item["skill"])),
+                        question_count(item),
                     ]
                     for item in evaluation.skills
                 ],
@@ -252,6 +256,7 @@ def answers_section(data: InterviewData) -> Section:
                     "(the evaluation weighed them; scores quote only the answer)",
                 )
             )
+    content += unanswered_table(data)
     return b.section(
         "answers",
         "Answers",
@@ -272,8 +277,8 @@ def skill_evaluation(data: InterviewData) -> Section:
                 [
                     item["skill"],
                     f"{item.get('weight', 0):g}",
-                    _score_text(view.skills.get(item["skill"])),
-                    str(item.get("questions", 0)),
+                    score_text(view.skills.get(item["skill"])),
+                    question_count(item),
                     "Yes" if item.get("supported") else "No (score capped)",
                 ]
                 for item in evaluation.skills
@@ -322,17 +327,20 @@ def technical_evaluation(data: InterviewData) -> Section:
         if scored is None or not q.skill:
             continue
         shown = data.scores.questions.get(str(q.id)) if data.scores else None
+        silent = "not_answered" in scored.flags
         rows.append(
             [
                 str(q.position),
                 q.skill,
-                b.label(scored.kind),
+                b.label(scored.kind) + (" (not answered)" if silent else ""),
                 *[
-                    b.score(float(scored.dimensions[name]["score"]))
+                    b.DASH
+                    if silent
+                    else b.score(float(scored.dimensions[name]["score"]))
                     + ("" if scored.dimensions[name].get("supported") else "*")
                     for name in DIMENSIONS
                 ],
-                _score_text(shown) if shown else b.score(float(scored.overall_score)),
+                score_text(shown) if shown else b.score(float(scored.overall_score)),
             ]
         )
         if scored.missing_concepts:
@@ -347,6 +355,7 @@ def technical_evaluation(data: InterviewData) -> Section:
             "* A dimension without a verified quote from the candidate is capped at 5.", muted=True
         ),
     ]
+    content += listen_notice(data)
     if missed:
         content += [b.text("Concepts the answers missed"), b.bullets(missed)]
     return b.section("technical_evaluation", "Technical evaluation", content)
@@ -366,7 +375,7 @@ def communication(data: InterviewData) -> Section:
     content: list[Block] = [
         b.facts(
             [
-                ("Score", _score_text(view.communication) + " of 10"),
+                ("Score", score_text(view.communication, of_ten=True)),
                 ("Verified evidence", "Yes" if item.get("supported") else "No (score capped)"),
             ]
         )

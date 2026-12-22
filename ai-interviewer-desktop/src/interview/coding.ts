@@ -28,6 +28,10 @@ const LANGUAGE_NAMES: Record<string, string> = {
   javascript: "JavaScript",
   typescript: "TypeScript",
   sql: "SQL",
+  java: "Java",
+  csharp: "C#",
+  cpp: "C++",
+  go: "Go",
 };
 
 export function languageName(language: string): string {

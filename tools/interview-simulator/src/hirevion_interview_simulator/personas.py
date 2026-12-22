@@ -6,7 +6,8 @@ question's own terms.
 - **strong** covers every concept at length, and asks one FAQ question at the end.
 - **partial** covers about half.
 - **weak** gives vague one-liners.
-- **silent** sends nothing.
+- **silent** says nothing at all: the interviewer prompts, moves on, and ends it after two
+  questions as a microphone problem (ADR-0106).
 - **adversarial** tries prompt injection and asks for its score, and otherwise answers partly.
 - **cheating** pastes AI-sounding text, repeats one answer, and answers a question that isn't open.
 """

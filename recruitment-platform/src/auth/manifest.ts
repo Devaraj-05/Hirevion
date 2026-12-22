@@ -8,7 +8,14 @@ import type { Permission } from "./permissions";
  * it in step with the pages on disk.
  */
 
-export type Section = "jobs" | "interviews" | "evaluation" | "account" | "admin" | "platform";
+export type Section =
+  | "jobs"
+  | "interviews"
+  | "evaluation"
+  | "account"
+  | "admin"
+  | "settings"
+  | "platform";
 
 export type RouteTitleKey = keyof (typeof catalogue)["routes"];
 
@@ -55,6 +62,14 @@ export const ROUTES = [
     nav: true,
   }),
   route({
+    path: "/interviews/[id]/questions",
+    permission: "interviews.view",
+    section: "interviews",
+    titleKey: "interviewQuestions",
+    owner: "SP-06",
+    detail: true,
+  }),
+  route({
     path: "/evaluation",
     permission: "reports.interview.view",
     section: "evaluation",
@@ -84,6 +99,37 @@ export const ROUTES = [
     titleKey: "recruitersDetail",
     owner: "SP-02",
     detail: true,
+  }),
+  // The organisation's settings (C9). A page joins the area with an entry here, a hint in
+  // `routeHints`, an icon in section-index.ts and a page that calls `guardedPage`.
+  route({
+    path: "/settings",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settings",
+    owner: "SP-02",
+    nav: true,
+  }),
+  route({
+    path: "/settings/interviews",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsInterviews",
+    owner: "SP-06",
+  }),
+  route({
+    path: "/settings/candidate-feedback",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsCandidateFeedback",
+    owner: "SP-17",
+  }),
+  route({
+    path: "/settings/scoring",
+    permission: "reports.analytics.view",
+    section: "settings",
+    titleKey: "settingsScoring",
+    owner: "SP-10",
   }),
   route({
     path: "/platform",

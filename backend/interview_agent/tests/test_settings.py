@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from hirevion_core.engine.silence import SilenceSettings
 from hirevion_interview_agent.settings import AgentSettings
 
 DEEPGRAM = "deepgram-test-" + "d" * 30
@@ -98,3 +99,18 @@ def test_max_sessions_defaults_to_ten_and_must_be_positive(tmp_path: Path) -> No
     )
     with pytest.raises(ValidationError):
         AgentSettings(_env_file=write_env(tmp_path / "b.env", **base, HV_AGENT_MAX_SESSIONS="0"))
+
+
+def test_each_step_of_silence_has_a_named_setting(tmp_path: Path) -> None:
+    base = {
+        "DEEPGRAM_API_KEY": DEEPGRAM,
+        "LIVEKIT_API_KEY": "hirevion-local",
+        "LIVEKIT_API_SECRET": LIVEKIT_SECRET,
+    }
+    assert AgentSettings(_env_file=write_env(tmp_path / "a.env", **base)).silence() == (
+        SilenceSettings()
+    )
+    tuned = write_env(tmp_path / "b.env", **base, HV_SILENCE_NUDGE="20", HV_SILENCE_GIVE_UP="120")
+    assert AgentSettings(_env_file=tuned).silence() == SilenceSettings(nudge=20, give_up=120)
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=write_env(tmp_path / "c.env", **base, HV_SILENCE_NUDGE="0"))

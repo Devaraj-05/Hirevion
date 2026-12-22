@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant
+from hirevion_api.access.viewing import audit_view, may_see_scores
 from hirevion_api.authz import Principal, requires
 from hirevion_api.evaluation.schemas import (
     CalibrationResponse,
@@ -21,9 +22,11 @@ from hirevion_api.evaluation.schemas import (
     EvaluationAgreement,
     EvaluationBody,
     EvaluationCoding,
+    EvaluationCoverage,
     EvaluationDimension,
     EvaluationEvidence,
     EvaluationFinding,
+    EvaluationParts,
     EvaluationResponse,
     EvaluationState,
     EvaluationStatement,
@@ -36,14 +39,16 @@ from hirevion_api.evaluation.schemas import (
     RerunQueued,
     RerunResponse,
     SkillEvaluation,
+    TranscriptConfidence,
 )
 from hirevion_api.routing import api_router
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, NotFound
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.evaluation import calibration
+from hirevion_core.evaluation.points import with_points
 from hirevion_core.evaluation.registry import DIMENSIONS
-from hirevion_core.evaluation.runner import request_evaluation
+from hirevion_core.evaluation.runner import next_retry, request_evaluation
 from hirevion_core.evaluation.service import STALE_AFTER, check_reproducible
 from hirevion_core.interviews import assignment
 from hirevion_core.models import Evaluation, Interview, InterviewQuestion, QuestionEvaluation
@@ -82,7 +87,15 @@ def _finding(item: dict[str, Any]) -> EvaluationFinding:
     )
 
 
-def _brief(row: QuestionEvaluation, question: InterviewQuestion) -> QuestionEvaluationBrief:
+def _confidence(evaluation: Evaluation) -> dict[str, float]:
+    return dict(
+        ((evaluation.summary or {}).get("transcript_confidence") or {}).get("questions") or {}
+    )
+
+
+def _brief(
+    row: QuestionEvaluation, question: InterviewQuestion, confidence: dict[str, float]
+) -> QuestionEvaluationBrief:
     return QuestionEvaluationBrief(
         question_id=row.question_id,
         position=question.position,
@@ -94,14 +107,17 @@ def _brief(row: QuestionEvaluation, question: InterviewQuestion) -> QuestionEval
         scores={name: float(d["score"]) for name, d in row.dimensions.items()},
         unsupported=list(row.unsupported),
         flags=list(row.flags),
+        answered="not_answered" not in row.flags,
+        transcript_confidence=confidence.get(str(row.question_id)),
     )
 
 
 def _detail(
-    row: QuestionEvaluation, question: InterviewQuestion, weights: dict[str, int]
+    row: QuestionEvaluation, question: InterviewQuestion, evaluation: Evaluation
 ) -> QuestionEvaluationDetail:
+    weights = evaluation.pinned.get("rubric", {}).get("weights", {})
     return QuestionEvaluationDetail(
-        **_brief(row, question).model_dump(),
+        **_brief(row, question, _confidence(evaluation)).model_dump(),
         dimensions=[
             EvaluationDimension(
                 dimension=name,
@@ -128,6 +144,9 @@ def _body(
     follow = summary.get("follow_up_performance", {})
     communication = summary.get("communication", {})
     pinned = evaluation.pinned
+    parts, coverage = summary.get("overall"), summary.get("coverage")
+    confidence = summary.get("transcript_confidence")
+    coding = summary.get("coding")
     return EvaluationBody(
         id=evaluation.id,
         sequence=evaluation.sequence,
@@ -145,6 +164,13 @@ def _body(
         overall_score=float(evaluation.overall_score)
         if evaluation.overall_score is not None
         else None,
+        withheld_reason=evaluation.withheld_reason,  # type: ignore[arg-type]
+        overall_parts=EvaluationParts.model_validate(parts) if parts else None,
+        coverage=EvaluationCoverage.model_validate(coverage) if coverage else None,
+        transcript_confidence=TranscriptConfidence.model_validate(confidence)
+        if confidence
+        else None,
+        live_fallback=list(summary.get("live_fallback") or []),
         communication=CommunicationEvaluation(
             score=communication.get("score"),
             evidence=_evidence(communication.get("evidence", [])),
@@ -165,10 +191,10 @@ def _body(
             summary=_cited(follow.get("summary")),
         ),
         coding=EvaluationCoding.model_validate(
-            summary.get("coding") or {"status": "not_asked", "score": None}
+            with_points(coding) if coding else {"status": "not_asked", "score": None}
         ),
         flags=list(evaluation.flags),
-        questions=[_brief(row, question) for row, question in rows],
+        questions=[_brief(row, question, _confidence(evaluation)) for row, question in rows],
     )
 
 
@@ -205,15 +231,20 @@ async def interview_evaluation(
 ) -> EvaluationResponse:
     """The final evaluation (PRD §70): the overall and skill scores, communication, strengths,
     knowledge gaps and follow-up performance, each with its verified evidence, and the
-    questions' scores. It is `none` until the interview ends, `evaluating` while the evaluator
-    runs and `failed` if it gave up."""
+    questions' scores. There is no overall score when too little was assessed: `withheld_reason`
+    says why and `coverage` how much was (ADR-0107). It is `none` until the interview ends,
+    `evaluating` while the evaluator runs and `failed` if it gave up; the interview then waits for
+    the full model and is asked for again at `next_try_at`. Looking at it is audited, and someone
+    scoring the interview blind gets 409 `scoring-open` until they submit."""
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         interview = await assignment.get_interview(
             session, interview_id, scope, reviewer_only=_reviewer_only(principal)
         )
+        await may_see_scores(session, principal, interview.id)
         ready = await _latest(session, interview.id, "ready")
         if ready is not None:
+            await audit_view(request, session, principal, "evaluation", "interview", interview.id)
             rows = await _question_rows(session, ready.id)
             return EvaluationResponse(
                 interview_id=interview.id,
@@ -232,6 +263,7 @@ async def interview_evaluation(
             interview_status=interview.status,
             state=state,
             evaluation=None,
+            next_try_at=await next_retry(session, interview) if state == "failed" else None,
         )
 
 
@@ -246,12 +278,14 @@ async def question_evaluation(
         interview = await assignment.get_interview(
             session, interview_id, scope, reviewer_only=_reviewer_only(principal)
         )
+        await may_see_scores(session, principal, interview.id)
         ready = await _latest(session, interview.id, "ready")
         rows = await _question_rows(session, ready.id, question_id) if ready is not None else []
         if ready is None or not rows:
             raise NotFound("evaluation-not-found", "That question has no evaluation")
+        await audit_view(request, session, principal, "evaluation", "interview", interview.id)
         row, question = rows[0]
-        return _detail(row, question, ready.pinned.get("rubric", {}).get("weights", {}))
+        return _detail(row, question, ready)
 
 
 @router.put("/interviews/{interview_id}/questions/{question_id}/human-scores")
@@ -351,6 +385,7 @@ async def evaluation_reruns(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         interview = await assignment.get_interview(session, interview_id, scope)
+        await may_see_scores(session, principal, interview.id)
         rows = await session.scalars(
             select(Evaluation)
             .where(Evaluation.interview_id == interview.id, Evaluation.kind == "rerun")

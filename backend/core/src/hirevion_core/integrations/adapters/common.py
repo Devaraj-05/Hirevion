@@ -55,13 +55,19 @@ def note(result: OutboundResult) -> str:
     """The result as a plain-text note for ATSs that take notes rather than fields."""
     lines = [
         "Hirevion interview result",
-        f"Overall score: {_score(result.overall_score)}",
+        f"Overall score: {_overall(result)}",
         f"Communication: {_score(result.communication_score)}",
         *(f"{skill}: {_score(score)}" for skill, score in sorted(result.skills.items())),
         f"Hiring status: {result.hiring_status}",
         f"Interview: {result.interview_id}",
     ]
     return "\n".join(lines)
+
+
+def _overall(result: OutboundResult) -> str:
+    if result.overall_score is None and result.withheld_reason is not None:
+        return "not enough of the interview was assessed to give one"
+    return _score(result.overall_score)
 
 
 def _score(value: float | None) -> str:

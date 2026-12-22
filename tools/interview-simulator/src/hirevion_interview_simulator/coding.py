@@ -11,17 +11,20 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from hirevion_core.models.coding import CodingLanguage
+
 CODING_QUESTION = (
     "Write a function solve(nums, target) that returns the indices of the two numbers in nums "
     "that add up to target, or an empty list when no pair does."
 )
 CODING_SKILL = "Python"
 CODING_CONCEPTS = ("hash map", "single pass", "no pair")
-CODING_LANGUAGES = ("python", "javascript")
-STARTER_CODE = {
+STARTER_CODE: dict[CodingLanguage, str] = {
     "python": "def solve(nums, target):\n    pass\n",
     "javascript": "function solve(nums, target) {\n}\n",
 }
+QUESTION_LANGUAGES: tuple[CodingLanguage, ...] = tuple(STARTER_CODE)
+"""What this question can be answered in: the languages it has starter code for."""
 STRONG = (
     "def solve(nums, target):\n"
     "    # One pass with a hash map from value to index: O(n) time, O(n) space.\n"

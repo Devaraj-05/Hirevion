@@ -296,20 +296,22 @@ async def test_a_job_keeps_a_default_template_that_was_archived_since(
     assert edited.status_code == 200, edited.text
 
 
-async def test_the_prepared_questions_are_read_only_for_the_hiring_team(
+async def test_the_hiring_team_reads_the_prepared_questions(
     recruiter: AsyncClient,
     acme: UUID,
     recruiter_id: UUID,
     make_hiring: Any,
     app_db: Any,
 ) -> None:
-    """C8-10 (owner, 2026-11-22): recruiters see each interview's prepared questions, read-only,
-    with where each comes from."""
+    """C8-10 (owner, 2026-11-22): recruiters see each interview's prepared questions, with where
+    each comes from; changing them is C9 (`test_plan_review_api.py`)."""
     hiring = await make_hiring(acme, recruiter_id=recruiter_id)
     body = await create(recruiter, hiring)
     preparing = await recruiter.get(f"/api/v1/interviews/{body['id']}/question-plan")
     assert preparing.status_code == 200
-    assert preparing.json() == {"status": "pending", "version": 0, "questions": []}
+    waiting = preparing.json()
+    assert (waiting["status"], waiting["version"], waiting["questions"]) == ("pending", 0, [])
+    assert waiting["can_edit"] is False and waiting["approval"] == "not_needed"
 
     from hirevion_core.ai import build_ai
     from hirevion_core.ai.settings import AiSettings
@@ -322,7 +324,12 @@ async def test_the_prepared_questions_are_read_only_for_the_hiring_team(
     ready = (await recruiter.get(f"/api/v1/interviews/{body['id']}/question-plan")).json()
     assert ready["status"] == "ready" and ready["version"] == 1 and ready["questions"]
     first = ready["questions"][0]
-    assert set(first) == {"skill", "difficulty", "type", "text", "concept", "source", "quote"}
+    assert first["reason"] == {
+        "code": "job",
+        "message": f"Written for this job: {first['skill']} at {first['difficulty']} level",
+    }
+    assert first["source"] == "generated" and first["checked"] == "full"
+    assert [rule["when"] for rule in first["follow_ups"]] == ["strong", "partial", "weak"]
     assert {q["difficulty"] for q in ready["questions"]} == {"easy", "medium", "hard"}
     other = await recruiter.get(f"/api/v1/interviews/{uuid7()}/question-plan")
     assert other.status_code == 404
@@ -335,7 +342,7 @@ async def test_the_coding_question_is_set_when_scheduling(
     hiring = await make_hiring(acme, recruiter_id=recruiter_id)
     choice = {"enabled": True, "languages": ["python", "sql"], "minutes": 15, "difficulty": "hard"}
     body = await create(recruiter, hiring, coding=choice)
-    assert body["policy"]["coding"] == {**choice, "source": "scheduling"}
+    assert body["policy"]["coding"] == {**choice, "weight": 0, "source": "scheduling"}
     other = await make_hiring(acme, recruiter_id=recruiter_id)
     base = {"application_id": str(other.application_id), "template_id": str(other.template_id)}
     too_long = await recruiter.post(
@@ -496,8 +503,27 @@ async def test_after_the_interview_the_list_has_the_latest_score_and_every_resul
             )
     client = await signed_in(org, scene.hiring.recruiter_id)
     [row] = (await client.get("/api/v1/interviews")).json()["items"]
-    # The latest evaluation that finished; a failed re-run doesn't count.
-    assert row["overall_score"] == 7.4
+    # The interview's own evaluation: a repeat checks the evaluator, it doesn't change the score
+    # (ADR-0107), so the list says what the evaluation page and the report say.
+    assert row["overall_score"] == 6.0
+    # A person's change does, here as there.
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO score_changes (id, organization_id, interview_id, evaluation_id, "
+                "scope, previous_score, new_score, reason, changed_by) VALUES (:id, :org, "
+                ":interview, :evaluation, 'overall', 6.00, 6.80, 'Heard the recording', :by)"
+            ),
+            {
+                "id": uuid7(),
+                "org": org,
+                "interview": scene.interview_id,
+                "evaluation": first,
+                "by": scene.hiring.recruiter_id,
+            },
+        )
+    [changed] = (await client.get("/api/v1/interviews")).json()["items"]
+    assert changed["overall_score"] == 6.8
     assert row["result_choices"] == ["selected", "rejected", "on_hold", "additional_review"]
     figures = (await client.get("/api/v1/dashboard")).json()
     assert (figures["selected"], figures["rejected"]) == (0, 0)

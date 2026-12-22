@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from hirevion_core.models.proctoring import MAX_DURATION_MS
 from hirevion_core.proctoring.catalogue import (
     CLIENT_EVENTS,
     PHASES,
@@ -19,7 +20,6 @@ from hirevion_core.proctoring.catalogue import (
     split_inventory,
 )
 
-MAX_DURATION_MS = 6 * 3600 * 1000
 FUTURE_SLACK = timedelta(minutes=5)
 MAX_EVIDENCE = 10
 

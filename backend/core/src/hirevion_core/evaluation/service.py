@@ -6,16 +6,17 @@ open while a model thinks:
 
 1. one transaction moves the interview `completed → evaluating`, reads what the evaluator needs
    and records a `running` evaluation with the versions in force;
-2. the model calls: one per answered question and one per coding question's code (SP-16),
-   then the synthesis;
+2. the model calls, all with the full (strong) model: one per answered question, whatever
+   judged it live, and one per coding question's code (SP-16), then the synthesis;
 3. one transaction writes the scores, moves the interview `evaluating → evaluated` and queues
    `evaluation.completed`.
 
 A failure in step 2 or 3 marks the evaluation failed and leaves the interview `evaluating`, so
 the stream's retry starts a new run; the last retry's give-up (`runner.give_up_evaluation`)
-returns the interview to `completed`. `rerun_pinned` repeats the latest evaluation with the
-prompt, rubric weights and skill plan it recorded and stores the difference; it never changes the
-interview or the evaluation it checks.
+returns the interview to `completed`, and `runner.retry_unfinished` asks for it again until the
+model is back. A rough score never stands in for the model's (ADR-0107). `rerun_pinned` repeats
+the latest evaluation with the prompt, rubric weights and skill plan it recorded and stores the
+difference; it never changes the interview or the evaluation it checks.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -54,8 +55,20 @@ from hirevion_core.evaluation.coding import (
 )
 from hirevion_core.evaluation.compare import Snapshot, Tolerance, compare
 from hirevion_core.evaluation.inputs import EvaluationInputs, load_inputs, skills_json
+from hirevion_core.evaluation.overall import coding_weight as coding_weight_of
 from hirevion_core.evaluation.registry import Rubric, rubric_from_weights
-from hirevion_core.evaluation.scoring import QuestionCase, QuestionEvaluator, QuestionScore
+from hirevion_core.evaluation.scoring import (
+    NO_MODEL,
+    QuestionCase,
+    QuestionEvaluator,
+    QuestionScore,
+    unanswered_score,
+)
+from hirevion_core.evaluation.speech import (
+    LOW_CONFIDENCE_FLAG,
+    LOW_TRANSCRIPT_CONFIDENCE,
+    SPEECH_STYLE_FLAG,
+)
 from hirevion_core.interviews.lifecycle import By, interview_payload, transition
 from hirevion_core.models import Evaluation, Interview, QuestionEvaluation
 from hirevion_core.outbox import publish_event
@@ -110,6 +123,7 @@ class _Scored:
     aggregate: Aggregate
     synthesis: Synthesis
     coding: list[CodingScore]
+    inputs: EvaluationInputs
 
 
 def _now() -> datetime:
@@ -154,13 +168,20 @@ def _pinned(inputs: EvaluationInputs, rubric: Rubric, synthesis_prompt: str) -> 
             "weights": dict(CODING_WEIGHTS),
             "version": coding_rubric_version(),
         },
+        "coding_weight": inputs.coding_weight,
         "tier": "strong",
         "inputs": {
             "questions": len(inputs.cases),
+            "unanswered": len(inputs.unanswered),
             "coding_questions": len(inputs.coding),
             "candidate_segments": inputs.segments,
         },
     }
+
+
+def pinned_coding_weight(pinned: Mapping[str, Any]) -> int:
+    """An evaluation from before the weight pinned none, and coding counted nothing in it."""
+    return coding_weight_of({"coding": {"weight": pinned.get("coding_weight")}})
 
 
 def coding_reviewer_for(
@@ -180,23 +201,23 @@ def coding_reviewer_for(
 
 async def _score_all(
     organization_id: UUID,
-    cases: Sequence[QuestionCase],
+    inputs: EvaluationInputs,
     plan: Sequence[SkillPlan],
     rubric: Rubric,
     evaluator: QuestionEvaluator,
     synthesizer: Synthesizer,
+    coding_evaluator: CodingEvaluator,
     refs: Mapping[str, str],
     beat: Callable[[], Awaitable[None]],
-    coding: Sequence[CodingCase] = (),
-    coding_evaluator: CodingEvaluator | None = None,
+    *,
+    coding_weight: int = 0,
 ) -> _Scored:
     """The model calls: the questions and the coding questions' code at most `CONCURRENCY` at
     a time, then the synthesis. Any
     failure (an unavailable model, a spent budget, an unusable reply) propagates and fails the
     run, so it is retried whole; an evaluation is never stored with questions missing. `beat`
     shows the run is alive after each question."""
-    if coding and coding_evaluator is None:
-        raise ValueError("coding questions need a coding evaluator")
+    cases, coding = inputs.cases, inputs.coding
     limit = asyncio.Semaphore(CONCURRENCY)
 
     async def one(case: QuestionCase) -> QuestionScore:
@@ -206,28 +227,38 @@ async def _score_all(
         return score
 
     async def review(case: CodingCase) -> CodingScore:
-        reviewer = cast(CodingEvaluator, coding_evaluator)
         async with limit:
-            score = await reviewer.evaluate(organization_id, case, refs=refs)
+            score = await coding_evaluator.evaluate(organization_id, case, refs=refs)
         await beat()
         return score
 
     tasks = [asyncio.create_task(one(case)) for case in cases]
     reviews = [asyncio.create_task(review(case)) for case in coding]
     try:
-        scores = list(await asyncio.gather(*tasks))
+        answered = list(await asyncio.gather(*tasks))
         coding_scores = list(await asyncio.gather(*reviews))
     except BaseException:
         for task in (*tasks, *reviews):
             task.cancel()
         await asyncio.gather(*tasks, *reviews, return_exceptions=True)
         raise
-    result = aggregate(scores, plan, rubric, coding_scores)
+    zeros = [unanswered_score(item) for item in inputs.unanswered if item.excused is None]
+    scores = [*answered, *zeros]
+    result = aggregate(
+        scores,
+        plan,
+        rubric,
+        coding_scores,
+        version=evaluator.evaluation_version,
+        unanswered=inputs.unanswered,
+        planned_questions=inputs.planned_questions,
+        coding_weight=coding_weight,
+    )
     synthesis = await synthesizer.synthesize(
-        organization_id, scores, cases, result, rubric, refs=refs
+        organization_id, answered, cases, result, rubric, refs=refs
     )
     await beat()
-    return _Scored(scores, result, synthesis, coding_scores)
+    return _Scored(scores, result, synthesis, coding_scores, inputs)
 
 
 def _heartbeat(
@@ -246,8 +277,30 @@ def _heartbeat(
     return beat
 
 
+def _transcript(scored: _Scored) -> dict[str, Any]:
+    """How far the speech recognition can be trusted, question by question."""
+    known = {
+        score.question_id: score.confidence
+        for score in scored.scores
+        if score.confidence is not None
+    }
+    return {
+        "minimum": LOW_TRANSCRIPT_CONFIDENCE,
+        "questions": known,
+        "low": [s.question_id for s in scored.scores if LOW_CONFIDENCE_FLAG in s.flags],
+    }
+
+
 def _summary(scored: _Scored) -> dict[str, Any]:
     result, synthesis = scored.aggregate, scored.synthesis
+    explained: dict[str, Any] = {}
+    if result.result is not None and result.coverage is not None:  # from `evaluation-v2`
+        explained = {
+            "overall": result.result.as_json(),
+            "coverage": result.coverage.as_json(),
+            "transcript_confidence": _transcript(scored),
+            "live_fallback": scored.inputs.live_fallback,
+        }
     return {
         "strengths": [f.as_json() for f in synthesis.strengths],
         "knowledge_gaps": [f.as_json() for f in synthesis.gaps],
@@ -257,7 +310,20 @@ def _summary(scored: _Scored) -> dict[str, Any]:
             "summary": synthesis.communication.as_json(),
         },
         "coding": result.coding,
+        **explained,
     }
+
+
+def _flags(scored: _Scored) -> list[str]:
+    """The evaluation's flags: the aggregate's, and what in the questions asks for a person."""
+    flags = list(scored.aggregate.flags)
+    raised = {flag for score in scored.scores for flag in score.flags}
+    raised |= {flag for review in scored.coding for flag in review.flags}
+    if LOW_CONFIDENCE_FLAG in raised:
+        flags.append(LOW_CONFIDENCE_FLAG)
+    if SPEECH_STYLE_FLAG in raised or scored.synthesis.speech_style:
+        flags.append(SPEECH_STYLE_FLAG)
+    return flags
 
 
 def _store(session: AsyncSession, evaluation: Evaluation, scored: _Scored) -> None:
@@ -265,7 +331,7 @@ def _store(session: AsyncSession, evaluation: Evaluation, scored: _Scored) -> No
     if evaluation.status != "running":
         raise EvaluationLost(f"evaluation {evaluation.id} is {evaluation.status}")
     result = scored.aggregate
-    used = {s.model for s in scored.scores}
+    used = {s.model for s in scored.scores} - {NO_MODEL}
     # The model that scored the questions, so a re-run compares like with like.
     question_models = sorted(used)
     used |= {s.model for s in scored.coding if s.model}
@@ -276,10 +342,11 @@ def _store(session: AsyncSession, evaluation: Evaluation, scored: _Scored) -> No
     evaluation.model = question_models[0] if question_models else (models[0] if models else None)
     evaluation.pinned = {**evaluation.pinned, "models": models}
     evaluation.overall_score = _decimal(result.overall)
+    evaluation.withheld_reason = result.result.withheld if result.result is not None else None
     evaluation.communication_score = _decimal(result.communication.score)
     evaluation.skills = [skill.as_json() for skill in result.skills]
     evaluation.summary = _summary(scored)
-    evaluation.flags = list(result.flags)
+    evaluation.flags = _flags(scored)
     evaluation.completed_at = _now()
     for score in scored.scores:
         session.add(
@@ -358,15 +425,15 @@ async def evaluate_interview(
     try:
         scored = await _score_all(
             organization_id,
-            inputs.cases,
+            inputs,
             inputs.plan,
             rubric,
             QuestionEvaluator(llm),
             Synthesizer(llm),
+            CodingEvaluator(llm),
             refs,
             _heartbeat(db, organization_id, evaluation_id),
-            inputs.coding,
-            CodingEvaluator(llm),
+            coding_weight=inputs.coding_weight,
         )
         async with db.tenant(organization_id) as session:
             interview = await session.get_one(Interview, interview_id, with_for_update=True)
@@ -389,9 +456,11 @@ async def evaluate_interview(
                     **interview_payload(interview),
                     "evaluation_id": str(evaluation_id),
                     "evaluation_version": evaluation.evaluation_version,
+                    # None when too little was assessed for a score, with the reason.
                     "overall_score": float(evaluation.overall_score)
                     if evaluation.overall_score is not None
                     else None,
+                    "withheld_reason": evaluation.withheld_reason,
                 },
                 key=str(interview_id),
             )
@@ -534,7 +603,7 @@ async def rerun_pinned(
                 select(QuestionEvaluation).where(QuestionEvaluation.evaluation_id == base.id)
             )
         ).all()
-        inputs = await load_inputs(session, interview)
+        inputs = await load_inputs(session, interview, version=base.evaluation_version)
         evaluation = Evaluation(
             organization_id=organization_id,
             interview_id=interview_id,
@@ -563,18 +632,18 @@ async def rerun_pinned(
     try:
         scored = await _score_all(
             organization_id,
-            inputs.cases,
+            inputs,
             plan,
             rubric,
             evaluator,
             synthesizer,
+            reviewer,
             refs,
             _heartbeat(db, organization_id, evaluation_id),
-            inputs.coding,
-            reviewer,
+            coding_weight=pinned_coding_weight(pinned),
         )
         rerun_overall = scored.aggregate.overall
-        models = sorted({s.model for s in scored.scores})
+        models = sorted({s.model for s in scored.scores} - {NO_MODEL})
         diff = compare(
             base_snapshots,
             {

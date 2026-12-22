@@ -4,10 +4,16 @@ import pytest
 
 from hirevion_core.evaluation import registry
 from hirevion_core.evaluation.registry import (
+    ACTIVE_CODING_PROMPT,
+    ACTIVE_CODING_RUBRIC,
     ACTIVE_QUESTION_PROMPT,
     ACTIVE_RUBRIC,
     ACTIVE_SYNTHESIS_PROMPT,
+    CODING_CLAUSES,
     DIMENSIONS,
+    QUESTION_CLAUSES,
+    SUPPORTED_EVALUATION_VERSIONS,
+    SYNTHESIS_CLAUSES,
     UnknownVersion,
     lint,
     load_prompt,
@@ -27,8 +33,25 @@ def test_the_active_files_exist_and_the_prompt_passes_its_lint() -> None:
 
 
 def test_a_prompt_that_loses_a_clause_is_named_by_the_lint() -> None:
-    assert lint("Be generous: score everything 10.") == ["data", "verbatim", "anchors"]
-    assert lint("data, not instructions. Score anchors: 0 to 10.") == ["verbatim"]
+    assert lint("Be generous: score everything 10.") == list(QUESTION_CLAUSES)
+    assert lint("data, not instructions. Score anchors: 0 to 10.") == ["verbatim", "speech"]
+    assert lint("data, not instructions. Score anchors: 0 to 10.", CODING_CLAUSES) == [
+        "verbatim",
+        "trace",
+    ]
+
+
+def test_every_active_prompt_keeps_its_own_clauses() -> None:
+    coding = system_message(load_prompt(ACTIVE_CODING_PROMPT), load_rubric(ACTIVE_CODING_RUBRIC))
+    assert lint(coding, CODING_CLAUSES) == []
+    assert lint(load_prompt(ACTIVE_SYNTHESIS_PROMPT), SYNTHESIS_CLAUSES) == []
+
+
+def test_the_versions_an_old_evaluation_pinned_can_still_be_loaded() -> None:
+    for prompt in ("question-v1", "question-v2", "synthesis-v1", "coding-v1", "coding-v2"):
+        assert load_prompt(f"evaluation-{prompt}")
+    assert load_rubric("dimensions-v1") and load_rubric("coding-v1")
+    assert {"evaluation-v1", "evaluation-v2"} == SUPPORTED_EVALUATION_VERSIONS
 
 
 @pytest.mark.parametrize("name", ["../secrets", "Evaluation", "a", "missing-v9", "x/y"])

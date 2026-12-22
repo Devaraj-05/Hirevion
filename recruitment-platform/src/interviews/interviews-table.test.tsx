@@ -50,6 +50,8 @@ function row(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSummar
     // The result waits for the interview: nothing to give while it's still to come.
     result_choices: [],
     overall_score: null,
+    score_hidden: false,
+    questions_approval: "not_needed",
     ...overrides,
   };
 }
@@ -195,7 +197,11 @@ describe("InterviewsTable", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Resend invitation", "Reschedule", "Cancel interview"]);
+    ).toEqual(["See the questions", "Resend invitation", "Reschedule", "Cancel interview"]);
+    expect(within(menu).getByRole("menuitem", { name: "See the questions" })).toHaveAttribute(
+      "href",
+      "/interviews/iv-1/questions",
+    );
     await userEvent.keyboard("{Escape}");
     await userEvent.click(
       within(await rowOf("Ravi Kumar")).getByRole("button", { name: "Actions for Ravi Kumar" }),
@@ -206,11 +212,43 @@ describe("InterviewsTable", () => {
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
   });
 
-  it("has no row menu for a reader who can only look", async () => {
+  it("offers a reader who can only look the questions of an interview to come, nothing else", async () => {
     listed([ASHA, RAVI]);
     show({ canManage: false, canReview: false });
     await rowOf("Ravi Kumar");
-    expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions for Ravi Kumar" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Asha Rao" }));
+    expect(within(await screen.findByRole("menu")).getAllByRole("menuitem")).toHaveLength(1);
+  });
+
+  it("shows whose questions wait for approval, and holds their invitation back", async () => {
+    listed([row({ status: "scheduled", questions_approval: "waiting" })]);
+    show();
+    const asha = await rowOf("Asha Rao");
+    expect(within(asha).getByRole("link", { name: "Questions to approve" })).toHaveAttribute(
+      "href",
+      "/interviews/iv-1/questions",
+    );
+    await userEvent.click(within(asha).getByRole("button", { name: "Actions for Asha Rao" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /invitation/ })).toBeNull();
+  });
+
+  it("says there isn't enough to score, and why, instead of a number", async () => {
+    listed([
+      { ...RAVI, overall_score: null, withheld_reason: "too_few_answers" },
+      row({
+        id: "iv-3",
+        candidate: { id: "c-3", name: "Meera Iyer" },
+        status: "evaluated",
+        score_hidden: true,
+      }),
+    ]);
+    show();
+    const ravi = await rowOf("Ravi Kumar");
+    expect(ravi).toHaveTextContent("Not enough to score");
+    expect(ravi).toHaveTextContent("Too few questions were answered");
+    expect(await rowOf("Meera Iyer")).toHaveTextContent("Hidden until you've scored it");
   });
 
   it("resends the invitation", async () => {

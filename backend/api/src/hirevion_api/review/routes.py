@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant, scoped_interview
+from hirevion_api.access.viewing import audit_view, may_see_scores
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import get_storage
 from hirevion_api.review import schemas
@@ -231,6 +232,8 @@ async def _scores(session: AsyncSession, interview: Interview) -> schemas.Scores
         interview_id=interview.id,
         evaluation_id=view.evaluation_id,
         overall=_value(view.overall, people),
+        withheld_reason=view.withheld_reason,  # type: ignore[arg-type]
+        provisional_score=view.provisional,
         communication=_value(view.communication, people),
         skills={name: _value(item, people) for name, item in view.skills.items()},
         questions={key: _value(item, people) for key, item in view.questions.items()},
@@ -246,7 +249,10 @@ async def get_scores(
     with its reason."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
-        return await _scores(session, interview)
+        await may_see_scores(session, principal, interview.id)
+        found = await _scores(session, interview)
+        await audit_view(request, session, principal, "evaluation", "interview", interview.id)
+        return found
 
 
 @router.post("/interviews/{interview_id}/score-changes", status_code=201)
@@ -257,6 +263,7 @@ async def change_score(
     audited as `score.modified`."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         await scores.change_score(
             session,
             principal.actor(request),
@@ -408,7 +415,7 @@ async def list_pending_reviews(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         found, total = await review.pending_reviews(
-            session, scope, reviewer_only=principal.reviewer_only
+            session, scope, reviewer_only=principal.reviewer_only, reader=principal.user_id
         )
         applications = {item.interview.id: item.interview.application_id for item in found}
     return schemas.PendingReviewList(
@@ -424,8 +431,11 @@ async def list_pending_reviews(
                 hiring_status=item.hiring_status,  # type: ignore[arg-type]
                 completed_at=item.interview.completed_at,
                 overall_score=item.overall_score,
+                withheld_reason=item.withheld_reason,  # type: ignore[arg-type]
+                score_hidden=item.score_hidden,
                 evaluated=item.evaluated,
                 unreviewed_critical=item.unreviewed_critical,
+                listen_to=item.listen_to,
             )
             for item in found
         ],

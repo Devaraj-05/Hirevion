@@ -835,9 +835,6 @@ def eval_screening_command(
         raise typer.Exit(code=1)
 
 
-INTERVIEW_REPORT = Path("docs/evals/2026-10-interviews.md")
-
-
 @app.command("eval-interviews")
 def eval_interviews_command(
     live: Annotated[
@@ -859,16 +856,24 @@ def eval_interviews_command(
     update_baseline: Annotated[
         bool, typer.Option("--update-baseline", help="Record the metrics of a passing run.")
     ] = False,
-    report: Annotated[Path | None, typer.Option(help="Write the results as Markdown.")] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            help="Write the results as Markdown. A live run always writes one, by default "
+            "docs/evals/<date>-interviews-live.md."
+        ),
+    ] = None,
 ) -> None:
-    """Run the interview evaluator over the labelled set and apply the gate. Fails (exit 1)
-    when a prompt or rubric change regresses; the mock profile needs no keys."""
+    """Run the interview evaluator over the labelled sets (answers, code, pairs of correct and
+    broken code, answers with hesitations) and apply the gate. Fails (exit 1) when a prompt or
+    rubric change regresses; the mock profile needs no keys and checks the pipeline only."""
     from hirevion_core.evaluation.harness import report_markdown
 
-    from .interview_eval import NotUsable, run_gate
+    from .interview_eval import NotUsable, report_target, run_gate, write_report
     from .interview_eval import update_baseline as write_baseline
 
     try:
+        target = report_target(report, live=live, kind="interviews", root=repo_root())
         outcome = asyncio.run(
             run_gate(
                 live=live,
@@ -893,24 +898,183 @@ def eval_interviews_command(
     console.print(table)
     for failure in outcome.result.failures:
         console.print(f"[red]x[/red] {failure}")
-    if report is not None:
-        target = report if report.is_absolute() else Path.cwd() / report
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            report_markdown(outcome.run, outcome.result, outcome.profile),
-            encoding="utf-8",
-            newline="\n",
-        )
+    if target is not None:
+        write_report(target, report_markdown(outcome.run, outcome.result, outcome.profile))
         console.print(f"Report: {target}")
     verdict = "passed" if outcome.result.passed else "BLOCKED"
     console.print(
         f"Gate {verdict}: prompt {outcome.run.prompt_version}, "
         f"rubric {outcome.run.rubric_version}, AI profile {outcome.profile}."
     )
+    if not live:
+        console.print("Mock run: it checks the pipeline and the gate, not a model's judgement.")
     if not outcome.result.passed:
         raise typer.Exit(code=1)
     if update_baseline:
-        console.print(f"Baseline written: {write_baseline(outcome.run)}")
+        console.print(f"Baseline written: {write_baseline(outcome.run, outcome.profile)}")
+
+
+@app.command("eval-consistency")
+def eval_consistency_command(
+    runs: Annotated[
+        int, typer.Option(min=2, max=20, help="How many times to score each interview.")
+    ] = 5,
+    live: Annotated[
+        bool, typer.Option("--live", help="Use the configured AI vendor, not the mock.")
+    ] = False,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            help="Write the results as Markdown. A live run always writes one, by default "
+            "docs/evals/<date>-consistency-live.md."
+        ),
+    ] = None,
+) -> None:
+    """Score the same synthetic interviews several times and report how far the scores move and
+    how often the verdict changes. Fails (exit 1) when they move too much."""
+    from hirevion_core.evaluation.consistency import report_markdown
+
+    from .interview_eval import NotUsable, check_consistency, report_target, write_report
+
+    try:
+        target = report_target(report, live=live, kind="consistency", root=repo_root())
+        outcome, profile = asyncio.run(check_consistency(live=live, runs=runs))
+    except NotUsable as error:
+        console.print(str(error))
+        raise typer.Exit(code=1) from None
+    table = Table("Measure", "Value")
+    for name, value in outcome.metrics.items():
+        table.add_row(name, f"{value:.3f}")
+    console.print(table)
+    for failure in outcome.failures:
+        console.print(f"[red]x[/red] {failure}")
+    if target is not None:
+        write_report(target, report_markdown(outcome, profile))
+        console.print(f"Report: {target}")
+    console.print(
+        f"Consistency {'passed' if outcome.passed else 'FAILED'}: "
+        f"{len(outcome.interviews)} interviews, {runs} runs each, AI profile {profile}."
+    )
+    if not live:
+        console.print("Mock run: it checks the check itself, not a model's consistency.")
+    if not outcome.passed:
+        raise typer.Exit(code=1)
+
+
+@app.command("eval-questions")
+def eval_questions_command(
+    live: Annotated[
+        bool, typer.Option("--live", help="Use the configured AI vendor, not the mock.")
+    ] = False,
+    jobs: Annotated[
+        int | None, typer.Option(min=1, max=6, help="Only the first N sample jobs (of 6).")
+    ] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            help="Write the results as Markdown. A live run always writes one, by default "
+            "docs/evals/<date>-questions-live.md."
+        ),
+    ] = None,
+    sheets: Annotated[
+        bool | None,
+        typer.Option(
+            "--sheets/--no-sheets",
+            help="Write a rating sheet for each of two people beside the report (a live run does).",
+        ),
+    ] = None,
+    ratings: Annotated[
+        list[Path] | None,
+        typer.Option(help="Compare the two filled rating sheets instead: give it twice."),
+    ] = None,
+) -> None:
+    """Measure the questions the AI writes: the quality gate on labelled questions, then plans
+    for invented jobs and resumes. Two people rate a sample on the sheets it writes. Fails
+    (exit 1) when a threshold is missed; the mock profile checks the pipeline and the rules
+    only."""
+    from . import question_eval as questions
+    from .interview_eval import NotUsable, report_target, write_report
+
+    try:
+        if ratings:
+            if len(ratings) != 2:
+                raise NotUsable("Give --ratings twice: one filled sheet from each person")
+            scores = questions.score_ratings(*ratings)
+            table = Table("Measure", "First", "Second", "Agree", "Kappa")
+            for row in questions.rating_table(scores):
+                table.add_row(*row)
+            console.print(table)
+            if report is not None:
+                write_report(report, questions.ratings_markdown(scores))
+                console.print(f"Report: {report}")
+            return
+        target = report_target(report, live=live, kind="questions", root=repo_root())
+        wanted = live if sheets is None else sheets
+        if wanted and target is None:
+            raise NotUsable("--sheets writes beside the report; give --report as well")
+        paths = questions.sheet_paths(target) if wanted and target is not None else []
+        questions.refuse_filled(paths)
+        run = asyncio.run(questions.run_questions(live=live, jobs=jobs))
+    except NotUsable as error:
+        console.print(str(error))
+        raise typer.Exit(code=1) from None
+    table = Table("Measure", "Value")
+    for name, value in questions.metric_rows(run):
+        table.add_row(name, value)
+    console.print(table)
+    for failure in run.failures:
+        console.print(f"[red]x[/red] {failure}")
+    if target is not None:
+        questions.write_sheets(run.plans, paths)
+        write_report(target, questions.report_markdown(run, paths))
+        console.print(f"Report: {target}")
+    for path in paths:
+        console.print(f"Rating sheet: {path}")
+    console.print(
+        f"Questions {'passed' if run.passed else 'NOT passed'}: {len(run.judged)} labelled "
+        f"questions, {len(run.plans)} sample interviews, AI profile {run.profile}."
+    )
+    if not live:
+        console.print("Mock run: it checks the pipeline and the rules, not a model's writing.")
+    if not run.passed:
+        raise typer.Exit(code=1)
+
+
+@app.command("eval-agreement")
+def eval_agreement_command(
+    organization: Annotated[
+        str | None, typer.Option(help="Only this organisation, by its slug.")
+    ] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(help="Write the figures as Markdown: totals only, no names."),
+    ] = None,
+) -> None:
+    """How far the people who scored the same interviews blind agree with each other and with the
+    AI: weighted kappa and the mean difference. Says nothing below 10 interviews."""
+    from hirevion_core.evaluation.human_agreement import report_markdown
+
+    from .interview_eval import NotUsable, human_agreement, write_report
+
+    _require_env(repo_root())
+    try:
+        found = asyncio.run(human_agreement(organization))
+    except NotUsable as error:
+        console.print(str(error))
+        raise typer.Exit(code=1) from None
+    scored = {slug: figures for slug, figures in found.items() if figures["interviews"]}
+    if not scored:
+        console.print("Nobody has scored an interview blind yet.")
+        return
+    documents = [
+        report_markdown(figures, f"Human agreement: {slug}") for slug, figures in scored.items()
+    ]
+    for text in documents:
+        console.print(escape(text))
+    if report is not None:
+        target = report if report.is_absolute() else Path.cwd() / report
+        write_report(target, "\n".join(documents))
+        console.print(f"Report: {target}")
 
 
 @app.command("eval-rerun")

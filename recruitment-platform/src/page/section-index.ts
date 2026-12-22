@@ -2,9 +2,12 @@ import {
   Activity,
   AppWindow,
   Building2,
+  ListChecks,
   Lock,
   type LucideIcon,
+  MessageSquareText,
   MonitorDown,
+  Scale,
   ScrollText,
   Sparkles,
 } from "lucide-react";
@@ -14,7 +17,7 @@ import type messages from "../../messages/en-IN.json";
 export type IndexedKey = keyof typeof messages.routeHints;
 
 /**
- * The icon of each page a section index (Platform) links to; its
+ * The icon of each page a section index (Platform, Settings) links to; its
  * one-line description is `routeHints.<titleKey>` in the messages (C8-13).
  */
 export const INDEX_ICONS: Record<IndexedKey, LucideIcon> = {
@@ -25,6 +28,9 @@ export const INDEX_ICONS: Record<IndexedKey, LucideIcon> = {
   platformDesktopReleases: MonitorDown,
   platformAudit: ScrollText,
   platformHealth: Activity,
+  settingsInterviews: ListChecks,
+  settingsCandidateFeedback: MessageSquareText,
+  settingsScoring: Scale,
 };
 
 /** Whether a route is one the indexes describe (and so has an icon and a hint). */

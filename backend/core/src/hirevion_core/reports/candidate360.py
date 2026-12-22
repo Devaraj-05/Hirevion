@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.scope import ResourceScope
 from hirevion_core.candidates.candidates import CandidateDetail, get_candidate
+from hirevion_core.evaluation.sheets import open_sheets
 from hirevion_core.hiring import inputs
 from hirevion_core.interviews.assignment import InterviewFilters, interviews_statement
 from hirevion_core.models import (
@@ -58,9 +59,12 @@ async def load_candidate_360(
     candidate_id: UUID,
     scope: ResourceScope,
     permissions: Collection[str],
+    *,
+    reader: UUID | None = None,
 ) -> Candidate360:
     """The candidate, if `scope` reaches them. Interviews, notes and reports load only for a
-    reader who holds the permission to see them."""
+    reader who holds the permission to see them, and the evaluation of an interview the `reader`
+    is scoring blind is left out."""
     detail = await get_candidate(session, candidate_id, scope)
     application_ids = [application.id for application, _ in detail.applications]
     screening: list[ScreeningResult] = []
@@ -80,9 +84,16 @@ async def load_candidate_360(
             .where(Interview.application_id.in_(application_ids or [None]))
             .order_by(Interview.created_at.desc(), Interview.id.desc())
         )
-        for interview in rows.all():
+        found = list(rows.all())
+        scoring = await open_sheets(session, reader, [i.id for i in found]) if reader else set()
+        for interview in found:
             interview_data.append(
-                await load_interview_data(session, interview, with_transcript=False)
+                await load_interview_data(
+                    session,
+                    interview,
+                    with_transcript=False,
+                    hide_scores=interview.id in scoring,
+                )
             )
     notes = list(
         (

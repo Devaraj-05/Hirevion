@@ -11,6 +11,7 @@ from uuid import UUID
 from fastapi import Query, Request
 
 from hirevion_api.access.deps import own_tenant
+from hirevion_api.access.viewing import audit_view
 from hirevion_api.authz import Principal, requires
 from hirevion_api.candidate360 import schemas
 from hirevion_api.review.schemas import NoteResponse, ScoreValueResponse
@@ -67,6 +68,8 @@ def _interview_item(
         evaluation=schemas.EvaluationBrief(
             state="ready" if view is not None else "none",
             overall=_score_value(view.overall) if view else None,
+            withheld_reason=view.withheld_reason if view else None,  # type: ignore[arg-type]
+            score_hidden=data.scores_hidden,
             communication=_score_value(view.communication) if view else None,
             skills=[
                 schemas.SkillScore(skill=name, score=_score_value(item))
@@ -112,7 +115,7 @@ def _coding(data: InterviewData) -> schemas.CodingBrief:
         "not_asked"
         if not questions
         else str(slot.get("status"))
-        if slot.get("status") in ("scored", "no_code")
+        if slot.get("status") in ("scored", "no_code", "interrupted")
         else "pending"
     )
     return schemas.CodingBrief(
@@ -120,6 +123,7 @@ def _coding(data: InterviewData) -> schemas.CodingBrief:
         submissions=len(data.submissions),
         status=status,  # type: ignore[arg-type]
         score=slot.get("score") if status in ("scored", "no_code") else None,
+        points=slot.get("points"),
         notable_signals=sum(s.notable for s in coding_signals(data).values()),
     )
 
@@ -133,7 +137,13 @@ async def get_candidate_360(
     resume and profile tabs are `GET /candidates/{id}`; the activity timeline is its own call."""
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
-        c360 = await load_candidate_360(session, candidate_id, scope, principal.permissions)
+        c360 = await load_candidate_360(
+            session, candidate_id, scope, principal.permissions, reader=principal.user_id
+        )
+        if any(data.scores is not None for data in c360.interviews):
+            await audit_view(
+                request, session, principal, "candidate_360", "candidate", candidate_id
+            )
         jobs = {application.id: job for application, job in c360.detail.applications}
         people = c360.people
         sees_interviews = "reports.interview.view" in principal.permissions
@@ -241,7 +251,9 @@ async def get_candidate_timeline(
     sources = wanted & allowed_sources(principal.permissions)
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
-        c360 = await load_candidate_360(session, candidate_id, scope, principal.permissions)
+        c360 = await load_candidate_360(
+            session, candidate_id, scope, principal.permissions, reader=principal.user_id
+        )
         interviews = c360.interviews
         if interview_id is not None:
             interviews = [data for data in interviews if data.interview.id == interview_id]

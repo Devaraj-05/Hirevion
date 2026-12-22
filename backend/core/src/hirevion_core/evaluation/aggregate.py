@@ -4,14 +4,18 @@ communication), every claim cited and verified like a score.
 
 - A **skill's** score is the mean of its questions' dimension scores (a follow-up counts for half
   a main question), then weighted by the interview's rubric. Its evidence is the best verified
-  quotes of its questions; a skill with no supported dimension is flagged.
-- The **overall** score is the skills' mean by the weights the interview was planned with. A skill
-  nothing was scored on is listed, not scored, and left out of the mean.
-- **Communication** is the communication dimension across all the questions.
+  quotes of its questions; a skill with no supported dimension is flagged. A question that was
+  asked and not answered is 0 in its skill, unless it is excused (`unanswered`).
+- The **overall** score is the skills' mean by the weights the interview was planned with, with
+  the coding total mixed in by the interview's coding weight, and nothing at all when too little
+  was assessed (`overall`).
+- **Communication** is the communication dimension across the questions that were answered.
 - **Coding** (§47, SP-16) is each coding question's code review (`evaluation.coding`) and their
-  mean. It sits beside the overall score, not inside it: the code was read, never run.
+  mean.
 
-These rules are `EVALUATION_VERSION`: changing the arithmetic means a new version.
+These rules are `EVALUATION_VERSION`: changing the arithmetic means a new version, and a pinned
+re-run of `evaluation-v1` still gets its rules: unanswered questions left out, coding beside the
+overall score, and a number however little was assessed.
 """
 
 from __future__ import annotations
@@ -30,8 +34,12 @@ from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
 from hirevion_core.evaluation import mockgrader, registry
 from hirevion_core.evaluation.coding import CodingScore, coding_slot
 from hirevion_core.evaluation.evidence import Evidence, Quotable
+from hirevion_core.evaluation.overall import Coverage, Overall, coverage, mean, overall
+from hirevion_core.evaluation.points import slot_points
 from hirevion_core.evaluation.registry import DIMENSIONS, Rubric
 from hirevion_core.evaluation.scoring import QuestionCase, QuestionScore, clock
+from hirevion_core.evaluation.speech import without_speech_style
+from hirevion_core.evaluation.unanswered import UnansweredQuestion
 
 SYNTHESIS_PURPOSE = "evaluation.synthesis"
 GENERAL = "General"
@@ -58,6 +66,8 @@ class SkillScore:
     dimensions: dict[str, float]
     evidence: list[Evidence]
     supported: bool
+    not_answered: int = 0
+    """How many of its questions count 0 because they weren't answered."""
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -66,6 +76,7 @@ class SkillScore:
             "required": self.required,
             "score": self.score,
             "questions": self.questions,
+            "not_answered": self.not_answered,
             "dimensions": self.dimensions,
             "evidence": [item.as_json() for item in self.evidence],
             "supported": self.supported,
@@ -89,16 +100,15 @@ class CommunicationScore:
 @dataclass(frozen=True, slots=True)
 class Aggregate:
     overall: float | None
+    """None when nothing was scored, or when it is withheld (`result.withheld`)."""
     skills: list[SkillScore]
     communication: CommunicationScore
     follow_ups: dict[str, Any]
     coding: dict[str, Any]
     flags: list[str] = field(default_factory=list)
-
-
-def _mean(values: Sequence[tuple[float, float]]) -> float | None:
-    total = sum(weight for _, weight in values)
-    return sum(value * weight for value, weight in values) / total if total else None
+    result: Overall | None = None
+    """How the overall score came about; None for `evaluation-v1`."""
+    coverage: Coverage | None = None
 
 
 def follow_up_stats(scores: Sequence[QuestionScore]) -> dict[str, Any]:
@@ -118,7 +128,7 @@ def _skill_score(
     if not scores:
         return SkillScore(name, weight, required, None, 0, {}, [], False)
     profile = {
-        d: round(_mean([(s.dimensions[d].score, s.weight) for s in scores]) or 0.0, 2)
+        d: round(mean([(s.dimensions[d].score, s.weight) for s in scores]) or 0.0, 2)
         for d in DIMENSIONS
     }
     evidence: list[Evidence] = []
@@ -141,6 +151,7 @@ def _skill_score(
         profile,
         evidence,
         supported,
+        sum(1 for s in scores if not s.answered),
     )
 
 
@@ -149,9 +160,15 @@ def aggregate(
     plan: Sequence[SkillPlan],
     rubric: Rubric,
     coding: Sequence[CodingScore] = (),
+    *,
+    version: str = registry.EVALUATION_VERSION,
+    unanswered: Sequence[UnansweredQuestion] = (),
+    planned_questions: int | None = None,
+    coding_weight: int = 0,
 ) -> Aggregate:
-    """Skill scores, communication and the overall score from the questions' scores, and the
-    coding questions' reviews beside them."""
+    """Skill scores, communication and the overall score from the questions' scores and the
+    coding questions' reviews. `scores` include the zeros of the unanswered questions that count
+    (`scoring.unanswered_score`); `unanswered` are all of them, for the coverage."""
     by_skill: dict[str, list[QuestionScore]] = defaultdict(list)
     for score in scores:
         by_skill[score.skill or GENERAL].append(score)
@@ -171,31 +188,75 @@ def aggregate(
     flags: list[str] = []
     if not scores:
         flags.append("no_scored_answers")
+    answered = [score for score in scores if score.answered]
+    if scores and not answered:
+        flags.append("no_scored_answers")
     for skill in skills:
         if skill.score is None and skill.required:
             flags.append(f"skill_not_assessed:{skill.skill}")
+        elif skill.questions and skill.not_answered == skill.questions:
+            flags.append(f"skill_not_answered:{skill.skill}")
         elif skill.score is not None and not skill.supported:
             flags.append(f"unsupported_skill:{skill.skill}")
-    for flag in ("coding_not_answered", "coding_unsupported"):
+    for flag in (
+        "coding_not_answered",
+        "coding_interrupted",
+        "coding_unsupported",
+        "coding_not_traced",
+        "coding_defect_unproven",
+    ):
         if any(flag in item.flags for item in coding):
             flags.append(flag)
-    overall = _mean([(s.score, s.weight) for s in skills if s.score is not None])
-    communication_values = [(s.dimensions["communication"].score, s.weight) for s in scores]
-    communication = _mean(communication_values)
+    answers = mean([(s.score, s.weight) for s in skills if s.score is not None])
+    slot = coding_slot(coding)
+    result: Overall | None = None
+    covered: Coverage | None = None
+    if version == registry.EVALUATION_V1:
+        figure = round(answers, 2) if answers is not None else None
+    else:
+        points = slot_points(slot)
+        main = [s for s in scores if s.kind != "follow_up"]
+        covered = coverage(
+            skills,
+            [item.name for item in plan],
+            # Code that counts in the score assessed its skill, whatever was said about it.
+            also_assessed=[
+                item.skill for item in coding if item.skill and item.status != "interrupted"
+            ]
+            if coding_weight
+            else (),
+            planned_questions=planned_questions,
+            answered=sum(1 for s in main if s.answered),
+            not_answered=sum(1 for s in main if not s.answered),
+            unanswered=unanswered,
+        )
+        result = overall(
+            answers,
+            covered,
+            answered=len(answered),
+            coding_points=points,
+            coding_submitted=any(item.status == "scored" for item in coding),
+            coding_interrupted=any(item.status == "interrupted" for item in coding),
+            weight=coding_weight,
+        )
+        figure = result.score
+    communication = mean([(s.dimensions["communication"].score, s.weight) for s in answered])
     communication_evidence: list[Evidence] = []
-    for score in sorted(scores, key=lambda s: -s.dimensions["communication"].score):
-        communication_evidence += score.dimensions["communication"].evidence[:1]
+    for item in sorted(answered, key=lambda s: -s.dimensions["communication"].score):
+        communication_evidence += item.dimensions["communication"].evidence[:1]
     return Aggregate(
-        overall=round(overall, 2) if overall is not None else None,
+        overall=figure,
         skills=skills,
         communication=CommunicationScore(
             round(communication, 2) if communication is not None else None,
             communication_evidence[:3],
             bool(communication_evidence),
         ),
-        follow_ups=follow_up_stats(scores),
-        coding=coding_slot(coding),
+        follow_ups=follow_up_stats(answered),
+        coding=slot,
         flags=flags,
+        result=result,
+        coverage=covered,
     )
 
 
@@ -254,6 +315,8 @@ class Synthesis:
     follow_up: CitedSummary
     communication: CitedSummary
     model: str | None
+    speech_style: bool = False
+    """Something was dropped because it judged how the candidate speaks (`speech`)."""
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -356,31 +419,38 @@ class Synthesizer:
         reply = await self._llm.complete(context, messages, SynthesisReply, tier="strong")
         value = reply.value
         quotable = Quotable([turn for case in cases for turn in case.turns])
+        speech_style = False
+
+        def about_the_answers(text: str) -> str:
+            nonlocal speech_style
+            kept, dropped = without_speech_style(text)
+            speech_style = speech_style or dropped
+            return kept
 
         def cite(findings: Sequence[Finding], *, keep_unsupported: bool) -> list[CitedFinding]:
             cited = []
             for finding in findings:
+                text = about_the_answers(_short(finding.text))
+                if not text:
+                    continue
                 evidence = quotable.verify(finding.quotes)
                 if not evidence and not keep_unsupported:
                     continue
-                cited.append(
-                    CitedFinding(_short(finding.text), finding.skill, evidence, bool(evidence))
-                )
+                cited.append(CitedFinding(text, finding.skill, evidence, bool(evidence)))
             return cited
 
         def summarise(item: QuotedSummary) -> CitedSummary:
+            text = about_the_answers(_short(item.summary, 500))
+            if not text:
+                return EMPTY
             evidence = quotable.verify(item.quotes)
-            return CitedSummary(_short(item.summary, 500), evidence, bool(evidence))
+            return CitedSummary(text, evidence, bool(evidence))
 
-        return Synthesis(
-            strengths=cite(value.strengths, keep_unsupported=False)[:5],
-            gaps=cite(value.knowledge_gaps, keep_unsupported=True)[:5],
-            follow_up=summarise(value.follow_up_performance)
-            if result.follow_ups["asked"]
-            else EMPTY,
-            communication=summarise(value.communication),
-            model=reply.model,
-        )
+        strengths = cite(value.strengths, keep_unsupported=False)[:5]
+        gaps = cite(value.knowledge_gaps, keep_unsupported=True)[:5]
+        follow_up = summarise(value.follow_up_performance) if result.follow_ups["asked"] else EMPTY
+        communication = summarise(value.communication)
+        return Synthesis(strengths, gaps, follow_up, communication, reply.model, speech_style)
 
 
 def _mock_synthesis(messages: Sequence[ChatMessage]) -> dict[str, Any]:

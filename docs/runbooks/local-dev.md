@@ -536,7 +536,13 @@ How it works is in [ADR-0017](../architecture/adr/0017-interview-configuration.m
 - **Permissions:**
   - `questions.view` and `questions.manage` for the library;
   - `interviews.templates.view` and `interviews.templates.manage` for templates;
-  - `admin.organization.manage` to change the defaults.
+  - `admin.organization.manage` to change the defaults, among them the coding languages the organisation allows, how much coding counts by default, and whether questions are approved before an invitation goes out.
+- **An interview's own questions (C9, [ADR-0108](../architecture/adr/0108-questions-a-recruiter-can-trust.md)):** until it starts, whoever may schedule it can reword, replace, remove, add, order and approve them (`/api/v1/interviews/{id}/question-plan`).
+- **Measuring the questions the AI writes:**
+  - `uv run hv eval-questions` checks the quality gate on the labelled set (`question_set.yaml` in `hirevion_devcli`) and writes plans for six invented jobs with two resumes each. It needs no stack and no keys; on the mock it checks the pipeline and the rules, not a model's writing. `--report <file>` keeps the results.
+  - `--live` uses the configured vendors (about 80 calls; `--jobs 1` for a short run) and writes `docs/evals/<date>-questions-live.md` with a rating sheet for each of two people beside it. Nobody should see the other's sheet before both are filled in.
+  - `uv run hv eval-questions --ratings <first.csv> --ratings <second.csv>` reports their scores and how far they agree.
+  - A question the gate got wrong belongs in the labelled set, with what is wrong with it, before the rule or the prompt is changed.
 
 ### Interviews and invitations
 
@@ -581,7 +587,7 @@ How it works is in [ADR-0030](../architecture/adr/0030-interview-engine.md); the
 
 - **A whole interview without the desktop:** `uv run hv seed-identity` once, `uv run hv api` running, then `uv run hv interview-sim --persona strong`.
 - **A test interview on the desktop with the same login every time** (owner, 2026-12-03): `uv run hv test-interview` (after `hv seed-identity`). It gives the synthetic candidate `test.candidate@example.test`, password `hirevion test interview 2026`, a new 45-minute voice interview with a coding question; `--no-coding` leaves the coding question out. An interview can be taken once, so run it before each test. The local API is a development server, so the apps check lets you go on with VS Code and Docker open ("Continue anyway (test server)"; `HV_INTERVIEW_OPEN_APPS=close` in .env makes it strict; production always is; ADR-0088). The apps that ran are listed on the Evaluation page, the background ones apart.
-  - The personas are `strong`, `partial`, `weak`, `silent`, `adversarial` and `cheating`.
+  - The personas are `strong`, `partial`, `weak`, `silent`, `adversarial` and `cheating`. `silent` ends early, after two questions without a word, with the reason "technical" (ADR-0106).
   - It seeds a synthetic job, candidate and question library in the development organisation, signs in like the desktop app (DPoP) and answers every question.
   - The last line is the interview's page, with the transcript, each question's source and the skills' coverage.
 - **Without LiveKit running,** start the API with `HV_MEDIA_BACKEND=fake` (never in production): rooms and tokens are faked, and the simulator's interviews run fully. Spoken interviews need `uv run hv up --media` and the agent.
@@ -603,7 +609,7 @@ How it works is in [ADR-0030](../architecture/adr/0030-interview-engine.md); the
 How it works is in [ADR-0031](../architecture/adr/0031-evaluation-and-governance.md); the plan is `docs/superpowers/plans/2026-10-10-sp-10-evaluation.md`.
 
 - **What happens when an interview ends:** completing it queues an `evaluation` event in the same transaction. The worker (in `hv api`, or `hv worker`) moves the interview to Evaluating, makes one strong-model call per answered question and one for the summary, then writes the evaluation, moves it to Evaluated and queues the `evaluation.completed` webhook event. The interview's page shows it under Evaluation.
-- **When it doesn't finish:** the run is retried (five attempts, a minute apart). If the model is down or the organisation's AI budget is spent, the interview goes back to Completed and the page says the evaluation couldn't be completed. An organisation admin (`admin.ai.manage`) presses Retry the evaluation once the cause is fixed.
+- **When it doesn't finish:** the run is retried (five attempts, a minute apart). If the model is down or the organisation's AI budget is spent, the interview goes back to Completed and the page says the evaluation couldn't be completed. The worker asks again by itself after 30 minutes, then less often (at most every 6 hours) for 7 days ([ADR-0107](../architecture/adr/0107-fair-and-explained-scores.md)); an organisation admin (`admin.ai.manage`) can press Retry the evaluation at any time.
 - **Where the audit trail is:**
   - `evaluations` holds the pinned versions (prompt, rubric weights, evaluation version, models) and the result; `question_evaluations` holds the eight scores with their quotes.
   - `ai_invocations` holds every call: model name and version, prompt, rubric and evaluation versions, timestamp, the input references (find a run's calls with `input_refs->>'evaluation' = '<id>'`) and the output.
@@ -614,6 +620,9 @@ How it works is in [ADR-0031](../architecture/adr/0031-evaluation-and-governance
   2. `uv run hv eval-interviews --prompt-version evaluation-question-v2` runs the labelled set (`evaluation/eval_set/cases.json`, from the simulator's personas) through it and applies the gate: thresholds, no fall from the committed baseline, and the prompt's required clauses. It exits 1 when blocked. Add `--live` to use the configured vendor instead of the mock (needs a working key), `--report docs/evals/2026-10-interviews.md` to write the results.
   3. When it passes, point `ACTIVE_QUESTION_PROMPT` (or the rubric or synthesis prompt) at the new name in `evaluation/registry.py`, bump `EVALUATION_VERSION` if the arithmetic changed, and run `uv run hv eval-interviews --update-baseline`. CI runs `hv eval-interviews` on every backend change, so an unrecorded change fails there.
   4. If the personas change, regenerate the set with `hirevion_interview_simulator.eval_set.write` (a test checks it).
+- **The live gate:** `uv run hv eval-interviews --live` runs the same sets and limits with the configured vendor and always writes `docs/evals/<date>-interviews-live.md` with the models' names. `--update-baseline` on it writes `baseline-live.json`; the mock's baseline is separate. A mock report and a live one can't replace each other.
+- **Does the same interview score the same twice?** `uv run hv eval-consistency [--runs 5] [--live]` scores 14 synthetic interviews several times and fails when they move too much.
+- **Do people agree with the AI?** `uv run hv eval-agreement [--organization <slug>] [--report <file>]` reads the blind score sheets (`/api/v1/interviews/{id}/score-sheets`) and compares people with each other and with the AI. It gives no figure below 10 interviews.
 - **Reviewers' calibration:** on a finished interview's page, open a question, score the eight dimensions yourself and save; the AI's scores and their quotes appear beside yours. Organisation admins and recruiters (`reports.analytics.view`) see the organisation's weighted kappa, Spearman, mean gap and the AI's bias under the interview's evaluation.
 - **Database tests while other lanes test:** the test database and Valkey database 15 are shared, so run with your own database (`CREATE DATABASE hirevion_test_c4`, then `HV_TEST_DATABASE=hirevion_test_c4 uv run pytest ...`) to avoid another session rebuilding the schema under you.
 

@@ -157,6 +157,28 @@ async def test_a_result_is_sent_with_the_configured_method_path_and_names() -> N
     }
 
 
+async def test_a_withheld_score_goes_with_its_reason_when_every_field_is_sent() -> None:
+    """Without a field mapping every neutral field is sent: null isn't left to be read as 0."""
+    ats = MockAts()
+    config = {**CONFIG, "results": {k: v for k, v in CONFIG["results"].items() if k != "fields"}}
+    adapter = await adapter_for(ats, config)
+    await adapter.push_result(
+        OutboundResult(
+            application_external_id="a-1",
+            candidate_external_id="c-1",
+            interview_id=UUID(int=1),
+            evaluation_id=UUID(int=2),
+            overall_score=None,
+            communication_score=None,
+            hiring_status="under_review",
+            completed_at=None,
+            withheld_reason="low_coverage",
+        )
+    )
+    sent = json.loads(ats.requests[-1].content)
+    assert sent["overall_score"] is None and sent["withheld_reason"] == "low_coverage"
+
+
 async def test_ids_are_escaped_into_paths() -> None:
     ats = MockAts()
     adapter = await adapter_for(ats)

@@ -28,6 +28,7 @@ from hirevion_core.documents.scan import ClamdScanner
 from hirevion_core.documents.settings import load_document_settings
 from hirevion_core.evaluation.runner import (
     EVALUATION_TOPIC,
+    UnfinishedEvaluations,
     give_up_evaluation,
     handle_evaluation_event,
 )
@@ -165,6 +166,8 @@ async def run_workers(
                 retry_idle_ms=SLOW_RETRY_IDLE_MS,
             )
             workers.append(evaluation.run_forever(stop))
+            # The ones that gave up are asked for again: no score stands in for the model's.
+            workers.append(UnfinishedEvaluations(app_db).run_forever(stop))
             # Each interview's prepared questions (C8-10).
             plans = StreamConsumer(
                 redis,

@@ -14,7 +14,7 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { useEvidenceJump } from "@/review/jump-context";
@@ -22,7 +22,6 @@ import {
   type EvaluationBody,
   type EvaluationEvidence,
   evaluationKeys,
-  getCalibration,
   getEvaluation,
   getQuestionEvaluation,
   listMyScores,
@@ -31,7 +30,6 @@ import {
   saveMyScores,
 } from "./evaluation-api";
 import {
-  agreementLevel,
   clock,
   DIMENSIONS,
   type Dimension,
@@ -42,9 +40,13 @@ import {
   type ScoreDraft,
   validateScores,
 } from "./evaluation-model";
+import { useFlagName } from "./flag-names";
+import { ScoreBreakdown } from "./score-breakdown";
 import { useEvaluationGate } from "./use-evaluation-gate";
 
 const POLL_MS = 5000;
+/** The flag of an answer speech recognition was unsure of (Q76). */
+const LOW_CONFIDENCE = "low_transcript_confidence";
 
 function Quotes({ items }: { items: EvaluationEvidence[] }) {
   const t = useTranslations("interviews.evaluation");
@@ -117,42 +119,13 @@ function Findings({
   );
 }
 
-/** The coding question's review (SP-16): beside the overall score, not inside it. */
-function CodingScore({ coding }: { coding: EvaluationBody["coding"] }) {
-  const t = useTranslations("interviews.evaluation");
-  if (coding.status === "not_asked") return null;
-  if (coding.status !== "scored" && coding.status !== "no_code") {
-    return <p className="text-muted-foreground text-sm">{t("codingPending")}</p>;
-  }
-  return (
-    <p className="text-sm">
-      <span className="text-muted-foreground">{t("coding")}</span>{" "}
-      <span className="font-medium tabular-nums">{formatScore(coding.score)}</span>{" "}
-      <span className="text-muted-foreground">{t("codingReviewed")}</span>
-    </p>
-  );
-}
-
 function Summary({ evaluation }: { evaluation: EvaluationBody }) {
   const t = useTranslations("interviews.evaluation");
+  const flagName = useFlagName();
   const follow = evaluation.follow_up_performance;
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        <p>
-          <span className="text-muted-foreground text-sm">{t("overall")}</span>{" "}
-          <span className="font-semibold text-2xl tabular-nums">
-            {formatScore(evaluation.overall_score)}
-          </span>
-        </p>
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("communication")}</span>{" "}
-          <span className="font-medium tabular-nums">
-            {formatScore(evaluation.communication.score)}
-          </span>
-        </p>
-        <CodingScore coding={evaluation.coding} />
-      </div>
+      <ScoreBreakdown evaluation={evaluation} />
       <section className="grid gap-2">
         <h3 className="font-medium text-sm">{t("skills")}</h3>
         <ul className="grid gap-3">
@@ -167,6 +140,11 @@ function Summary({ evaluation }: { evaluation: EvaluationBody }) {
                 <span className="text-muted-foreground">
                   {t("questionCount", { count: skill.questions })}
                 </span>
+                {skill.not_answered > 0 ? (
+                  <Badge tone="warning">
+                    {t("skillNotAnswered", { count: skill.not_answered })}
+                  </Badge>
+                ) : null}
               </p>
               {skill.evidence.length > 0 ? <Quotes items={skill.evidence.slice(0, 2)} /> : null}
             </li>
@@ -197,7 +175,7 @@ function Summary({ evaluation }: { evaluation: EvaluationBody }) {
       </section>
       {evaluation.flags.length > 0 ? (
         <p className="text-muted-foreground text-xs">
-          {t("flags", { flags: evaluation.flags.join(", ") })}
+          {t("flags", { flags: evaluation.flags.map(flagName).join("; ") })}
         </p>
       ) : null}
       <p className="text-muted-foreground text-xs">
@@ -318,8 +296,21 @@ function QuestionPanel({
       <summary className="cursor-pointer text-sm">
         <span className="text-muted-foreground tabular-nums">{`${question.position}. `}</span>
         {question.text}
+        {question.answered ? null : (
+          <Badge tone="warning" className="ml-2">
+            {t("notAnswered")}
+          </Badge>
+        )}
+        {question.flags.includes(LOW_CONFIDENCE) ? (
+          <Badge tone="warning" className="ml-2">
+            {t("hardToHear")}
+          </Badge>
+        ) : null}
         {saved ? <Badge className="ml-2">{t("youScored")}</Badge> : null}
       </summary>
+      {question.answered ? null : (
+        <p className="mt-3 text-muted-foreground text-sm">{t("notAnsweredHint")}</p>
+      )}
       <div className="mt-3 grid gap-4">
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm">{t("yourScores")}</legend>
@@ -372,75 +363,23 @@ function QuestionPanel({
   );
 }
 
-function Agreement() {
-  const t = useTranslations("interviews.evaluation.agreement");
-  const stats = useQuery({ queryKey: evaluationKeys.calibration, queryFn: getCalibration });
-  if (stats.isPending) return <Skeleton className="h-16 w-full" />;
-  if (stats.isError) {
-    return (
-      <p className="text-sm" role="alert">
-        {t("loadFailed")}
-      </p>
-    );
-  }
-  const data = stats.data;
-  if (data.pairs === 0) return <p className="text-muted-foreground text-sm">{t("none")}</p>;
-  const level = agreementLevel(data.overall);
-  const number = (value: number | null) => (value === null ? "–" : value.toFixed(2));
-  return (
-    <div className="grid gap-2 text-sm">
-      <p>
-        <Badge tone={level === "strong" ? "success" : level === "weak" ? "warning" : "neutral"}>
-          {t(`levels.${level}`)}
-        </Badge>{" "}
-        {t("counts", { pairs: data.pairs, reviewers: data.reviewers, questions: data.questions })}
-      </p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-5">
-        {(
-          [
-            ["kappa", number(data.overall.weighted_kappa)],
-            ["spearman", number(data.overall.spearman)],
-            ["gap", number(data.overall.mean_abs_diff)],
-            [
-              "withinOne",
-              data.overall.within_one === null
-                ? "–"
-                : `${Math.round(data.overall.within_one * 100)}%`,
-            ],
-            [
-              "bias",
-              data.bias === null ? "–" : `${data.bias > 0 ? "+" : ""}${data.bias.toFixed(2)}`,
-            ],
-          ] as const
-        ).map(([key, value]) => (
-          <div key={key}>
-            <dt className="text-muted-foreground text-xs">{t(key)}</dt>
-            <dd className="tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 /** The interview's evaluation (PRD §44, §70, §79): the overall and skill scores with verified
  * quotes, strengths and gaps, then each question with the reviewer's own scores first and the
- * AI's beside them once saved (calibration). Admins can repeat the evaluation with its pinned
- * versions; with analytics access the organisation's agreement is shown. */
+ * AI's beside them once saved. Admins can repeat the evaluation with its pinned versions. How
+ * closely everyone's scores agree is in Settings > Scoring checks (C9). */
 export function EvaluationCard({
   id,
   canRerun,
-  canMeasure,
   part = "all",
 }: {
   id: string;
   canRerun: boolean;
-  canMeasure: boolean;
   /** C8-19's tabs: the scores and findings (Overview), or each question with its scoring
    * (Questions & answers); `all` keeps both. */
   part?: "all" | "summary" | "questions";
 }) {
   const t = useTranslations("interviews.evaluation");
+  const format = useFormatter();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const evaluation = useQuery({
@@ -513,7 +452,17 @@ export function EvaluationCard({
             {state === "ready" && body && revealed ? (
               <Summary evaluation={body} />
             ) : (
-              <p className="text-muted-foreground text-sm">{t(`states.${state}`)}</p>
+              <p className="text-muted-foreground text-sm">
+                {t(`states.${state}`)}
+                {state === "failed" && evaluation.data.next_try_at
+                  ? ` ${t("nextTry", {
+                      when: format.dateTime(new Date(evaluation.data.next_try_at), {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }),
+                    })}`
+                  : null}
+              </p>
             )}
           </CardContent>
         </Card>
@@ -533,16 +482,6 @@ export function EvaluationCard({
                 saved={savedBy.get(question.question_id)}
               />
             ))}
-          </CardContent>
-        </Card>
-      ) : null}
-      {questions && canMeasure ? (
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>{t("agreement.title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Agreement />
           </CardContent>
         </Card>
       ) : null}

@@ -15,6 +15,7 @@ from uuid import UUID
 from redis.asyncio import Redis
 
 from hirevion_core.access.errors import AccessError
+from hirevion_core.engine.orchestrator import EARLIEST_REPLY
 from hirevion_core.interview_session.conductor import Conductor, SessionView, Speech, TurnResult
 from hirevion_core.interviews.lifecycle import By
 from hirevion_core.proctoring import nudges
@@ -105,7 +106,11 @@ class InterviewBridge:
         ended_at: datetime | None,
         confidence: float | None,
         acknowledged: bool = False,
+        pace: float | None = None,
+        timed: bool = False,
     ) -> Spoken | None:
+        """`timed`: `started_at` is when the words were really spoken, not when we noticed them,
+        so words from before the open question can join the answer they belong to."""
         return await self._guard(
             self.conductor.answer(
                 self.organization_id,
@@ -113,10 +118,38 @@ class InterviewBridge:
                 None,
                 text,
                 by=self._candidate,
-                speech=Speech(started_at, ended_at, confidence),
+                speech=Speech(started_at, ended_at, confidence, pace, timed),
                 acknowledged=acknowledged,
             )
         )
+
+    @property
+    def answers_since(self) -> datetime | None:
+        """The earliest the open question can have been answered: words spoken before it are about
+        the question before. None when none came before it (the introduction)."""
+        question = self.last_view.question if self.last_view is not None else None
+        if question is None or question.type == "introduction" or question.asked_at is None:
+            return None
+        return question.asked_at + EARLIEST_REPLY
+
+    @property
+    def confirming(self) -> bool:
+        """Whether the candidate was just asked if they want to stop."""
+        return self.last_view is not None and self.last_view.confirming
+
+    async def silence(self, quiet: float) -> Spoken | None:
+        """What `quiet` seconds without a word call for (ADR-0106); None for nothing."""
+        question = self.last_view.question if self.last_view is not None else None
+        if question is None:
+            return None
+        try:
+            result = await self.conductor.silence(
+                self.organization_id, self.interview_id, UUID(question.id), quiet, by=self._agent
+            )
+        except AccessError as error:
+            log.info("Interview %s: %s", self.interview_id, error.code)
+            return None
+        return self._spoken(result) if result is not None else None
 
     async def control(self, action: str) -> Spoken | None:
         if action not in ("repeat", "need_a_moment"):

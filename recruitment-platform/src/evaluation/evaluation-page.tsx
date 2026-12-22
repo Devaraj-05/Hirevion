@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { getInterview, interviewKeys } from "@/interviews/assigned-api";
 import { JobPicker } from "@/jobs/job-picker";
+import { WaitingForMyScores } from "@/scoring/waiting";
 import { evaluationHref } from "./api";
 import { CandidatePicker } from "./candidate-picker";
 import { FinishedInterviews } from "./finished-interviews";
@@ -24,9 +25,13 @@ export interface EvaluationAccess {
   reviewEvents: boolean;
   /** `reports.score.modify`. */
   modifyScores: boolean;
-  /** `admin.ai.manage` and `reports.analytics.view`, for the evaluation card's extras. */
+  /** `admin.ai.manage`: repeating the evaluation. */
   rerun: boolean;
-  measure: boolean;
+  /** `interviews.manage`: marking the candidate's questions as handled. */
+  manage: boolean;
+  /** `reports.candidate.view`: the Candidate feedback tab; `reports.release`: changing it. */
+  feedback: boolean;
+  release: boolean;
 }
 
 /**
@@ -73,7 +78,12 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
       );
     }
   } else {
-    body = <FinishedInterviews jobId={jobId} />;
+    body = (
+      <>
+        <WaitingForMyScores />
+        <FinishedInterviews jobId={jobId} />
+      </>
+    );
   }
 
   return (

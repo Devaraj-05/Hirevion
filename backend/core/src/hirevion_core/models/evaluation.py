@@ -28,6 +28,9 @@ from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
 
 EVALUATION_KINDS = ("initial", "rerun")
 EVALUATION_STATUSES = ("running", "ready", "failed")
+WITHHELD_REASONS = ("low_coverage", "required_skill_not_assessed", "too_few_answers")
+"""Why an evaluation gives no overall score (C9): too little of what was planned was assessed for
+one number to be fair."""
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -57,6 +60,12 @@ class Evaluation(IdMixin, TenantMixin, TimestampMixin, Base):
         ),
         CheckConstraint(_in("kind", EVALUATION_KINDS), name="kind"),
         CheckConstraint(_in("status", EVALUATION_STATUSES), name="status"),
+        CheckConstraint(
+            f"withheld_reason IS NULL OR {_in('withheld_reason', WITHHELD_REASONS)}",
+            name="withheld_reason",
+        ),
+        # A held-back score is no number at all, so no list, sort or average can use it.
+        CheckConstraint("withheld_reason IS NULL OR overall_score IS NULL", name="withheld"),
         # An interview has one initial evaluation, running or ready (a failed one can be retried).
         Index(
             "uq_evaluations_initial_per_interview",
@@ -78,6 +87,8 @@ class Evaluation(IdMixin, TenantMixin, TimestampMixin, Base):
     pinned: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     """Everything a re-run needs: the rubric's weights, the skills' plan, the synthesis prompt."""
     overall_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    withheld_reason: Mapped[str | None] = mapped_column(Text)
+    """Why there is no overall score, one of `WITHHELD_REASONS`; None when there is one."""
     communication_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     skills: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=sql_text("'[]'::jsonb")
@@ -162,3 +173,33 @@ class HumanScore(IdMixin, TenantMixin, TimestampMixin, Base):
         JSONB, server_default=sql_text("'{}'::jsonb")
     )
     note: Mapped[str] = mapped_column(Text, server_default="")
+
+
+class HumanScoreSheet(IdMixin, TenantMixin, TimestampMixin, Base):
+    """One person's blind scoring of one interview (C9). While it is open (`submitted_at` is
+    None) that person is scoring, and must see neither the AI's evaluation nor anyone else's
+    scores; submitting it settles their `HumanScore` rows for the interview. Scores given without
+    a sheet may have been given, or changed, after seeing the AI's."""
+
+    __tablename__ = "human_score_sheets"
+    __table_args__ = (
+        UniqueConstraint("interview_id", "reviewer_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "interview_id"],
+            ["interviews.organization_id", "interviews.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "reviewer_id"], ["users.organization_id", "users.id"]
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "requested_by"], ["users.organization_id", "users.id"]
+        ),
+        Index("ix_human_score_sheets_reviewer_id", "reviewer_id"),
+    )
+
+    interview_id: Mapped[UUID]
+    reviewer_id: Mapped[UUID]
+    requested_by: Mapped[UUID | None]
+    """Who asked for it; None when the reviewer started it themselves."""
+    submitted_at: Mapped[datetime | None]

@@ -5,7 +5,7 @@ recompute the overall score: each score is its own to change."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -41,6 +41,12 @@ class ScoreView:
     questions: dict[str, ScoreValue] = field(default_factory=dict)
     changes: list[ScoreChange] = field(default_factory=list)
     """Every change, newest first."""
+    withheld_reason: str | None = None
+    """Why there is no overall score (ADR-0107); None when there is one, the AI's or the one a
+    person gave."""
+    provisional: float | None = None
+    """What the assessed part alone would give, when the overall is withheld: to explain it to a
+    reader, never to sort, compare, average or export by."""
 
 
 def _number(value: Decimal | float | None) -> float | None:
@@ -59,6 +65,44 @@ async def latest_evaluation(session: AsyncSession, interview_id: UUID) -> Evalua
         .order_by(Evaluation.sequence.desc())
         .limit(1)
     )
+
+
+async def standing_overalls(
+    session: AsyncSession, interview_ids: Collection[UUID]
+) -> dict[UUID, tuple[float | None, str | None]]:
+    """The overall score that counts for each evaluated interview, for a list: what `score_view`
+    shows on the interview's own page, with why there is none. That is the interview's own
+    evaluation, never a pinned re-run (a check of the evaluator, ADR-0107), with a person's latest
+    change over it."""
+    if not interview_ids:
+        return {}
+    evaluated = await session.execute(
+        select(Evaluation.interview_id, Evaluation.overall_score, Evaluation.withheld_reason)
+        .where(
+            Evaluation.interview_id.in_(interview_ids),
+            Evaluation.kind == "initial",
+            Evaluation.status == "ready",
+        )
+        .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
+        .distinct(Evaluation.interview_id)
+    )
+    found = {id_: (_number(score), withheld) for id_, score, withheld in evaluated}
+    if not found:
+        return {}
+    changed = await session.execute(
+        select(ScoreChange.interview_id, ScoreChange.new_score)
+        .where(ScoreChange.interview_id.in_(found), ScoreChange.scope == "overall")
+        .order_by(ScoreChange.interview_id, ScoreChange.created_at.desc(), ScoreChange.id.desc())
+        .distinct(ScoreChange.interview_id)
+    )
+    return found | {id_: (float(score), None) for id_, score in changed}
+
+
+def provisional_score(evaluation: Evaluation) -> float | None:
+    """The figure behind a withheld overall score, from the evaluation's summary."""
+    if evaluation.withheld_reason is None:
+        return None
+    return _number(((evaluation.summary or {}).get("overall") or {}).get("provisional"))
 
 
 async def _ai_scores(
@@ -110,9 +154,13 @@ async def score_view(
     latest: dict[tuple[str, str | None], ScoreChange] = {}
     for change in changes:  # newest first: the first seen is the latest
         latest.setdefault((change.scope, change.target), change)
+    overall = _value(_number(evaluation.overall_score), latest.get(("overall", None)))
+    withheld = evaluation.withheld_reason if overall.value is None else None
     return ScoreView(
         evaluation_id=evaluation.id,
-        overall=_value(_number(evaluation.overall_score), latest.get(("overall", None))),
+        overall=overall,
+        withheld_reason=withheld,
+        provisional=provisional_score(evaluation) if withheld else None,
         communication=_value(
             _number(evaluation.communication_score), latest.get(("communication", None))
         ),

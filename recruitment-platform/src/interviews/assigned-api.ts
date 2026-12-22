@@ -2,6 +2,7 @@ import type { components } from "@hirevion/api-client";
 import type { BadgeTone } from "@hirevion/ui";
 import { apiClient } from "@/data/api";
 import type { CursorPage } from "@/data/use-cursor-page";
+import type { CodingLanguage } from "@/questions/api";
 
 /** Interviews (PRD §24, §25): assignment, the list and detail, invitations and changes. */
 
@@ -71,16 +72,6 @@ export async function getInterview(id: string): Promise<Interview> {
   );
 }
 
-export type QuestionPlan = Schemas["QuestionPlanResponse"];
-
-/** The questions prepared for the interview from the job and the resume (C8-10), read-only. */
-export async function getQuestionPlan(id: string): Promise<QuestionPlan> {
-  return required(
-    (await apiClient().GET("/api/v1/interviews/{interview_id}/question-plan", { params: one(id) }))
-      .data,
-  );
-}
-
 export interface AssignInput {
   application_ids: string[];
   /** Absent: the job's template, else the organisation's standard one (C8-25). */
@@ -95,13 +86,13 @@ export interface AssignInput {
   coding?: CodingChoice | null;
 }
 
-export const CODING_LANGUAGES = ["python", "javascript", "typescript", "sql"] as const;
-export type CodingLanguage = (typeof CODING_LANGUAGES)[number];
 export interface CodingChoice {
   enabled: boolean;
   languages: CodingLanguage[];
   minutes: number;
   difficulty: "easy" | "medium" | "hard";
+  /** How much of the overall score coding is, 0 to 50 percent; null: the organisation's. */
+  weight: number | null;
 }
 
 /** Assigns the same interview to every chosen application; the answer lists what it skipped. */

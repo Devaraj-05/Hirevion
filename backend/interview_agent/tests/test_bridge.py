@@ -229,12 +229,77 @@ async def test_a_coding_question_is_talked_through_and_submit_carries_on_aloud(
     assert carried_on is not None and carried_on.text == submitted.say
     assert carried_on.text.startswith("Thanks, I have your code.")
     assert carried_on.state["question"]["id"] == submitted.view.question.id
+    # Silence counts again from the next question (it doesn't while they write code; ADR-0106).
+    assert bridge.last_view is not None and bridge.last_view.silence_after is not None
     assert bridge.coding is None and await bridge.moved_on() is None  # said once
 
     async with app_db.tenant(org) as session:
         inputs = await load_inputs(session, await session.get_one(Interview, interview_id))
     [case] = inputs.coding
     assert "dictionary of the values" in case.explanation and "def solve" in case.code
+
+
+async def test_silence_and_slow_words_go_through_the_bridge(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    valkey: Redis,
+    make_organization: MakeOrganization,
+    make_user: Any,
+) -> None:
+    """ADR-0106: the agent measures the quiet and when each transcript was spoken; the engine
+    decides what they mean."""
+    org = await make_organization("Acme")
+    recruiter = await make_user(org, roles=["recruiter"])
+    interview_id = await _voice_interview(admin_engine, app_db, valkey, org, recruiter)
+    offset = timedelta()
+
+    def clock() -> datetime:
+        return datetime.now(UTC) + offset
+
+    bridge = InterviewBridge(
+        Conductor(app_db, valkey, llm=None, clock=clock), org, interview_id, job_id="AJ_1"
+    )
+    assert await bridge.silence(60) is None  # nothing asked yet
+    await bridge.begin()
+    assert bridge.answers_since is None  # nothing came before the introduction
+    assert bridge.last_view is not None and bridge.last_view.silence_after == 12
+    assert await bridge.silence(5) is None
+    prompt = await bridge.silence(12)
+    assert prompt is not None and prompt.text and not prompt.completed
+    await bridge.silence(30)
+    check = await bridge.silence(60)
+    assert check is not None and check.state["notice"]["kind"] == "microphone"
+    assert "microphone" in check.state["notice"]["text"]
+
+    offset += timedelta(minutes=2)
+    first = await bridge.heard(
+        "I build Python services.",
+        started_at=clock() - timedelta(seconds=4),
+        ended_at=clock(),
+        confidence=0.9,
+        timed=True,
+    )
+    assert first is not None and bridge.answers_since is not None
+    assert bridge.answers_since > clock()  # nothing said yet can be about the new question
+    question = first.state["question"]["id"]
+    tail = await bridge.heard(
+        "and I run PostgreSQL in production",
+        started_at=clock() - timedelta(seconds=2),
+        ended_at=clock(),
+        confidence=0.9,
+        timed=True,
+    )
+    assert tail is not None and tail.text == "" and tail.state["question"]["id"] == question
+    assert not bridge.confirming
+    asked = await bridge.heard(
+        "I want to stop the interview", started_at=None, ended_at=None, confidence=0.9
+    )
+    assert asked is not None and not asked.completed and bridge.confirming
+    ended = await bridge.heard("Yes", started_at=None, ended_at=None, confidence=0.9)
+    assert ended is not None and ended.completed
+    async with app_db.tenant(org) as session:
+        interview = await session.get_one(Interview, interview_id)
+    assert interview.ended_reason == "candidate_ended"
 
 
 def test_the_state_message_has_the_contracts_shape() -> None:

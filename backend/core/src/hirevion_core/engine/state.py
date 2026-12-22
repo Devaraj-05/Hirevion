@@ -82,8 +82,12 @@ class SkillState(_Model):
     """The difficulty of its last main question."""
     qualities: list[str] = Field(default_factory=list)
     weak_streak: int = 0
+    eased: bool = False
+    """An easier question was offered after weak answers (ADR-0106); weak again drops it."""
     dropped: bool = False
     """Moved on from after repeated weak answers (§38)."""
+    returned: int = 0
+    """Times it was come back to after being dropped, to keep the floor of answered questions."""
 
     @property
     def covered(self) -> bool:
@@ -144,6 +148,8 @@ class AskedQuestion(_Model):
     """Times it was asked again after a non-answer (a manipulation attempt, silence)."""
     follow_ups: int = 0
     """For a main question: the follow-ups asked about it."""
+    hints: int = 0
+    """Times the candidate asked for help with it (ADR-0106)."""
 
 
 class AskedSummary(_Model):
@@ -154,6 +160,10 @@ class AskedSummary(_Model):
     skill: str | None = None
     difficulty: str | None = None
     status: str = "asked"
+    asked_at: datetime | None = None
+    """With `closed_at`, when it was open: a transcript that arrives late belongs to the question
+    that was open when its speech began (ADR-0106). None in a checkpoint saved before."""
+    closed_at: datetime | None = None
 
 
 class QualityMark(_Model):
@@ -190,6 +200,29 @@ class ProctorSummary(_Model):
     last_kind: str | None = None
     pending_notice: str | None = None
     """A CRITICAL event the AI should mention at the next turn ("your camera appears covered")."""
+
+
+class StopRequest(_Model):
+    """The candidate asked to stop, or said they aren't well, and was asked to confirm."""
+
+    kind: Literal["stop", "unwell"]
+    asked_at: datetime
+    asks: int = 1
+
+
+class SilenceState(_Model):
+    """Where the interviewer is with a candidate who says nothing (ADR-0106)."""
+
+    step: int = 0
+    """Prompts given to the open question: a nudge, the question again, the microphone."""
+    at: float = 0.0
+    """The seconds of quiet when the last prompt was given."""
+    hold: float = 0.0
+    """Extra seconds the candidate asked for ("I need a moment")."""
+    lost: int = 0
+    """Questions in a row that ended without a word."""
+    paused: bool = False
+    """Two were lost in a row: waiting once more, for the microphone, before ending."""
 
 
 class Clock(_Model):
@@ -263,6 +296,21 @@ class InterviewState(_Model):
     answer_prints: list[str] = Field(default_factory=list)
     """Fingerprints of earlier answers, to flag a repeated paste."""
     ended_reason: str | None = None
+    language: str = "en-IN"
+    """The interview's set language."""
+    stopping: StopRequest | None = None
+    interrupted_question: str | None = None
+    """The question the interview's end cut off: it is never held against the candidate."""
+    silence: SilenceState = Field(default_factory=SilenceState)
+    abuse: int = 0
+    since_deeper: int = 0
+    """Strong answers since the last deeper follow-up, so that not every one gets one."""
+    deeper: list[str] = Field(default_factory=list)
+    """What each deeper follow-up asked (`why`, `scale`, ... or `rule`)."""
+    named: list[str] = Field(default_factory=list)
+    """What the interviewer has picked up from the candidate's words so far: each once."""
+    last_words: dict[str, int] = Field(default_factory=dict)
+    """The last wording used of each kind of phrase, so none is said twice running."""
     seed: int = 0
     plan_version: int = 0
     """The question plan's version merged into `pool` (C8-10); 0 without a plan."""

@@ -20,6 +20,7 @@ from hirevion_core.db.session import Database
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.conductor import hot_key
 from hirevion_core.models import ProctorEvent, ProctorEvidence, ProctorSession
+from hirevion_core.models.proctoring import MAX_DURATION_MS
 from hirevion_core.proctoring import nudges
 from hirevion_core.proctoring.normaliser import Incoming
 from hirevion_core.proctoring.service import ProctorEngine, Snapshot
@@ -472,6 +473,22 @@ async def test_a_session_that_never_sends_a_heartbeat_is_a_gap_from_its_opening(
     await world.tick()
     (gap,) = await rows(app_db, world)
     assert gap.event == "TELEMETRY_GAP" and gap.started_at == T0
+
+
+async def test_a_session_left_open_for_months_is_still_watched(
+    world: World, app_db: Database
+) -> None:
+    """The gap's length once outgrew its column after 24 days, so watching it failed every
+    second from then on. A length says "very long" from six hours up, as the device's does."""
+    await world.open()
+    world.clock.advance(70 * 24 * 3600)
+    await world.tick()
+    (gap,) = await rows(app_db, world)
+    assert gap.event == "TELEMETRY_GAP" and gap.duration_ms == MAX_DURATION_MS
+    world.clock.advance(10)
+    await world.tick()
+    (gap,) = await rows(app_db, world)
+    assert gap.duration_ms == MAX_DURATION_MS
 
 
 async def test_an_interruption_pauses_the_watch_and_a_return_resumes_it(

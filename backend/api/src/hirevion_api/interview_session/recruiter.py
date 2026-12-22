@@ -1,5 +1,7 @@
 """The recruiter's side of an interview session (SP-09): its transcript with the questions'
 sources and the skills' coverage (PRD §36, §37, §43, §90's `GET /interviews/{id}/transcript`),
+why it ended, what the candidate asked that nobody could answer and what was done about it
+(ADR-0106),
 deciding accommodation requests, and the organisation's interview briefing (instructions and the
 FAQ final questions are answered from)."""
 
@@ -16,8 +18,11 @@ from hirevion_api.authz import Principal, requires
 from hirevion_api.interview_session.schemas import (
     AccommodationDecision,
     AccommodationResponse,
+    AnswerIntegrity,
     AnswerResponse,
     ArtifactLink,
+    CandidateQuestionBody,
+    CandidateQuestionResponse,
     CoverageItem,
     FaqItem,
     InterviewBriefingSettings,
@@ -29,17 +34,19 @@ from hirevion_api.routing import api_router
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.engine.completion import CompletionEvaluator
 from hirevion_core.engine.state import InterviewState
-from hirevion_core.interview_session import preparation
+from hirevion_core.interview_session import candidate_questions, preparation
 from hirevion_core.interview_session.briefing import briefing_settings, save_briefing_settings
 from hirevion_core.interview_session.transcripts import ARTIFACTS, segments
 from hirevion_core.interviews import assignment
 from hirevion_core.models import (
     Accommodation,
+    CandidateQuestion,
     InterviewAnswer,
     InterviewQuestion,
     InterviewSession,
     Transcript,
 )
+from hirevion_core.reports.data import user_names
 from hirevion_core.storage.paths import interview_blob
 
 router = api_router(tags=["interviews"])
@@ -63,6 +70,23 @@ def _accommodation(row: Accommodation) -> AccommodationResponse:
         decided_by=row.decided_by,
         decided_at=row.decided_at,
         created_at=row.created_at,
+    )
+
+
+def _integrity(answer: InterviewAnswer) -> AnswerIntegrity | None:
+    found = (answer.analysis or {}).get("integrity")
+    return AnswerIntegrity.model_validate(found) if found else None
+
+
+def _asked(row: CandidateQuestion, people: dict[UUID, str]) -> CandidateQuestionResponse:
+    return CandidateQuestionResponse(
+        id=row.id,
+        text=row.text,
+        asked_at=row.asked_at,
+        status=row.status,  # type: ignore[arg-type]
+        answer=row.answer,
+        handled_by_name=people.get(row.handled_by) if row.handled_by else None,
+        handled_at=row.handled_at,
     )
 
 
@@ -115,6 +139,14 @@ async def interview_transcript(
                 .order_by(InterviewAnswer.created_at)
             )
         ).all()
+        passed_on = (
+            await session.scalars(
+                select(CandidateQuestion)
+                .where(CandidateQuestion.interview_id == interview.id)
+                .order_by(CandidateQuestion.asked_at)
+            )
+        ).all()
+        people = await user_names(session, {q.handled_by for q in passed_on})
         rows = await segments(session, interview.id)
         row = await session.get(InterviewSession, interview.id)
         transcript = await session.get(Transcript, interview.id)
@@ -126,6 +158,7 @@ async def interview_transcript(
     return TranscriptResponse(
         interview_id=interview.id,
         status=interview.status,
+        ended_reason=interview.ended_reason,
         stage=state.stage if state is not None else None,
         transcript_status=transcript.status if transcript is not None else "none",  # type: ignore[arg-type]
         coverage=[
@@ -160,6 +193,7 @@ async def interview_transcript(
                         text=a.text,
                         late=a.late,
                         flags=list(a.flags),
+                        integrity=_integrity(a),
                         created_at=a.created_at,
                     )
                     for a in by_question.get(q.id, [])
@@ -179,10 +213,35 @@ async def interview_transcript(
             )
             for s in rows
         ],
+        candidate_questions=[_asked(q, people) for q in passed_on],
         artifacts=_artifacts(request, interview.organization_id, interview.id, transcript.artifacts)
         if transcript is not None and transcript.status == "ready"
         else [],
     )
+
+
+@router.patch("/interviews/{interview_id}/candidate-questions/{question_id}")
+async def handle_candidate_question(
+    interview_id: UUID,
+    question_id: UUID,
+    body: CandidateQuestionBody,
+    request: Request,
+    principal: Manages,
+) -> CandidateQuestionResponse:
+    """Records what was done about something the candidate asked and the interviewer couldn't
+    answer: what they were told, or that no reply was needed. Nothing is sent to the candidate."""
+    async with own_tenant(request, principal) as session:
+        scope = await resource_scope(session, principal.user_id)
+        interview = await assignment.get_interview(session, interview_id, scope)
+        row = await candidate_questions.handle_question(
+            session,
+            principal.actor(request),
+            interview,
+            question_id,
+            status=body.status,
+            answer=body.answer,
+        )
+        return _asked(row, await user_names(session, {row.handled_by}))
 
 
 @router.get("/interviews/{interview_id}/accommodations")

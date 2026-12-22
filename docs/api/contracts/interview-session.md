@@ -143,7 +143,9 @@ Body:
 
 - **`question.index`** counts every question put to the candidate from 0, the introduction and the follow-ups included; the desktop shows it as "Question {index + 1}".
 - **Captions** use LiveKit's transcription stream; there's no separate topic.
-- **`notice`** carries proctoring nudges, for example `{ "kind": "camera_covered" }`.
+- **`notice`** carries proctoring nudges, for example `{ "kind": "camera_covered" }`, and the microphone check, `{ "kind": "microphone", "id": "uuid", "text": "We can't hear you. …" }`: show `text`, once for each `id`.
+- **Silence** (ADR-0106): the agent prompts at 12 s of quiet, repeats the question at 30 s, sends the microphone notice at 60 s, and closes the question at 90 s. After two questions in a row like that it ends the interview. The desktop needs no timer of its own; "I need a moment" (`need_a_moment`) makes every step wait longer.
+- **Requests** ("can you hear me?", "can I have a hint?", "I'd like to stop", a question about the job) are answered aloud. `question` stays the same, so the same question can be spoken about several times.
 
 **`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" }`.
 
@@ -181,4 +183,5 @@ Body:
 - 2026-10-23: lane C (C6, SP-16; ADR-0033). The coding question is answered in a plain text console and never run: see [coding.md](coding.md). The AI now says "type your answer in the text box … press Submit"; a submission closes the question, and so does its time limit, when the last `POST /workspace` draft becomes the final code.
 - 2026-11-15: a `system_design` question opens the `whiteboard` workspace, a plain-text notes pad on the desktop (ADR-0041).
 - 2026-11-21: the briefing carries `app_rules` for the apps-to-close check before Start (C8-6, ADR-0046).
+- 2026-12-22 (C9, ADR-0106): `hv.state` can carry a `microphone` notice; nothing else in the wire format changed. A question can now close, and the interview end, after silence. The recruiter's `GET /interviews/{id}/transcript` gains `ended_reason`, `candidate_questions` and each answer's `integrity`.
 - 2026-12-07: the briefing carries `open_apps`, the server's word on whether Start waits for the apps (C8-29, ADR-0088).

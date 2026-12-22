@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from hirevion_api.evaluation.schemas import WithheldReason
 from hirevion_api.review.schemas import HiringStatus, MediaKind, NoteResponse, ScoreValueResponse
 
 TimelineSource = Literal[
@@ -73,6 +74,11 @@ class SkillScore(BaseModel):
 class EvaluationBrief(BaseModel):
     state: Literal["none", "ready"]
     overall: ScoreValueResponse | None
+    withheld_reason: WithheldReason | None = None
+    """Why the evaluation has no overall score (ADR-0107): not enough was assessed."""
+    score_hidden: bool = False
+    """This reader is scoring the interview blind, so its score is left out until they submit
+    (ADR-0107)."""
     communication: ScoreValueResponse | None
     skills: list[SkillScore]
     flags: list[str]
@@ -85,9 +91,12 @@ class CodingBrief(BaseModel):
 
     questions: int
     submissions: int
-    status: Literal["not_asked", "pending", "scored", "no_code"]
-    """`pending`: asked, but the interview isn't evaluated yet."""
+    status: Literal["not_asked", "pending", "scored", "no_code", "interrupted"]
+    """`pending`: asked, but the interview isn't evaluated yet. `interrupted`: the interview was
+    cut short before any code was written, so it isn't scored."""
     score: float | None
+    points: float | None = None
+    """The coding total out of 100 (ADR-0107)."""
     notable_signals: int
     """Coding questions whose integrity signals are notable (a signal, never proof)."""
 

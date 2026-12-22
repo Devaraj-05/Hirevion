@@ -404,8 +404,9 @@ export function CodePanel({ id }: { id: string }) {
   const coding = useQuery({ queryKey: reportKeys.coding(id), queryFn: () => getCodingReport(id) });
   if (coding.isPending) return <Skeleton className="h-24 w-full" />;
   if (!coding.data) return null;
+  // The marks have a panel of their own on the page (C9), with the points and the reasons.
   const sections = coding.data.sections.filter((section) =>
-    ["final_code", "assessment", "integrity"].includes(section.key),
+    ["final_code", "integrity"].includes(section.key),
   );
   return (
     <Card>

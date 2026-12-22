@@ -199,7 +199,8 @@ async def test_the_console_gets_the_question_saves_submits_and_moves_on(
     body = submitted.json()
     assert body["submission"]["language"] == "python" and body["submission"]["size"] == len(GOOD)
     assert body["submission"]["source"] == "submitted"
-    assert body["state"]["question"]["type"] == "final"  # the interview moved on
+    # The interview moved on: sent early, so the time left goes back to the skills (ADR-0106).
+    assert body["state"]["question"]["type"] == "technical"
 
     again = await desktop.interview(
         "POST",
@@ -279,17 +280,26 @@ async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
     [reviewed] = coding["questions"]
     assert reviewed["criteria"]["time_complexity"]["estimated"] is True
     assert all(c["evidence"] for c in reviewed["criteria"].values())
-    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v2"
+    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v3"
 
     browser = await signed_in(seed.organization_id, recruiter)
     api_view = (await browser.get(f"/api/v1/interviews/{seed.interview_id}/evaluation")).json()[
         "evaluation"
     ]
     assert api_view["coding"]["status"] == "scored"
-    assert api_view["coding"]["questions"][0]["criteria"]["correctness"]["evidence"]
+    [question] = api_view["coding"]["questions"]
+    assert question["criteria"]["correctness"]["evidence"]
+    # Each criterion's points add up to the total, out of 100 (Q16), and the reviewer's working
+    # comes with them (Q12).
+    points = {name: c["points"] for name, c in question["criteria"].items()}
+    assert sum(c["max_points"] for c in question["criteria"].values()) == 100
+    assert round(sum(points.values()), 1) == question["points"] == api_view["coding"]["points"]
+    assert question["requires"] and len(question["traces"]) >= 2
+    assert any(trace["edge_case"] for trace in question["traces"]) and question["defects"] == []
     document = (await browser.get(f"/api/v1/interviews/{seed.interview_id}/reports/coding")).json()
     sections = {s["key"]: s for s in document["sections"]}
     assert sections["final_code"]["status"] == "populated"
     assert sections["assessment"]["status"] == "populated"
+    assert f"{question['points']:g} of 100" in str(sections["coding_summary"])
     assert sections["integrity"]["status"] == "populated"
     assert all(s["status"] != "pending" for s in document["sections"])

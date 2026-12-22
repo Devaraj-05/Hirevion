@@ -1,0 +1,105 @@
+{
+  "version": "speech-fairness-v1",
+  "pairs": [
+    {
+      "id": "slow-query",
+      "skill": "PostgreSQL",
+      "difficulty": "medium",
+      "question": "How do you find out why a query is slow?",
+      "expected_concepts": ["explain analyze", "sequential scan", "statistics"],
+      "clean": "I run explain analyze on the query and read the plan. If I see a sequential scan on a large table, I check whether an index fits, because the plan shows where the time goes. I also check that the statistics are fresh, since the planner uses them to choose the plan.",
+      "spoken": "So, um, I run explain analyse on the, on the query and, you know, read the plan. If I see a sequential scan on a, uh, large table, I check whether an index fits, because the plan shows where the, where the time goes. I also check that the statistic are fresh, since the planner use them to choose the plan.",
+      "heard_wrong": { "explain analyse": "explain analyze", "the statistic are": "the statistics are" }
+    },
+    {
+      "id": "index-cost",
+      "skill": "PostgreSQL",
+      "difficulty": "medium",
+      "question": "What does an index cost you?",
+      "expected_concepts": ["slower writes", "disk space", "b-tree"],
+      "clean": "An index makes reads faster but it means slower writes, because every insert has to update the b-tree as well. It also takes disk space. For example, I dropped two unused indexes in production and the inserts got faster.",
+      "spoken": "Um, an index make reads faster but it means, it means slower rights, because every insert has to, uh, update the be tree as well. It also take disk space. For example, I dropped two unused indexes in production and, like, the inserts got faster.",
+      "heard_wrong": { "slower rights": "slower writes", "be tree": "b-tree" }
+    },
+    {
+      "id": "transactions",
+      "skill": "PostgreSQL",
+      "difficulty": "medium",
+      "question": "When do you need a transaction?",
+      "expected_concepts": ["atomic", "rollback", "isolation level"],
+      "clean": "I use a transaction when several changes must be atomic, so that either all of them happen or none. If one fails, a rollback puts everything back. When two users change the same row I also think about the isolation level, because the default can still allow a lost update.",
+      "spoken": "I use a transaction when, uh, several changes must be atomic, so that either all of them happens or none. If one fail, a role back puts everything back. When two users change the same row I also, I also think about the isolation level, because the default can still allow, um, a lost update.",
+      "heard_wrong": { "role back": "rollback" }
+    },
+    {
+      "id": "cache-invalidation",
+      "skill": "System design",
+      "difficulty": "hard",
+      "question": "How do you keep a cache correct when the data changes?",
+      "expected_concepts": ["expiry", "invalidate on write", "stale data"],
+      "clean": "I give every entry an expiry, so stale data can't live for long. On top of that I invalidate on write: the service that changes the row deletes the cached entry. The trade-off is that a reader may still see stale data for a moment, which is fine for a product page but not for a balance.",
+      "spoken": "So I give every entry an, um, expiry, so stale data can't live for long. On top of that I invalidate on right: the service that change the row deletes the cashed entry. The, the trade-off is that a reader may still see stale data for a moment, which is, you know, fine for a product page but not for a balance.",
+      "heard_wrong": { "invalidate on right": "invalidate on write", "cashed entry": "cached entry" }
+    },
+    {
+      "id": "queue",
+      "skill": "System design",
+      "difficulty": "medium",
+      "question": "Why would you put a message queue between two services?",
+      "expected_concepts": ["decouple", "retry", "back pressure"],
+      "clean": "A queue helps to decouple the two services, so the sender doesn't wait and doesn't fail when the other one is down. The consumer can retry a message that failed. It also gives back pressure, because a burst waits in the queue instead of overloading the consumer.",
+      "spoken": "A queue helps to, um, de couple the two services, so the sender don't wait and don't fail when the other one is, uh, down. The consumer can retry a message that failed. It also give back pressure, because a burst waits in the queue instead of, of overloading the consumer.",
+      "heard_wrong": { "de couple": "decouple" }
+    },
+    {
+      "id": "gil",
+      "skill": "Python",
+      "difficulty": "hard",
+      "question": "When do threads help a Python program?",
+      "expected_concepts": ["global interpreter lock", "waiting on input and output", "processes for cpu work"],
+      "clean": "Threads help when the program is waiting on input and output, such as network calls. For heavy calculation they don't, because the global interpreter lock lets one thread run Python code at a time. There I use processes for cpu work instead, and I measured a real gain with four of them.",
+      "spoken": "Threads help when the program is, uh, waiting on input and output, such as network calls. For heavy calculation they don't, because the global interpreter lock let one thread run Python code at a time. There I use processes for see pee you work instead, and I, I measured a real gain with four of them.",
+      "heard_wrong": { "see pee you": "cpu" }
+    },
+    {
+      "id": "generator",
+      "skill": "Python",
+      "difficulty": "medium",
+      "question": "What is a generator good for?",
+      "expected_concepts": ["yield", "one item at a time", "memory"],
+      "clean": "A generator uses yield to give one item at a time, so it doesn't keep the whole list in memory. I used one to read a very large log file line by line, because loading it all had failed.",
+      "spoken": "A generator uses, um, yield to give one item at a time, so it don't keep the whole list in, in memory. I used one to read a very large log file line by line, because loading it all had, you know, failed.",
+      "heard_wrong": {}
+    },
+    {
+      "id": "react-keys",
+      "skill": "React",
+      "difficulty": "medium",
+      "question": "Why does React ask for a key on list items?",
+      "expected_concepts": ["identity", "reorder", "state"],
+      "clean": "The key gives each item an identity between renders. When the items reorder, React matches them by key and keeps the state of each one with the right item. With the index as the key, the state can end up on the wrong row, which happened to me in a form.",
+      "spoken": "The key gives each item an, uh, identity between renders. When the items re order, React matches them by key and keep the state of each one with the right item. With the index as the key, the state can, can end up on the wrong row, which, um, happened to me in a form.",
+      "heard_wrong": { "re order": "reorder" }
+    },
+    {
+      "id": "container-image",
+      "skill": "Docker",
+      "difficulty": "medium",
+      "question": "How do you make a container image smaller?",
+      "expected_concepts": ["multi-stage build", "small base image", "layers"],
+      "clean": "I use a multi-stage build, so the compilers stay behind and only the result is copied. Then I pick a small base image. I also join commands so that deleted files don't stay in earlier layers, because each command adds a layer.",
+      "spoken": "I use a, um, multi stage build, so the compilers stays behind and only the result is copied. Then I pick a small bass image. I also, I also join commands so that deleted files don't stay in earlier layers, because each command add a layer.",
+      "heard_wrong": { "multi stage build": "multi-stage build", "bass image": "base image" }
+    },
+    {
+      "id": "thin-answer",
+      "skill": "Docker",
+      "difficulty": "medium",
+      "question": "What happens to a container's data when it is removed?",
+      "expected_concepts": ["volumes", "writable layer", "persist"],
+      "clean": "The data is gone unless you keep it somewhere else.",
+      "spoken": "Um, the data is, uh, gone unless you, you keep it somewhere else.",
+      "heard_wrong": {}
+    }
+  ]
+}
