@@ -27,10 +27,12 @@ from hirevion_vision_agent.watch import (
     Ended,
     Kind,
     Started,
+    Surer,
     Watch,
     people_and_phones,
     screens,
     seen,
+    surely_a_phone,
 )
 
 log = logging.getLogger(__name__)
@@ -63,7 +65,13 @@ class Recorder(Protocol):
     ) -> None: ...
 
     async def detection_progress(
-        self, organization_id: UUID, interview_id: UUID, event_id: UUID, *, duration_ms: int
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        event_id: UUID,
+        *,
+        duration_ms: int,
+        sure: bool = False,
     ) -> None: ...
 
     async def third_eye_requests(self, organization_id: UUID, interview_id: UUID) -> list[UUID]: ...
@@ -183,10 +191,15 @@ class ThirdEyeWatcher:
             log.exception("The third eye's pose couldn't be read")
             hands = None
         flags["hands_out_of_view"] = hands is False
-        for change in self._watch.update(now.timestamp(), flags):
+        sure_phone = surely_a_phone(found)
+        for change in self._watch.update(now.timestamp(), flags, sure_phone=sure_phone):
             if isinstance(change, Started):
                 details = {**summary(found, width, height), **self._measures(change.kind, hands)}
+                if change.kind == "phone":
+                    details["sure"] = change.sure
                 await self._started(change, now, pixels, details)
+            elif isinstance(change, Surer):
+                await self._tell(change.kind, now, sure=True)
             else:
                 await self._ended(change)
         await self._progress(now)
@@ -224,17 +237,22 @@ class ThirdEyeWatcher:
     async def _progress(self, now: datetime) -> None:
         """Each open episode's length so far: up to its latest sighting, not to now (an episode
         stays open a few seconds after the last one, and those mustn't count)."""
-        for kind, event_id in list(self._open.items()):
+        for kind in list(self._open):
             told = self._told.get(kind)
-            if told is not None and (now - told).total_seconds() < PROGRESS_SECONDS:
-                continue
-            self._told[kind] = now
-            last = self._watch.last_seen(kind)
-            until = datetime.fromtimestamp(last, UTC) if last is not None else now
-            lasted = max(0, int((until - self._since[kind]).total_seconds() * 1000))
-            await self._recorder.detection_progress(
-                self._org, self._interview, event_id, duration_ms=lasted
-            )
+            if told is None or (now - told).total_seconds() >= PROGRESS_SECONDS:
+                await self._tell(kind, now)
+
+    async def _tell(self, kind: Kind, now: datetime, *, sure: bool = False) -> None:
+        event_id = self._open.get(kind)
+        if event_id is None:
+            return  # Nothing recorded its start (proctoring paused).
+        self._told[kind] = now
+        last = self._watch.last_seen(kind)
+        until = datetime.fromtimestamp(last, UTC) if last is not None else now
+        lasted = max(0, int((until - self._since[kind]).total_seconds() * 1000))
+        await self._recorder.detection_progress(
+            self._org, self._interview, event_id, duration_ms=lasted, sure=sure
+        )
 
     async def _hands_visible(self, now: datetime, pixels: Pixels, *, present: bool) -> bool | None:
         """The pose's answer, refreshed at most once a second; None with nobody there."""

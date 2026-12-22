@@ -13,15 +13,27 @@ export interface KindGroup<T extends { severity: string }> {
   events: T[];
 }
 
+/**
+ * What a list calls an event. A phone no camera was sure of is a possible phone (C9, ADR-0112): the
+ * camera's own report says so at the top of its details, the phone camera's under `third_eye`.
+ */
+export function kindOf(event: { event: string; details?: Record<string, unknown> }): string {
+  if (event.event !== "PHONE_DETECTED") return event.event;
+  const thirdEye = event.details?.third_eye as { sure?: unknown } | null | undefined;
+  const sure = event.details?.sure ?? thirdEye?.sure;
+  return sure === false ? "POSSIBLE_PHONE" : event.event;
+}
+
 /** Events by kind, in the order each kind first happened. */
-export function groupByKind<T extends { event: string; severity: string }>(
-  events: readonly T[],
-): KindGroup<T>[] {
+export function groupByKind<
+  T extends { event: string; severity: string; details?: Record<string, unknown> },
+>(events: readonly T[]): KindGroup<T>[] {
   const groups: KindGroup<T>[] = [];
   for (const item of events) {
-    const group = groups.find((one) => one.kind === item.event);
+    const kind = kindOf(item);
+    const group = groups.find((one) => one.kind === kind);
     if (!group) {
-      groups.push({ kind: item.event, severity: item.severity, events: [item] });
+      groups.push({ kind, severity: item.severity, events: [item] });
       continue;
     }
     group.events.push(item);

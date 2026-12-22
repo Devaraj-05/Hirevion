@@ -762,6 +762,62 @@ async def test_a_phone_the_vision_agent_sees_is_a_third_eye_event_with_its_snaps
     assert alerts[-1].data["event"] == "PHONE_DETECTED"
 
 
+async def test_a_possible_phone_warns_nobody_until_the_vision_agent_is_sure(
+    world: World, app_db: Database, valkey: Redis
+) -> None:
+    """C9, ADR-0112: kept with its picture for a person to look at; no nudge, no reminder."""
+    await world.open()
+    event_id = await world.engine.detected(
+        world.org,
+        world.interview,
+        event="PHONE_DETECTED",
+        started_at=T0 + timedelta(seconds=10),
+        duration_ms=2_000,
+        details={"phones": 1, "best_phone": 0.44, "sure": False},
+        snapshot=snapshot("possible"),
+    )
+    assert event_id is not None
+    await world.engine.detection_progress(world.org, world.interview, event_id, duration_ms=60_000)
+    (event,) = await rows(app_db, world)
+    assert event.severity == "INFO" and event.ongoing
+    assert event.details["server"]["reasons"][-1] == "capped:possible-phone"
+    assert [e.kind for e in await evidence_of(app_db, world, event_id)] == ["screenshot"]
+    assert await nudges.read(valkey, world.interview, "0") == []
+
+    await world.engine.detection_progress(
+        world.org, world.interview, event_id, duration_ms=64_000, sure=True
+    )
+    (event,) = await rows(app_db, world)
+    assert event.severity == "CRITICAL" and event.duration_ms == 64_000 and event.ongoing
+    assert event.details["third_eye"] == {"phones": 1, "best_phone": 0.44, "sure": True}
+    assert "third_eye_segment" in {e.kind for e in await evidence_of(app_db, world, event_id)}
+    notices = await nudges.read(valkey, world.interview, "0")
+    assert [n[1]["kind"] for n in notices] == ["phone_detected"]
+
+    await world.engine.detection_ended(world.org, world.interview, event_id, duration_ms=70_000)
+    (event,) = await rows(app_db, world)
+    assert event.severity == "CRITICAL" and not event.ongoing
+
+
+async def test_the_computers_camera_asks_for_a_picture_of_a_possible_phone(
+    world: World, app_db: Database, valkey: Redis
+) -> None:
+    await world.open()
+    possible = {"phase": "started", "best_phone": 0.55, "sure": False}
+    await world.send(item(1, "PHONE_DETECTED", at=5, duration_ms=2_100, details=possible))
+    (event,) = await rows(app_db, world)
+    assert event.severity == "INFO"
+    (asked,) = await evidence_of(app_db, world, event.id)
+    assert asked.ref["capture"] == "camera" and asked.ref["status"] == "requested"
+    assert await nudges.read(valkey, world.interview, "0") == []
+    sure = {"phase": "escalated", "best_phone": 0.8, "sure": True}
+    await world.send(item(2, "PHONE_DETECTED", at=5, duration_ms=3_200, details=sure))
+    (event,) = await rows(app_db, world)
+    assert event.severity == "CRITICAL" and event.details["sure"] is True
+    notices = await nudges.read(valkey, world.interview, "0")
+    assert [n[1]["kind"] for n in notices] == ["phone_detected"]
+
+
 async def test_a_second_person_episode_warns_and_closes_with_its_length(
     world: World, app_db: Database, valkey: Redis
 ) -> None:

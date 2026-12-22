@@ -484,3 +484,28 @@ async def test_a_role_without_candidates_or_proctoring_sees_neither(
     # Without reports.export, no CSV either.
     response = await analyst.get("/api/v1/analytics/export", params={"table": "funnel"})
     assert response.status_code == 403
+
+
+async def test_what_may_be_a_phone_is_counted_apart_from_a_phone(
+    admin: AsyncClient, world: World, admin_engine: AsyncEngine
+) -> None:
+    """C9, ADR-0112: neither camera's possible phone reads as a phone in the figures."""
+
+    async def kinds() -> dict[str, int]:
+        return {e["event"]: e["count"] for e in (await read(admin))["proctoring"]["by_event"]}
+
+    phones = (await kinds()).get("PHONE_DETECTED", 0)
+    for details in ({"sure": False}, {"third_eye": {"sure": False}}, {"sure": True}, {}):
+        await run(
+            admin_engine,
+            "INSERT INTO proctor_events (id, organization_id, proctor_session_id, interview_id, "
+            "origin, event, source, started_at, ongoing, severity, details, policy_version) "
+            "SELECT :id, organization_id, id, interview_id, 'server', 'PHONE_DETECTED', "
+            "'camera', opened_at, false, 'INFO', CAST(:details AS jsonb), 1 "
+            "FROM proctor_sessions WHERE interview_id = :iv",
+            id=uuid7(),
+            iv=world.interview,
+            details=json.dumps(details),
+        )
+    after = await kinds()
+    assert after["POSSIBLE_PHONE"] == 2 and after["PHONE_DETECTED"] == phones + 2

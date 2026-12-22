@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from hirevion_core.proctoring.policy import base_policy
-from hirevion_core.proctoring.rules import Recent, evaluate
+from hirevion_core.proctoring.rules import Recent, evaluate, phone_sure
 
 S = 1000
 
@@ -115,6 +115,36 @@ def test_the_policy_can_change_thresholds_and_fix_severities() -> None:
     # Fixing an event's severity replaces its tiers, and the other way round.
     both = base_policy("standard", overrides={"fixed": {"FACE_ABSENT": "INFO"}})
     assert verdict("FACE_ABSENT", 120, policy=both) == "INFO"
+
+
+def test_a_possible_phone_is_information_until_the_camera_is_sure() -> None:
+    policy = base_policy("strict")
+    possible = evaluate(policy, "PHONE_DETECTED", duration_ms=30 * S, sure=False)
+    assert possible.severity == "INFO" and possible.reasons[-1] == "capped:possible-phone"
+    assert verdict("PHONE_DETECTED", 4, sure=True) == "CRITICAL"
+    # An app of before C9 doesn't say: graded as it always was.
+    assert verdict("PHONE_DETECTED", 4, sure=None) == "CRITICAL"
+    # What one camera is unsure of, the other camera's phone nearby does not settle.
+    backed = evaluate(
+        policy, "PHONE_DETECTED", duration_ms=S, sure=False, recent=Recent(cross_camera=("x",))
+    )
+    assert backed.severity == "INFO" and backed.corroborated_by == ("x",)
+    # Only a phone: nothing else is softened by it.
+    assert verdict("MULTIPLE_FACES", 3, sure=False) == "CRITICAL"
+
+
+@pytest.mark.parametrize(
+    ("details", "expected"),
+    [
+        ({"sure": True}, True),
+        ({"third_eye": {"sure": False}}, False),
+        ({"best_phone": 0.9}, None),
+        ({"sure": "yes"}, None),
+        ({"third_eye": "x"}, None),
+    ],
+)
+def test_the_watchers_say_whether_they_are_sure(details: dict[str, Any], expected: Any) -> None:
+    assert phone_sure(details) is expected
 
 
 def test_events_outside_the_levels_checks_are_only_information() -> None:

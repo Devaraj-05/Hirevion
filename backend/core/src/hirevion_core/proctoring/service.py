@@ -40,7 +40,7 @@ from hirevion_core.proctoring.normaliser import (
     normalise,
 )
 from hirevion_core.proctoring.policy import build_policy, session_view
-from hirevion_core.proctoring.rules import GAZE, evaluate
+from hirevion_core.proctoring.rules import GAZE, evaluate, phone_sure
 from hirevion_core.proctoring.store import (
     ENDED,
     MERGE_WINDOW,
@@ -351,7 +351,12 @@ class ProctorEngine:
         unchanged = False
         if target is None:
             verdict = evaluate(
-                policy, n.event, duration_ms=n.duration_ms, category=n.category, recent=recent
+                policy,
+                n.event,
+                duration_ms=n.duration_ms,
+                category=n.category,
+                recent=recent,
+                sure=phone_sure(n.details),
             )
             row = ProctorEvent(
                 organization_id=proctor.organization_id,
@@ -417,6 +422,7 @@ class ProctorEngine:
                 duration_ms=merged["duration_ms"],
                 category=n.category,
                 recent=recent,
+                sure=phone_sure(merged["details"]),
             )
             before = row.severity
             severity = verdict.severity if RANK[verdict.severity] > RANK[before] else before
@@ -761,11 +767,20 @@ class ProctorEngine:
             )
 
     async def detection_progress(
-        self, organization_id: UUID, interview_id: UUID, event_id: UUID, *, duration_ms: int
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        event_id: UUID,
+        *,
+        duration_ms: int,
+        sure: bool = False,
     ) -> None:
         """The vision agent's episode goes on: it may become more severe while it lasts (the
-        candidate away for a minute is critical then, not only once they are back)."""
-        await self._regrade(organization_id, interview_id, event_id, duration_ms, ended=False)
+        candidate away for a minute is critical then, not only once they are back). `sure`: what
+        may have been a phone has now been seen clearly enough and long enough to be one."""
+        await self._regrade(
+            organization_id, interview_id, event_id, duration_ms, ended=False, sure=sure
+        )
 
     async def _regrade(
         self,
@@ -775,6 +790,7 @@ class ProctorEngine:
         duration_ms: int,
         *,
         ended: bool,
+        sure: bool = False,
     ) -> None:
         now = self._clock()
         pending = Pending()
@@ -785,7 +801,13 @@ class ProctorEngine:
             proctor = await session.get_one(ProctorSession, row.proctor_session_id)
             before = row.severity
             length = max(row.duration_ms or 0, duration_ms)
-            verdict = evaluate(proctor.policy, row.event, duration_ms=length)
+            surer = sure and phone_sure(row.details) is False
+            if surer:
+                seen = {**(row.details.get(row.source) or {}), "sure": True}
+                row.details = {**row.details, row.source: seen}
+            verdict = evaluate(
+                proctor.policy, row.event, duration_ms=length, sure=phone_sure(row.details)
+            )
             row.duration_ms = length
             if ended:
                 row.ongoing = False
@@ -797,7 +819,7 @@ class ProctorEngine:
                     "server": regraded_note(row.details.get("server"), verdict),
                 }
                 await plan_followups(session, proctor, change, now)
-            elif not ended:
+            elif not ended and not surer:
                 return
             pending.changes.append(change)
         await finish(self._redis, organization_id, interview_id, pending, None)

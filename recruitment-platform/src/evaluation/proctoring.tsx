@@ -13,6 +13,7 @@ import {
 } from "@/interviews/proctoring-api";
 import { getProctoringEvents, reviewKeys } from "@/review/api";
 import { EventsPanel } from "@/review/panels";
+import { kindOf } from "@/review/review-model";
 import { clock, eventOffset } from "@/review/sync";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { APP_RECORDS, type ApplicationRow, evaluationPageKeys, getApplications } from "./api";
@@ -447,9 +448,8 @@ function Footage({
       const direction = DIRECTIONS.find((one) => one === event.details?.direction);
       return t(`looked.${direction ?? "away"}`);
     }
-    return names.has(event.event as "FACE_ABSENT")
-      ? names(event.event as "FACE_ABSENT")
-      : event.event;
+    const kind = kindOf(event);
+    return names.has(kind as "FACE_ABSENT") ? names(kind as "FACE_ABSENT") : kind;
   };
   const offsetOf = (event: ProctorEvent | undefined) =>
     event ? eventOffset(anchor, event.started_at) : null;

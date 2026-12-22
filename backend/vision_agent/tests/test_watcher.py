@@ -50,6 +50,7 @@ class Recorder:
         self.detected_calls: list[dict[str, Any]] = []
         self.ended_calls: list[tuple[UUID, int]] = []
         self.progress_calls: list[tuple[UUID, int]] = []
+        self.sure_calls: list[tuple[UUID, int]] = []
         # C8-20: the phone pictures asked for, and the ones filed.
         self.requests: list[UUID] = []
         self.filed: list[dict[str, Any]] = []
@@ -67,9 +68,15 @@ class Recorder:
         self.ended_calls.append((event_id, duration_ms))
 
     async def detection_progress(
-        self, organization_id: UUID, interview_id: UUID, event_id: UUID, *, duration_ms: int
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        event_id: UUID,
+        *,
+        duration_ms: int,
+        sure: bool = False,
     ) -> None:
-        self.progress_calls.append((event_id, duration_ms))
+        (self.sure_calls if sure else self.progress_calls).append((event_id, duration_ms))
 
     async def third_eye_requests(self, organization_id: UUID, interview_id: UUID) -> list[UUID]:
         return list(self.requests)
@@ -118,8 +125,19 @@ async def test_a_phone_held_2_s_is_recorded_once_with_its_snapshot() -> None:
     (call,) = recorder.detected_calls
     assert call["event"] == "PHONE_DETECTED" and call["started_at"] == T0
     assert call["duration_ms"] == 2_000
-    assert call["details"] == {"people": 0, "phones": 1, "best_phone": 0.71}
+    assert call["details"] == {"people": 0, "phones": 1, "best_phone": 0.71, "sure": False}
     assert call["snapshot"] == Snapshot(path, len(data), hashlib.sha256(data).hexdigest())
+
+
+async def test_a_clear_phone_held_4_s_is_told_as_one_and_a_weak_one_never() -> None:
+    event_id = uuid4()
+    for score, told in ((0.71, [(event_id, 4_000)]), (0.45, [])):
+        weak = Detection("cell phone", score, 30, 40, 6, 11)
+        watch, clock, (_, recorder, _) = watcher([[weak]], Recorder(event_id))
+        for _ in range(20):
+            await watch.frame(FRAME)
+            clock.now += timedelta(seconds=0.5)
+        assert len(recorder.detected_calls) == 1 and recorder.sure_calls == told, score
 
 
 async def test_the_episode_ends_with_its_length_once_the_phone_is_gone() -> None:
@@ -268,8 +286,9 @@ async def test_a_covered_lens_is_not_the_candidate_leaving() -> None:
 async def test_an_episode_that_goes_on_tells_the_server_how_long_it_has_lasted() -> None:
     event_id = uuid4()
     clock, recorder = Clock(), Recorder(event_id)
-    watch = ThirdEyeWatcher(ORG, INTERVIEW, Detector([[PHONE]]), recorder, Uploads(), now=clock)
-    await looks(watch, clock, 47)  # a phone for 23 s
+    weak = Detection("cell phone", 0.45, 30, 40, 6, 11)
+    watch = ThirdEyeWatcher(ORG, INTERVIEW, Detector([[weak]]), recorder, Uploads(), now=clock)
+    await looks(watch, clock, 47)  # what may be a phone, for 23 s
     assert [lasted for _, lasted in recorder.progress_calls] == [12_000, 22_000]
 
 

@@ -48,6 +48,12 @@ export interface VisionConfig {
   measureGaze: boolean;
   /** A phone counts from this score. */
   phoneMinScore: number;
+  /**
+   * From this score, for this long, a phone counts as one (`hv eval-vision`'s rule for false
+   * alarms, ADR-0112). Below it, it is a possible phone: kept with its picture for a person to
+   * look at, and never a warning.
+   */
+  phoneSure: { score: number; holdMs: number };
   /** A condition must be gone this long to end an episode, so a missed frame doesn't. */
   clearAfterMs: number;
   /**
@@ -84,6 +90,7 @@ export const DEFAULT_VISION_CONFIG: VisionConfig = {
   watch: { gaze: false, phone: false },
   measureGaze: true,
   phoneMinScore: 0.5,
+  phoneSure: { score: 0.65, holdMs: 3_000 },
   face: {
     minFaceHeight: 0.05,
     secondFaceEnter: 0.6,

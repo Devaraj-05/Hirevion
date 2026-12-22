@@ -16,8 +16,11 @@ describe.skipIf(!looks || !out)("the phone measurement", () => {
   it("replays every video and writes the episodes", { timeout: 1_200_000 }, async () => {
     const { clips, settings } = JSON.parse(readFileSync(looks, "utf8"));
     const shipped = {
-      score: DEFAULT_VISION_CONFIG.phoneMinScore,
-      holdMs: DEFAULT_VISION_CONFIG.signals.PHONE_DETECTED.critical_after_ms,
+      possible: {
+        score: DEFAULT_VISION_CONFIG.phoneMinScore,
+        holdMs: DEFAULT_VISION_CONFIG.signals.PHONE_DETECTED.critical_after_ms,
+      },
+      sure: DEFAULT_VISION_CONFIG.phoneSure,
     };
     const episodes = await replayPhones(clips, settings, DEFAULT_VISION_CONFIG);
     expect(Object.keys(episodes)).toHaveLength(clips.length);

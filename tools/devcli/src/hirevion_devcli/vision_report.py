@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import vision_eval as ev
-from .vision_eval import Clip, Item, Look, Result, Setting, Span, Split, Watcher
+from .vision_eval import Clip, Item, Look, Result, Setting, Ships, Span, Split, Watcher
 
 WATCHERS: tuple[Watcher, ...] = ("third_eye", "desktop")
 WATCHER_NAMES: dict[Watcher, str] = {
@@ -46,7 +46,7 @@ class Swept:
 
     before: dict[Split, Result]
     """What it did with the settings and labels it had before (`BEFORE`)."""
-    shipped: Setting
+    ships: Ships
     results: dict[Split, dict[Setting, Result]]
     episodes: dict[Setting, dict[str, list[Span]]]
 
@@ -63,6 +63,8 @@ class Report:
     swept: dict[Watcher, Swept]
     seconds: float
     missing: list[str] = field(default_factory=list)
+    looked: int | None = None
+    """How many videos this run looked at; the others' answers were kept from an earlier one."""
 
 
 def settings(*shipped: Setting) -> list[Setting]:
@@ -75,7 +77,7 @@ def sweep(
     clips: Sequence[Clip],
     looks: dict[str, list[Look]],
     episodes: dict[Setting, dict[str, list[Span]]],
-    shipped: Setting,
+    ships: Ships,
     before: tuple[Setting, dict[str, list[Look]], dict[str, list[Span]]],
 ) -> Swept:
     halves: tuple[Split, ...] = ("tune", "check")
@@ -88,7 +90,7 @@ def sweep(
     }
     was, was_looks, was_found = before
     then = {half: ev.score(part, was_looks, was_found, was) for half, part in parts.items()}
-    return Swept(then, shipped, results, episodes)
+    return Swept(then, ships, results, episodes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +159,12 @@ def measure(
     most of the time, so `workers` processes share the videos; what one run has looked at, the
     next one doesn't."""
     from hirevion_vision_agent.detector import LABELS, MODEL_SHA256
-    from hirevion_vision_agent.watch import HOLD_SECONDS, PHONE_MIN_SCORE
+    from hirevion_vision_agent.watch import (
+        HOLD_SECONDS,
+        PHONE_MIN_SCORE,
+        PHONE_SURE_SCORE,
+        PHONE_SURE_SECONDS,
+    )
 
     began = time.monotonic()
     there = [item for item in items if (folder / item.filename).exists()]
@@ -203,8 +210,11 @@ def measure(
             else found
         )
         before["desktop"][clip.id] = earlier["desktop"].kept(clip, every=2) or []
-    agent_ships = Setting(PHONE_MIN_SCORE, HOLD_SECONDS["phone"])
-    tried = settings(agent_ships)
+    agent_ships = Ships(
+        Setting(PHONE_MIN_SCORE, HOLD_SECONDS["phone"]),
+        Setting(PHONE_SURE_SCORE, PHONE_SURE_SECONDS),
+    )
+    tried = settings(*agent_ships)
     agent = {
         setting: {name: ev.agent_episodes(found, setting) for name, found in looks.items()}
         for setting in tried
@@ -223,7 +233,8 @@ def measure(
             (BEFORE["desktop"], before["desktop"], desktop_was[BEFORE["desktop"]]),
         ),
     }
-    return Report(there, clips, looks, swept, time.monotonic() - began, missing)
+    took = time.monotonic() - began
+    return Report(there, clips, looks, swept, took, missing, looked=len(left))
 
 
 # The report.
@@ -291,17 +302,21 @@ def false_alarms(report: Report, watcher: Watcher, setting: Setting) -> list[str
     return [clip.id for clip in report.clips if not clip.seen and episodes[clip.id]]
 
 
-def _tag_section(report: Report, watcher: Watcher, setting: Setting) -> list[str]:
+def _tag_section(report: Report, watcher: Watcher) -> list[str]:
+    ships = report.swept[watcher].ships
     phones, clean = [], []
-    for tag, result in by_tag(report, watcher, setting).items():
-        name = TAG_NAMES.get(tag, tag)
-        if result.phones:
-            phones.append([name, f"{result.found} of {result.phones}", percent(result.recall)])
-        if minutes := 60 * (result.clean_hours + result.alike_hours):
-            clean.append([name, f"{minutes:.0f} min", str(result.false_clean + result.false_alike)])
+    sure = by_tag(report, watcher, ships.sure)
+    for tag, possible in by_tag(report, watcher, ships.possible).items():
+        name, both = TAG_NAMES.get(tag, tag), (possible, sure[tag])
+        if possible.phones:
+            found = [f"{r.found} of {r.phones} ({percent(r.recall)})" for r in both]
+            phones.append([name, *found])
+        if minutes := 60 * (possible.clean_hours + possible.alike_hours):
+            false = [str(r.false_clean + r.false_alike) for r in both]
+            clean.append([name, f"{minutes:.0f} min", *false])
     return [
-        *_table(("With a phone", "Found", "Recall"), phones),
-        *_table(("Without a phone", "Watched", "False alarms"), clean),
+        *_table(("With a phone", "Kept to look at", "Counted as a phone"), phones),
+        *_table(("Without a phone", "Watched", "Kept to look at", "Counted as a phone"), clean),
     ]
 
 
@@ -312,7 +327,7 @@ def _sweep_section(swept: Swept) -> list[str]:
             continue
         marks = [
             word
-            for word, named in (("ships now", swept.shipped), ("chosen", swept.chosen))
+            for word, named in (("counts as a phone", swept.ships.sure), ("chosen", swept.chosen))
             if named == setting
         ]
         name = f"{setting.score:.2f}" + (f" ({', '.join(marks)})" if marks else "")
@@ -330,10 +345,12 @@ def render(report: Report, *, name: str, at: datetime | None = None) -> str:
     )
     recorded = sum(item.kind == "clip" for item in report.items)
     seconds = sum(len(found) for found in report.looks.values()) * ev.LOOK_SECONDS
+    kept = 0 if report.looked is None else len(report.clips) - report.looked
     lines = [
         "# Phone detection, measured",
         "",
-        f"- **Run:** {at:%Y-%m-%d %H:%M} UTC, `uv run hv eval-vision`, {report.seconds:.0f} s.",
+        f"- **Run:** {at:%Y-%m-%d %H:%M} UTC, `uv run hv eval-vision`, {report.seconds:.0f} s"
+        + (f"; the detector's answers for {kept} videos are from an earlier run." if kept else "."),
         f"- **Set:** `{name}`: {sum(photos.values())} photos and {recorded} recordings. "
         f"Tuning half: {photos['tune', 'phone']} photos with a phone, {photos['tune', 'none']} "
         f"without. Checking half: {photos['check', 'phone']} with, {photos['check', 'none']} "
@@ -343,6 +360,9 @@ def render(report: Report, *, name: str, at: datetime | None = None) -> str:
         "on ordinary desks, then the most phones found; of equals the fewest false alarms on "
         "look-alikes, the shorter hold, the higher score. Chosen on the tuning half, reported on "
         "the checking half.",
+        "- **Two steps:** from the rule's setting a sighting counts as a phone, and the candidate "
+        "and the recruiter are told. From a lower one it is only kept with its picture, for a "
+        "person to look at (ADR-0112).",
         f"- **Found** means: one episode while the phone is in view, most of its sightings on the "
         f"phone itself (boxes overlapping by {ev.MATCH_IOU:g} or more).",
     ]
@@ -354,7 +374,13 @@ def render(report: Report, *, name: str, at: datetime | None = None) -> str:
         swept = report.swept[watcher]
         name_before = f"{WATCHER_NAMES[watcher]}, before: {_words(BEFORE[watcher])}"
         rows.append(_row(name_before, swept.before["check"]))
-        for word, setting in (("ships now", swept.shipped), ("the rule's choice", swept.chosen)):
+        ships = [
+            ("kept for a person to look at", swept.ships.possible),
+            ("counts as a phone", swept.ships.sure),
+        ]
+        if swept.chosen != swept.ships.sure:
+            ships.append(("the rule's choice, not shipped", swept.chosen))
+        for word, setting in ships:
             title = f"{WATCHER_NAMES[watcher]}, {word}: {_words(setting)}"
             rows.append(_row(title, swept.results["check"][setting]))
     lines += _table(("Setting", *HEAD), rows)
@@ -362,10 +388,10 @@ def render(report: Report, *, name: str, at: datetime | None = None) -> str:
         swept = report.swept[watcher]
         lines += [f"## {WATCHER_NAMES[watcher]}", ""]
         lines += ["Every score on the tuning half:", "", *_sweep_section(swept)]
-        lines += [f"Both halves together, by kind of picture ({_words(swept.chosen)}):", ""]
-        lines += _tag_section(report, watcher, swept.chosen)
-        alarms = false_alarms(report, watcher, swept.chosen)
-        lines += [f"False alarms came from: {', '.join(alarms) or 'none'}.", ""]
+        lines += ["Both halves together, by kind of picture:", ""]
+        lines += _tag_section(report, watcher)
+        alarms = false_alarms(report, watcher, swept.ships.sure)
+        lines += [f"What was wrongly counted as a phone: {', '.join(alarms) or 'nothing'}.", ""]
     if any(item.kind == "photo" for item in report.items):
         lines += ["## What this can't show", "", *(f"- {limit}" for limit in ev.LIMITS), ""]
     return "\n".join(lines).rstrip("\n") + "\n"

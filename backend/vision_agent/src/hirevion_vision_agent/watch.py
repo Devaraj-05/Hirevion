@@ -53,6 +53,10 @@ PERSON_MIN_SCORE = 0.5
 # Smaller than this share of the picture is a poster, a photo or a far reflection, not a person.
 PERSON_MIN_AREA = 0.02
 PHONE_MIN_SCORE = 0.4
+# From these a phone counts as one (`hv eval-vision`'s rule for false alarms, ADR-0112). Below
+# them it is a possible phone: kept with its picture for a person to look at, never a warning.
+PHONE_SURE_SCORE = 0.6
+PHONE_SURE_SECONDS = 4.0
 SCREEN_MIN_SCORE = 0.5
 # A screen smaller than this share of the picture is too far away to read.
 SCREEN_MIN_AREA = 0.01
@@ -101,6 +105,15 @@ class Started:
     kind: Kind
     at: float
     """When the thing was first seen in this run (seconds)."""
+    sure: bool = False
+    """A phone seen clearly enough and long enough to be one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Surer:
+    """The open episode's possible phone is one."""
+
+    kind: Kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +167,11 @@ def screens(detections: Iterable[Detection], width: int, height: int) -> list[De
     return kept
 
 
+def surely_a_phone(detections: Iterable[Detection]) -> bool:
+    """Whether one frame shows a phone the detector is sure enough of."""
+    return any(d.label == "cell phone" and d.score >= PHONE_SURE_SCORE for d in detections)
+
+
 def seen(detections: Iterable[Detection], width: int, height: int) -> dict[Kind, bool]:
     """What one frame shows: a second person, a phone, a secondary screen, nobody at all. One
     screen in view is the candidate's own (a laptop, or the monitor of a desktop PC, which COCO
@@ -177,6 +195,44 @@ class _Track:
     open_since: float | None = None
     last_started: float | None = None
 
+    def step(self, now: float, active: bool, *, hold: float, gap: float) -> float | None:
+        """One look. Returns since when the thing has been there once that is long enough to
+        report, and None otherwise."""
+        if self.since is not None:
+            self.looks += 1
+        if not active:
+            if self.open_since is None and (self.last_seen is None or now - self.last_seen >= gap):
+                self.since = None
+            return None
+        if self.since is None:
+            self.since, self.looks, self.sightings = now, 1, 0
+        self.sightings += 1
+        self.last_seen = now
+        cooled = self.last_started is None or now - self.last_started >= COOLDOWN_SECONDS
+        if not cooled and self.open_since is None:
+            # Still the minute after the last episode: a new one, if any, starts after it.
+            self.since, self.looks, self.sightings = now, 1, 1
+        held = now - self.since >= hold and self.sightings >= HOLD_SHARE * self.looks
+        if self.open_since is not None or not held or not cooled:
+            return None
+        self.open_since, self.last_started = self.since, now
+        return self.since
+
+    def gone(self, now: float) -> bool:
+        """Whether the open episode's thing has been out of sight long enough."""
+        return (
+            self.open_since is not None
+            and self.last_seen is not None
+            and now - self.last_seen >= CLEAR_AFTER_SECONDS
+        )
+
+    def finish(self, kind: Kind) -> list[Ended]:
+        """Closes the open episode, if any, where the thing was last seen."""
+        began, last = self.open_since, self.last_seen
+        self.open_since = None
+        self.since = None
+        return [] if began is None or last is None else [Ended(kind, last, began)]
+
 
 class Watch:
     """Feeds frames in time order; returns what started or ended at each. `holds` is how long each
@@ -185,6 +241,8 @@ class Watch:
     def __init__(self, holds: Mapping[Kind, float] = HOLD_SECONDS) -> None:
         self._holds = holds
         self._tracks: dict[Kind, _Track] = {kind: _Track() for kind in KINDS}
+        # The same phone, by the stricter score and time.
+        self._sure = _Track()
         # Out of view means something only once the candidate has been in it.
         self._candidate_seen = False
 
@@ -192,54 +250,47 @@ class Watch:
         """When the kind was last seen (its open episode's latest sighting)."""
         return self._tracks[kind].last_seen
 
-    def update(self, now: float, flags: Mapping[Kind, bool]) -> list[Started | Ended]:
+    def update(
+        self, now: float, flags: Mapping[Kind, bool], *, sure_phone: bool | None = None
+    ) -> list[Started | Surer | Ended]:
         """A kind missing from `flags` is unknown in this frame (a covered picture says nothing
-        about where the candidate is): its track stays as it was (review, 2026-11-26)."""
-        happened: list[Started | Ended] = []
+        about where the candidate is): its track stays as it was (review, 2026-11-26).
+        `sure_phone`: the frame's phone reaches the stricter score; None when nobody looked."""
+        happened: list[Started | Surer | Ended] = []
         if flags.get("left_view") is False:
             self._candidate_seen = True
         for kind in KINDS:
             if kind not in flags:
                 continue
             track = self._tracks[kind]
-            active = flags.get(kind, False) and (kind != "left_view" or self._candidate_seen)
-            if track.since is not None:
-                track.looks += 1
-            if active:
-                if track.since is None:
-                    track.since, track.looks, track.sightings = now, 1, 0
-                track.sightings += 1
-                track.last_seen = now
-                cooled = track.last_started is None or now - track.last_started >= COOLDOWN_SECONDS
-                if not cooled and track.open_since is None:
-                    # Still the minute after the last episode: a new one, if any, starts after it.
-                    track.since, track.looks, track.sightings = now, 1, 1
-                held = (
-                    now - track.since >= self._holds[kind]
-                    and track.sightings >= HOLD_SHARE * track.looks
-                )
-                if track.open_since is None and held and cooled:
-                    track.open_since = track.since
-                    track.last_started = now
-                    happened.append(Started(kind, track.since))
-                continue
-            last = track.last_seen
-            if track.open_since is not None:
-                if last is not None and now - last >= CLEAR_AFTER_SECONDS:
-                    happened.append(Ended(kind, last, track.open_since))
-                    track.open_since = None
-                    track.since = None
-            elif last is None or now - last >= gap_seconds(kind):
-                track.since = None
+            active = flags[kind] and (kind != "left_view" or self._candidate_seen)
+            since = track.step(now, active, hold=self._holds[kind], gap=gap_seconds(kind))
+            if since is not None:
+                happened.append(Started(kind, since))
+            elif not active and track.gone(now):
+                happened += track.finish(kind)
+        if sure_phone is not None:
+            happened += self._surer(now, sure_phone)
         return happened
+
+    def _surer(self, now: float, active: bool) -> list[Started | Surer]:
+        since = self._sure.step(now, active, hold=PHONE_SURE_SECONDS, gap=gap_seconds("phone"))
+        if since is None:
+            if not active and self._sure.gone(now):
+                self._sure.finish("phone")
+            return []
+        phone = self._tracks["phone"]
+        if phone.open_since is not None:
+            return [Surer("phone")]
+        # A clear phone in the minute after a possible one: it doesn't wait for that minute.
+        phone.since = phone.open_since = since
+        phone.last_seen = phone.last_started = now
+        return [Started("phone", since, sure=True)]
 
     def close_all(self) -> list[Ended]:
         """The open episodes, ended where they were last seen (the watch is stopping)."""
         ended: list[Ended] = []
         for kind in KINDS:
-            track = self._tracks[kind]
-            if track.open_since is not None and track.last_seen is not None:
-                ended.append(Ended(kind, track.last_seen, track.open_since))
-            track.open_since = None
-            track.since = None
+            ended += self._tracks[kind].finish(kind)
+        self._sure.finish("phone")
         return ended

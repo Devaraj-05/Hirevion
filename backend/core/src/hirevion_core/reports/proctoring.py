@@ -14,6 +14,7 @@ from typing import Any
 
 from hirevion_core.models import ProctorEvent
 from hirevion_core.proctoring import gaze, observed
+from hirevion_core.proctoring.rules import POSSIBLE_PHONE
 from hirevion_core.reports import blocks as b
 from hirevion_core.reports.blocks import Block, Document, Section
 from hirevion_core.reports.data import InterviewData
@@ -22,7 +23,7 @@ from hirevion_core.reports.labels import (
     REVIEW_LABELS,
     SEVERITY_LABELS,
     SOURCE_LABELS,
-    event_label,
+    event_name,
 )
 from hirevion_core.reports.timeline import track_label
 
@@ -69,6 +70,8 @@ def explain(reasons: Iterable[str]) -> str:
             words.append("not checked at this level")
         elif kind == "corroborated":
             words.append("backed by other events")
+        elif reason == POSSIBLE_PHONE:
+            words.append("for a person to look at: the camera is not sure it is a phone")
         elif kind == "both-cameras":
             words.append("seen by both cameras")
         else:
@@ -87,7 +90,7 @@ def event_row(data: InterviewData, event: ProctorEvent) -> list[str | None]:
     server = (event.details or {}).get("server") or {}
     return [
         b.clock(data.offset_ms(event.started_at)),
-        event_label(event.event),
+        event_name(event),
         SEVERITY_LABELS.get(event.severity, event.severity),
         f"{round(event.duration_ms / 1000)} s" if event.duration_ms else None,
         f"{float(event.confidence):.2f}" if event.confidence is not None else None,
@@ -373,8 +376,8 @@ def object_events(data: InterviewData) -> Section:
         data,
         "object_events",
         "Object events",
-        "No phones or other objects were noticed. The check can miss one that is small, partly "
-        "hidden or in the dark.",
+        "No phones or other objects were noticed. In tests each camera missed more than half of "
+        "the phones, most of all small, partly hidden and dark ones.",
     )
     if any(event.event == "PHONE_DETECTED" for event in data.events):
         section["note"] = (
@@ -426,7 +429,7 @@ def evidence(data: InterviewData) -> Section:
         rows.append(
             [
                 b.label(item.kind),
-                event_label(event.event) if event else None,
+                event_name(event) if event else None,
                 window,
                 _evidence_detail(item),
                 b.label(item.origin),
@@ -459,7 +462,7 @@ def reviewer_notes(data: InterviewData) -> Section:
         [
             b.when(review.created_at, tz),
             data.person(review.reviewer_id),
-            event_label(events[review.proctor_event_id].event)
+            event_name(events[review.proctor_event_id])
             if review.proctor_event_id in events
             else None,
             REVIEW_LABELS[review.outcome],

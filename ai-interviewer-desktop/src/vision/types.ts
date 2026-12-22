@@ -106,6 +106,8 @@ export interface EpisodeDetails {
   unmeasured?: true;
   /** PHONE_DETECTED: the best phone score seen. */
   best_phone?: number;
+  /** PHONE_DETECTED: seen clearly enough and long enough to count as a phone (C9). */
+  sure?: boolean;
 }
 
 /** What a camera event's `details` carries: the episode's phase and level, and its measurements. */

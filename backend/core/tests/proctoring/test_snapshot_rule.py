@@ -22,6 +22,7 @@ def wanted(
     state: dict[str, Any] | None = None,
     now: datetime = NOW,
     third_eye: bool = True,
+    to_judge: bool = False,
 ) -> tuple[str, ...]:
     return snapshot_wanted(
         settings or {},
@@ -31,6 +32,7 @@ def wanted(
         source=source,
         now=now,
         third_eye=third_eye,
+        to_judge=to_judge,
     )
 
 
@@ -52,6 +54,13 @@ def test_the_pictures_follow_what_the_event_is_about(
     event: str, source: str, captures: tuple[str, ...]
 ) -> None:
     assert captures_for(event, source) == captures
+
+
+def test_a_possible_phone_gets_its_picture_though_it_warns_nobody() -> None:
+    assert wanted("PHONE_DETECTED", "INFO") == ()
+    assert wanted("PHONE_DETECTED", "INFO", to_judge=True) == ("camera",)
+    assert wanted("PHONE_DETECTED", "INFO", settings={"enabled": False}, to_judge=True) == ()
+    assert wanted("PHONE_DETECTED", "INFO", state={"snapshots": 120}, to_judge=True) == ()
 
 
 def test_a_warning_gets_its_pictures_and_information_none() -> None:

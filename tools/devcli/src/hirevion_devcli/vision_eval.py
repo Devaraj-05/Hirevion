@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import islice
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -623,6 +623,15 @@ class Result:
         return self.false_clean / self.clean_hours if self.clean_hours else None
 
 
+class Ships(NamedTuple):
+    """The two settings a watcher ships with (ADR-0112)."""
+
+    possible: Setting
+    """From here a sighting is kept with its picture for a person to look at."""
+    sure: Setting
+    """From here it counts as a phone: the candidate and the recruiter are told."""
+
+
 def agent_episodes(looks: Sequence[Look], setting: Setting) -> list[Span]:
     """The vision agent's own rule over one video."""
     from hirevion_vision_agent.watch import HOLD_SECONDS, Ended, Watch
@@ -704,8 +713,8 @@ def tags_of(clip: Clip) -> list[str]:
 
 def desktop_episodes(
     root: Path, folder: Path, looks: dict[str, list[Look]], settings: Sequence[Setting]
-) -> tuple[Setting, dict[Setting, dict[str, list[Span]]]]:
-    """The desktop's own rules over every video (`scripts/phone-report.test.mjs`): the setting it
+) -> tuple[Ships, dict[Setting, dict[str, list[Span]]]]:
+    """The desktop's own rules over every video (`scripts/phone-report.test.mjs`): the settings it
     ships with, and each setting's episodes. It looks once a second: every other look."""
     asked, told = folder / "phone-looks.json", folder / "phone-episodes.json"
     asked.write_text(
@@ -727,7 +736,10 @@ def desktop_episodes(
         told,
     )
     answer = json.loads(told.read_text(encoding="utf-8"))
-    shipped = Setting(float(answer["shipped"]["score"]), answer["shipped"]["holdMs"] / 1000)
+    possible, sure = (
+        Setting(float(one["score"]), one["holdMs"] / 1000)
+        for one in (answer["shipped"]["possible"], answer["shipped"]["sure"])
+    )
     episodes = {
         setting: {
             name: [(float(a), float(b)) for a, b in per_setting[index]]
@@ -735,4 +747,4 @@ def desktop_episodes(
         }
         for index, setting in enumerate(settings)
     }
-    return shipped, episodes
+    return Ships(possible, sure), episodes

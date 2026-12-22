@@ -410,3 +410,57 @@ describe("SignalEngine", () => {
     expect(events.map((event) => event.event)).toEqual(["FACE_ABSENT"]);
   });
 });
+
+describe("PHONE_DETECTED (C9, ADR-0112)", () => {
+  const phone = (score: number): Frame => ({ ...present, phone: score });
+  const phases = (events: SignalEvent[]) =>
+    events.map((event) => [event.phase, event.level, event.details.sure]);
+
+  it("stays a possible phone, never more than a hint, while the score is low", () => {
+    const { events } = run(
+      timeline([
+        [20_000, phone(0.55)],
+        [5_000, phone(0)],
+      ]),
+    );
+    expect(phases(events)).toEqual([
+      ["started", "warning", false],
+      ["ended", "warning", false],
+    ]);
+  });
+
+  it("becomes a phone once it was clear for 3 s, and stays one to its end", () => {
+    const { events } = run(
+      timeline([
+        [5_000, phone(0.55)],
+        [5_000, phone(0.8)],
+        [2_000, phone(0.55)],
+        [5_000, phone(0)],
+      ]),
+    );
+    expect(phases(events)).toEqual([
+      ["started", "warning", false],
+      ["escalated", "critical", true],
+      ["ended", "critical", true],
+    ]);
+    expect(events[1]?.durationMs).toBeGreaterThan(8_000);
+    expect(events[1]?.durationMs).toBeLessThan(8_400);
+  });
+
+  it("starts every phone afresh, also after the frames stopped", () => {
+    const clear = timeline([[4_000, phone(0.8)]]);
+    const later = timeline([[2_500, phone(0.8)]], 100, 60_000);
+    expect(phases(run([...clear, ...later]).events)).toEqual([
+      ["started", "warning", false],
+      ["escalated", "critical", true],
+      ["ended", "critical", true],
+      ["started", "warning", false],
+    ]);
+  });
+
+  it("reports nothing where a policy has switched the signal off", () => {
+    const { PHONE_DETECTED: _, ...signals } = DEFAULT_VISION_CONFIG.signals;
+    const off = { ...DEFAULT_VISION_CONFIG, signals: { ...signals, PHONE_DETECTED: {} } };
+    expect(run(timeline([[10_000, phone(0.9)]]), off).events).toEqual([]);
+  });
+});

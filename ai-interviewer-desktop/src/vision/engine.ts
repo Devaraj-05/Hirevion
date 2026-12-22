@@ -74,12 +74,16 @@ interface Tracker {
   down: number;
   up: number;
   bestPhone: number;
+  /** PHONE_DETECTED: the possible phone turned out clear enough to be one. */
+  sure: boolean;
 }
 
 export interface EngineState {
   /** The last frame's time; null before the first. */
   t: number | null;
   trackers: Readonly<Record<CameraSignal, Tracker>>;
+  /** The same phone, by the stricter score and time (`phoneSure`). */
+  surePhone: Tracker;
 }
 
 export interface EngineStep {
@@ -107,6 +111,7 @@ const EMPTY_EPISODE = {
   down: 0,
   up: 0,
   bestPhone: 0,
+  sure: false,
 } as const satisfies Omit<Tracker, "window">;
 
 function allIdle(): Record<CameraSignal, Tracker> {
@@ -123,7 +128,7 @@ function allIdle(): Record<CameraSignal, Tracker> {
 }
 
 export function initialEngineState(): EngineState {
-  return { t: null, trackers: allIdle() };
+  return { t: null, trackers: allIdle(), surePhone: { ...EMPTY_EPISODE, window: [] } };
 }
 
 /** Feeds one frame. A frame no newer than the last one is ignored. */
@@ -137,9 +142,11 @@ export function stepEngine(
   }
   const events: SignalEvent[] = [];
   let trackers = { ...state.trackers };
+  let surePhone = state.surePhone;
   if (state.t !== null && observation.t - state.t > config.maxGapMs) {
-    const flushed = flushEngine({ t: state.t, trackers });
+    const flushed = flushEngine({ t: state.t, trackers, surePhone });
     trackers = { ...flushed.state.trackers };
+    surePhone = flushed.state.surePhone;
     events.push(...flushed.events);
   }
   const wasOn = {} as Record<CameraSignal, boolean>;
@@ -153,7 +160,27 @@ export function stepEngine(
     trackers[signal] = next.tracker;
     events.push(...next.events);
   }
-  return { state: { t: observation.t, trackers }, events };
+  surePhone = stepTracker(
+    surePhone,
+    "PHONE_DETECTED",
+    surePhoneSample(reading, observation.t, config),
+    { ...config, signals: { ...config.signals, PHONE_DETECTED: surePhoneRule(config) } },
+  ).tracker;
+  const phone = trackers.PHONE_DETECTED;
+  if (phone.status === "active" && surePhone.status === "active" && !phone.sure) {
+    trackers.PHONE_DETECTED = { ...phone, sure: true };
+    const lasted = observation.t - phone.start;
+    events.push(episodeEvent(trackers.PHONE_DETECTED, "PHONE_DETECTED", "escalated", lasted));
+  }
+  return { state: { t: observation.t, trackers, surePhone }, events };
+}
+
+const surePhoneRule = (config: VisionConfig) => ({ critical_after_ms: config.phoneSure.holdMs });
+
+function surePhoneSample(reading: FrameReading, t: number, config: VisionConfig): Sample {
+  const { phone } = reading;
+  const on = phone !== null && phone >= config.phoneSure.score;
+  return { ...sampleOf(reading, "PHONE_DETECTED", t), on, confidence: on ? phone : 0 };
 }
 
 /**
@@ -170,7 +197,7 @@ export function flushEngine(state: EngineState): EngineStep {
       events.push(episodeEvent(tracker, signal, "ended", end - tracker.start));
     }
   }
-  return { state: { t: state.t, trackers: allIdle() }, events };
+  return { state: { ...initialEngineState(), t: state.t }, events };
 }
 
 /** The signals with an active (reported) episode. */
@@ -295,13 +322,16 @@ function episodeEvent(
     const ways = (["left", "right", "down", "up"] as const).filter((way) => tracker[way] > 0);
     const most = ways.sort((a, b) => tracker[b] - tracker[a])[0];
     if (most) details.direction = most;
-  } else if (signal === "PHONE_DETECTED" && tracker.bestPhone > 0) {
-    details.best_phone = Math.round(tracker.bestPhone * 100) / 100;
+  } else if (signal === "PHONE_DETECTED") {
+    if (tracker.bestPhone > 0) details.best_phone = Math.round(tracker.bestPhone * 100) / 100;
+    details.sure = tracker.sure;
   }
+  // A possible phone is no more than a hint, whatever the rule for a phone says.
+  const possible = signal === "PHONE_DETECTED" && !tracker.sure;
   return {
     signal,
     phase,
-    level: tracker.level ?? "warning",
+    level: possible ? "warning" : (tracker.level ?? "warning"),
     startedAtMs: tracker.start,
     durationMs,
     confidence: onRatio * meanConfidence,

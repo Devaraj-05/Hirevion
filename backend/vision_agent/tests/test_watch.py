@@ -1,7 +1,15 @@
 """The rules that turn the third eye's detections into episodes (C7-1, owner, 2026-11-16): a
 second person held 3 s, or any phone in view held 2 s. Detections are fixed numbers, not photos."""
 
-from hirevion_vision_agent.watch import Detection, Ended, Started, Watch, seen
+from hirevion_vision_agent.watch import (
+    Detection,
+    Ended,
+    Started,
+    Surer,
+    Watch,
+    seen,
+    surely_a_phone,
+)
 
 W, H = 1280, 720
 
@@ -43,6 +51,50 @@ class TestWhatAFrameShows:
     def test_any_phone_in_view_counts_but_not_a_weak_guess(self) -> None:
         assert seen([person(100), phone()], W, H)["phone"] is True
         assert seen([person(100), phone(score=0.3)], W, H)["phone"] is False
+
+    def test_a_phone_is_sure_from_the_stricter_score_and_a_remote_control_never_is(self) -> None:
+        assert surely_a_phone([phone(score=0.6)]) is True
+        assert surely_a_phone([person(100), phone(score=0.59)]) is False
+        assert surely_a_phone([screen("remote", 40, score=0.9)]) is False
+
+
+class TestAPossiblePhone:
+    """C9, ADR-0112: noted at the low score, a phone only at the stricter score and time."""
+
+    @staticmethod
+    def looks(watch: Watch, start: float, end: float, *, sure: bool, there: bool = True):
+        happened: list[Started | Surer | Ended] = []
+        for at, _ in every(start, end, {}):
+            happened += watch.update(at, both(phone=there), sure_phone=sure)
+        return happened
+
+    def test_a_weak_sighting_stays_a_possible_phone(self) -> None:
+        assert self.looks(Watch(), 0, 30, sure=False) == [Started("phone", 0.0)]
+
+    def test_a_clear_one_becomes_a_phone_after_4_s(self) -> None:
+        watch = Watch()
+        assert self.looks(watch, 0, 3.5, sure=True) == [Started("phone", 0.0)]
+        assert self.looks(watch, 4, 20, sure=True) == [Surer("phone")]
+
+    def test_one_that_turns_clear_later_is_a_phone_4_s_after_that(self) -> None:
+        watch = Watch()
+        self.looks(watch, 0, 10, sure=False)
+        assert self.looks(watch, 10.5, 14, sure=True) == []
+        assert self.looks(watch, 14.5, 15, sure=True) == [Surer("phone")]
+
+    def test_a_clear_phone_doesnt_wait_out_the_minute_after_a_possible_one(self) -> None:
+        watch = Watch()
+        self.looks(watch, 0, 5, sure=False)
+        assert self.looks(watch, 5.5, 20, sure=False, there=False) == [Ended("phone", 5.0, 0.0)]
+        assert self.looks(watch, 21, 30, sure=True) == [Started("phone", 21.0, sure=True)]
+        gone = self.looks(watch, 30.5, 40, sure=False, there=False)
+        assert gone == [Ended("phone", 30.0, 21.0)]
+
+    def test_a_covered_picture_says_nothing_about_a_clear_phone(self) -> None:
+        watch = Watch()
+        self.looks(watch, 0, 3, sure=True)
+        assert watch.update(3.5, {}) == []
+        assert self.looks(watch, 4, 4, sure=True) == [Surer("phone")]
 
 
 class TestEpisodes:

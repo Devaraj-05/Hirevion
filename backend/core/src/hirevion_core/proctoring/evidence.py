@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.errors import Conflict, Invalid, NotFound, TooLarge
 from hirevion_core.models import ProctorEvent, ProctorEvidence, ProctorSession
 from hirevion_core.proctoring.catalogue import EVIDENCE_KINDS, RANK
+from hirevion_core.proctoring.rules import POSSIBLE_PHONE
 from hirevion_core.storage.paths import BlobPath, interview_blob
 
 UPLOAD_TTL = timedelta(minutes=5)
@@ -173,16 +174,19 @@ def snapshot_wanted(
     source: str,
     now: datetime,
     third_eye: bool = True,
+    to_judge: bool = False,
 ) -> tuple[str, ...]:
     """The pictures to ask for when `event` is raised, none when: pictures are off, the event
     isn't serious enough or has nothing to show, the interview's allowance is used up (each
     picture counts) or the same event got some in the last `cooldown_seconds`. `third_eye`:
-    the interview uses a phone, so a look-away asks for its picture too."""
+    the interview uses a phone, so a look-away asks for its picture too. `to_judge`: only the
+    picture can say what this was (a possible phone), so it is asked for at any severity."""
     captures = tuple(c for c in captures_for(event, source) if third_eye or c != "third_eye")
     if not captures or not settings.get("enabled", True):
         return ()
     floor = str(settings.get("min_severity") or SNAPSHOT_MIN_SEVERITY)
-    if RANK.get(severity, 0) < RANK.get(floor, RANK[SNAPSHOT_MIN_SEVERITY]):
+    serious = RANK.get(severity, 0) >= RANK.get(floor, RANK[SNAPSHOT_MIN_SEVERITY])
+    if not serious and not to_judge:
         return ()
     left = int(settings.get("max", MAX_SNAPSHOTS)) - int(state.get("snapshots", 0))
     if left <= 0:
@@ -212,6 +216,7 @@ def request_snapshots(
         source=event.source,
         now=now,
         third_eye=str(proctor.policy.get("third_eye") or "off") != "off",
+        to_judge=POSSIBLE_PHONE in ((event.details or {}).get("server") or {}).get("reasons", ()),
     )
     for capture in captures:
         session.add(

@@ -4,6 +4,7 @@ command; here its answers are given."""
 
 import io
 import json
+import random
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -16,10 +17,20 @@ from hirevion_devcli import vision_eval as ev
 from hirevion_devcli import vision_report as report
 from hirevion_devcli.vision_eval import Clip, Item, Look, ManifestError, Result, Setting
 from hirevion_interview_simulator import media
-from hirevion_vision_agent.watch import HOLD_SECONDS, PHONE_MIN_SCORE, Detection
+from hirevion_vision_agent.watch import (
+    HOLD_SECONDS,
+    PHONE_MIN_SCORE,
+    PHONE_SURE_SCORE,
+    PHONE_SURE_SECONDS,
+    Detection,
+    Started,
+    Surer,
+    Watch,
+)
 
 REPO = Path(__file__).resolve().parents[3]
 SHIPPED = Setting(PHONE_MIN_SCORE, HOLD_SECONDS["phone"])
+SURE = Setting(PHONE_SURE_SCORE, PHONE_SURE_SECONDS)
 
 
 def entry(**fields: Any) -> dict[str, Any]:
@@ -299,11 +310,12 @@ def test_the_report_says_before_after_and_what_it_cant_show() -> None:
         "remote2": [Look(0.0, 0.0, True)] * 20,
     }
     before = {**looks, "remote2": [Look(0.6, 0.6)] * 20}
-    tried = report.settings(SHIPPED)
+    ships = ev.Ships(SHIPPED, SURE)
+    tried = report.settings(*ships)
     found = {s: {name: ev.agent_episodes(seen, s) for name, seen in looks.items()} for s in tried}
     was = report.BEFORE["third_eye"]
     then = {name: ev.agent_episodes(seen, was) for name, seen in before.items()}
-    swept = report.sweep(clips, looks, found, SHIPPED, (was, before, then))
+    swept = report.sweep(clips, looks, found, ships, (was, before, then))
     assert swept.before["check"].false_alike == 1
     assert swept.results["check"][SHIPPED].false_alike == 0
     text = report.render(
@@ -313,10 +325,32 @@ def test_the_report_says_before_after_and_what_it_cant_show() -> None:
         name="set.json",
     )
     assert "| The phone's camera (vision agent), before: score 0.40, held 2 s |" in text
-    assert "| In a hand | 2 of 2 | 100% |" in text
-    assert "| Remote control | 0 min | 0 |" in text
-    assert "False alarms came from: none." in text
+    assert "counts as a phone: score 0.60, held 4 s | 1 of 1 (100%)" in text
+    assert "| In a hand | 2 of 2 (100%) | 2 of 2 (100%) |" in text
+    assert "| Remote control | 0 min | 0 | 0 |" in text
+    assert "What was wrongly counted as a phone: nothing." in text
     assert all(limit in text for limit in ev.LIMITS)
+
+
+def test_what_the_watch_counts_as_a_phone_is_what_was_measured() -> None:
+    """The report measures the stricter setting on its own; the agent runs it beside the lower
+    one. They must find the same phones."""
+    rng = random.Random(7)  # noqa: S311 (made-up scores)
+    for _ in range(200):
+        steady, looks = rng.choice([0.0, 0.5, 0.65, 0.8]), []
+        for _ in range(400):
+            if rng.random() < 0.05:
+                steady = rng.choice([0.0, 0.0, 0.5, 0.65, 0.8])
+            looks.append(max(0.0, steady + rng.uniform(-0.1, 0.1)))
+        measured = ev.agent_episodes([Look(one, one) for one in looks], SURE)
+        watch, counted = Watch(), 0
+        for number, one in enumerate(looks):
+            flags = {"phone": one >= SHIPPED.score}
+            for change in watch.update(number * 0.5, flags, sure_phone=one >= SURE.score):
+                counted += isinstance(change, Surer) or (
+                    isinstance(change, Started) and change.sure
+                )
+        assert counted == len(measured)
 
 
 def test_both_watchers_let_the_detector_say_the_same() -> None:

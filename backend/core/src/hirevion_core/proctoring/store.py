@@ -30,6 +30,7 @@ from hirevion_core.proctoring.rules import (
     Recent,
     Verdict,
     evaluate,
+    phone_sure,
 )
 
 log = logging.getLogger(__name__)
@@ -256,6 +257,7 @@ async def add_server_event(
         event,
         duration_ms=duration_ms,
         recent=recent_for(policy, rows, event, started_at, source=source or EVENTS[event].source),
+        sure=phone_sure(details or {}),
     )
     row = ProctorEvent(
         organization_id=proctor.organization_id,

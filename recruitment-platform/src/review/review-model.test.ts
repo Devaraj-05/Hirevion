@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByKind, trackChoice } from "./review-model";
+import { groupByKind, kindOf, trackChoice } from "./review-model";
 
 const event = (id: string, name: string, severity: string) => ({ id, event: name, severity });
 
@@ -16,6 +16,24 @@ describe("the review workspace's events, grouped by kind (C8-21)", () => {
       ["GAZE_DEVIATION", "WARNING", 1],
       ["VM_DETECTED", "INFO", 1],
     ]);
+  });
+
+  it("keeps what may be a phone apart from a phone (ADR-0112)", () => {
+    const phone = (id: string, severity: string, details: Record<string, unknown>) => ({
+      ...event(id, "PHONE_DETECTED", severity),
+      details,
+    });
+    const groups = groupByKind([
+      phone("a", "INFO", { sure: false }),
+      phone("b", "CRITICAL", { sure: true }),
+      phone("c", "INFO", { third_eye: { sure: false } }),
+      phone("d", "CRITICAL", {}),
+    ]);
+    expect(groups.map((group) => [group.kind, group.severity, group.events.length])).toEqual([
+      ["POSSIBLE_PHONE", "INFO", 2],
+      ["PHONE_DETECTED", "CRITICAL", 2],
+    ]);
+    expect(kindOf({ event: "FACE_ABSENT", details: { sure: false } })).toBe("FACE_ABSENT");
   });
 
   it("has nothing to group when nothing happened", () => {

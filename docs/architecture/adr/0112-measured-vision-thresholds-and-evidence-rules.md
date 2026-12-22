@@ -24,7 +24,11 @@
 
 ### Phones
 
-@@PHONES@@
+5. **Two steps, because one setting couldn't do both jobs.** The setting that raises no false alarm on ordinary desks finds a quarter of the phones; the settings before it found up to half and raised false alarms. So both are used:
+   - **A possible phone** (phone camera: score 0.40 held 2 s; computer's camera: 0.50 held 2 s) is kept with its picture, as information, for a person to look at. It never warns the candidate, never makes the AI speak and never counts as critical, however long it lasts.
+   - **A phone** (0.60 held 4 s; 0.65 held 3 s) is what the rule in item 3 chose. It warns the candidate and tells the recruiter at once, as before.
+   - One sighting can go from the first to the second, never back. The watcher says which (`sure`); the server grades it.
+6. **The detector may answer "remote control".** Asked only for people, phones and screens, it called remote controls phones, because it had nothing else to call them. Calculators stay a problem: the model has no such word. The report tells the reader so, and says that each camera missed more than half of the phones in tests.
 
 ### Eye movement
 
@@ -47,13 +51,23 @@
 | Moves after the eye check | 6 of 6 | measured a third of the time | 6 of 24 | 0 |
 | Dark room, one eye, a strong squint, no eye check | 0 of 6 | not measured | 0 | 0 |
 
-@@TABLE@@
+| Phones (81 stretches with a phone, 12 minutes without) | Found | Right when it said so | False on ordinary desks | False on look-alikes |
+| --- | --- | --- | --- | --- |
+| Phone camera, before | 48 % | 83 % | 0 | 6 |
+| Phone camera, possible phone | 48 % | 85 % | 0 | 5 |
+| Phone camera, phone | 27 % | 85 % | 0 | 4 |
+| Computer's camera, before | 43 % | 81 % | 0 | 8 |
+| Computer's camera, possible phone | 38 % | 89 % | 0 | 4 |
+| Computer's camera, phone | 26 % | 81 % | 0 | 5 |
+
+That is the checking half. On the tuning half the lower settings also flagged ordinary desks, 2 to 5 times in 5 minutes, and the higher ones never did.
 
 The full tables: `docs/evals/2026-12-gaze.md` and `docs/evals/2026-12-vision.md`.
 
 ## Consequences
 
 - Fewer looks away are reported than before, by design: a missed one costs a hint, a false one costs a candidate.
-@@CONSEQUENCES@@
+- **Phone detection is weak and says so.** Of the phones near the camera it keeps 6 in 10 for a person to look at, of far ones 1 in 10. No list of phones is proof that there was none, and a phone on the list may be a calculator. Better detection needs a model trained on phones at a desk, which needs pictures we don't have.
+- Candidates are warned about a phone 1 to 2 seconds later than before, and about a third less often about a look-alike.
 - **Generated people and photographs can't show everything.** The generated eyes follow our own model of how eyes read; real eyes, real glasses and real webcams will be less tidy. Photographs filmed by a program have no motion blur of a hand, and Commons' photographers don't frame a phone as a webcam does. The settings must be measured again on recordings of real people in real rooms, with their consent. `docs/evals/recording-guide.md` says how; that is the owner's part.
 - A new setting for phones or eyes needs a run of these commands and a row in this record's table.

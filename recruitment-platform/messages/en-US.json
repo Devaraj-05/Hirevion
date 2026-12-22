@@ -2326,6 +2326,7 @@
         "GAZE_CALIBRATION_FAILED": "Eye check failed or skipped",
         "CAMERA_OBSTRUCTED": "Camera covered",
         "PHONE_DETECTED": "Phone detected",
+        "POSSIBLE_PHONE": "Something that may be a phone",
         "UNEXPECTED_PERSON_DETECTED": "Another person detected",
         "CAMERA_DISCONNECTED": "Camera disconnected",
         "MIC_DISCONNECTED": "Microphone disconnected",

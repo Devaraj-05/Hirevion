@@ -11,7 +11,8 @@ note. Severity comes from, in order:
    single-display policy;
 4. escalation: a warning that has recurred often enough inside the window becomes critical;
 5. gaze, which is never critical on its own, and an eye check that failed, which is never more
-   than information (C9): it says the eyes couldn't be measured, not what the candidate did.
+   than information (C9): it says the eyes couldn't be measured, not what the candidate did;
+6. a phone the camera isn't sure of, which is information for a person to look at (C9).
 
 Whether a look away counts at all is decided before these rules, by the eye check (`gaze.py`).
 """
@@ -153,6 +154,22 @@ def _base(policy: Mapping[str, Any], event: str, duration_ms: int) -> tuple[str,
     return severity, f"duration:{duration_ms}ms"
 
 
+PHONE = "PHONE_DETECTED"
+POSSIBLE_PHONE = "capped:possible-phone"
+# How lists and counts name a phone no camera was sure of. Not an event of its own.
+POSSIBLE_PHONE_KIND = "POSSIBLE_PHONE"
+
+
+def phone_sure(details: Mapping[str, Any]) -> bool | None:
+    """Whether the camera that reported a phone is sure enough of it (C9, ADR-0112): each watcher
+    says so once its measured score and time are reached. None when it says nothing (an older
+    build): the sighting is graded as it always was."""
+    for part in (details, details.get("third_eye")):
+        if isinstance(part, Mapping) and isinstance(part.get("sure"), bool):
+            return bool(part["sure"])
+    return None
+
+
 def evaluate(
     policy: Mapping[str, Any],
     event: str,
@@ -160,6 +177,7 @@ def evaluate(
     duration_ms: int | None,
     category: str | None = None,
     recent: Recent = Recent(),  # noqa: B008 (immutable)
+    sure: bool | None = None,
 ) -> Verdict:
     if not check_enabled(event, list(policy.get("checks") or [])):
         return Verdict("INFO", ("check-off",))
@@ -188,6 +206,10 @@ def evaluate(
         # Also for a policy pinned or edited before C9.
         severity = "INFO"
         reasons.append("capped:eye-check")
+    if event == PHONE and sure is False and severity != "INFO":
+        # Something that may be a phone is for a person to look at. It never warns the candidate.
+        severity = "INFO"
+        reasons.append(POSSIBLE_PHONE)
 
     corroborated: tuple[str, ...] = ()
     if recent.cross_camera:

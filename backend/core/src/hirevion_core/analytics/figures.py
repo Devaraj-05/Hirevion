@@ -17,7 +17,19 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypeGuard
 from uuid import UUID
 
-from sqlalchemy import Select, and_, cast, exists, false, func, literal_column, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    cast,
+    exists,
+    false,
+    func,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import Date
@@ -52,6 +64,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.proctoring import gaze
 from hirevion_core.proctoring.catalogue import RECORDS
+from hirevion_core.proctoring.rules import PHONE, POSSIBLE_PHONE_KIND
 
 SHORTLIST_OR_LATER = (
     "shortlisted",
@@ -375,6 +388,17 @@ async def _interviews(
     return {"interview_completion": result.rates["interview_completion"]}
 
 
+def _event_name() -> ColumnElement[str]:
+    """For a query of events: their name, with the possible phones apart from the phones."""
+    sure = func.coalesce(
+        ProctorEvent.details[("sure",)].astext, ProctorEvent.details[("third_eye", "sure")].astext
+    )
+    return case(
+        (and_(ProctorEvent.event == PHONE, sure == "false"), POSSIBLE_PHONE_KIND),
+        else_=ProctorEvent.event,
+    )
+
+
 async def _proctoring(session: AsyncSession, ivs: Any, result: Analytics) -> None:
     in_scope = ProctorEvent.interview_id.in_(select(ivs.c.id))
     severities = {
@@ -385,13 +409,14 @@ async def _proctoring(session: AsyncSession, ivs: Any, result: Analytics) -> Non
             .group_by(ProctorEvent.severity)
         )
     }
+    kind = _event_name()
     kinds = [
         {"event": str(event), "count": int(count)}
         for event, count in await session.execute(
-            select(ProctorEvent.event, func.count())
+            select(kind, func.count())
             .where(in_scope, ProctorEvent.event.not_in(RECORDS), gaze.counts())
-            .group_by(ProctorEvent.event)
-            .order_by(func.count().desc(), ProctorEvent.event)
+            .group_by(kind)
+            .order_by(func.count().desc(), kind)
             .limit(TOP_EVENTS)
         )
     ]

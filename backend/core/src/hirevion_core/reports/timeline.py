@@ -37,7 +37,7 @@ from hirevion_core.reports.labels import (
     RECOMMENDATION_LABELS,
     REVIEW_LABELS,
     SEVERITY_LABELS,
-    event_label,
+    event_name,
 )
 
 STAGE_ACTIONS = {
@@ -250,7 +250,7 @@ def interview_entries(
             event.started_at,
             "proctoring",
             event.event.lower(),
-            event_label(event.event),
+            event_name(event),
             " · ".join(parts),
             severity=event.severity,
             ref={"event_id": str(event.id)},
@@ -317,7 +317,7 @@ def interview_entries(
             review.created_at,
             "recruiter",
             "proctor_review",
-            f"Proctor event reviewed: {event_label(reviewed.event) if reviewed else 'event'}",
+            f"Proctor event reviewed: {event_name(reviewed) if reviewed else 'event'}",
             f"{REVIEW_LABELS[review.outcome]}. {review.reason}",
             actor=data.person(review.reviewer_id),
             ref={"event_id": str(review.proctor_event_id)},

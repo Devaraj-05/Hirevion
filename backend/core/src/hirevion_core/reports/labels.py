@@ -4,6 +4,9 @@ a new event can't silently vanish from the proctoring report."""
 
 from __future__ import annotations
 
+from hirevion_core.models import ProctorEvent
+from hirevion_core.proctoring.rules import PHONE, phone_sure
+
 EVENT_LABELS: dict[str, str] = {
     "FACE_ABSENT": "Face not visible",
     "MULTIPLE_FACES": "More than one face in view",
@@ -157,6 +160,13 @@ DIMENSION_LABELS = {
 
 def event_label(event: str) -> str:
     return EVENT_LABELS.get(event, event.replace("_", " ").capitalize())
+
+
+def event_name(event: ProctorEvent) -> str:
+    """A stored event's name: what may be a phone isn't called one (C9, ADR-0112)."""
+    if event.event == PHONE and phone_sure(event.details or {}) is False:
+        return "Something that may be a phone"
+    return event_label(event.event)
 
 
 # The evaluation's words (ADR-0107).
