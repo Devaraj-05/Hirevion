@@ -119,8 +119,8 @@ Git is the source of truth; update this file in the PR that merges a part. Part 
 - **P0:** C8-2 again: the owner's spoken run on the fixed build, with ChatGPT open (first run 2026-11-21 found C8-5's issues), checking C8-9 to C8-12 live: closing and rejoining once within 2 minutes, no repeated questions, a coding question set at scheduling, and the new screen (both voices in the transcript, the orb on real audio, the phone's picture) [C8-6, C8-12]
 - **P1:** done 2026-11-26 (C7-2, B4b-3; ADR-0054). Open from it: a labelled set of real rooms for detector accuracy, the owner's check of gaze directions on a real face, §58's typing posture and §59's prosody
 - **P2:** D4 SP-19 enterprise identity [SP-02]: D4-1 TOTP and D4-2 OIDC SSO done 2026-12-07 (ADR-0086, ADR-0087; a live Entra ID test is the owner's); D4-3 SAML and D4-4 SCIM done 2026-12-17 (ADR-0100, ADR-0101; live Entra ID, Okta or ADFS checks are the owner's); D4-5 passkeys and the SSO-only mode done 2026-12-18 (ADR-0102; real authenticators are the owner's). D4 is complete (D5 and D6 done 2026-12-01)
-- **P3:** D7 SP-23 automated hardening [all]: D7-1 to D7-5 are done; D7 closes with the final gate below. B5 is done (2026-12-22, ADR-0103)
-- **Last:** the full local gate, `bash scripts/ci-local.sh --all` (deferred to the end by the product owner, 2026-11-14; each part meanwhile runs its own tests and checks). The failures known before it were fixed on 2026-12-18 (see "Gate preparation" above).
+- **P3:** D7 SP-23 automated hardening [all]: D7-1 to D7-5 are done; D7 is done (2026-12-22). B5 is done (2026-12-22, ADR-0103)
+- **Done 2026-12-22:** the full local gate: every job of `scripts/ci-local.sh` passed (3,500+ Python tests, 432+ web tests, 148 browser tests, the desktop app and its test, the scans and the API image, which had not built since November). Left to the owner: C8 item 2 (an interview in their own voice) and C7-3 (labelled recordings). Open: the AI's reply takes about 3 s, and `e2e/auth/golden-path.spec.ts` needs updating to today's pages
 
 ## Skipped by product-owner decision
 
