@@ -1,6 +1,8 @@
 //! The candidate app (SP-08a): its state and the commands the webview calls instead of the API.
 //! SP-08b adds the interview services: monitoring, proctoring events and recordings.
 
+#[cfg(debug_assertions)]
+mod chaos;
 pub mod close_guard;
 pub mod commands;
 pub mod error;

@@ -150,6 +150,12 @@ impl ProctoringShared {
         self.append(drafts);
     }
 
+    /// The device of `kind` the interview uses, for the chaos drills (ADR-0103).
+    #[cfg(debug_assertions)]
+    fn active_device(&self, kind: hv_monitor::DeviceKind) -> Option<String> {
+        lock(&self.rules).active_device(kind).map(str::to_owned)
+    }
+
     fn tick(&self, now_ms: i64) {
         let drafts = lock(&self.rules).tick(now_ms);
         self.append(drafts);
@@ -177,8 +183,8 @@ impl ProctoringShared {
         let named = |label: &Option<String>| label.clone().filter(|name| !name.is_empty());
         lock(&self.rules).set_active_devices(named(&camera_label), named(&mic_label));
         let mut status = lock(&self.status);
-        status.camera_on = camera_label.is_some();
-        status.mic_on = mic_label.is_some();
+        status.camera_on = Some(camera_label.is_some());
+        status.mic_on = Some(mic_label.is_some());
         Ok(())
     }
 
@@ -255,6 +261,10 @@ struct ProctoringRun {
     third_eye: tauri::async_runtime::JoinHandle<()>,
     monitor: Option<(MonitorHandle, ThreadHandle<()>)>,
     clock: Clock,
+    /// A chaos drill's unplug (debug builds, `HV_CHAOS_UNPLUG`; ADR-0103), cancelled on drop.
+    #[cfg(debug_assertions)]
+    #[allow(dead_code)]
+    chaos: Option<super::chaos::Unplug>,
 }
 
 impl ProctoringRun {
@@ -780,7 +790,19 @@ impl Services {
             ))
         };
         let watcher = self.spawn_session_watcher(live, interview_id, uploader.clone());
+        #[cfg(debug_assertions)]
+        let chaos = super::chaos::plan_from_env().and_then(|plan| {
+            let (observer, active, clock) = (shared.clone(), shared.clone(), clock.clone());
+            super::chaos::spawn(
+                plan,
+                move || clock(),
+                move |kind| active.active_device(kind),
+                move |observation| observer.observe(observation),
+            )
+        });
         Ok(ProctoringRun {
+            #[cfg(debug_assertions)]
+            chaos,
             shared,
             // The checks switch the camera's gaze and phone looks on (B4b-3, ADR-0054).
             policy: json!({
@@ -1303,7 +1325,7 @@ mod tests {
     fn reported_devices_feed_the_heartbeat() {
         let dir = TempDir::new();
         let shared = shared(&dir);
-        assert_eq!(shared.device_status().camera, "off");
+        assert_eq!(shared.device_status().camera, "starting");
         shared
             .set_devices(Some("Integrated Camera".into()), Some(String::new()))
             .expect("devices");

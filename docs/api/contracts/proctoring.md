@@ -81,6 +81,7 @@ Body:
   "third_eye": "connected", "displays": 1, "cpu_percent": 31, "vision_fps": 9.5 }
 ```
 
+- **`camera`, `mic`:** `on`, `off`, or `starting` for up to 20 s while they open at the start (the server takes it as unknown, not as a disconnection).
 - **`200`:** `{ "server_time": "…", "missing": [] }`.
 - **Missed heartbeats:** the server raises `TELEMETRY_GAP` and the related disconnection events itself, so a client that stops sending heartbeats can't hide.
 

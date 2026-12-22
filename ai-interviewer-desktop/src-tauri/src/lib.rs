@@ -57,8 +57,15 @@ fn with_driver_environment<R: tauri::Runtime, M: Manager<R>>(
 ) -> tauri::WebviewWindowBuilder<'_, R, M> {
     // wry's own defaults, which giving any argument would otherwise replace.
     const WRY_DEFAULTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
-    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
-        builder = builder.additional_browser_args(&format!("{WRY_DEFAULTS} {extra}"));
+    // WebDriver replaces that variable with its own switches, so fake devices set in it by a test
+    // run never arrive and the real camera would open: they have a switch of their own.
+    const FAKE_MEDIA: &str = "--use-fake-device-for-media-stream --use-fake-ui-for-media-stream";
+    let extra = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
+    let fake = std::env::var("HV_DESKTOP_FAKE_MEDIA").is_ok_and(|value| value == "1");
+    if extra.is_some() || fake {
+        let extra = extra.unwrap_or_default();
+        let media = if fake { FAKE_MEDIA } else { "" };
+        builder = builder.additional_browser_args(&format!("{WRY_DEFAULTS} {extra} {media}"));
     }
     if let Some(folder) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER") {
         builder = builder.data_directory(std::path::PathBuf::from(folder));

@@ -26,8 +26,11 @@ export interface AppInfo {
   arch: string;
   os: string;
   debug: boolean;
-  /** The debug-only stub backend: the eye check reads canned looks (C8-16). */
+  /** The debug-only stub backend. */
   stub: boolean;
+  /** Debug builds only: the eye check reads canned looks, on the stub (C8-16) or in the chaos
+   * drills' fake camera against the real API (`HV_DESKTOP_STUB_GAZE=1`, B5). */
+  canned_gaze: boolean;
 }
 
 export interface ReleaseState {

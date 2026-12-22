@@ -491,9 +491,11 @@ class ProctorEngine:
                     vote = heartbeat_vote(channel, body.get(channel))
                     observed.vote(state, channel, "heartbeat", vote, now)
                 proctor.observed = state
-                proctor.watch_at = now + timedelta(
-                    seconds=1 if self._pending(state) else self._grace(proctor)
-                )
+                look = self._next_look(proctor, state, now)
+                # A heartbeat never puts off a look an open event is waiting for.
+                if proctor.watch_at is not None and self._open(state):
+                    look = min(look, proctor.watch_at)
+                proctor.watch_at = look
             after = status_json(proctor, interview.status)
             pending.status = _health(before) != _health(after) or proctor.heartbeats % 6 == 0
             snapshots = [
@@ -514,6 +516,10 @@ class ProctorEngine:
             observed.state_of(state, name) == "down" and observed.event_id(state, name) is None
             for name in observed.CHANNELS
         )
+
+    @staticmethod
+    def _open(state: dict[str, Any]) -> list[str]:
+        return [name for name in observed.CHANNELS if observed.event_id(state, name)]
 
     # What the server sees itself.
 
@@ -898,9 +904,10 @@ class ProctorEngine:
         deadline = (proctor.last_heartbeat_at or proctor.opened_at) + timedelta(
             seconds=self._grace(proctor)
         )
-        if self._pending(state):
+        recovered = any(observed.state_of(state, name) != "down" for name in self._open(state))
+        if self._pending(state) or recovered:
             look = soon
-        elif any(observed.event_id(state, name) for name in observed.CHANNELS):
+        elif self._open(state):
             look = min(now + timedelta(seconds=5), max(deadline, soon))
         else:
             look = max(deadline, soon)
@@ -1095,8 +1102,11 @@ class ProctorEngine:
             if row is not None and row.ongoing:
                 before = row.severity
                 since = observed.down_since(state, name) or row.started_at
+                # One that already came back ended then, not with the session.
+                back = observed.recovered_at(state, name)
+                end = back if back and observed.state_of(state, name) != "down" else now
                 row.duration_ms = max(
-                    row.duration_ms or 0, int((now - since).total_seconds() * 1000)
+                    row.duration_ms or 0, int((end - since).total_seconds() * 1000)
                 )
                 row.ongoing = False
                 verdict = evaluate(proctor.policy, row.event, duration_ms=row.duration_ms)

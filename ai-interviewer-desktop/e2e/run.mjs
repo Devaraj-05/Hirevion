@@ -7,50 +7,26 @@
 //   3. starts `tauri-driver` (install once: `cargo install tauri-driver --locked`);
 //   4. runs e2e/desktop.e2e.mjs, then stops the driver (always: see driver.mjs).
 //
-// Debug builds keep the WEBVIEW2_* variables (release builds remove them, ADR-0018), which is
-// how the fake camera and microphone get in.
+// The camera and microphone are WebView2's fake devices (debug-only HV_DESKTOP_FAKE_MEDIA=1);
+// the run stops before any access if the app didn't get them (harness.mjs).
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { withDriver } from "./driver.mjs";
 import { ensureEdgeDriver } from "./edge-driver.mjs";
+import {
+  application,
+  appRoot,
+  driverIsUp,
+  ensureDebugApp,
+  FAKE_MEDIA_ENV,
+  findTauriDriver,
+} from "./harness.mjs";
 
-const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const application = join(appRoot, "src-tauri", "target", "debug", "AI-Interview.exe");
 const PORT = process.env.HV_E2E_PORT ?? "4444";
-
-function findTauriDriver() {
-  if (process.env.TAURI_DRIVER) return process.env.TAURI_DRIVER;
-  const installed = join(homedir(), ".cargo", "bin", "tauri-driver.exe");
-  return existsSync(installed) ? installed : "tauri-driver";
-}
-
-function buildDebugApp() {
-  console.log("Building the debug app (the webview is embedded; no installer)…");
-  const cli = createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js");
-  const built = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle"], {
-    cwd: appRoot,
-    stdio: "inherit",
-    // The updater needs no key here: nothing is bundled.
-    env: { ...process.env, CI: "true" },
-  });
-  if (built.status !== 0) throw new Error("the debug build failed");
-}
-
-async function driverIsUp() {
-  try {
-    return (await fetch(`http://127.0.0.1:${PORT}/status`)).ok;
-  } catch {
-    return false;
-  }
-}
 
 async function main() {
   if (process.platform !== "win32") throw new Error("the desktop app runs on Windows only.");
-  if (!process.argv.includes("--skip-build") || !existsSync(application)) buildDebugApp();
+  ensureDebugApp();
 
   const nativeDriver = await ensureEdgeDriver();
   console.log(`msedgedriver: ${nativeDriver}`);
@@ -59,8 +35,7 @@ async function main() {
     ...process.env,
     HV_DESKTOP_STUB: "1",
     HV_DESKTOP_STUB_NATIVE: "1",
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-      "--use-fake-device-for-media-stream --use-fake-ui-for-media-stream",
+    ...FAKE_MEDIA_ENV,
     HV_E2E_APP: application,
     HV_E2E_PORT: PORT,
   };
@@ -69,7 +44,7 @@ async function main() {
       command: findTauriDriver(),
       args: ["--port", PORT, "--native-driver", nativeDriver],
       env,
-      ready: driverIsUp,
+      ready: () => driverIsUp(PORT),
     },
     async () =>
       spawnSync(

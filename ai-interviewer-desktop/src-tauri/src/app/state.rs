@@ -69,6 +69,13 @@ pub fn api_url() -> Result<Url, String> {
     Url::parse(&root).map_err(|error| format!("HV_API_URL is not a URL: {error}"))
 }
 
+/// Whether the eye check reads canned looks instead of the camera: the stub backend, or
+/// `HV_DESKTOP_STUB_GAZE=1` (the chaos drills run the real API on WebView2's fake camera, which
+/// shows no face; B5, ADR-0103). Never in a release build.
+fn canned_gaze(debug: bool, stub: bool, gaze: Option<&str>) -> bool {
+    debug && (stub || gaze == Some("1"))
+}
+
 fn arch() -> &'static str {
     match std::env::consts::ARCH {
         "x86_64" => "x64",
@@ -106,6 +113,11 @@ impl AppState {
             os: os.clone(),
             debug: cfg!(debug_assertions),
             stub,
+            canned_gaze: canned_gaze(
+                cfg!(debug_assertions),
+                stub,
+                std::env::var("HV_DESKTOP_STUB_GAZE").ok().as_deref(),
+            ),
         };
         let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".to_owned());
         let session_tokens = Arc::new(SessionTokens::default());
@@ -152,5 +164,17 @@ mod tests {
     #[test]
     fn the_api_root_ends_with_a_slash() {
         assert!(api_url().expect("a URL").as_str().ends_with('/'));
+    }
+
+    #[test]
+    fn only_debug_builds_read_canned_looks() {
+        // The stub backend, or the drills' switch against the real API.
+        assert!(canned_gaze(true, true, None));
+        assert!(canned_gaze(true, false, Some("1")));
+        assert!(!canned_gaze(true, false, None));
+        assert!(!canned_gaze(true, false, Some("0")));
+        // A release build never does, whatever is set.
+        assert!(!canned_gaze(false, true, Some("1")));
+        assert!(!canned_gaze(false, false, Some("1")));
     }
 }
