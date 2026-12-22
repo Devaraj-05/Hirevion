@@ -1,4 +1,4 @@
-# ADR-0106: An interviewer that listens
+# ADR-0109: An interviewer that listens
 
 - **Status:** Accepted (C9); amends ADR-0030 (the interview engine) and ADR-0104 (what happens when nothing is heard)
 - **Date:** 2026-12-22

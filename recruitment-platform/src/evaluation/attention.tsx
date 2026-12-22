@@ -44,7 +44,7 @@ export function listenFrom(transcript: Transcript, questionId: string): number |
 }
 
 /** Answers with several signs together that they were written or read out. One weak sign alone
- * is not brought up (ADR-0106). */
+ * is not brought up (ADR-0109). */
 function toReadAgain(transcript: Transcript) {
   return transcript.questions.flatMap((question) =>
     question.answers.flatMap((answer) =>

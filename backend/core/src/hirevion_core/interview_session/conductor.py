@@ -13,7 +13,7 @@ restarted agent after a crash), it goes the same way:
 
 So every committed turn survives a crash, and an uncommitted one is simply asked again.
 
-Silence, late transcripts and integrity (ADR-0106): the agent measures the quiet and `silence()`
+Silence, late transcripts and integrity (ADR-0109): the agent measures the quiet and `silence()`
 decides what it calls for; words spoken before the open question was asked join the answer they
 belong to; and while the model judges an answer, what else is known about the moment is looked up.
 
@@ -147,7 +147,7 @@ class QuestionView:
     workspace: str
     languages: list[str]
     asked_at: datetime | None = None
-    """For the agent: speech that began before this isn't about this question (ADR-0106)."""
+    """For the agent: speech that began before this isn't about this question (ADR-0109)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -900,7 +900,7 @@ class Conductor:
         """One spoken answer to the open question (`question_id`, when given, must be it). While a
         coding question is open it is the candidate thinking aloud (ADR-0104).
         `acknowledged`: the agent already played an acknowledgement. Words that began before the
-        open question was asked are the end of an earlier answer, and join it (ADR-0106)."""
+        open question was asked are the end of an earlier answer, and join it (ADR-0109)."""
         if len(text) > ANSWER_MAX:
             raise Invalid("answer-too-long", "The answer is too long", field="text")
         speech = speech or Speech()
@@ -1046,7 +1046,7 @@ class Conductor:
         *,
         by: By,
     ) -> TurnResult | None:
-        """What `quiet` seconds without a word call for (ADR-0106): the agent asks when the last
+        """What `quiet` seconds without a word call for (ADR-0109): the agent asks when the last
         turn's `silence_after` has passed. None when nothing does, or when the question has been
         answered meanwhile."""
         now = self._clock()

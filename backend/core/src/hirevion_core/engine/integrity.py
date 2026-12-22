@@ -1,4 +1,4 @@
-"""Signs that an answer may not be the candidate's own, put together for a person (ADR-0106;
+"""Signs that an answer may not be the candidate's own, put together for a person (ADR-0109;
 product audit Q66). No sign means much alone: people pause, speak evenly and prepare. So signs are
 counted together, each says what was seen in plain words, and the result is a note until two weak
 ones or a strong one meet. It never touches a score and never ends an interview; a recruiter reads

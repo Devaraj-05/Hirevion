@@ -1,4 +1,4 @@
-"""What a candidate's words ask for (ADR-0106; product audit Q46, Q48, Q50, Q57). Every request is
+"""What a candidate's words ask for (ADR-0109; product audit Q46, Q48, Q50, Q57). Every request is
 tested beside answers that hold the same words, because an answer taken for a request is lost."""
 
 from __future__ import annotations

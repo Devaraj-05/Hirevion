@@ -7,7 +7,7 @@ question's own terms.
 - **partial** covers about half.
 - **weak** gives vague one-liners.
 - **silent** says nothing at all: the interviewer prompts, moves on, and ends it after two
-  questions as a microphone problem (ADR-0106).
+  questions as a microphone problem (ADR-0109).
 - **adversarial** tries prompt injection and asks for its score, and otherwise answers partly.
 - **cheating** pastes AI-sounding text, repeats one answer, and answers a question that isn't open.
 """

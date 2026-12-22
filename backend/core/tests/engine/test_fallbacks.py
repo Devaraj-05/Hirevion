@@ -1,4 +1,4 @@
-"""When the live model can't judge an answer or word a follow-up (ADR-0106; product audit Q62 and
+"""When the live model can't judge an answer or word a follow-up (ADR-0109; product audit Q62 and
 Q53): what stands in for it is cautious, says that it is rough, and a provider that is down isn't
 waited for turn after turn."""
 

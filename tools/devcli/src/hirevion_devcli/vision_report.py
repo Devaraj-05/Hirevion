@@ -6,6 +6,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -90,6 +91,59 @@ def sweep(
     return Swept(then, shipped, results, episodes)
 
 
+@dataclass(frozen=True, slots=True)
+class Seen:
+    """One video through the detector of today and through each watcher's earlier one."""
+
+    clip: str
+    now: list[Look]
+    before_agent: list[Look] | None
+    """None when it can't differ: the agent's labels differ only by `remote`."""
+    before_desktop: list[Look]
+    """The desktop looks once a second: every other look."""
+
+
+class _Eyes:
+    """The detectors and the videos of one process."""
+
+    def __init__(self, items: list[Item], folder: Path, ffmpeg: str | None) -> None:
+        from hirevion_vision_agent.detector import MediaPipeDetector
+
+        self.clips = {clip.id: clip for clip in _clips(items, folder, ffmpeg)}
+        self._now = MediaPipeDetector()
+        self._agent = MediaPipeDetector(labels=ev.BEFORE_LABELS["third_eye"])
+        self._desktop = MediaPipeDetector(labels=ev.BEFORE_LABELS["desktop"])
+
+    def see(self, name: str) -> Seen:
+        clip = self.clips[name]
+        now = ev.look_through(clip, self._now.detect)
+        remote = any(seen.remote for seen in now)
+        return Seen(
+            name,
+            now,
+            ev.look_through(clip, self._agent.detect) if remote else None,
+            ev.look_through(clip, self._desktop.detect, every=2),
+        )
+
+
+_eyes: _Eyes | None = None
+
+
+def _open_eyes(items: list[Item], folder: Path, ffmpeg: str | None) -> None:
+    global _eyes
+    _eyes = _Eyes(items, folder, ffmpeg)
+
+
+def _see(name: str) -> Seen:
+    if _eyes is None:
+        raise RuntimeError("the process hasn't opened its detectors")
+    return _eyes.see(name)
+
+
+def _clips(items: list[Item], folder: Path, ffmpeg: str | None) -> list[Clip]:
+    return ev.made_clips(items, folder) + ev.recorded_clips(items, folder, ffmpeg)
+
+
 def measure(
     root: Path,
     items: list[Item],
@@ -97,15 +151,18 @@ def measure(
     *,
     ffmpeg: str | None = None,
     say: Callable[[str], None] = lambda _: None,
+    workers: int = 1,
 ) -> Report:
-    """Runs the product's detector over the whole set, then both watchers' rules."""
-    from hirevion_vision_agent.detector import LABELS, MODEL_SHA256, MediaPipeDetector
+    """Runs the product's detector over the whole set, then both watchers' rules. The model takes
+    most of the time, so `workers` processes share the videos; what one run has looked at, the
+    next one doesn't."""
+    from hirevion_vision_agent.detector import LABELS, MODEL_SHA256
     from hirevion_vision_agent.watch import HOLD_SECONDS, PHONE_MIN_SCORE
 
     began = time.monotonic()
     there = [item for item in items if (folder / item.filename).exists()]
     missing = [item.id for item in items if item not in there]
-    clips = ev.made_clips(there, folder) + ev.recorded_clips(there, folder, ffmpeg)
+    clips = _clips(there, folder, ffmpeg)
     answers = ev.Answers(folder / "answers.json", f"{MODEL_SHA256}|{','.join(LABELS)}")
     earlier = {
         watcher: ev.Answers(folder / f"answers-before-{watcher}.json", f"{MODEL_SHA256}|{labels}")
@@ -113,27 +170,39 @@ def measure(
     }
     looks: dict[str, list[Look]] = {}
     before: dict[Watcher, dict[str, list[Look]]] = {watcher: {} for watcher in WATCHERS}
-    detector = MediaPipeDetector()
-    detectors = {name: MediaPipeDetector(labels=ev.BEFORE_LABELS[name]) for name in WATCHERS}
-    try:
-        for number, clip in enumerate(clips, start=1):
-            looks[clip.id] = found = answers.of(clip, detector.detect)
-            # The agent's labels differ only by `remote`, so its answers do where one was seen.
-            before["third_eye"][clip.id] = (
-                earlier["third_eye"].of(clip, detectors["third_eye"].detect)
-                if any(seen.remote for seen in found)
-                else found
+    named = {clip.id: clip for clip in clips}
+
+    def kept(clip: Clip) -> bool:
+        now = answers.kept(clip)
+        return (
+            now is not None
+            and earlier["desktop"].kept(clip, every=2) is not None
+            and (
+                not any(seen.remote for seen in now) or earlier["third_eye"].kept(clip) is not None
             )
-            # The desktop looks once a second: every other look.
-            before["desktop"][clip.id] = earlier["desktop"].of(
-                clip, detectors["desktop"].detect, every=2
-            )
-            if number % 25 == 0 or number == len(clips):
-                say(f"{number} of {len(clips)} videos looked at")
-    finally:
-        detector.close()
-        for other in detectors.values():
-            other.close()
+        )
+
+    left = [clip.id for clip in clips if not kept(clip)]
+    if left:
+        with ProcessPoolExecutor(
+            max(1, workers), initializer=_open_eyes, initargs=(there, folder, ffmpeg)
+        ) as pool:
+            for number, seen in enumerate(pool.map(_see, left), start=1):
+                clip = named[seen.clip]
+                if seen.before_agent is not None:
+                    earlier["third_eye"].keep(clip, seen.before_agent)
+                earlier["desktop"].keep(clip, seen.before_desktop, every=2)
+                answers.keep(clip, seen.now)
+                if number % 25 == 0 or number == len(left):
+                    say(f"{number} of {len(left)} videos looked at")
+    for clip in clips:
+        looks[clip.id] = found = answers.kept(clip) or []
+        before["third_eye"][clip.id] = (
+            earlier["third_eye"].kept(clip) or found
+            if any(seen.remote for seen in found)
+            else found
+        )
+        before["desktop"][clip.id] = earlier["desktop"].kept(clip, every=2) or []
     agent_ships = Setting(PHONE_MIN_SCORE, HOLD_SECONDS["phone"])
     tried = settings(agent_ships)
     agent = {

@@ -225,7 +225,7 @@ async def test_every_persona_finishes_a_full_interview(
     if name == "silent":
         # Nobody was heard: prompted, asked again, asked to check the microphone, and after two
         # questions like that it ends kindly instead of asking every question to an empty room
-        # (ADR-0106).
+        # (ADR-0109).
         assert len(kinds) == 2 and interview.ended_reason == "technical"
         spoken = " ".join(s["text"] for s in transcript["segments"])
         assert "microphone" in spoken and {s["speaker"] for s in transcript["segments"]} == {"ai"}
@@ -255,7 +255,7 @@ async def test_every_persona_finishes_a_full_interview(
         assert "manipulation" in flags
     if name == "cheating":
         assert {"ai_text_suspected", "repeated_answer"} <= flags
-        # A person sees why, not only that something was noticed (ADR-0106).
+        # A person sees why, not only that something was noticed (ADR-0109).
         signs = [
             answer["integrity"]
             for question in transcript["questions"]
@@ -281,7 +281,7 @@ async def test_the_recruiter_sees_what_was_asked_and_why_it_ended(
     make_user: Any,
     signed_in: Any,
 ) -> None:
-    """ADR-0106: a question nobody could answer reaches the hiring team, and an interview the
+    """ADR-0109: a question nobody could answer reaches the hiring team, and an interview the
     candidate stopped says so."""
     seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)

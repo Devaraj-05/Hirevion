@@ -5,7 +5,7 @@ The live analysis uses the fast model (`interview.analyze`, prompt `interview-an
 a latency budget; when the model fails, times out or isn't configured, a deterministic heuristic
 answers instead: how many expected concepts the answer covers, by meaning (`meaning.covers`), how
 long it is, and how much it hedges. A list of keywords covers nothing: a concept counts when it is
-part of an explanation (ADR-0106, product audit Q62). The mock profile answers with the same
+part of an explanation (ADR-0109, product audit Q62). The mock profile answers with the same
 heuristic, so CI interviews behave like real ones.
 
 A fallback is rough, so `rough()` caps it, and it is marked `source: heuristic`. After several

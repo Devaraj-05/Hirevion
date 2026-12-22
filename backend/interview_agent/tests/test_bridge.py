@@ -229,7 +229,7 @@ async def test_a_coding_question_is_talked_through_and_submit_carries_on_aloud(
     assert carried_on is not None and carried_on.text == submitted.say
     assert carried_on.text.startswith("Thanks, I have your code.")
     assert carried_on.state["question"]["id"] == submitted.view.question.id
-    # Silence counts again from the next question (it doesn't while they write code; ADR-0106).
+    # Silence counts again from the next question (it doesn't while they write code; ADR-0109).
     assert bridge.last_view is not None and bridge.last_view.silence_after is not None
     assert bridge.coding is None and await bridge.moved_on() is None  # said once
 
@@ -246,7 +246,7 @@ async def test_silence_and_slow_words_go_through_the_bridge(
     make_organization: MakeOrganization,
     make_user: Any,
 ) -> None:
-    """ADR-0106: the agent measures the quiet and when each transcript was spoken; the engine
+    """ADR-0109: the agent measures the quiet and when each transcript was spoken; the engine
     decides what they mean."""
     org = await make_organization("Acme")
     recruiter = await make_user(org, roles=["recruiter"])

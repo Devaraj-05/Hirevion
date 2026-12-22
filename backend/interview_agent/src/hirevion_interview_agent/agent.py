@@ -9,7 +9,7 @@ the time left) and sends `hv.control` (repeat, need a moment, done answering).
 One agent per interview holds its Valkey lock; a replacement after a crash waits for the lock,
 then resumes from the checkpoint with an apology and the open question again. When the
 candidate drops out the agent stays in the room; when they come back it recaps. When they go quiet
-it prompts them, step by step (`quiet.py`, ADR-0106).
+it prompts them, step by step (`quiet.py`, ADR-0109).
 
 Run it (with `uv run hv up --media` already running):
     uv run python -m hirevion_interview_agent.agent download-files   # once
@@ -533,7 +533,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 logger.exception("Interview %s: the clock's tick failed", interview_id)
 
     async def quiet() -> None:
-        # Prompts someone who has gone quiet, and moves on (ADR-0106). It asks the engine only
+        # Prompts someone who has gone quiet, and moves on (ADR-0109). It asks the engine only
         # when something is due, so a second's look costs nothing.
         while not speaker.completed.is_set():
             await asyncio.sleep(QUIET_TICK_SECONDS)

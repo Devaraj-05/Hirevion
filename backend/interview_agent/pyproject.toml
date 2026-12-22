@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "hirevion-core",
   "livekit-agents[deepgram,openai,silero,turn-detector]>=1.2",
+  "livekit-plugins-elevenlabs==1.8.3",
   "pydantic-settings>=2.4",
 ]
 

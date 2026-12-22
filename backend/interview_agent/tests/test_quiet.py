@@ -1,4 +1,4 @@
-"""Noticing that a candidate has gone quiet (ADR-0106; product audit Q47): only real quiet counts,
+"""Noticing that a candidate has gone quiet (ADR-0109; product audit Q47): only real quiet counts,
 from the end of the interviewer's words. The engine decides what to do about it; this proves the
 agent asks it at the right moment, with a clock the test moves."""
 

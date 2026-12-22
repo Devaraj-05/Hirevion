@@ -1,4 +1,4 @@
-"""A breaker around the live models (ADR-0106; product audit Q62). When the provider fails several
+"""A breaker around the live models (ADR-0109; product audit Q62). When the provider fails several
 times running, every further turn would wait out its whole budget before falling back, and the
 candidate would sit through it. After `THRESHOLD` failures the models aren't asked for a while;
 then one call is let through, and its result decides."""

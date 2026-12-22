@@ -2,7 +2,7 @@
 that way is never shown, whatever the prompt said. Used on the evidence evaluation's reasoning
 (C8-38); kept from the v1 assessment (SP-05), whose cases are tested in
 `test_screening_blind_review`. The pattern itself lives in `hirevion_core.protected_topics`, which
-the interviewer shares (ADR-0106)."""
+the interviewer shares (ADR-0109)."""
 
 from __future__ import annotations
 

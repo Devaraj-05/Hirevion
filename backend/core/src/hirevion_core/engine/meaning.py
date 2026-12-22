@@ -1,4 +1,4 @@
-"""What words mean, as far as a table can say (ADR-0106): different forms of a word and common
+"""What words mean, as far as a table can say (ADR-0109): different forms of a word and common
 synonyms count as the same, so "we memoised it" covers *caching* and "work from home" is asked of
 the *remote work* FAQ. No model and no network: the live interview can't wait for either.
 

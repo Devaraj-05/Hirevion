@@ -529,6 +529,17 @@ def look(detections: Iterable[Detection], width: int, height: int, phones: Seque
     return Look(round(best, 4), round(hit if phones else best, 4), remote)
 
 
+def look_through(
+    clip: Clip, detect: Callable[[Pixels], list[Detection]], *, every: int = 1
+) -> list[Look]:
+    """The detector's answer to every look of `clip`, or to every other one with `every` 2."""
+    found: list[Look] = []
+    for pixels, phones in islice(clip.frames(), 0, None, every):
+        height, width = pixels.shape[:2]
+        found.append(look(detect(pixels), width, height, phones))
+    return found
+
+
 class Answers:
     """A detector's answers, kept beside the media: a second run costs seconds. `detector` says
     which one: its model and the labels it may use."""
@@ -544,21 +555,28 @@ class Answers:
         self, clip: Clip, detect: Callable[[Pixels], list[Detection]], *, every: int = 1
     ) -> list[Look]:
         """Every look's answer; with `every` 2, each second look's answer counts for two."""
-        key = _digest(f"{self._detector}|{clip.recipe}|{every}".encode())
-        if key not in self._kept:
-            looks: list[tuple[float, float, bool]] = []
-            for pixels, phones in islice(clip.frames(), 0, None, every):
-                height, width = pixels.shape[:2]
-                seen = look(detect(pixels), width, height, phones)
-                looks.append((seen.best, seen.hit, seen.remote))
-            self._kept[key] = looks
-            # Replaced whole: a run stopped half-way leaves the last good file.
-            fresh = self._path.with_suffix(".new")
-            fresh.write_text(json.dumps(self._kept), encoding="utf-8")
-            fresh.replace(self._path)
-        return [
-            Look(best, hit, remote) for best, hit, remote in self._kept[key] for _ in range(every)
-        ]
+        found = self.kept(clip, every=every)
+        if found is None:
+            self.keep(clip, look_through(clip, detect, every=every), every=every)
+            found = self.kept(clip, every=every) or []
+        return found
+
+    def _key(self, clip: Clip, every: int) -> str:
+        return _digest(f"{self._detector}|{clip.recipe}|{every}".encode())
+
+    def kept(self, clip: Clip, *, every: int = 1) -> list[Look] | None:
+        """The answers of an earlier run, or None."""
+        kept = self._kept.get(self._key(clip, every))
+        if kept is None:
+            return None
+        return [Look(best, hit, remote) for best, hit, remote in kept for _ in range(every)]
+
+    def keep(self, clip: Clip, found: Sequence[Look], *, every: int = 1) -> None:
+        self._kept[self._key(clip, every)] = [(s.best, s.hit, s.remote) for s in found]
+        # Replaced whole: a run stopped half-way leaves the last good file.
+        fresh = self._path.with_suffix(".new")
+        fresh.write_text(json.dumps(self._kept), encoding="utf-8")
+        fresh.replace(self._path)
 
 
 # Scoring.

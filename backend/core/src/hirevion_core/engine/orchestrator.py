@@ -4,7 +4,7 @@ follow-up wants one, has it phrased (`FollowUpGenerator.phrase`); then a step mu
 and returns a `Turn`: what the AI says, the question it asked, the answer to record, the
 questions it closed and whether the interview is now complete.
 
-What the candidate asks for along the way (ADR-0106) is answered without costing them the question:
+What the candidate asks for along the way (ADR-0109) is answered without costing them the question:
 to hear it again, a moment, help, whether anyone is there, about the job. Asking to stop is
 confirmed once and then done. Silence has its own steps (`silence`). Between questions the choice
 leans towards what they just said (`choice`), a skill isn't left before an easier question was
@@ -76,7 +76,7 @@ STOP_ASKS = 3
 STOP_FORGOTTEN = timedelta(seconds=120)
 EARLIEST_REPLY = timedelta(seconds=1.5)
 """Speech that began sooner than this after a question was put can't be an answer to it: nobody
-has heard it yet (ADR-0106)."""
+has heard it yet (ADR-0109)."""
 
 
 class EngineError(Exception):
@@ -112,7 +112,7 @@ class Turn:
     """What the candidate asked and the FAQ couldn't answer: kept for the hiring team."""
     said_about: str | None = None
     """The question the candidate's words belong to when it isn't the open one: a transcript
-    that arrived after the interviewer had moved on (ADR-0106)."""
+    that arrived after the interviewer had moved on (ADR-0109)."""
 
     @property
     def text(self) -> str:
@@ -381,7 +381,7 @@ class Orchestrator:
         self._advance(state, turn, now, said=text if intent == "answer" else "", left=leaving)
         return self._with_notice(state, turn)
 
-    # Requests, stopping and silence (ADR-0106).
+    # Requests, stopping and silence (ADR-0109).
 
     def _to_a_prompt(self, state: InterviewState, text: str) -> str | None:
         """What to say when the candidate's few words answer what the interviewer last said, not
@@ -562,7 +562,7 @@ class Orchestrator:
         return turn
 
     def silence(self, state: InterviewState, quiet: float, now: datetime) -> Turn:
-        """`quiet` seconds without a word since the interviewer finished (ADR-0106, product audit
+        """`quiet` seconds without a word since the interviewer finished (ADR-0109, product audit
         Q47): a gentle prompt, the question again, a check of the microphone, then on to the next
         question; after two in a row without a word, one longer wait and a kind end."""
         turn = Turn()
@@ -696,7 +696,7 @@ class Orchestrator:
         is answered by voice and in the code area together. The caller keeps the words in the
         transcript, for the evaluation; the AI stays quiet, so it doesn't break their thinking,
         unless they ask it something: to hear the question again, whether it is there, about the
-        job, or to stop the interview (ADR-0106). Nothing said closes the question: only Submit,
+        job, or to stop the interview (ADR-0109). Nothing said closes the question: only Submit,
         its time limit or the interview's end does (owner, 2026-12-02: a doubt asked while coding
         once ended the round)."""
         turn = Turn()
@@ -992,7 +992,7 @@ class Orchestrator:
 
     def _next_skill(self, state: InterviewState, said: str) -> SkillState | None:
         """The skill in hand while it has questions left; then the next, required and uncovered
-        ones first, leaning towards one the candidate just named (ADR-0106)."""
+        ones first, leaning towards one the candidate just named (ADR-0109)."""
         current = state.skill(state.current_topic)
         if current is not None and current.remaining > 0:
             return current
@@ -1192,7 +1192,7 @@ class Orchestrator:
                 )
             )
             if state.stage not in ("start", "final_questions") and remaining > RESERVE:
-                # The time kept for it goes back to the skills (ADR-0106).
+                # The time kept for it goes back to the skills (ADR-0109).
                 self._advance(state, turn, now, said=said, left=left)
                 return
         if state.stage != "final_questions" and self.time.remaining(state, now) > FINAL_MINIMUM:

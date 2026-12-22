@@ -40,7 +40,7 @@ class AgentSettings(BaseSettings):
     hv_agent_max_sessions: PositiveInt = 10
     hv_metrics_file: str | None = None
 
-    # Seconds of quiet before each prompt to a silent candidate (ADR-0106); what each means and
+    # Seconds of quiet before each prompt to a silent candidate (ADR-0109); what each means and
     # its default are in `SilenceSettings`.
     hv_silence_nudge: PositiveFloat | None = None
     hv_silence_repeat: PositiveFloat | None = None

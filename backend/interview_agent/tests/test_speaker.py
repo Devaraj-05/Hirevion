@@ -1,4 +1,4 @@
-"""The agent's side of a turn, without a room (ADR-0106): the last words of an answer that arrive
+"""The agent's side of a turn, without a room (ADR-0109): the last words of an answer that arrive
 late join that answer (product audit Q60), and a silent candidate is prompted (Q47)."""
 
 from __future__ import annotations

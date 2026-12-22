@@ -83,7 +83,7 @@ class SkillState(_Model):
     qualities: list[str] = Field(default_factory=list)
     weak_streak: int = 0
     eased: bool = False
-    """An easier question was offered after weak answers (ADR-0106); weak again drops it."""
+    """An easier question was offered after weak answers (ADR-0109); weak again drops it."""
     dropped: bool = False
     """Moved on from after repeated weak answers (§38)."""
     returned: int = 0
@@ -149,7 +149,7 @@ class AskedQuestion(_Model):
     follow_ups: int = 0
     """For a main question: the follow-ups asked about it."""
     hints: int = 0
-    """Times the candidate asked for help with it (ADR-0106)."""
+    """Times the candidate asked for help with it (ADR-0109)."""
 
 
 class AskedSummary(_Model):
@@ -162,7 +162,7 @@ class AskedSummary(_Model):
     status: str = "asked"
     asked_at: datetime | None = None
     """With `closed_at`, when it was open: a transcript that arrives late belongs to the question
-    that was open when its speech began (ADR-0106). None in a checkpoint saved before."""
+    that was open when its speech began (ADR-0109). None in a checkpoint saved before."""
     closed_at: datetime | None = None
 
 
@@ -211,7 +211,7 @@ class StopRequest(_Model):
 
 
 class SilenceState(_Model):
-    """Where the interviewer is with a candidate who says nothing (ADR-0106)."""
+    """Where the interviewer is with a candidate who says nothing (ADR-0109)."""
 
     step: int = 0
     """Prompts given to the open question: a nudge, the question again, the microphone."""

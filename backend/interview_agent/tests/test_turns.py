@@ -65,7 +65,7 @@ def test_clearing_drops_a_sound_no_answer_came_from() -> None:
     assert window.take(at(76)) == (at(45), at(75))
 
 
-# When each transcript was spoken, from the recogniser's own positions (ADR-0106; audit Q60).
+# When each transcript was spoken, from the recogniser's own positions (ADR-0109; audit Q60).
 
 
 class Clock:

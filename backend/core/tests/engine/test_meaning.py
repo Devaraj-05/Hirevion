@@ -1,4 +1,4 @@
-"""Words by their meaning, and explanations told from lists (ADR-0106; product audit Q57, Q62)."""
+"""Words by their meaning, and explanations told from lists (ADR-0109; product audit Q57, Q62)."""
 
 from __future__ import annotations
 

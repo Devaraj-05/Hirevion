@@ -1,4 +1,4 @@
-"""The one guard on protected topics (ADR-0106, audit Q52): whatever the interviewer is about to
+"""The one guard on protected topics (ADR-0109, audit Q52): whatever the interviewer is about to
 say goes through it. Questions about who the candidate is are refused; questions that only share
 the words (child processes, race conditions, health checks, salary tables) are not."""
 

@@ -189,7 +189,7 @@ class IntegritySign(BaseModel):
 
 
 class AnswerIntegrity(BaseModel):
-    """Why an answer may have been written or read out (ADR-0106): for a person to look at. It is
+    """Why an answer may have been written or read out (ADR-0109): for a person to look at. It is
     never proof, and no score uses it."""
 
     level: Literal["note", "review"] = Field(

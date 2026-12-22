@@ -881,6 +881,10 @@ def eval_vision_command(
     report: Annotated[
         Path | None, typer.Option(help="Also write the results here, as Markdown.")
     ] = None,
+    workers: Annotated[
+        int,
+        typer.Option(min=1, max=16, help="Processes that share the pictures; about 0.5 GB each."),
+    ] = 2,
 ) -> None:
     """Measure phone detection on a labelled set (C9): the product's own detector and rules, with
     precision, recall and false alarms an hour, for each kind of picture."""
@@ -901,7 +905,12 @@ def eval_vision_command(
             console.print(f"There are no photos in {folder}: run `uv run hv eval-vision --fetch`.")
             raise typer.Exit(code=1)
         results = vision_report.measure(
-            root, items, folder, ffmpeg=_recording_ffmpeg(), say=console.print
+            root,
+            items,
+            folder,
+            ffmpeg=_recording_ffmpeg(),
+            say=console.print,
+            workers=workers,
         )
     except (vision_eval.ManifestError, NotMeasured, OSError) as error:
         console.print(escape(str(error)))

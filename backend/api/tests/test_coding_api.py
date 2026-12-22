@@ -199,7 +199,7 @@ async def test_the_console_gets_the_question_saves_submits_and_moves_on(
     body = submitted.json()
     assert body["submission"]["language"] == "python" and body["submission"]["size"] == len(GOOD)
     assert body["submission"]["source"] == "submitted"
-    # The interview moved on: sent early, so the time left goes back to the skills (ADR-0106).
+    # The interview moved on: sent early, so the time left goes back to the skills (ADR-0109).
     assert body["state"]["question"]["type"] == "technical"
 
     again = await desktop.interview(

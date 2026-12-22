@@ -2,7 +2,7 @@
 
 - strong → go deeper: the question's `strong` rule, or, after at most every other full answer to
   a medium or hard question, one more question about a thing the candidate said themselves: why
-  it, what it costs, how it fails, how it grows (ADR-0106). The next question climbs a rung;
+  it, what it costs, how it fails, how it grows (ADR-0109). The next question climbs a rung;
 - partial → a targeted follow-up (the `partial` rule, or a question on the missing concepts);
 - weak → a clarification (the `weak` rule, or a simpler way in);
 - repeated weak answers → no follow-up: the orchestrator moves to another skill.
@@ -130,7 +130,7 @@ def _angle(state: InterviewState, seed: int, term: Term | None) -> Angle | None:
 def _rule(question: AskedQuestion, when: str) -> str | None:
     for rule in question.follow_up_rules:
         prompt = str(rule.get("prompt") or "").strip()
-        # A recruiter wrote it, but the interviewer says it: the same guard applies (ADR-0106).
+        # A recruiter wrote it, but the interviewer says it: the same guard applies (ADR-0109).
         if rule.get("when") == when and prompt and speakable(prompt):
             return prompt
     return None

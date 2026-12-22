@@ -1,7 +1,7 @@
 """The recruiter's side of an interview session (SP-09): its transcript with the questions'
 sources and the skills' coverage (PRD §36, §37, §43, §90's `GET /interviews/{id}/transcript`),
 why it ended, what the candidate asked that nobody could answer and what was done about it
-(ADR-0106),
+(ADR-0109),
 deciding accommodation requests, and the organisation's interview briefing (instructions and the
 FAQ final questions are answered from)."""
 

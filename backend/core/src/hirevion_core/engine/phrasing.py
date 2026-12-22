@@ -93,7 +93,7 @@ DEEPER: dict[str, tuple[str, ...]] = {
         "Let's stay with {term}. Where would it hit its limit first?",
     ),
 }
-"""One more question after a full answer (ADR-0106), about a thing the candidate named: why it, what
+"""One more question after a full answer (ADR-0109), about a thing the candidate named: why it, what
 it costs, how it fails, how it grows."""
 DEEPER_OPEN: dict[str, str] = {
     "why": "Why did you choose that way over the other ways you could have done it?",
@@ -251,7 +251,7 @@ DONT_KNOW = "That's alright, let's move on."
 SKIPPED = "That's fine, let's move on."
 NO_ANSWER = "I didn't catch an answer there. Let's move on."
 
-# Requests that aren't an answer (ADR-0106): a short, true reply, and the question stays open.
+# Requests that aren't an answer (ADR-0109): a short, true reply, and the question stays open.
 HEARING = (
     "Yes, I can hear you. Go ahead whenever you're ready.",
     "I'm here, and I can hear you.",
@@ -289,7 +289,7 @@ BACK_TO_QUESTION = "Now, back to the question. {question}"
 NOTED = "Thank you, that's noted."
 GO_AHEAD = "Of course, go ahead."
 
-# Stopping (ADR-0106): asked once, kindly, because it can't be undone.
+# Stopping (ADR-0109): asked once, kindly, because it can't be undone.
 STOP_CONFIRM = "Of course. Just to be sure, would you like to stop the interview here?"
 UNWELL_CONFIRM = (
     "I'm sorry you're not feeling well. We can stop here, and the team will be in touch about "
@@ -298,7 +298,7 @@ UNWELL_CONFIRM = (
 STOP_ASK_AGAIN = "Would you like to stop here? You can say yes to stop, or no to carry on."
 CARRY_ON = "Alright, let's carry on. {question}"
 
-# Silence (ADR-0106).
+# Silence (ADR-0109).
 SILENCE_NUDGE = "Take your time. Would you like me to repeat the question?"
 SILENCE_REPEAT = "Here's the question again. {question}"
 SILENCE_MICROPHONE = (

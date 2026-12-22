@@ -138,7 +138,7 @@ class InterviewBridge:
         return self.last_view is not None and self.last_view.confirming
 
     async def silence(self, quiet: float) -> Spoken | None:
-        """What `quiet` seconds without a word call for (ADR-0106); None for nothing."""
+        """What `quiet` seconds without a word call for (ADR-0109); None for nothing."""
         question = self.last_view.question if self.last_view is not None else None
         if question is None:
             return None

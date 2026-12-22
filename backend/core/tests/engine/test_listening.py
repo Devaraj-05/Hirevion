@@ -1,4 +1,4 @@
-"""An interviewer that listens (ADR-0106): what candidates ask for along the way, stopping, silence,
+"""An interviewer that listens (ADR-0109): what candidates ask for along the way, stopping, silence,
 going deeper, easier questions, picking up what was said, late transcripts, and the time left after
 coding. The engine is driven with a fake clock; nothing here waits or calls a model."""
 

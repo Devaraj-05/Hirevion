@@ -5,7 +5,7 @@ mid-answer as speech stopping and starting again; the start must stay where the 
 owner's run of 2026-11-21 stored each answer as only its last stretch of speech, so answers looked
 short and their wait long; ADR-0047).
 
-`AudioTimeline` and `SpeechLog` (ADR-0106; product audit Q60): the recogniser says where in the
+`AudioTimeline` and `SpeechLog` (ADR-0109; product audit Q60): the recogniser says where in the
 audio each final transcript was spoken. That is what tells the slow last words of one answer from
 the first words of the next, so a late transcript joins the question it was about.
 """

@@ -35,7 +35,7 @@ class Interviewer:
 
     async def hears_nothing(self) -> None:
         """The candidate says nothing at all: each prompt is given when its time comes, without
-        the wait, until the interviewer moves on or ends (ADR-0106). A silent microphone never
+        the wait, until the interviewer moves on or ends (ADR-0109). A silent microphone never
         gives the engine an empty answer, so this is how silence really reaches it."""
         view = await self._view()
         question = view.question

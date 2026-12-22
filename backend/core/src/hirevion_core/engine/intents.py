@@ -1,4 +1,4 @@
-"""What a candidate's words ask of the interviewer (ADR-0106), decided before any model sees
+"""What a candidate's words ask of the interviewer (ADR-0109), decided before any model sees
 them. An answer is the default: everything else has to be plain, because an answer taken for a
 request would be lost, and because engineers stop containers, end transactions and skip lists in
 their answers all day long.

@@ -1,4 +1,4 @@
-"""Notices when the candidate has gone quiet, and asks the engine what to do about it (ADR-0106;
+"""Notices when the candidate has gone quiet, and asks the engine what to do about it (ADR-0109;
 product audit Q47).
 
 This only measures: seconds in which nobody speaks, from the end of the interviewer's words, not
