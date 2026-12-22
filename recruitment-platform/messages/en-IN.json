@@ -202,7 +202,12 @@
     "platformDesktopReleases": "Desktop releases",
     "platformAudit": "Platform audit",
     "platformHealth": "Platform health",
-    "account": "Account"
+    "account": "Account",
+    "settings": "Settings",
+    "settingsInterviews": "Interviews",
+    "settingsCandidateFeedback": "Candidate feedback",
+    "settingsScoring": "Scoring checks",
+    "interviewQuestions": "Interview questions"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -1082,7 +1087,36 @@
       "platform-rule": "The platform's rules can't be changed here.",
       "unknown-event": "That event isn't known.",
       "tier-order": "A warning can't come after critical.",
-      "accommodation-not-offered": "That accommodation isn't offered."
+      "accommodation-not-offered": "That accommodation isn't offered.",
+      "coding-language-not-allowed": "Your organisation doesn't allow one of the languages. Choose from the updated list.",
+      "questions-locked": "The interview is no longer waiting to start, so its questions can't be changed.",
+      "plan-not-ready": "The questions are still being prepared. Try again in a moment.",
+      "plan-failed": "The questions couldn't be prepared. Ask for them again first.",
+      "plan-changed": "Someone changed these questions since you opened them. Here they are as they are now.",
+      "question-not-allowed": "This asks about something a hiring decision may not use, so it can't be asked.",
+      "last-question": "A required skill keeps at least one question, so it can be scored. Replace it instead.",
+      "coding-question-needed": "The interview has a coding part, so it keeps its coding question. Replace it instead.",
+      "too-many-questions": "The interview already has as many questions as it can hold. Remove one first.",
+      "no-replacement": "No new question passed the checks. Try again, or write one yourself.",
+      "question-not-usable": "That library question can't be used any more. Choose another.",
+      "already-in-interview": "That question is already in this interview.",
+      "unknown-skill": "Choose one of this interview's skills.",
+      "invalid-order": "The questions changed while you moved one. Try again.",
+      "questions-not-approved": "Approve the interview's questions first. The invitation goes out once they're approved.",
+      "released": "This feedback is already shared. Withdraw it before changing it.",
+      "not-released": "This feedback isn't shared, so there's nothing to withdraw.",
+      "nothing-to-release": "Switch on at least one part before sharing.",
+      "not-finished": "The interview hasn't ended yet.",
+      "scoring-open": "Send your own scores first. The other scores show after that.",
+      "already-seen": "Whoever scores an interview this way mustn't have opened its evaluation. Ask someone who hasn't.",
+      "already-scored": "This person has already scored this interview.",
+      "nothing-to-score": "No question of this interview was answered, so there's nothing to score.",
+      "scores-missing": "Every answer needs at least one score before you send them.",
+      "not-reviewable": "The interview hasn't finished yet.",
+      "sheet-not-found": "This scoring was taken back.",
+      "invalid-reviewer": "Choose someone in your organisation.",
+      "reviewer-cannot-see-interviews": "This person isn't allowed to see interviews. Choose someone else.",
+      "answer-required": "Write what the candidate was told."
     },
     "users": {
       "name": "Name",
@@ -2159,7 +2193,11 @@
       "python": "Python",
       "javascript": "JavaScript",
       "typescript": "TypeScript",
-      "sql": "SQL"
+      "sql": "SQL",
+      "java": "Java",
+      "csharp": "C#",
+      "cpp": "C++",
+      "go": "Go"
     },
     "fields": {
       "text": "Question",
@@ -2383,8 +2421,6 @@
       "retryEvaluation": "Retry the evaluation",
       "rerunQueued": "Queued. The result is compared with this evaluation when it finishes.",
       "retryQueued": "Queued. This page updates when the evaluation is done.",
-      "hiddenUntilScored": "The AI's evaluation is hidden until you've scored every question below, so it doesn't set your own scores. {saved} of {total} scored.",
-      "showWithoutScoring": "Show the evaluation without scoring",
       "questions": "Questions and your own scores",
       "youScored": "You scored this",
       "yourScores": "Your scores, 0 to 10",
@@ -2431,7 +2467,49 @@
       },
       "jumpTo": "Jump to {time}",
       "coding": "Coding",
-      "codingReviewed": "(the code was read, never run)"
+      "notAnswered": "Not answered",
+      "notAnsweredHint": "The candidate gave no answer, so this question counts 0.",
+      "hardToHear": "Hard to hear",
+      "skillNotAnswered": "{count, plural, one {# not answered} other {# not answered}}",
+      "nextTry": "It's tried again by itself on {when}.",
+      "parts": {
+        "answers": "Spoken answers",
+        "outOfTen": "{score} of 10",
+        "outOfHundred": "{points} of 100",
+        "share": "{share}% of the overall score",
+        "communicationNote": "Already part of each answer's score",
+        "codingApart": "Not part of the overall score",
+        "codingInterrupted": "Cut short, so not scored"
+      },
+      "coverage": {
+        "line": "Covered {share} of what this job needs. The candidate answered {answered} of {asked} questions asked.",
+        "notAnswered": "{count, plural, one {# question was left unanswered and counts 0.} other {# questions were left unanswered and count 0.}}",
+        "excused": "{count, plural, one {# question isn't counted: the candidate had no fair chance to answer it.} other {# questions aren't counted: the candidate had no fair chance to answer them.}}",
+        "missing": "Not covered: {skills}."
+      },
+      "flagNames": {
+        "no_scored_answers": "No answer could be scored",
+        "skill_not_assessed": "Not covered",
+        "skill_not_answered": "No question on this skill was answered",
+        "unsupported_skill": "No quote backs this skill's score",
+        "coding_not_answered": "The coding question was left empty",
+        "coding_interrupted": "The coding question was cut short",
+        "coding_unsupported": "Some coding scores have no line of code behind them",
+        "coding_not_traced": "The code review followed fewer than two inputs",
+        "coding_defect": "The code gives a wrong result for an ordinary input",
+        "coding_defect_unproven": "The code review named a mistake without the line that shows it",
+        "low_transcript_confidence": "Speech recognition wasn't sure of the words",
+        "speech_style_mentioned": "A remark about how the candidate speaks was removed",
+        "manipulation_attempt": "An answer tried to instruct the interviewer",
+        "manipulation": "An answer tried to instruct the interviewer",
+        "integrity_review": "Several signs of help with an answer",
+        "late_transcript": "Some words arrived late",
+        "not_answered": "Not answered",
+        "late": "Answered after the time was up",
+        "off_topic": "Off the question",
+        "ai_text_suspected": "Reads like prepared text",
+        "repeated_answer": "Repeats an earlier answer"
+      }
     },
     "summary": {
       "label": "Interview summary",
@@ -2522,12 +2600,6 @@
       "coding": {
         "include": "Include a coding question",
         "languagesLabel": "Languages the candidate may answer in",
-        "languages": {
-          "python": "Python",
-          "javascript": "JavaScript",
-          "typescript": "TypeScript",
-          "sql": "SQL"
-        },
         "minutes": "Coding minutes",
         "level": "Level",
         "levels": {
@@ -2536,11 +2608,21 @@
           "hard": "Hard"
         },
         "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
-        "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview."
+        "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview.",
+        "languagesMissing": "Choose at least one language.",
+        "allowed": "Only the languages your organisation allows.",
+        "weight": "Coding's share of the overall score (%)",
+        "weightHint": "The coding answer is {weight}% of the overall score and the spoken answers are {rest}%.",
+        "weightNone": "At 0% the coding answer is reviewed and shown, but doesn't change the overall score.",
+        "weightInvalid": "Choose a whole number from 0 to {max}."
       },
       "people": "Candidates",
       "leaveOut": "Leave out {name}",
-      "timeZone": "Times are in {zone}."
+      "timeZone": "Times are in {zone}.",
+      "approvalHint": "Each invitation goes out once you've approved that interview's questions.",
+      "heldInvites": "{count, plural, one {The invitation waits} other {# invitations wait}} until the questions are approved.",
+      "heldQuestions": "{count, plural, one {Its questions need} other {# interviews' questions need}} your approval before an invitation can be sent.",
+      "reviewQuestions": "{count, plural, one {Look at the questions} other {See the interviews}}"
     },
     "table": {
       "caption": "The job's interviews",
@@ -2548,7 +2630,7 @@
       "job": "Job",
       "window": "Window",
       "status": "Interview",
-      "score": "AI score",
+      "score": "Score",
       "result": "Result",
       "actionsHeader": "Actions",
       "actions": "Actions for {name}",
@@ -2598,7 +2680,9 @@
         "rejected": "Reject candidate",
         "on_hold": "Put on hold",
         "additional_review": "Ask for review"
-      }
+      },
+      "questions": "See the questions",
+      "scoreFirst": "Score it by yourself first"
     },
     "overview": {
       "figures": "Interviews at a glance",
@@ -2610,6 +2694,128 @@
       "view": "Show interviews",
       "awaiting": "Awaiting decision",
       "all": "All interviews"
+    },
+    "plan": {
+      "back": "All interviews",
+      "title": "Questions for {name}",
+      "notFound": "This interview isn't available",
+      "notFoundHint": "It may be outside your jobs, or it may have been removed.",
+      "add": "Add a question…",
+      "approve": "Approve questions",
+      "approvedToast": "Questions approved",
+      "approvedInvited": "Questions approved. The invitation is on its way.",
+      "edited": "Question changed",
+      "replaced": "Question replaced",
+      "removed": "Question removed",
+      "added": "Question added",
+      "movedTo": "Moved to place {place} of {total}",
+      "count": "{count, plural, one {# question} other {# questions}}",
+      "pinned": "Always asked",
+      "pinnedHint": "Every interview of this kind asks these first. They can't be changed here.",
+      "preparing": "The questions are being written from the job and the resume. This takes a minute or two.",
+      "none": "No questions were prepared",
+      "noneHint": "Add the questions you want asked.",
+      "failed": "The questions couldn't be prepared",
+      "failedHint": "Nothing is wrong with the interview. Ask for them again.",
+      "again": "Prepare them again",
+      "badge": {
+        "waiting": "Questions to approve",
+        "changed": "Questions changed"
+      },
+      "standing": {
+        "waiting": "These questions need approval",
+        "changed": "These questions need approval again",
+        "approved": "These questions are approved",
+        "approvedBy": "Approved by {name} on {when}",
+        "changedSince": "{name} approved them on {when}. They were changed after that.",
+        "inviteWaits": "The invitation goes out once they're approved.",
+        "locked": "The interview is no longer waiting to start, so its questions can't be changed."
+      },
+      "removing": {
+        "title": "Remove this question?",
+        "hint": "It won't be asked in this interview. Other interviews keep theirs.",
+        "cancel": "Cancel",
+        "confirm": "Remove question"
+      },
+      "item": {
+        "added": "Added by a recruiter",
+        "edited": "Edited",
+        "writing": "Another question is being written. This can take half a minute.",
+        "up": "Move up: {text}",
+        "down": "Move down: {text}",
+        "actions": "Actions for: {text}",
+        "edit": "Edit…",
+        "replace": "Replace with a new one",
+        "replaceLibrary": "Replace from the library…",
+        "remove": "Remove…",
+        "details": "What a good answer covers, and what comes next",
+        "quote": "From the resume",
+        "concepts": "A strong answer covers",
+        "followUps": "What may be asked next",
+        "after": {
+          "strong": "After a strong answer:",
+          "partial": "After a partial answer:",
+          "weak": "After a weak answer:"
+        },
+        "reasons": {
+          "library": "An approved question from your library, for {skill}.",
+          "job": "Written for this job, for {skill}.",
+          "resume": "Asks about something the resume says.",
+          "coding": "The coding task, written for this job.",
+          "coding_background": "The coding task for this job, set in something the resume mentions.",
+          "stand_in": "A general question: none written for {skill} passed the checks.",
+          "top_up": "Added while the interview ran, to go on with {skill}.",
+          "recruiter": "Written by a recruiter for this interview.",
+          "pinned": "Asked in every interview of this kind."
+        },
+        "warnings": {
+          "one_question": "It asks more than one thing. Ask one, and leave the rest to a follow-up.",
+          "not_a_question": "It doesn't end as a question.",
+          "length": "It's too short or too long to follow when heard once.",
+          "off_skill": "It's about another skill than the one it's listed under.",
+          "wrong_level": "It's clearly easier or harder than its level.",
+          "yes_no": "It can be answered with yes or no. Ask how, why or what instead.",
+          "trivia": "It asks for a fact to remember, not for a skill.",
+          "answer_given": "It gives its own answer away.",
+          "leading": "It hints at the answer or passes judgement.",
+          "unclear": "It isn't clear when heard once.",
+          "unsayable": "It holds something that can't be read aloud.",
+          "duplicate": "Another question of this interview already asks this.",
+          "no_expected_points": "It's a new question now. Say what a strong answer covers, so the answer can be scored."
+        }
+      },
+      "form": {
+        "editTitle": "Edit the question",
+        "editHint": "It's checked when you save. Advice is shown with the question; it doesn't stop you.",
+        "addTitle": "Add a question",
+        "replaceTitle": "Replace this question",
+        "from": "Where the question comes from",
+        "write": "Write one",
+        "library": "From the library",
+        "text": "Question",
+        "textHint": "The candidate hears it, so keep it to one short question.",
+        "textHintCoding": "The candidate reads it on screen while writing the code.",
+        "textMissing": "Write the question.",
+        "concepts": "What a strong answer covers",
+        "conceptsHint": "One point a line. The answer is scored against these.",
+        "followUps": "What to ask next (optional)",
+        "after": {
+          "strong": "After a strong answer",
+          "partial": "After a partial answer",
+          "weak": "After a weak answer"
+        },
+        "skill": "Skill",
+        "level": "Level",
+        "type": "Kind",
+        "search": "Search the library",
+        "choose": "Approved questions",
+        "noneFound": "No approved questions about this skill match.",
+        "cancel": "Cancel",
+        "save": "Save question",
+        "add": "Add question",
+        "use": "Use this question",
+        "checking": "Checking…"
+      }
     }
   },
   "evaluation": {
@@ -2629,7 +2835,7 @@
       "candidate": "Candidate",
       "job": "Job",
       "date": "Date",
-      "score": "AI score",
+      "score": "Score",
       "result": "Result",
       "emptyTitle": "No finished interviews yet",
       "empty": "An interview appears here once the candidate has taken it.",
@@ -2639,7 +2845,7 @@
     },
     "header": {
       "label": "The interview",
-      "score": "AI score",
+      "score": "Score",
       "outOf": "out of 10",
       "notScored": "Not scored yet",
       "result": "Result"
@@ -2649,7 +2855,8 @@
       "summary": "Summary",
       "conversation": "Conversation",
       "proctoring": "Proctoring",
-      "code": "Code"
+      "code": "Code",
+      "feedback": "Candidate feedback"
     },
     "notFound": "This interview isn't available",
     "notFoundHint": "It may be outside your jobs, or it may have been removed.",
@@ -2741,6 +2948,167 @@
       "previousNamed": "Previous: {name}",
       "nextNamed": "Next: {name}",
       "empty": "No interviews await a decision."
+    },
+    "withheld": {
+      "title": "Not enough to score",
+      "hidden": "Hidden until you've scored it",
+      "short": {
+        "low_coverage": "Too little was covered",
+        "required_skill_not_assessed": "A required skill wasn't covered",
+        "too_few_answers": "Too few questions were answered"
+      },
+      "why": {
+        "low_coverage": "The interview covered {covered} of what this job needs. A score needs at least {minimum}.",
+        "required_skill_not_assessed": "Nothing was asked and answered about {skills}, which this job requires.",
+        "too_few_answers": "The candidate answered {answered} of the {asked} questions asked, which is too few for a score."
+      },
+      "plain": {
+        "low_coverage": "The interview covered too little of what this job needs.",
+        "required_skill_not_assessed": "A skill this job requires wasn't covered.",
+        "too_few_answers": "The candidate answered too few questions."
+      },
+      "provisional": "What was covered would come to {score}. It isn't a score: don't compare it with other candidates.",
+      "decide": "You can still decide from the conversation and the code."
+    },
+    "ended": {
+      "title": {
+        "candidate_ended": "The candidate asked to stop.",
+        "candidate_unwell": "The candidate didn't feel well.",
+        "no_response": "The candidate stopped answering.",
+        "left_early": "The candidate left and didn't come back.",
+        "technical": "It ended because of a technical problem.",
+        "abandoned": "The candidate left and didn't come back in time."
+      },
+      "text": {
+        "candidate_ended": "The interview ended early, so some questions weren't asked.",
+        "candidate_unwell": "The interview ended early. They were told the team would be in touch about another time.",
+        "no_response": "The interview ended early, so some questions weren't asked.",
+        "left_early": "The interview ended early, so some questions weren't asked.",
+        "technical": "Nothing was heard for two questions in a row. It may have been their microphone, so don't hold it against them.",
+        "abandoned": "Nothing was scored."
+      }
+    },
+    "attention": {
+      "title": "Worth checking",
+      "listenFrom": "Listen from {time}",
+      "listenTo": "Listen from {time}: {question}",
+      "asked": {
+        "title": "{count, plural, one {# question from the candidate needs a reply} other {# questions from the candidate need a reply}}",
+        "hint": "The interviewer couldn't answer and said the hiring team would. Reply to the candidate, then mark it as handled.",
+        "none": "Questions the candidate asked",
+        "noneHint": "Each one has been handled.",
+        "handle": "Mark as handled…",
+        "handleOne": "Mark as handled: {question}",
+        "handled": "{count, plural, one {# handled} other {# handled}}",
+        "handledToast": "Marked as handled",
+        "told": "Reply: {answer}",
+        "by": "{name}, {when}",
+        "reopen": "Not handled yet",
+        "reopenOne": "Not handled yet: {question}",
+        "reopened": "It's waiting for a reply again",
+        "dialogTitle": "Mark this question as handled?",
+        "dialogHint": "This doesn't send anything. It tells your team the candidate has their reply.",
+        "answer": "What the candidate was told",
+        "cancel": "Cancel",
+        "confirm": "Mark as handled",
+        "answerHint": "Leave it empty if no reply was needed."
+      },
+      "listen": {
+        "title": "{count, plural, one {# answer to listen to} other {# answers to listen to}}",
+        "hint": "Speech recognition wasn't sure of the words here, so the written answer and its score may be wrong."
+      },
+      "again": {
+        "title": "{count, plural, one {# answer to read again} other {# answers to read again}}",
+        "hint": "Several signs together suggest the answer was written or read out. They aren't proof, and no score uses them."
+      }
+    },
+    "coding": {
+      "title": "Coding marks",
+      "loadFailed": "The marks couldn't be loaded.",
+      "notAsked": "The coding question wasn't reached.",
+      "pending": "The code hasn't been reviewed yet.",
+      "outOf": "out of 100",
+      "counts": "It's {weight}% of the overall score.",
+      "apart": "It isn't part of the overall score.",
+      "read": "The code was read, never run, so nothing here is a test result.",
+      "question": "Question {number}",
+      "requires": "What the task asks for: {text}",
+      "noCode": "No code was written, so it counts 0 of 100.",
+      "interrupted": "The interview ended before the candidate could write anything, so it isn't scored.",
+      "caption": "Points for each part of the coding answer",
+      "part": "Part",
+      "points": "Points",
+      "why": "Why",
+      "total": "Total",
+      "of": "{points} of {max}",
+      "ofTen": "{score} of 10",
+      "estimate": "About {estimate}, from reading the code",
+      "noLine": "No line of code backs this, so it can't score more than half.",
+      "line": "Line {line}:",
+      "lines": "Lines {from} to {to}:",
+      "criteria": {
+        "correctness": "Correctness",
+        "approach": "Approach",
+        "edge_cases": "Unusual inputs",
+        "time_complexity": "Speed",
+        "space_complexity": "Memory use",
+        "code_quality": "Code quality",
+        "readability": "Readability"
+      },
+      "mistakes": "Mistakes found",
+      "breaks": {
+        "ordinary": "Ordinary inputs go wrong",
+        "edge": "Only unusual inputs go wrong",
+        "none": "Works, but unsafe or wasteful"
+      },
+      "missed": "Unusual inputs it doesn't handle",
+      "traces": "{count, plural, one {# input followed through the code} other {# inputs followed through the code}}",
+      "right": "Right",
+      "wrong": "Wrong",
+      "gives": "Should give {expected}. Gives {actual}.",
+      "flags": "For your attention: {flags}"
+    },
+    "feedback": {
+      "title": "Feedback for the candidate",
+      "intro": "Choose what {name} may read about their interview and edit the words. Nothing is sent until you share it.",
+      "notReady": "Feedback can be written once the interview has ended.",
+      "readOnly": "Only a recruiter with permission to share feedback can change this.",
+      "status": {
+        "none": "Not shared",
+        "draft": "Not shared",
+        "released": "Shared",
+        "withdrawn": "Withdrawn"
+      },
+      "withdrawnBecause": "This was withdrawn: {reason}",
+      "text": "Words for: {item}",
+      "notAllowed": "Your organisation doesn't share this. An admin can change that in Settings.",
+      "warnings": {
+        "score": "This mentions a score. Candidates aren't told their scores.",
+        "integrity": "This mentions a proctoring signal. Leave those out.",
+        "speech": "This is about how the person speaks, not what they said.",
+        "outdated": "This no longer fits where the application stands. Check the next step."
+      },
+      "useSuggested": "Go back to the suggested words",
+      "useSuggestedFor": "Go back to the suggested words for: {item}",
+      "preview": "What the candidate will see",
+      "previewEmpty": "Nothing yet. Switch on at least one part.",
+      "save": "Save draft",
+      "saved": "Draft saved. The candidate can't see it yet.",
+      "share": "Approve and share…",
+      "confirmTitle": "Share this with {name}?",
+      "confirmHint": "They can read exactly this on their candidate page. You can withdraw it later.",
+      "confirm": "Approve and share",
+      "cancel": "Cancel",
+      "sharedToast": "Feedback shared with the candidate",
+      "sharedTitle": "What {name} can read",
+      "sharedBy": "Approved by {name} on {when}",
+      "someone": "Someone",
+      "withdraw": "Withdraw…",
+      "withdrawTitle": "Withdraw this feedback?",
+      "withdrawHint": "The candidate can't read it any more. They may have read or saved it already.",
+      "reason": "Why? (your team sees this)",
+      "withdrawConfirm": "Withdraw feedback",
+      "withdrawnToast": "Feedback withdrawn"
     }
   },
   "reports": {
@@ -2969,7 +3337,10 @@
     "platformAppCatalog": "Apps proctoring knows, by category",
     "platformDesktopReleases": "Desktop builds, rollout and minimum version",
     "platformAudit": "The platform's own audit trail",
-    "platformHealth": "Database, queues, AI and storage at a glance"
+    "platformHealth": "Database, queues, AI and storage at a glance",
+    "settingsInterviews": "Length, coding, question approval, proctoring and scoring",
+    "settingsCandidateFeedback": "What recruiters may share with a candidate",
+    "settingsScoring": "How closely people and the automated scores agree"
   },
   "ui": {
     "pipeline": {
@@ -3083,5 +3454,189 @@
     "codesIntro": "If you lose your phone, each of these codes signs you in once. Keep them somewhere safe: they won't be shown again.",
     "copy": "Copy codes",
     "copied": "Copied"
+  },
+  "settings": {
+    "navigation": "Settings pages",
+    "interviews": {
+      "intro": "What a new interview starts with in your organisation. Interviews already scheduled keep their own settings.",
+      "save": "Save changes",
+      "saved": "Interview settings saved",
+      "unsaved": "You have changes that aren't saved.",
+      "check": "Some settings need another look before they can be saved.",
+      "standard": "The interview",
+      "duration": "Length in minutes",
+      "questionCount": "Number of questions",
+      "difficulty": "Mix of difficulty (%)",
+      "totalNow": "Total: {total} of 100",
+      "questionTypes": "Kinds of question",
+      "useResume": "Ask about the candidate's resume",
+      "adaptive": "Ask follow-up questions based on the answers",
+      "coding": "Coding",
+      "allowed": "Languages recruiters may choose from",
+      "allowedHint": "Only these are offered when an interview is scheduled.",
+      "codingEnabled": "Include a coding question unless the recruiter says otherwise",
+      "codingLanguages": "Languages ticked at first",
+      "codingMinutes": "Minutes for coding",
+      "codingWeight": "Coding's share of the overall score (%)",
+      "weightHint": "The coding answer is {weight}% of the overall score and the spoken answers are {rest}%. A recruiter can change this for each interview.",
+      "weightNone": "At 0% the coding answer is reviewed and shown, but doesn't change the overall score. A recruiter can change this for each interview.",
+      "approval": "Questions",
+      "planApproval": "A recruiter approves the questions before the candidate is invited",
+      "planApprovalOn": "The invitation waits until someone has looked at the questions and approved them.",
+      "planApprovalOff": "Recruiters can still look at and change the questions before the interview.",
+      "proctoring": "Proctoring and recording",
+      "level": "Proctoring",
+      "levels": {
+        "off": "Off",
+        "basic": "Basic",
+        "standard": "Standard",
+        "strict": "Strict"
+      },
+      "presetNone": "Nothing is checked.",
+      "presetChecks": "Checks {checks}.",
+      "checks": {
+        "face": "face",
+        "focus": "window focus",
+        "gaze": "gaze",
+        "phone": "phone",
+        "processes": "apps",
+        "displays": "displays",
+        "audio": "audio",
+        "third_eye": "third eye"
+      },
+      "thirdEye": "Third eye (the phone's camera)",
+      "thirdEyeModes": {
+        "off": "Off",
+        "optional": "Optional",
+        "required": "Required"
+      },
+      "recording": "What is recorded",
+      "tracks": {
+        "screen": "Screen",
+        "camera": "Camera",
+        "audio": "Audio"
+      },
+      "rubric": "How spoken answers are scored (%)",
+      "rubricHint": "How much each part counts. Together they make 100.",
+      "problems": {
+        "duration": "Use 15 to 180 minutes.",
+        "count": "Use 1 to 50 questions.",
+        "difficultyRange": "Each share is a whole number from 0 to 100.",
+        "difficulty": "The mix must add up to 100. It's {total} now.",
+        "types": "Choose at least one kind of question.",
+        "allowed": "Allow at least one language.",
+        "codingLanguages": "Tick at least one of the allowed languages.",
+        "codingMinutes": "Use 5 to 90 minutes, and no more than the interview's length.",
+        "codingWeight": "Use a whole number from 0 to 50.",
+        "rubricRange": "Each weight is a whole number from 0 to 100.",
+        "rubric": "The weights must add up to 100. They're {total} now."
+      }
+    },
+    "candidateFeedback": {
+      "intro": "What a recruiter in your organisation may share with a candidate after an interview. Nothing is sent on its own: a recruiter reads, edits and approves each one.",
+      "parts": "Parts a recruiter may share",
+      "items": {
+        "completion": "That the interview was completed",
+        "general_feedback": "General feedback",
+        "technical_feedback": "Technical feedback",
+        "coding_feedback": "Coding feedback",
+        "next_step": "The next step"
+      },
+      "hints": {
+        "completion": "Says the interview is finished and was received.",
+        "general_feedback": "How they answered overall, in words.",
+        "technical_feedback": "What they know well and what to read up on.",
+        "coding_feedback": "What worked in their code and what to improve.",
+        "next_step": "What happens now with their application."
+      },
+      "never": "Scores, proctoring signals and how someone speaks are never part of it.",
+      "save": "Save changes",
+      "saved": "Candidate feedback settings saved"
+    },
+    "scoring": {
+      "intro": "Two people score the same interview by themselves, before seeing the AI's scores or each other's. This shows how closely they agree with each other, and with the AI. Ask someone to score an interview from its evaluation.",
+      "counts": {
+        "label": "Interviews scored by people",
+        "interviews": "Scored by people",
+        "two": "Scored by two people",
+        "reviewers": "People who scored",
+        "open": "Still being scored"
+      },
+      "result": "How closely the scores agree",
+      "asClose": "The AI agrees with people about as closely as they agree with each other.",
+      "notAsClose": "The AI agrees with people less closely than they agree with each other. Rely on your own reading of the answers.",
+      "tooFew": "too few to say yet. {interviews} of {needed} interviews and {answers} of {neededAnswers} answers so far.",
+      "explain": "Agreement runs from 0 (no better than chance) to 1 (the same scores every time). {target} or more is good.",
+      "measure": "Measure",
+      "part": "Part of the score",
+      "byPart": "Agreement on each part of the score",
+      "columns": {
+        "people": "Between people",
+        "automated": "People and the AI"
+      },
+      "rows": {
+        "kappa": "Agreement (0 to 1)",
+        "withinOne": "Scores within one point",
+        "gap": "Average gap in points",
+        "difference": "AI's score minus the person's",
+        "answers": "Answers compared"
+      },
+      "meets": "(good)",
+      "below": "(below the target)",
+      "open": {
+        "title": "Scores given on the evaluation page",
+        "hint": "People can also score answers after opening an evaluation. They may have seen the AI's scores, so this says less."
+      }
+    }
+  },
+  "scoring": {
+    "form": {
+      "title": "Score this interview by yourself",
+      "intro": "Read each answer and score it. The AI's scores and other people's stay hidden until you send yours, so they don't sway you.",
+      "nothing": "No question of this interview was answered, so there's nothing to score.",
+      "answer": "The answer",
+      "covers": "What a strong answer covers",
+      "followUpTo": "A follow-up to: {question}",
+      "scoresFor": "Your scores for: {question}",
+      "hint": "From 0 to 10. Score the parts you can judge; one is enough.",
+      "note": "Note (optional)",
+      "save": "Save scores",
+      "saved": "Saved",
+      "progress": "{scored} of {total} answers scored",
+      "send": "Send my scores…",
+      "sendTitle": "Send your scores?",
+      "sendHint": "You can't change them afterwards. The evaluation opens to you then.",
+      "sendConfirm": "Send my scores",
+      "sent": "Your scores are in. Here is the evaluation.",
+      "cancel": "Cancel",
+      "stop": "Stop scoring…",
+      "stopTitle": "Stop scoring this interview?",
+      "stopHint": "The scores you've given are deleted, and the evaluation opens to you. You can't score it by yourself after that.",
+      "stopConfirm": "Stop and delete my scores",
+      "stopped": "Scoring stopped"
+    },
+    "sheets": {
+      "title": "Scored by people",
+      "intro": "A colleague can score the answers by themselves, without seeing the AI's scores or anyone else's. It doesn't change this evaluation; it shows how far the scores can be relied on.",
+      "ask": "Ask someone…",
+      "askTitle": "Ask someone to score this interview",
+      "askHint": "Choose someone who hasn't opened this evaluation. They're added to its reviewers and see it on their Evaluation page.",
+      "person": "Person",
+      "choose": "Choose a person",
+      "askConfirm": "Ask to score",
+      "asked": "{name} was asked to score this interview",
+      "open": "Scoring",
+      "submitted": "Done",
+      "askedOn": "asked on {when}",
+      "sentOn": "on {when}",
+      "takeBack": "Take back",
+      "takeBackFrom": "Take the request back from {name}",
+      "takenBack": "Request taken back",
+      "cancel": "Cancel"
+    },
+    "waiting": {
+      "title": "{count, plural, one {# interview waits for your scores} other {# interviews wait for your scores}}",
+      "askedBy": "asked by {name}"
+    }
   }
 }

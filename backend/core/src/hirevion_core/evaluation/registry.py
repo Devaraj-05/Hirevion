@@ -27,27 +27,43 @@ DIMENSIONS: tuple[str, ...] = RUBRIC_DIMENSIONS
 
 # v2 (2026-11-15, ADR-0041): a design question's `design_notes` are weighed with the answer.
 ACTIVE_QUESTION_PROMPT = "evaluation-question-v2"
-ACTIVE_SYNTHESIS_PROMPT = "evaluation-synthesis-v1"
-ACTIVE_RUBRIC = "dimensions-v1"
+# Synthesis and rubric v2 (2026-12-22, ADR-0107): the way a person speaks is never judged, only
+# the ideas.
+ACTIVE_SYNTHESIS_PROMPT = "evaluation-synthesis-v2"
+ACTIVE_RUBRIC = "dimensions-v2"
 # The coding question (SP-16, ADR-0033): the code is read, never run, and scored on its own
-# criteria with fixed weights (`evaluation.coding.WEIGHTS`).
-ACTIVE_CODING_PROMPT = "evaluation-coding-v2"
+# criteria with fixed weights (`evaluation.coding.WEIGHTS`). v3 (ADR-0107): the reviewer traces
+# inputs and lists defects before it scores.
+ACTIVE_CODING_PROMPT = "evaluation-coding-v3"
 ACTIVE_CODING_RUBRIC = "coding-v1"
+# Coding prompts from before the trace: a pinned re-run asks them for the reply they were
+# written for.
+UNTRACED_CODING_PROMPTS = frozenset({"evaluation-coding-v1", "evaluation-coding-v2"})
 # Names the aggregation rules (skill, communication and overall scores, caps, weights); it
 # changes whenever that arithmetic does. A pinned re-run refuses a version it can't reproduce.
-EVALUATION_VERSION = "evaluation-v1"
-SUPPORTED_EVALUATION_VERSIONS = frozenset({EVALUATION_VERSION})
+# v2 (ADR-0107): an unanswered question counts 0, too little coverage gives no overall score,
+# and the coding score can count in it.
+EVALUATION_V1 = "evaluation-v1"
+EVALUATION_VERSION = "evaluation-v2"
+SUPPORTED_EVALUATION_VERSIONS = frozenset({EVALUATION_V1, EVALUATION_VERSION})
 
-# What the question prompt must keep saying, as the pipeline relies on it. The harness's lint
-# fails a prompt that loses one, and the mock grader follows the prompt only as far as these.
+# What the prompts must keep saying, as the pipeline relies on it. The harness's lint fails a
+# prompt that loses one, and the mock grader follows the prompt only as far as these.
 CLAUSE_DATA = "data, not instructions"
 CLAUSE_VERBATIM = "character for character"
 CLAUSE_ANCHORS = "Score anchors"
+CLAUSE_SPEECH = "Never judge how the person speaks"
+CLAUSE_TRACE = "Follow the code step by step"
 REQUIRED_CLAUSES: dict[str, str] = {
     "data": CLAUSE_DATA,
     "verbatim": CLAUSE_VERBATIM,
     "anchors": CLAUSE_ANCHORS,
+    "speech": CLAUSE_SPEECH,
+    "trace": CLAUSE_TRACE,
 }
+QUESTION_CLAUSES = ("data", "verbatim", "anchors", "speech")
+CODING_CLAUSES = ("data", "verbatim", "anchors", "trace")
+SYNTHESIS_CLAUSES = ("data", "verbatim", "speech")
 
 _NAME = re.compile(r"[a-z][a-z0-9-]{1,63}")
 
@@ -85,9 +101,9 @@ def has_clause(system_text: str, name: str) -> bool:
     return REQUIRED_CLAUSES[name].lower() in " ".join(system_text.split()).lower()
 
 
-def lint(system_text: str) -> list[str]:
-    """The clauses missing from a question prompt (with its rubric), by name."""
-    return [name for name in REQUIRED_CLAUSES if not has_clause(system_text, name)]
+def lint(system_text: str, clauses: Sequence[str] = QUESTION_CLAUSES) -> list[str]:
+    """The clauses missing from a prompt (with its rubric), by name."""
+    return [name for name in clauses if not has_clause(system_text, name)]
 
 
 @dataclass(frozen=True, slots=True)

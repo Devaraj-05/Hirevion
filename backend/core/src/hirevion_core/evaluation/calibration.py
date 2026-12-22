@@ -2,8 +2,9 @@
 scores for a question, and the organisation's agreement with the AI is measured.
 
 A reviewer scores any of the eight dimensions from 0 to 10, and may change their scores later.
-The web panel asks for them before showing the AI's (so the AI's number can't anchor them), but
-the API does not hide the evaluation: reading it is `reports.interview.view`. Agreement is over
+Scores given on a blind sheet (`sheets`, ADR-0107) are settled when it is submitted, and
+`human_agreement` reports on those alone. The ones here may have been given after looking at the
+AI's, so they show drift but prove less. Agreement is over
 dimension pairs (the AI's verified score and a reviewer's) from the interviews' current
 evaluations: weighted kappa and Spearman (`agreement`), the mean gap and the share within a
 point, overall and per dimension, and the AI's bias (its mean score minus the reviewers').
@@ -28,6 +29,7 @@ from hirevion_core.evaluation.scoring import SCORED_KINDS
 from hirevion_core.models import (
     Evaluation,
     HumanScore,
+    HumanScoreSheet,
     Interview,
     InterviewQuestion,
     QuestionEvaluation,
@@ -67,6 +69,15 @@ async def record_human_scores(
         raise NotFound("question-not-found", "No such question in this interview")
     if question.kind not in SCORED_KINDS:
         raise Invalid("question-not-scored", "That question isn't scored", field="question_id")
+    settled = await session.scalar(
+        select(HumanScoreSheet.id).where(
+            HumanScoreSheet.interview_id == interview.id,
+            HumanScoreSheet.reviewer_id == actor.user_id,
+            HumanScoreSheet.submitted_at.is_not(None),
+        )
+    )
+    if settled is not None:
+        raise Conflict("already-scored", "Submitted scores can't be changed")
     row = await session.scalar(
         select(HumanScore).where(
             HumanScore.question_id == question_id, HumanScore.reviewer_id == actor.user_id
@@ -101,17 +112,18 @@ async def record_human_scores(
 async def own_scores(
     session: AsyncSession, interview_id: UUID, reviewer_id: UUID
 ) -> list[HumanScore]:
+    """The person's scores for the interview; those they took back are left out."""
     rows = await session.scalars(
         select(HumanScore)
         .where(HumanScore.interview_id == interview_id, HumanScore.reviewer_id == reviewer_id)
         .order_by(HumanScore.created_at)
     )
-    return list(rows.all())
+    return [row for row in rows if row.dimensions]
 
 
 async def agreement(session: AsyncSession) -> dict[str, Any]:
     """The organisation's agreement between reviewers and the AI (the session's tenant)."""
-    humans = (await session.scalars(select(HumanScore))).all()
+    humans = [row for row in await session.scalars(select(HumanScore)) if row.dimensions]
     scored = {human.question_id for human in humans}
     if not scored:
         current: dict[UUID, QuestionEvaluation] = {}

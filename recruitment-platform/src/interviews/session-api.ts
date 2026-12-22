@@ -9,6 +9,8 @@ type Schemas = components["schemas"];
 export type Transcript = Schemas["TranscriptResponse"];
 export type TranscriptQuestion = Schemas["TranscriptQuestion"];
 export type TranscriptSegment = Schemas["TranscriptSegmentResponse"];
+export type CandidateQuestion = Schemas["CandidateQuestionResponse"];
+export type CandidateQuestionStatus = CandidateQuestion["status"];
 export type Accommodation = Schemas["AccommodationResponse"];
 export type InterviewBriefing = Schemas["InterviewBriefingSettings"];
 
@@ -42,6 +44,23 @@ export async function getTranscript(id: string): Promise<Transcript> {
   return required(
     (await apiClient().GET("/api/v1/interviews/{interview_id}/transcript", { params: one(id) }))
       .data,
+  );
+}
+
+/** Records what became of a question the candidate asked (Q57): answered with these words, dealt
+ * with without an answer (`closed`), or still to be handled (`open`). */
+export async function handleCandidateQuestion(
+  id: string,
+  questionId: string,
+  body: { status: CandidateQuestionStatus; answer: string | null },
+): Promise<CandidateQuestion> {
+  return required(
+    (
+      await apiClient().PATCH(
+        "/api/v1/interviews/{interview_id}/candidate-questions/{question_id}",
+        { params: { path: { interview_id: id, question_id: questionId } }, body },
+      )
+    ).data,
   );
 }
 

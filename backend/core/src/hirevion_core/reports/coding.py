@@ -3,7 +3,8 @@ submission, the AI's review of the code with its evidence, and the console's int
 
 The code was typed in a plain text console and never run: there are no test results or measured
 times. The review read the code; its complexity figures are estimates, and the integrity signals
-are for a reviewer to weigh, never proof.
+are for a reviewer to weigh, never proof. The result is out of 100: each criterion's points are
+worked out from its score and weight when the report is made (`evaluation.points`, ADR-0107).
 """
 
 from __future__ import annotations
@@ -15,15 +16,18 @@ from uuid import UUID
 
 from hirevion_core.coding.final import FinalCode, final_codes
 from hirevion_core.coding.signals import Event, IntegritySignals, integrity_signals
+from hirevion_core.evaluation.points import with_points
 from hirevion_core.models import InterviewQuestion
+from hirevion_core.models.coding import LANGUAGE_NAMES
 from hirevion_core.reports import blocks as b
 from hirevion_core.reports.blocks import Block, Document, Section
 from hirevion_core.reports.data import InterviewData
 
 METHOD = (
     "The candidate typed the code in a plain text box and submitted it. It was never run: there "
-    "are no test results. The AI reviewed it after the interview by reading it, and every score "
-    "cites lines of the code. Time and space complexity are the reviewer's estimates."
+    "are no test results. The AI reviewed it after the interview by reading it and following "
+    "example inputs through it, and every score cites lines of the code. Time and space "
+    "complexity are the reviewer's estimates."
 )
 SIGNALS_NOTE = (
     "Integrity signals describe what happened in the code box. They are for a reviewer to weigh, "
@@ -49,6 +53,18 @@ SOURCE_LABELS = {
 }
 
 
+BREAKS_LABELS = {
+    "ordinary": "Ordinary inputs",
+    "edge": "Unusual inputs only",
+    "none": "Nothing yet, but it is unsafe or wasteful",
+}
+CUT_SHORT = "The interview ended before the candidate could answer, so it isn't scored."
+
+
+def language_name(language: str | None) -> str | None:
+    return LANGUAGE_NAMES.get(language, language) if language else None
+
+
 def coding_questions(data: InterviewData) -> list[InterviewQuestion]:
     return [q for q in data.questions if q.kind == "coding"]
 
@@ -59,10 +75,11 @@ def finals(data: InterviewData) -> dict[UUID, FinalCode]:
 
 
 def review(data: InterviewData) -> Mapping[str, Any]:
-    """The evaluation's coding entry (empty before the interview is evaluated)."""
+    """The evaluation's coding entry with its points (empty before the interview is evaluated)."""
     if data.evaluation is None:
         return {}
-    return (data.evaluation.summary or {}).get("coding") or {}
+    slot = (data.evaluation.summary or {}).get("coding")
+    return with_points(slot) if slot else {}
 
 
 def reviews_by_question(data: InterviewData) -> dict[str, Mapping[str, Any]]:
@@ -94,14 +111,17 @@ def signals_for(data: InterviewData, question: InterviewQuestion) -> IntegritySi
 
 
 def question_line(item: Mapping[str, Any]) -> str | None:
-    """A coding question's line in the summary: its score and the estimated time, if any."""
+    """A coding question's line in the summary: its points and the estimated time, if any."""
     if item.get("status") == "no_code":
-        return "No code was given"
-    if item.get("status") != "scored":
+        return "No code was given: 0 of 100"
+    if item.get("status") == "interrupted":
+        return CUT_SHORT
+    # Points that are missing are never shown as a zero.
+    if item.get("status") != "scored" or item.get("points") is None:
         return None
     time = ((item.get("criteria") or {}).get("time_complexity") or {}).get("estimate")
-    score = b.score(item.get("score"))
-    return f"{score}, estimated {time} time" if time else score
+    points = f"{item['points']:g} of 100"
+    return f"{points}, estimated {time} time" if time else points
 
 
 def coding_blocks(data: InterviewData) -> list[Block]:
@@ -118,7 +138,7 @@ def coding_blocks(data: InterviewData) -> list[Block]:
         ]
     slot = review(data)
     rows: list[tuple[str, str | None]] = [
-        ("Coding score", b.score(slot.get("score")) if slot.get("score") is not None else None),
+        ("Coding total", f"{slot['points']:g} of 100" if slot.get("points") is not None else None),
         ("Coding questions", str(len(questions))),
         ("Submissions", str(len(data.submissions))),
     ]
@@ -127,7 +147,89 @@ def coding_blocks(data: InterviewData) -> list[Block]:
         rows.append(
             (f"Question {question.position}", question_line(reviewed.get(str(question.id)) or {}))
         )
-    return [b.notice(METHOD), b.facts(rows)]
+    content: list[Block] = [b.notice(METHOD), b.facts(rows)]
+    for question in questions:
+        item = reviewed.get(str(question.id)) or {}
+        if item.get("status") == "scored":
+            content += [_criteria_table(question, item), *_defect_blocks(question, item)]
+    return content
+
+
+def _criteria_table(question: InterviewQuestion, item: Mapping[str, Any]) -> Block:
+    """The seven criteria with their points; they add up to the question's total."""
+    criteria = item.get("criteria") or {}
+    rows: list[list[str | None]] = [
+        [
+            label,
+            f"{c.get('points') or 0:g} of {c.get('max_points') or 0:g}"
+            + ("" if c.get("supported") else " *"),
+            c.get("estimate"),
+            str(len(c.get("evidence") or [])),
+            c.get("rationale"),
+        ]
+        for key, label in CRITERIA_LABELS.items()
+        if (c := criteria.get(key))
+    ]
+    rows.append(["Total", f"{item.get('points') or 0:g} of 100", None, None, None])
+    return b.table(
+        f"Points for question {question.position}",
+        ["Criterion", "Points", "Estimate", "Evidence", "Why"],
+        rows,
+    )
+
+
+def _defect_blocks(question: InterviewQuestion, item: Mapping[str, Any]) -> list[Block]:
+    """The mistakes the review found, each with its line."""
+    defects = item.get("defects") or []
+    if not defects:
+        return []
+    blocks: list[Block] = [
+        b.table(
+            f"Mistakes found in the code of question {question.position}",
+            ["Line", "Code", "What goes wrong", "Breaks"],
+            [
+                [
+                    str(d.get("line")),
+                    d.get("quote"),
+                    d.get("problem"),
+                    BREAKS_LABELS.get(str(d.get("breaks"))),
+                ]
+                for d in defects
+            ],
+        )
+    ]
+    if any(d.get("breaks") == "ordinary" for d in defects):
+        blocks.append(
+            b.text(
+                "A mistake that breaks ordinary inputs caps the correctness score at 4 of 10.",
+                muted=True,
+            )
+        )
+    return blocks
+
+
+def _trace_blocks(question: InterviewQuestion, item: Mapping[str, Any]) -> list[Block]:
+    """The inputs the review followed through the code."""
+    traces = item.get("traces") or []
+    if not traces:
+        return []
+    return [
+        b.table(
+            f"Inputs followed through the code of question {question.position}",
+            ["Input", "Kind", "Steps", "Should give", "Gives", "Right"],
+            [
+                [
+                    t.get("input"),
+                    "Edge case" if t.get("edge_case") else "Ordinary",
+                    t.get("steps"),
+                    t.get("expected"),
+                    t.get("actual"),
+                    "Yes" if t.get("correct") else "No",
+                ]
+                for t in traces
+            ],
+        )
+    ]
 
 
 def _assessment(data: InterviewData, questions: Sequence[InterviewQuestion]) -> list[Block]:
@@ -139,26 +241,19 @@ def _assessment(data: InterviewData, questions: Sequence[InterviewQuestion]) -> 
             continue
         content.append(b.text(f"Question {question.position}: {question.skill or 'coding'}"))
         if item.get("status") == "no_code":
-            content.append(b.notice("No code was given, so there was nothing to review."))
+            content.append(b.notice("No code was given, so there was nothing to review: 0 of 100."))
+            continue
+        if item.get("status") == "interrupted":
+            content.append(b.notice(CUT_SHORT))
             continue
         criteria = item.get("criteria") or {}
-        content.append(
-            b.table(
-                f"Criteria for question {question.position}",
-                ["Criterion", "Score", "Estimate", "Evidence", "Why"],
-                [
-                    [
-                        label,
-                        b.score(c.get("score")) + ("" if c.get("supported") else " *"),
-                        c.get("estimate"),
-                        str(len(c.get("evidence") or [])),
-                        c.get("rationale"),
-                    ]
-                    for key, label in CRITERIA_LABELS.items()
-                    if (c := criteria.get(key))
-                ],
-            )
-        )
+        if item.get("requires"):
+            content.append(b.text(f"What the task requires: {item['requires']}"))
+        content += [
+            _criteria_table(question, item),
+            *_defect_blocks(question, item),
+            *_trace_blocks(question, item),
+        ]
         quoted = [
             (
                 e["quote"],
@@ -177,7 +272,8 @@ def _assessment(data: InterviewData, questions: Sequence[InterviewQuestion]) -> 
         if item.get("unsupported"):
             content.append(
                 b.text(
-                    "* No verified line of code backs this score; it is capped at 5.", muted=True
+                    "* No verified line of code backs this score; it is capped at 5 of 10.",
+                    muted=True,
                 )
             )
         if "manipulation_attempt" in (item.get("flags") or []):
@@ -200,7 +296,8 @@ def coding_report(data: InterviewData, *, generated_at: datetime | None = None) 
             item.code[:CODE_MAX],
             language=item.language,
             caption=(
-                f"Question {numbers.get(item.question_id, '?')}, {item.language or 'text'}, "
+                f"Question {numbers.get(item.question_id, '?')}, "
+                f"{language_name(item.language) or 'text'}, "
                 f"{SOURCE_LABELS.get(item.source, item.source)} {b.when(item.at, tz)}"
             ),
         )
@@ -239,7 +336,7 @@ def coding_report(data: InterviewData, *, generated_at: datetime | None = None) 
                         [
                             str(q.position),
                             q.skill,
-                            ", ".join(q.languages) or None,
+                            ", ".join(language_name(item) or item for item in q.languages) or None,
                             f"{q.time_limit_seconds // 60} min" if q.time_limit_seconds else None,
                             q.text,
                         ]
@@ -265,7 +362,7 @@ def coding_report(data: InterviewData, *, generated_at: datetime | None = None) 
                     [
                         [
                             str(numbers.get(item.question_id, "?")),
-                            item.language,
+                            language_name(item.language),
                             str(item.size),
                             SOURCE_LABELS.get(item.source, item.source),
                             b.when(item.created_at, tz),

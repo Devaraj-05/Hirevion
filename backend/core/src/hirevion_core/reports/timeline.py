@@ -33,6 +33,7 @@ from hirevion_core.proctoring.catalogue import RANK
 from hirevion_core.reports.data import InterviewData, user_names
 from hirevion_core.reports.labels import (
     HIRING_LABELS,
+    NOT_ENOUGH,
     RECOMMENDATION_LABELS,
     REVIEW_LABELS,
     SEVERITY_LABELS,
@@ -282,7 +283,11 @@ def interview_entries(
             "evaluation",
             "evaluated",
             "Evaluation completed",
-            f"Overall {float(overall):.1f} of 10" if overall is not None else None,
+            f"Overall {float(overall):.1f} of 10"
+            if overall is not None
+            else NOT_ENOUGH
+            if data.evaluation.withheld_reason is not None
+            else None,
             ref={"evaluation_id": str(data.evaluation.id)},
         )
     for note in data.notes:

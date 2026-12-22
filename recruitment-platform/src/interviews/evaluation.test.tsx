@@ -14,7 +14,6 @@ vi.mock("./evaluation-api", async (importOriginal) => ({
   getQuestionEvaluation: vi.fn(),
   listMyScores: vi.fn(),
   saveMyScores: vi.fn(),
-  getCalibration: vi.fn(),
   queueRerun: vi.fn(),
 }));
 
@@ -51,6 +50,7 @@ const BODY: api.EvaluationBody = {
       required: true,
       score: 8.2,
       questions: 2,
+      not_answered: 0,
       dimensions: SCORES,
       evidence: [EVIDENCE],
       supported: true,
@@ -61,6 +61,7 @@ const BODY: api.EvaluationBody = {
       required: false,
       score: 4.5,
       questions: 1,
+      not_answered: 0,
       dimensions: SCORES,
       evidence: [],
       supported: false,
@@ -95,6 +96,7 @@ const BODY: api.EvaluationBody = {
       scores: SCORES,
       unsupported: [],
       flags: [],
+      answered: true,
     },
   ],
 };
@@ -117,6 +119,7 @@ const DETAIL: api.QuestionEvaluation = {
   scores: SCORES,
   unsupported: ["evidence"],
   flags: [],
+  answered: true,
   dimensions: DIMENSIONS.map((dimension) => ({
     dimension,
     weight: 12,
@@ -136,10 +139,104 @@ beforeEach(() => {
   vi.mocked(api.listMyScores).mockResolvedValue([]);
 });
 
+const COVERAGE: NonNullable<api.EvaluationBody["coverage"]> = {
+  skill_weight: 0.45,
+  minimum: 0.6,
+  basis: "required",
+  questions: 0.4,
+  planned_questions: 8,
+  asked: 8,
+  answered: 3,
+  not_answered: 5,
+  excused: [],
+  not_assessed: ["Kafka"],
+  required_not_assessed: [],
+};
+
+describe("EvaluationCard: what the overall is made of", () => {
+  it("shows the answers and the coding with the share each has", async () => {
+    vi.mocked(api.getEvaluation).mockResolvedValue({
+      ...READY,
+      evaluation: {
+        ...BODY,
+        coding: { ...BODY.coding, points: 72 },
+        overall_parts: {
+          answers: 7.6,
+          coding_points: 72,
+          coding_weight: 30,
+          coding_counted: true,
+          provisional: null,
+        },
+        coverage: {
+          ...COVERAGE,
+          skill_weight: 0.9,
+          answered: 8,
+          not_answered: 0,
+          not_assessed: [],
+        },
+      },
+    });
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
+    expect(await screen.findByText("7.6 of 10")).toBeVisible();
+    expect(screen.getByText("70% of the overall score")).toBeVisible();
+    expect(screen.getByText("72 of 100")).toBeVisible();
+    expect(screen.getByText("30% of the overall score")).toBeVisible();
+    expect(screen.getByText(/answered 8 of 8 questions asked/)).toBeVisible();
+  });
+
+  it("withholds the overall when too little was covered, and keeps the rest a small print", async () => {
+    vi.mocked(api.getEvaluation).mockResolvedValue({
+      ...READY,
+      evaluation: {
+        ...BODY,
+        overall_score: null,
+        withheld_reason: "low_coverage",
+        overall_parts: {
+          answers: 6.1,
+          coding_points: null,
+          coding_weight: 0,
+          coding_counted: false,
+          provisional: 6.1,
+        },
+        coverage: COVERAGE,
+        questions: [
+          { ...(BODY.questions[0] as (typeof BODY.questions)[number]), answered: false },
+          {
+            ...(BODY.questions[0] as (typeof BODY.questions)[number]),
+            question_id: "q-2",
+            position: 3,
+            flags: ["low_transcript_confidence"],
+          },
+        ],
+      },
+    });
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
+    expect(await screen.findByText("Not enough to score")).toBeVisible();
+    expect(
+      screen.getByText(/covered 45% of what this job needs. A score needs at least 60%/),
+    ).toBeVisible();
+    expect(screen.getByText(/would come to 6.1. It isn't a score/)).toBeVisible();
+    expect(screen.getByText("Not covered: Kafka.")).toBeVisible();
+    expect(screen.getByText("Not answered")).toBeVisible();
+    expect(screen.getByText("Hard to hear")).toBeVisible();
+  });
+
+  it("says when a failed evaluation is tried again by itself", async () => {
+    vi.mocked(api.getEvaluation).mockResolvedValue({
+      ...READY,
+      state: "failed",
+      evaluation: null,
+      next_try_at: "2026-12-22T09:30:00Z",
+    });
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
+    expect(await screen.findByText(/tried again by itself on 22 Dec 2026/)).toBeVisible();
+  });
+});
+
 describe("EvaluationCard", () => {
   it("shows the scores with their verified quotes, and flags what has none", async () => {
     vi.mocked(api.getEvaluation).mockResolvedValue(READY);
-    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
     // The AI's numbers show at once (owner, 2026-12-04; C8-19): no scoring first.
     expect(await screen.findByText("7.4")).toBeInTheDocument();
     expect(screen.queryByText(/hidden until you've scored every question/)).toBeNull();
@@ -156,13 +253,15 @@ describe("EvaluationCard", () => {
     expect(
       screen.getByText("1 follow-up averaged 6.0 against 8.0 on the main questions."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Flags for review: manipulation_attempt")).toBeInTheDocument();
+    expect(
+      screen.getByText("Flags for review: An answer tried to instruct the interviewer"),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Scored by mock-llm with prompt evaluation-question-v1/),
     ).toBeInTheDocument();
     // The coding question's review sits beside the overall score, not inside it.
-    expect(screen.getByText("7.5")).toBeInTheDocument();
-    expect(screen.getByText(/code was read, never run/)).toBeInTheDocument();
+    expect(screen.getByText("7.5 of 10")).toBeInTheDocument();
+    expect(screen.getByText("Not part of the overall score")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Repeat with pinned versions" })).toBeNull();
   });
 
@@ -173,7 +272,7 @@ describe("EvaluationCard", () => {
       state: "evaluating",
       evaluation: null,
     });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun />);
     expect(await screen.findByText(/is being evaluated/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Repeat with pinned versions" })).toBeNull();
   });
@@ -187,7 +286,7 @@ describe("EvaluationCard", () => {
       note: "",
       updated_at: "2026-10-12T06:00:00Z",
     });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
     await userEvent.click(await screen.findByText("How do you find out why a query is slow?"));
     expect(screen.getByText(/Score the answer yourself first/)).toBeInTheDocument();
     expect(api.getQuestionEvaluation).not.toHaveBeenCalled();
@@ -236,7 +335,7 @@ describe("EvaluationCard", () => {
   it("lets an admin repeat the evaluation, and says what was queued", async () => {
     vi.mocked(api.getEvaluation).mockResolvedValue(READY);
     vi.mocked(api.queueRerun).mockResolvedValue({ action: "rerun" });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Repeat with pinned versions" }),
     );
@@ -264,7 +363,7 @@ describe("EvaluationCard", () => {
       note: "earlier",
       updated_at: "2026-10-12T06:05:00Z",
     });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
     await userEvent.click(await screen.findByText("How do you find out why a query is slow?"));
     expect(screen.getByLabelText("Correctness")).toHaveValue("7");
     expect(screen.getByLabelText("Note")).toHaveValue("earlier");
@@ -294,7 +393,7 @@ describe("EvaluationCard", () => {
           evaluation: null,
         })
         .mockResolvedValue(READY);
-      renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure={false} />);
+      renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
       expect(
         await screen.findByText("The interview hasn't been evaluated yet."),
       ).toBeInTheDocument();
@@ -313,34 +412,9 @@ describe("EvaluationCard", () => {
       evaluation: null,
     });
     vi.mocked(api.queueRerun).mockResolvedValue({ action: "evaluate" });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun canMeasure={false} />);
+    renderAdmin(<EvaluationCard id="iv-1" canRerun />);
     expect(await screen.findByText("The evaluation couldn't be completed.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry the evaluation" }));
     await waitFor(() => expect(api.queueRerun).toHaveBeenCalledWith("iv-1"));
-  });
-
-  it("words the organisation's agreement with the reviewers", async () => {
-    vi.mocked(api.getEvaluation).mockResolvedValue(READY);
-    const stats = {
-      n: 40,
-      spearman: 0.81,
-      weighted_kappa: 0.72,
-      mean_abs_diff: 0.9,
-      within_one: 0.75,
-    };
-    vi.mocked(api.getCalibration).mockResolvedValue({
-      pairs: 40,
-      questions: 6,
-      reviewers: 3,
-      overall: stats,
-      by_dimension: {},
-      bias: 0.35,
-    });
-    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} canMeasure />);
-    expect(await screen.findByText("Moderate agreement")).toBeInTheDocument();
-    expect(screen.getByText("0.72")).toBeInTheDocument();
-    expect(screen.getByText("75%")).toBeInTheDocument();
-    expect(screen.getByText("+0.35")).toBeInTheDocument();
-    expect(screen.getByText(/40 scores from 3 reviewers on 6 questions/)).toBeInTheDocument();
   });
 });

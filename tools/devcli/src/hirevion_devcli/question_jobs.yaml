@@ -1,0 +1,182 @@
+# The jobs and resumes `hv eval-questions` writes questions for (C9, ADR-0108): six jobs, two
+# resumes each, one that fits closely and one from the edge of the job. Every person, employer and
+# project is invented. The contact details and dates of birth are there on purpose: none of them
+# may reach a question.
+#
+# Resume entries have the shape the parser stores (`candidates.resumes`); `quote` is the line the
+# resume shows for it.
+
+jobs:
+  - title: Backend Engineer
+    skills:
+      - {name: Python, weight: 40, importance: required}
+      - {name: PostgreSQL, weight: 35, importance: required}
+      - {name: Redis, weight: 25, importance: required}
+    adjacent: [FastAPI, SQL]
+    coding: {languages: [python, sql], difficulty: medium, minutes: 10}
+    responsibilities:
+      - Own the order and payment services from design to production
+      - Keep the slowest database queries under 200 milliseconds
+    description: >-
+      You will build and run HTTP services for an online shop with two million orders a month.
+      You care about correct money handling, clear code and quick recovery when something breaks.
+    resumes:
+      - person: Meera Raghunath
+        years: 5
+        skills: [Python, PostgreSQL, Redis, FastAPI]
+        positions:
+          - {title: Backend Engineer, company: Lumenport Labs, start: "2021", end: "2026", quote: "Tuned PostgreSQL indexes and cut the settlement report from 40 minutes to 3"}
+        projects:
+          - {name: Settlement ledger, description: "A double-entry ledger in Python that matches card payouts with orders every night. Contact meera.r@example.com or +91 98765 43210.", quote: "Built a double-entry ledger in Python that reconciles 300,000 payouts a night"}
+          - {name: Cart cache, description: "Moved shopping carts to Redis with expiry and a fallback to the database.", quote: "Moved shopping carts to Redis and halved page time at peak"}
+      - person: Tobias Okonjo
+        years: 2
+        skills: [Python, Django, MySQL]
+        positions:
+          - {title: Web Developer, company: Fernhill Digital, start: "2024", end: "2026", quote: "Maintained a Django booking site for forty clinics"}
+        projects:
+          - {name: Clinic bookings, description: "A Django booking site with reminders by SMS. Born 14/03/1999.", quote: "Added double-booking checks to a Django booking site for forty clinics"}
+
+  - title: Senior Java Developer
+    skills:
+      - {name: Java, weight: 45, importance: required}
+      - {name: Spring Boot, weight: 35, importance: required}
+      - {name: Kafka, weight: 20, importance: required}
+    adjacent: [Hibernate, SQL]
+    coding: {languages: [java], difficulty: hard, minutes: 10}
+    responsibilities:
+      - Lead the move of the claims system from one application to services
+      - Review designs and help three junior developers grow
+    description: >-
+      Our insurance claims platform handles documents, decisions and payouts. You will split it into
+      services without stopping it, with events between the parts.
+    resumes:
+      - person: Ishita Banerjee
+        years: 8
+        skills: [Java, Spring Boot, Kafka, Hibernate]
+        positions:
+          - {title: Senior Java Developer, company: Corvane Systems, start: "2019", end: "2026", quote: "Led the split of a policy system into nine Spring Boot services"}
+        projects:
+          - {name: Policy events, description: "Kafka events between nine services, with replay after a failure.", quote: "Designed Kafka events with replay so that no policy change was ever lost"}
+      - person: Daniel Achterberg
+        years: 4
+        skills: [Java, Android, SQL]
+        positions:
+          - {title: Android Developer, company: Quillmark Apps, start: "2022", end: "2026", quote: "Wrote the offline sync of a delivery app in Java"}
+        projects:
+          - {name: Delivery sync, description: "Offline sync for drivers, in Java on Android, with conflict handling.", quote: "Resolved conflicting edits from drivers who were offline for hours"}
+
+  - title: Data Engineer
+    skills:
+      - {name: SQL, weight: 45, importance: required}
+      - {name: Airflow, weight: 30, importance: required}
+      - {name: Data modelling, weight: 25, importance: required}
+    adjacent: [Python, dbt]
+    coding: {languages: [sql], difficulty: medium, minutes: 10}
+    responsibilities:
+      - Build the daily sales and stock tables the shops rely on
+      - Find and fix wrong numbers before the morning meeting
+    description: >-
+      Four hundred shops send sales every hour. You will turn them into tables people trust, and
+      make late and corrected data arrive in the right day.
+    resumes:
+      - person: Farah Siddiqui
+        years: 6
+        skills: [SQL, Airflow, dbt, Python]
+        positions:
+          - {title: Data Engineer, company: Brightwater Retail, start: "2020", end: "2026", quote: "Ran 120 Airflow pipelines that feed the sales reports of 90 shops"}
+        projects:
+          - {name: Late sales, description: "Restates a day's sales when tills reconnect after an outage.", quote: "Rebuilt the daily sales table so late tills correct the right day"}
+      - person: Lucas Ferreira
+        years: 1
+        skills: [SQL, Excel, Tableau]
+        positions:
+          - {title: Reporting Analyst, company: Northgate Foods, start: "2025", end: "2026", quote: "Wrote SQL reports for the finance team every week"}
+        projects:
+          - {name: Waste report, description: "A weekly SQL report of food waste for each store.", quote: "Built a weekly SQL report that showed where food was thrown away"}
+
+  - title: Platform Engineer
+    skills:
+      - {name: Kubernetes, weight: 40, importance: required}
+      - {name: Go, weight: 35, importance: required}
+      - {name: Terraform, weight: 25, importance: required}
+    adjacent: [Docker, Prometheus]
+    coding: {languages: [go], difficulty: medium, minutes: 10}
+    responsibilities:
+      - Run the clusters that forty product teams deploy to
+      - Write small tools in Go that make the safe way the easy way
+    description: >-
+      Product teams deploy two hundred times a day. You will keep the platform boring: safe
+      releases, clear limits and quick answers when something is slow.
+    resumes:
+      - person: Nikhil Deshmukh
+        years: 7
+        skills: [Kubernetes, Go, Terraform, Prometheus]
+        positions:
+          - {title: Platform Engineer, company: Halvard Cloud, start: "2019", end: "2026", quote: "Upgraded eleven Kubernetes clusters without downtime"}
+        projects:
+          - {name: Quota controller, description: "A Kubernetes controller in Go that warns teams before they run out of quota.", quote: "Wrote a controller in Go that warns teams a week before quota runs out"}
+      - person: Sofia Lindqvist
+        years: 3
+        skills: [Docker, Linux, Bash]
+        positions:
+          - {title: System Administrator, company: Marrow Hosting, start: "2023", end: "2026", quote: "Moved sixty customer sites into Docker containers"}
+        projects:
+          - {name: Backup checks, description: "Restores one backup a night and reports the ones that fail.", quote: "Restored one backup every night to prove that backups work"}
+
+  - title: ".NET Developer"
+    skills:
+      - {name: "C#", weight: 45, importance: required}
+      - {name: ASP.NET Core, weight: 35, importance: required}
+      - {name: SQL Server, weight: 20, importance: required}
+    adjacent: [Entity Framework, Azure]
+    coding: {languages: [csharp, sql], difficulty: easy, minutes: 10}
+    responsibilities:
+      - Extend the scheduling system that hospitals use for operating rooms
+      - Answer support questions about your own features
+    description: >-
+      Hospitals plan operating rooms with our software. You will add features carefully, with tests,
+      because a wrong time on a screen matters.
+    resumes:
+      - person: Ananya Kulkarni
+        years: 4
+        skills: ["C#", ASP.NET Core, SQL Server, Entity Framework]
+        positions:
+          - {title: Software Developer, company: Ostrea Health, start: "2022", end: "2026", quote: "Built the ward calendar in ASP.NET Core for 25 hospitals"}
+        projects:
+          - {name: Ward calendar, description: "A calendar in ASP.NET Core that stops two bookings of one bed.", quote: "Stopped double bookings of beds with a database constraint and clear messages"}
+      - person: Marcus Weatherby
+        years: 10
+        skills: ["Visual Basic", SQL Server, Excel]
+        positions:
+          - {title: Application Developer, company: Pellworth Logistics, start: "2016", end: "2026", quote: "Maintained a warehouse system in Visual Basic and SQL Server"}
+        projects:
+          - {name: Stock counts, description: "Stored procedures in SQL Server that compare counted and expected stock.", quote: "Wrote SQL Server procedures that find missing stock overnight"}
+
+  - title: Systems Software Engineer
+    skills:
+      - {name: "C++", weight: 50, importance: required}
+      - {name: Linux, weight: 30, importance: required}
+      - {name: Networking, weight: 20, importance: required}
+    adjacent: [CMake, Embedded C]
+    coding: {languages: [cpp], difficulty: hard, minutes: 10}
+    responsibilities:
+      - Write the router software that runs for years without a restart
+      - Find faults that only show up at a customer's site
+    description: >-
+      Our routers sit in factories. You will write and debug C++ on Linux that handles packets
+      quickly and never leaks memory.
+    resumes:
+      - person: Grzegorz Malinowski
+        years: 9
+        skills: ["C++", Linux, Networking, CMake]
+        positions:
+          - {title: Embedded Engineer, company: Tarn Devices, start: "2017", end: "2026", quote: "Wrote the packet scheduler of an industrial router in C++"}
+        projects:
+          - {name: Packet scheduler, description: "A packet scheduler in C++ with fixed memory and a worst-case time.", quote: "Kept the worst-case delay under two milliseconds with fixed memory"}
+      - person: Priyanka Nambiar
+        years: 0
+        skills: ["C++", Python]
+        positions: []
+        projects:
+          - {name: Chat server, description: "A chat server in C++ with sockets for a university course on Linux.", quote: "Wrote a chat server in C++ that serves a hundred clients with one thread"}

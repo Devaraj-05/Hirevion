@@ -11,12 +11,13 @@ describe("navRoutes", () => {
     ]);
   });
 
-  it("adds the recruiters' management for the organisation's admin", () => {
+  it("adds the recruiters' management and the settings for the organisation's admin", () => {
     expect(navRoutes(DEV_SESSIONS.org_admin).map((route) => route.path)).toEqual([
       "/jobs",
       "/interviews",
       "/evaluation",
       "/recruiters",
+      "/settings",
     ]);
   });
 

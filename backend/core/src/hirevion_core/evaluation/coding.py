@@ -1,13 +1,17 @@
 """The coding evaluation (PRD §47; SP-16 inside SP-10; ADR-0033): after the interview, the code a
 candidate submitted for each coding question is read by a model, never run.
 
-One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v2`,
-rubric `coding-v1`) scores seven criteria from 0 to 10: correctness of the logic, approach, edge
-cases considered, time and space complexity (the model's estimate from reading, labelled as one),
-code quality and readability. Each criterion cites quotes that must be in the code: they are
-checked ignoring only spacing and carry their line numbers, and a criterion with none is capped at
-`UNSUPPORTED_CAP` and flagged, as the answers' dimensions are. The question's score is the
-criteria's mean by `WEIGHTS`, which are fixed and pinned with the evaluation.
+One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v3`,
+rubric `coding-v1`). The reviewer first says what the task requires, traces at least two concrete
+inputs through the code (one of them an edge case) and lists the defects it found with the exact
+line of each; only then does it score seven criteria from 0 to 10: correctness of the logic,
+approach, edge cases considered, time and space complexity (the model's estimate from reading,
+labelled as one), code quality and readability. Each criterion cites quotes that must be in the
+code: they are checked ignoring only spacing and carry their line numbers, and a criterion with
+none is capped at `UNSUPPORTED_CAP` and flagged, as the answers' dimensions are. A defect whose
+line really is in the code and that breaks ordinary inputs caps correctness at `DEFECT_CAP`,
+whatever the reviewer gave it (ADR-0107). The question's score is the criteria's mean by
+`WEIGHTS`, which are fixed and pinned with the evaluation; `points` shows it out of 100.
 
 The code reaches the model as JSON data under a prompt that says so; an instruction in a comment
 is flagged for the reviewer and changes nothing else. Code that is empty is not sent anywhere.
@@ -28,6 +32,8 @@ from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
 from hirevion_core.engine.guardrails import mentions_manipulation
 from hirevion_core.evaluation import mockgrader, registry
+from hirevion_core.evaluation.speech import SPEECH_STYLE_FLAG, without_speech_style
+from hirevion_core.evaluation.unanswered import Excuse
 
 PURPOSE = "evaluation.coding"
 CRITERIA: tuple[str, ...] = (
@@ -50,6 +56,10 @@ WEIGHTS: dict[str, int] = {
     "readability": 10,
 }
 UNSUPPORTED_CAP = 5.0
+DEFECT_CAP = 4.0
+"""The most correctness can score when a proven defect breaks ordinary inputs. The rubric's 5 is
+"partly right": code that gives a wrong result for an ordinary input is below that."""
+MIN_TRACES = 2
 CODE_MAX = 20_000
 EXPLANATION_MAX = 12_000
 MIN_QUOTE = 6
@@ -112,6 +122,18 @@ class CodeQuotes:
 
     def __init__(self, code: str) -> None:
         self._flat, self._lines = _flatten(code)
+        self._whole = {
+            " ".join(line.split()): number
+            for number, line in reversed(list(enumerate(code.split("\n"), start=1)))
+            if line.strip()
+        }
+
+    def locate_line(self, quote: str) -> CodeEvidence | None:
+        """A defect's line: like `locate`, and a whole line counts however short it is, since
+        the wrong line can be `i++;`."""
+        text = quote.strip(_TRIM)
+        number = self._whole.get(" ".join(text.split()))
+        return CodeEvidence(text, number, number) if number is not None else self.locate(quote)
 
     def locate(self, quote: str) -> CodeEvidence | None:
         text = quote.strip(_TRIM)
@@ -162,6 +184,33 @@ class CodingReply(BaseModel):
     summary: str = ""
 
 
+class TraceReply(BaseModel):
+    input: str = ""
+    edge_case: bool = False
+    steps: str = ""
+    expected: str = ""
+    actual: str = ""
+    correct: bool = True
+
+
+class DefectReply(BaseModel):
+    quote: str = ""
+    problem: str = ""
+    breaks: Literal["ordinary", "edge", "none"] = "edge"
+
+
+class _Traced(BaseModel):
+    requires: str = ""
+    traces: list[TraceReply] = Field(default_factory=list, max_length=8)
+    defects: list[DefectReply] = Field(default_factory=list, max_length=12)
+
+
+class TracedCodingReply(CodingReply, _Traced):
+    """From `evaluation-coding-v3`. The base classes are in this order on purpose: a model fills
+    a reply in from the top, and the trace has to come before the scores it supports (a test
+    keeps the order)."""
+
+
 @dataclass(frozen=True, slots=True)
 class CodingCase:
     """One coding question and the code that answers it (its final submission)."""
@@ -178,6 +227,8 @@ class CodingCase:
     question_rubric: Sequence[Mapping[str, Any]] = ()
     explanation: str = ""
     """What the candidate said while they coded (ADR-0104)."""
+    excused: Excuse | None = None
+    """Why having no code isn't counted against the candidate (`unanswered.coding_excuse`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,13 +254,49 @@ class CriterionScore:
 
 
 @dataclass(frozen=True, slots=True)
+class Trace:
+    """One input followed through the code by the reviewer."""
+
+    input: str
+    edge_case: bool
+    steps: str
+    expected: str
+    actual: str
+    correct: bool
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "input": self.input,
+            "edge_case": self.edge_case,
+            "steps": self.steps,
+            "expected": self.expected,
+            "actual": self.actual,
+            "correct": self.correct,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Defect:
+    """Something wrong in the code, with the line that shows it (checked against the code)."""
+
+    problem: str
+    breaks: Literal["ordinary", "edge", "none"]
+    evidence: CodeEvidence
+
+    def as_json(self) -> dict[str, Any]:
+        return {"problem": self.problem, "breaks": self.breaks, **self.evidence.as_json()}
+
+
+@dataclass(frozen=True, slots=True)
 class CodingScore:
     question_id: str
     skill: str | None
     language: str | None
     submission_id: str | None
     source: Source
-    status: Literal["scored", "no_code"]
+    status: Literal["scored", "no_code", "interrupted"]
+    """`no_code`: nothing was written, which scores 0. `interrupted`: nothing was written because
+    the interview was cut short, which isn't scored."""
     overall: float
     criteria: dict[str, CriterionScore]
     prompt_version: str
@@ -221,6 +308,9 @@ class CodingScore:
     unsupported: list[str] = field(default_factory=list)
     model: str | None = None
     input_digest: str | None = None
+    requires: str = ""
+    traces: list[Trace] = field(default_factory=list)
+    defects: list[Defect] = field(default_factory=list)
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -230,7 +320,10 @@ class CodingScore:
             "submission_id": self.submission_id,
             "source": self.source,
             "status": self.status,
-            "score": self.overall,
+            "score": self.overall if self.status != "interrupted" else None,
+            "requires": self.requires,
+            "traces": [trace.as_json() for trace in self.traces],
+            "defects": [defect.as_json() for defect in self.defects],
             "criteria": {name: c.as_json(name) for name, c in self.criteria.items()},
             "summary": self.summary,
             "edge_cases_missed": self.edge_cases_missed,
@@ -272,6 +365,45 @@ def weighted(scores: Mapping[str, float], weights: Mapping[str, int] = WEIGHTS) 
     return sum(weights[c] * scores[c] for c in CRITERIA if c in scores) / total
 
 
+def _text(value: str, limit: int) -> str:
+    return " ".join(value.split())[:limit]
+
+
+def _traces(reply: _Traced) -> list[Trace]:
+    """The inputs the reviewer really followed: one without an input or its steps is no trace."""
+    return [
+        Trace(
+            input=_text(item.input, 300),
+            edge_case=item.edge_case,
+            steps=_text(item.steps, 1_200),
+            expected=_text(item.expected, 300),
+            actual=_text(item.actual, 300),
+            correct=item.correct,
+        )
+        for item in reply.traces
+        if item.input.strip() and item.steps.strip()
+    ]
+
+
+def _defects(reply: _Traced, quotes: CodeQuotes) -> tuple[list[Defect], bool]:
+    """The defects whose line is in the code, once each; and whether one that would break
+    ordinary inputs was dropped because its line isn't."""
+    found: list[Defect] = []
+    seen: set[tuple[int, str]] = set()
+    unproven = False
+    for item in reply.defects:
+        problem = _text(item.problem, 400)
+        evidence = quotes.locate_line(item.quote)
+        if evidence is None or not problem:
+            unproven = unproven or item.breaks == "ordinary"
+            continue
+        key = (evidence.line, problem.casefold())
+        if key not in seen:
+            seen.add(key)
+            found.append(Defect(problem, item.breaks, evidence))
+    return found, unproven
+
+
 class CodingEvaluator:
     """Scores one coding question's code. The prompt and rubric default to the versions in force;
     a pinned re-run passes the names an evaluation recorded."""
@@ -294,6 +426,7 @@ class CodingEvaluator:
         self.weights = checked_weights(weights)
         self.rubric_version = coding_rubric_version(rubric_base, self.weights)
         self.evaluation_version = evaluation_version
+        self.traced = prompt_version not in registry.UNTRACED_CODING_PROMPTS
         self.system = registry.system_message(
             prompt_text if prompt_text is not None else registry.load_prompt(prompt_version),
             rubric_text if rubric_text is not None else registry.load_rubric(rubric_base),
@@ -305,19 +438,20 @@ class CodingEvaluator:
         """Raises the provider layer's errors as they are; the caller decides what to retry."""
         flags = [] if case.source == "submitted" else [f"code_{case.source}"]
         if not case.code.strip():
+            excused = case.excused is not None
             return CodingScore(
                 question_id=case.question_id,
                 skill=case.skill,
                 language=case.language,
                 submission_id=case.submission_id,
                 source=case.source,
-                status="no_code",
+                status="interrupted" if excused else "no_code",
                 overall=0.0,
                 criteria={},
                 prompt_version=self.prompt_version,
                 rubric_version=self.rubric_version,
                 weights=dict(self.weights),
-                flags=[*flags, "coding_not_answered"],
+                flags=[*flags, "coding_interrupted" if excused else "coding_not_answered"],
             )
         request = build_request(case)
         input_digest = _digest(request)
@@ -333,21 +467,40 @@ class CodingEvaluator:
             evaluation_version=self.evaluation_version,
             input_refs={**refs, "question": case.question_id, "input_sha256": input_digest},
         )
-        result = await self._llm.complete(context, messages, CodingReply, tier="strong")
+        # A model from before the trace is asked for the reply its prompt describes.
+        schema: type[CodingReply] = TracedCodingReply if self.traced else CodingReply
+        result = await self._llm.complete(context, messages, schema, tier="strong")
         reply = result.value
         quotes = CodeQuotes(request["code"])
+        traces: list[Trace] = []
+        defects: list[Defect] = []
+        unproven = False
+        if isinstance(reply, TracedCodingReply):
+            traces = _traces(reply)
+            defects, unproven = _defects(reply, quotes)
+        breaks_ordinary = any(defect.breaks == "ordinary" for defect in defects)
+        speech_style = False
+
+        def about_the_code(text: str, limit: int) -> str:
+            nonlocal speech_style
+            kept, dropped = without_speech_style(" ".join(text.split()))
+            speech_style = speech_style or dropped
+            return kept[:limit]
+
         criteria: dict[str, CriterionScore] = {}
         for name in CRITERIA:
             item: CriterionReply = getattr(reply, name)
             evidence = quotes.verify(item.quotes)
             supported = bool(evidence)
             score = item.score if supported else min(item.score, UNSUPPORTED_CAP)
+            if name == "correctness" and breaks_ordinary:
+                score = min(score, DEFECT_CAP)
             criteria[name] = CriterionScore(
                 score=round(score, 1),
                 raw_score=round(item.score, 1),
                 supported=supported,
                 evidence=evidence,
-                rationale=" ".join(item.rationale.split())[:400],
+                rationale=about_the_code(item.rationale, 400),
                 estimate=" ".join(item.estimate.split())[:40]
                 if isinstance(item, ComplexityReply)
                 else None,
@@ -355,6 +508,17 @@ class CodingEvaluator:
         unsupported = [name for name, c in criteria.items() if not c.supported]
         if unsupported:
             flags.append("coding_unsupported")
+        if self.traced and (
+            len(traces) < MIN_TRACES or not any(trace.edge_case for trace in traces)
+        ):
+            flags.append("coding_not_traced")
+        if unproven:
+            flags.append("coding_defect_unproven")
+        if breaks_ordinary:
+            flags.append("coding_defect")
+        summary = about_the_code(reply.summary, 600)
+        if speech_style:
+            flags.append(SPEECH_STYLE_FLAG)
         if mentions_manipulation(case.code):
             flags.append("manipulation_attempt")
         return CodingScore(
@@ -369,7 +533,7 @@ class CodingEvaluator:
             prompt_version=self.prompt_version,
             rubric_version=self.rubric_version,
             weights=dict(self.weights),
-            summary=" ".join(reply.summary.split())[:600],
+            summary=summary,
             edge_cases_missed=[
                 " ".join(e.split())[:200] for e in reply.edge_cases_missed if e.strip()
             ],
@@ -377,18 +541,22 @@ class CodingEvaluator:
             unsupported=unsupported,
             model=result.model,
             input_digest=input_digest,
+            requires=_text(reply.requires, 600) if isinstance(reply, TracedCodingReply) else "",
+            traces=traces,
+            defects=defects,
         )
 
 
 def coding_slot(scores: Sequence[CodingScore]) -> dict[str, Any]:
     """The evaluation's coding entry: each coding question's assessment and their mean (a
-    question with no code counts as 0)."""
+    question with no code counts as 0, one cut short with no code isn't counted)."""
     if not scores:
         return {"status": "not_asked", "score": None, "questions": []}
-    scored = any(s.status == "scored" for s in scores)
+    counted = [s for s in scores if s.status != "interrupted"]
+    scored = any(s.status == "scored" for s in counted)
     return {
-        "status": "scored" if scored else "no_code",
-        "score": round(sum(s.overall for s in scores) / len(scores), 2),
+        "status": "scored" if scored else "no_code" if counted else "interrupted",
+        "score": round(sum(s.overall for s in counted) / len(counted), 2) if counted else None,
         "prompt_version": scores[0].prompt_version,
         "rubric_version": scores[0].rubric_version,
         "weights": dict(scores[0].weights),

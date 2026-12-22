@@ -218,6 +218,7 @@ async def _push(
                 hiring_status=application.hiring_status,
                 completed_at=evaluation.completed_at,
                 skills={name: score.value for name, score in view.skills.items()},
+                withheld_reason=view.withheld_reason,
             )
         )
         if not written:

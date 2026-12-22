@@ -13,7 +13,7 @@ import { ResultControl } from "@/interviews/result-control";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
 import { evaluationHref } from "./api";
-import { ScoreText } from "./score";
+import { OverallScore } from "./score";
 
 const DASH = "—";
 
@@ -97,8 +97,8 @@ export function FinishedInterviews({
     {
       id: "score",
       header: t("score"),
-      className: "whitespace-nowrap",
-      cell: (row) => <ScoreText score={row.overall_score} />,
+      className: "min-w-36",
+      cell: (row) => <OverallScore of={row} />,
     },
     {
       id: "result",

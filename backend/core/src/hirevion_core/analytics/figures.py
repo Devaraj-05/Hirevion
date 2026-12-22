@@ -26,6 +26,7 @@ from hirevion_core.access.errors import Invalid
 from hirevion_core.access.scope import ResourceScope
 from hirevion_core.analytics.catalogue import ELSEWHERE, FUNNEL, KPIS
 from hirevion_core.dashboard import DashboardFilters, applications_in, interviews_in
+from hirevion_core.evaluation.points import slot_points
 from hirevion_core.hiring.workflow import FINISHED
 from hirevion_core.models import (
     AiInvocation,
@@ -274,25 +275,32 @@ async def _screening_quality(session: AsyncSession, apps: Any) -> dict[str, floa
     ).one()
     actions, overrides = int(row[0]), int(row[1])
     agreement = _rate(actions - overrides, actions)
-    # Each interview's latest ready evaluation, once: a re-evaluated interview counts once.
+    # Each interview's own evaluation, never a repeated one (ADR-0107). One without an overall
+    # score (too little was assessed) is counted apart, never as 0.
     latest = (
-        select(Evaluation.interview_id, Evaluation.overall_score)
-        .where(Evaluation.status == "ready")
+        select(Evaluation.interview_id, Evaluation.overall_score, Evaluation.withheld_reason)
+        .where(Evaluation.status == "ready", Evaluation.kind == "initial")
         .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
         .distinct(Evaluation.interview_id)
         .subquery()
     )
-    shortlisted_score = await session.scalar(
-        select(func.avg(latest.c.overall_score))
-        .select_from(apps)
-        .join(Interview, Interview.application_id == apps.c.id)
-        .join(latest, latest.c.interview_id == Interview.id)
-        .where(_reached_shortlist(apps))
-    )
+    shortlisted_score, not_scored = (
+        await session.execute(
+            select(
+                func.avg(latest.c.overall_score),
+                func.count().filter(latest.c.withheld_reason.is_not(None)),
+            )
+            .select_from(apps)
+            .join(Interview, Interview.application_id == apps.c.id)
+            .join(latest, latest.c.interview_id == Interview.id)
+            .where(_reached_shortlist(apps))
+        )
+    ).one()
     return {
         "agreement": agreement,
         "override_rate": _rate(overrides, actions),
         "shortlisted_interview_score": _round(shortlisted_score, 2),
+        "shortlisted_not_enough_to_score": int(not_scored),
     }
 
 
@@ -319,11 +327,11 @@ async def _interviews(
         "median_minutes": _round(row[3]),
         "mean_minutes": _round(row[4]),
     }
-    # Each finished interview's latest ready evaluation.
+    # Each finished interview's own evaluation, never a repeated one.
     latest = (
         select(Evaluation)
         .where(Evaluation.interview_id.in_(select(ivs.c.id).where(finished)))
-        .where(Evaluation.status == "ready")
+        .where(Evaluation.status == "ready", Evaluation.kind == "initial")
         .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
         .distinct(Evaluation.interview_id)
     )
@@ -331,6 +339,7 @@ async def _interviews(
     by_skill: dict[str, list[float]] = defaultdict(list)
     names: dict[str, str] = {}
     coding: list[float] = []
+    points: list[float] = []
     asked = 0
     for evaluation in evaluations:
         for entry in evaluation.skills or []:
@@ -344,6 +353,8 @@ async def _interviews(
             asked += 1
             if _number(slot.get("score")):
                 coding.append(float(slot["score"]))
+            if (total := slot_points(slot)) is not None:
+                points.append(total)
     result.skills = sorted(
         (
             {
@@ -359,6 +370,7 @@ async def _interviews(
         "evaluated": len(evaluations),
         "asked": asked,
         "average": round(sum(coding) / len(coding), 2) if coding else None,
+        "average_points": round(sum(points) / len(points), 1) if points else None,
     }
     return {"interview_completion": result.rates["interview_completion"]}
 
@@ -780,6 +792,7 @@ async def analytics(
         "screening_quality": {
             "override_rate": quality["override_rate"],
             "shortlisted_interview_score": quality["shortlisted_interview_score"],
+            "shortlisted_not_enough_to_score": quality["shortlisted_not_enough_to_score"],
         },
         "recruiter_time_saved": {"baseline_minutes": baseline_minutes, "screened": screened},
         "interview_duration": {"mean_minutes": result.duration.get("mean_minutes")},

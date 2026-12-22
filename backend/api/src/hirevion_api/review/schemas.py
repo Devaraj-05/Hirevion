@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from hirevion_api.evaluation.schemas import WithheldReason
+
 HiringStatus = Literal[
     "under_review",
     "shortlisted",
@@ -100,6 +102,11 @@ class ScoresResponse(BaseModel):
     interview_id: UUID
     evaluation_id: UUID
     overall: ScoreValueResponse
+    withheld_reason: WithheldReason | None = None
+    """Why there is no overall score (ADR-0107); null once a person has given one."""
+    provisional_score: float | None = None
+    """What the assessed part alone would come to while the overall is withheld. Always label it
+    provisional; never sort or compare by it."""
     communication: ScoreValueResponse
     skills: dict[str, ScoreValueResponse]
     questions: dict[str, ScoreValueResponse]
@@ -166,8 +173,16 @@ class PendingReviewItem(BaseModel):
     hiring_status: HiringStatus
     completed_at: datetime | None
     overall_score: float | None
+    withheld_reason: WithheldReason | None = None
+    """Why an evaluated interview has no overall score: there wasn't enough to score."""
+    score_hidden: bool = False
+    """This reader is scoring the interview blind, so its score is left out until they submit
+    (ADR-0107)."""
     evaluated: bool
     unreviewed_critical: int
+    listen_to: int = 0
+    """Answers speech recognition was unsure of: a person should listen to them before relying
+    on their scores."""
 
 
 class PendingReviewList(BaseModel):

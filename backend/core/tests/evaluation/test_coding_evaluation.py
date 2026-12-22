@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -14,12 +15,15 @@ from hirevion_core.evaluation import registry
 from hirevion_core.evaluation.aggregate import SkillPlan, aggregate
 from hirevion_core.evaluation.coding import (
     CRITERIA,
+    DEFECT_CAP,
     PURPOSE,
     UNSUPPORTED_CAP,
     WEIGHTS,
     CodeQuotes,
     CodingCase,
     CodingEvaluator,
+    CodingReply,
+    TracedCodingReply,
     coding_rubric_version,
     coding_slot,
 )
@@ -203,6 +207,116 @@ async def test_an_instruction_in_a_comment_is_data_and_is_flagged() -> None:
     assert "manipulation_attempt" in injected.flags
 
 
+# evaluation-coding-v3 (ADR-0107): the reviewer traces inputs and lists defects before it scores.
+
+OFF_BY_ONE = """def last(nums):
+    i = 0
+    while i < len(nums) - 1:
+        i += 1
+    return nums[i - 1]
+"""
+
+
+def trace(name: str, *, edge: bool = False, correct: bool = True) -> dict[str, Any]:
+    return {
+        "input": name,
+        "edge_case": edge,
+        "steps": "i moves to the last index",
+        "expected": "3",
+        "actual": "3" if correct else "2",
+        "correct": correct,
+    }
+
+
+def traced(defects: Sequence[dict[str, Any]] = (), **changes: Any) -> dict[str, Any]:
+    body = {c: reply(9.0, ["while i < len(nums) - 1:"]) for c in CRITERIA}
+    return {
+        **body,
+        "edge_cases_missed": [],
+        "summary": "Walks to the end.",
+        "requires": "Return the last number.",
+        "traces": [trace("[1, 2, 3]"), trace("[7]", edge=True)],
+        "defects": list(defects),
+        **changes,
+    }
+
+
+async def reviewed(body: dict[str, Any], code: str = OFF_BY_ONE, **options: Any) -> Any:
+    llm, _ = offline_llm()
+    llm.scripted[PURPOSE] = body
+    return await CodingEvaluator(llm, **options).evaluate(ORG, case(code), refs=REFS)
+
+
+def test_the_reviewer_must_answer_in_the_order_it_should_work() -> None:
+    """A model fills a reply in from the top, so the trace has to come before the scores."""
+    fields = list(TracedCodingReply.model_fields)
+    assert fields[:3] == ["requires", "traces", "defects"]
+    assert set(fields[3:]) == set(CodingReply.model_fields)
+
+
+async def test_a_quoted_defect_that_breaks_ordinary_inputs_caps_correctness() -> None:
+    defect = {"quote": "return nums[i - 1]", "problem": "Returns the one before.", "breaks": ""}
+    ordinary = await reviewed(traced([{**defect, "breaks": "ordinary"}]))
+    correctness = ordinary.criteria["correctness"]
+    assert (correctness.raw_score, correctness.score) == (9.0, DEFECT_CAP)
+    assert "coding_defect" in ordinary.flags and ordinary.criteria["approach"].score == 9.0
+    [found] = ordinary.as_json()["defects"]
+    assert found == {
+        "problem": "Returns the one before.",
+        "breaks": "ordinary",
+        "quote": "return nums[i - 1]",
+        "line": 5,
+        "end_line": 5,
+    }
+    edge = await reviewed(traced([{**defect, "breaks": "edge"}]))
+    assert edge.criteria["correctness"].score == 9.0 and "coding_defect" not in edge.flags
+
+
+async def test_a_defect_whose_line_is_not_in_the_code_is_dropped_and_flagged() -> None:
+    defect = {"quote": "return nums[i + 1]", "problem": "Reads past the end.", "breaks": "ordinary"}
+    score = await reviewed(traced([defect]))
+    assert score.defects == [] and score.criteria["correctness"].score == 9.0
+    assert "coding_defect_unproven" in score.flags
+
+
+async def test_a_short_line_can_be_quoted_as_a_defect() -> None:
+    score = await reviewed(
+        traced([{"quote": "i = 0", "problem": "Starts at the wrong place.", "breaks": "edge"}])
+    )
+    assert [(item.evidence.quote, item.evidence.line) for item in score.defects] == [("i = 0", 2)]
+
+
+async def test_a_review_that_did_not_trace_two_inputs_is_flagged() -> None:
+    good = await reviewed(traced())
+    assert "coding_not_traced" not in good.flags and good.requires == "Return the last number."
+    assert [item["edge_case"] for item in good.as_json()["traces"]] == [False, True]
+    for traces in ([], [trace("[7]", edge=True)], [trace("[1]"), trace("[2]")]):
+        assert "coding_not_traced" in (await reviewed(traced(traces=traces))).flags
+    # A trace without its steps follows nothing.
+    empty = {**trace("[]", edge=True), "steps": " "}
+    assert len((await reviewed(traced(traces=[trace("[1]"), empty]))).traces) == 1
+
+
+async def test_an_older_prompt_is_asked_for_the_reply_it_was_written_for() -> None:
+    llm, _ = offline_llm()
+    old = CodingEvaluator(llm, prompt_version="evaluation-coding-v2")
+    score = await old.evaluate(ORG, case(STRONG), refs=REFS)
+    assert score.status == "scored" and score.traces == [] and score.defects == []
+    assert "coding_not_traced" not in score.flags
+
+
+async def test_code_cut_short_by_the_end_is_not_a_zero() -> None:
+    llm, recorder = offline_llm()
+    evaluator = CodingEvaluator(llm)
+    cut = await evaluator.evaluate(ORG, replace(case(""), excused="technical"), refs=REFS)
+    assert cut.status == "interrupted" and cut.flags == ["coding_interrupted"]
+    assert cut.as_json()["score"] is None and recorder.rows == []
+    slot = coding_slot([cut])
+    assert (slot["status"], slot["score"]) == ("interrupted", None)
+    strong = await evaluator.evaluate(ORG, case(STRONG, question_id="a"), refs=REFS)
+    assert coding_slot([strong, cut])["score"] == strong.overall  # not halved
+
+
 async def test_no_code_is_not_sent_to_a_model() -> None:
     llm, recorder = offline_llm()
     score = await CodingEvaluator(llm).evaluate(ORG, case("   \n"), refs=REFS)
@@ -222,7 +336,7 @@ async def test_the_request_is_the_code_as_data_and_says_it_was_never_run() -> No
     await CodingEvaluator(llm).evaluate(ORG, case(STRONG), refs=REFS)
     [messages] = seen
     system = " ".join(messages[0]["content"].split())
-    assert registry.lint(messages[0]["content"]) == []
+    assert registry.lint(messages[0]["content"], registry.CODING_CLAUSES) == []
     assert "never been run" in system and "estimate" in system
     request = json.loads(messages[1]["content"])
     assert set(request) == {

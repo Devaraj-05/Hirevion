@@ -1452,6 +1452,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluation/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Human Agreement Report
+         * @description How far people who scored the same interviews blind agree with each other, and with the
+         *     AI: weighted kappa and the mean difference, overall and per dimension. Below the minimum
+         *     number of interviews it gives the counts and no figure.
+         */
+        get: operations["human_agreement_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluation/calibration": {
         parameters: {
             query?: never;
@@ -1465,6 +1487,26 @@ export interface paths {
          *     kappa, Spearman, the mean gap and the AI's bias, overall and per dimension.
          */
         get: operations["evaluation_calibration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluation/score-sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Score Sheets Waiting For Me
+         * @description The interviews the signed-in person still has to score, longest waiting first.
+         */
+        get: operations["score_sheets_waiting_for_me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1522,12 +1564,15 @@ export interface paths {
         };
         /**
          * Get Interview Defaults
-         * @description What new templates start from, and what each proctoring level turns on.
+         * @description What new templates start from, the organisation's rules for every interview (the coding
+         *     languages it allows, how much coding counts, whether questions are approved before the
+         *     invitation), and what each proctoring level turns on.
          */
         get: operations["get_interview_defaults"];
         /**
          * Update Interview Defaults
-         * @description Changes the defaults sent; existing templates keep their settings.
+         * @description Changes the defaults and rules sent; existing templates keep their settings, and one
+         *     with a language no longer allowed keeps working until it is edited.
          */
         put: operations["update_interview_defaults"];
         post?: never;
@@ -1850,6 +1895,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/candidate-questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Handle Candidate Question
+         * @description Records what was done about something the candidate asked and the interviewer couldn't
+         *     answer: what they were told, or that no reply was needed. Nothing is sent to the candidate.
+         */
+        patch: operations["handle_candidate_question"];
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/candidate-report": {
         parameters: {
             query?: never;
@@ -1859,8 +1925,9 @@ export interface paths {
         };
         /**
          * Get Candidate Visible Report
-         * @description What the candidate may be shown (PRD §99): the draft, which items the organisation allows
-         *     and, once approved, exactly what was released.
+         * @description What the candidate may be shown (PRD §99): the draft beside what the evaluation suggests,
+         *     which items the organisation allows, a preview of what approving would show and, once approved,
+         *     exactly what was released.
          */
         get: operations["get_candidate_visible_report"];
         /**
@@ -2031,8 +2098,11 @@ export interface paths {
          * Interview Evaluation
          * @description The final evaluation (PRD §70): the overall and skill scores, communication, strengths,
          *     knowledge gaps and follow-up performance, each with its verified evidence, and the
-         *     questions' scores. It is `none` until the interview ends, `evaluating` while the evaluator
-         *     runs and `failed` if it gave up.
+         *     questions' scores. There is no overall score when too little was assessed: `withheld_reason`
+         *     says why and `coverage` how much was (ADR-0107). It is `none` until the interview ends,
+         *     `evaluating` while the evaluator runs and `failed` if it gave up; the interview then waits for
+         *     the full model and is asked for again at `next_try_at`. Looking at it is audited, and someone
+         *     scoring the interview blind gets 409 `scoring-open` until they submit.
          */
         get: operations["interview_evaluation"];
         put?: never;
@@ -2218,12 +2288,142 @@ export interface paths {
         };
         /**
          * Get Question Plan
-         * @description The questions prepared for the interview from the job and the resume (C8-10), read-only,
-         *     each with where it comes from.
+         * @description The questions prepared for the interview from the job and the resume (C8-10), each with
+         *     where it comes from, why it is there, what may be asked next, and whether they're approved.
          */
         get: operations["get_question_plan"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Question Plan
+         * @description Approves the questions as they stand. When the organisation asks for approval, this also
+         *     sends the invitation that was waiting for it.
+         */
+        post: operations["approve_question_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Planned Questions
+         * @description Puts one skill's questions in another order. The interviewer still picks the level from
+         *     how the answers go, and takes the questions of a level in this order.
+         */
+        put: operations["order_planned_questions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Planned Question
+         * @description Adds the recruiter's own question, or an approved one from the library. Their wording is
+         *     checked like the AI's: the advice comes back as `warnings`.
+         */
+        post: operations["add_planned_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/questions/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Planned Question
+         * @description Takes a question out. A required skill keeps at least one, so it can still be scored.
+         */
+        delete: operations["remove_planned_question"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Planned Question
+         * @description Rewords a question, or changes what a strong answer covers or what is asked next. The
+         *     quality gate's advice comes back as `warnings`; only a question about something a hiring
+         *     decision may not use is refused.
+         */
+        patch: operations["edit_planned_question"];
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/questions/{key}/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Planned Question
+         * @description Swaps a question for an approved one from the library, or for a new one the AI writes on
+         *     the same skill at the same level, through the same checks as the rest.
+         */
+        post: operations["replace_planned_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Question Plan
+         * @description Asks for the questions again after they couldn't be prepared.
+         */
+        post: operations["retry_question_plan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2412,6 +2612,95 @@ export interface paths {
          */
         post: operations["change_score"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/score-sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Score Sheets
+         * @description Who has been asked to score the interview, and who has finished.
+         */
+        get: operations["list_score_sheets"];
+        put?: never;
+        /**
+         * Open Score Sheet
+         * @description Starts scoring the interview blind, or asks someone else to. Until they submit, that
+         *     person can't see the AI's scores or anyone else's for it. Refused (409 `already-seen`) for
+         *     someone who has opened the AI's evaluation. Asking again gives the same open sheet.
+         */
+        post: operations["open_score_sheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/score-sheets/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Score Sheet
+         * @description The signed-in person's own sheet: the questions with the answers as they were
+         *     transcribed, and their scores so far.
+         */
+        get: operations["my_score_sheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/score-sheets/mine/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit My Score Sheet
+         * @description Settles your scores: they can't change afterwards, they count in the agreement report, and
+         *     the AI's evaluation opens to you. Every answered question needs at least one score.
+         */
+        post: operations["submit_my_score_sheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/score-sheets/{sheet_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Score Sheet
+         * @description Takes back an open sheet with the scores on it: your own, or anyone's with
+         *     `interviews.manage`. Submitted scores stay.
+         */
+        delete: operations["cancel_score_sheet"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5352,6 +5641,59 @@ export interface components {
             /** Applications */
             applications: components["schemas"]["ApplicationState"][];
         };
+        /**
+         * AgreementComparison
+         * @description On the questions' overall scores, and per dimension.
+         */
+        AgreementComparison: {
+            /** Answers */
+            answers: number;
+            /** By Dimension */
+            by_dimension: {
+                [key: string]: components["schemas"]["AgreementFigures"];
+            };
+            /** Enough */
+            enough: boolean;
+            /** Interviews */
+            interviews: number;
+            /** Mean Abs Diff */
+            mean_abs_diff: number | null;
+            /** Mean Difference */
+            mean_difference: number | null;
+            /** Meets Target */
+            meets_target: boolean | null;
+            /** Spearman */
+            spearman: number | null;
+            /** Weighted Kappa */
+            weighted_kappa: number | null;
+            /** Within One */
+            within_one: number | null;
+        };
+        /**
+         * AgreementFigures
+         * @description Null figures while there are too few pairs to say anything.
+         */
+        AgreementFigures: {
+            /** Answers */
+            answers: number;
+            /** Mean Abs Diff */
+            mean_abs_diff: number | null;
+            /** Mean Difference */
+            mean_difference: number | null;
+            /** Spearman */
+            spearman: number | null;
+            /** Weighted Kappa */
+            weighted_kappa: number | null;
+            /** Within One */
+            within_one: number | null;
+        };
+        /** AgreementMinimum */
+        AgreementMinimum: {
+            /** Answers */
+            answers: number;
+            /** Interviews */
+            interviews: number;
+        };
         /** AiConfiguration */
         AiConfiguration: {
             /** Default Monthly Budget Usd */
@@ -5588,6 +5930,21 @@ export interface components {
             /** Withheld */
             withheld: ("candidates" | "proctoring")[];
         };
+        /**
+         * AnswerIntegrity
+         * @description Why an answer may have been written or read out (ADR-0106): for a person to look at. It is
+         *     never proof, and no score uses it.
+         */
+        AnswerIntegrity: {
+            /**
+             * Level
+             * @description `review`: several signs together. `note`: one weak sign, only worth knowing.
+             * @enum {string}
+             */
+            level: "note" | "review";
+            /** Reasons */
+            reasons: components["schemas"]["IntegritySign"][];
+        };
         /** AnswerResponse */
         AnswerResponse: {
             /**
@@ -5597,6 +5954,7 @@ export interface components {
             created_at: string;
             /** Flags */
             flags: string[];
+            integrity?: components["schemas"]["AnswerIntegrity"] | null;
             /** Late */
             late: boolean;
             /**
@@ -6286,6 +6644,50 @@ export interface components {
              */
             third_eye: "off" | "optional" | "required";
         };
+        /**
+         * CandidateQuestionBody
+         * @description What was done about a question the candidate asked.
+         */
+        CandidateQuestionBody: {
+            /** Answer */
+            answer?: string | null;
+            /**
+             * Status
+             * @description `answered`: the candidate was told `answer`. `closed`: no reply was needed. `open`: it still needs one.
+             * @enum {string}
+             */
+            status: "open" | "answered" | "closed";
+        };
+        /**
+         * CandidateQuestionResponse
+         * @description Something the candidate asked that the interviewer couldn't answer from the FAQ: they were
+         *     told the hiring team would get it.
+         */
+        CandidateQuestionResponse: {
+            /** Answer */
+            answer: string | null;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Handled At */
+            handled_at?: string | null;
+            /** Handled By Name */
+            handled_by_name?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "answered" | "closed";
+            /** Text */
+            text: string;
+        };
         /** CandidateRef */
         CandidateRef: {
             /**
@@ -6311,10 +6713,17 @@ export interface components {
             include: boolean;
             /** Key */
             key: string;
+            /**
+             * Suggested
+             * @default
+             */
+            suggested: string;
             /** Text */
             text: string;
             /** Title */
             title: string;
+            /** Warnings */
+            warnings?: ("score" | "integrity" | "speech" | "outdated")[];
         };
         /** CandidateReportResponse */
         CandidateReportResponse: {
@@ -6325,12 +6734,19 @@ export interface components {
             /** Approved By Name */
             approved_by_name: string | null;
             /**
+             * Can Release
+             * @default false
+             */
+            can_release: boolean;
+            /**
              * Interview Id
              * Format: uuid
              */
             interview_id: string;
             /** Items */
             items: components["schemas"]["CandidateReportItem"][];
+            /** Preview */
+            preview?: components["schemas"]["ReleasedItem"][];
             /** Ready */
             ready: boolean;
             /** Released */
@@ -6672,6 +7088,8 @@ export interface components {
         CodingBrief: {
             /** Notable Signals */
             notable_signals: number;
+            /** Points */
+            points?: number | null;
             /** Questions */
             questions: number;
             /** Score */
@@ -6680,7 +7098,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "not_asked" | "pending" | "scored" | "no_code";
+            status: "not_asked" | "pending" | "scored" | "no_code" | "interrupted";
             /** Submissions */
             submissions: number;
         };
@@ -6698,12 +7116,17 @@ export interface components {
             /** Enabled */
             enabled: boolean;
             /** Languages */
-            languages?: ("python" | "javascript" | "typescript" | "sql")[];
+            languages?: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /**
              * Minutes
              * @default 20
              */
             minutes: number;
+            /**
+             * Weight
+             * @description How much it counts in the result, in percent; null: the template's, or the organisation's default.
+             */
+            weight?: number | null;
         };
         /** CodingCriterion */
         CodingCriterion: {
@@ -6716,6 +7139,10 @@ export interface components {
             estimated: boolean;
             /** Evidence */
             evidence: components["schemas"]["CodingEvidence"][];
+            /** Max Points */
+            max_points?: number | null;
+            /** Points */
+            points?: number | null;
             /** Rationale */
             rationale: string;
             /** Raw Score */
@@ -6724,6 +7151,25 @@ export interface components {
             score: number;
             /** Supported */
             supported: boolean;
+        };
+        /**
+         * CodingDefect
+         * @description Something wrong in the code, with the lines that show it.
+         */
+        CodingDefect: {
+            /**
+             * Breaks
+             * @enum {string}
+             */
+            breaks: "ordinary" | "edge" | "none";
+            /** End Line */
+            end_line: number;
+            /** Line */
+            line: number;
+            /** Problem */
+            problem: string;
+            /** Quote */
+            quote: string;
         };
         /**
          * CodingEvidence
@@ -6746,7 +7192,7 @@ export interface components {
             asked_at: string;
             draft: components["schemas"]["Draft"] | null;
             /** Languages */
-            languages: ("python" | "javascript" | "typescript" | "sql")[];
+            languages: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /**
              * Question Id
              * Format: uuid
@@ -6767,6 +7213,8 @@ export interface components {
             criteria: {
                 [key: string]: components["schemas"]["CodingCriterion"];
             };
+            /** Defects */
+            defects?: components["schemas"]["CodingDefect"][];
             /** Edge Cases Missed */
             edge_cases_missed: string[];
             /** Flags */
@@ -6775,10 +7223,17 @@ export interface components {
             language: string | null;
             /** Model */
             model: string | null;
+            /** Points */
+            points?: number | null;
             /** Question Id */
             question_id: string;
+            /**
+             * Requires
+             * @default
+             */
+            requires: string;
             /** Score */
-            score: number;
+            score: number | null;
             /** Skill */
             skill: string | null;
             /** Source */
@@ -6787,11 +7242,13 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "scored" | "no_code";
+            status: "scored" | "no_code" | "interrupted";
             /** Submission Id */
             submission_id: string | null;
             /** Summary */
             summary: string;
+            /** Traces */
+            traces?: components["schemas"]["CodingTrace"][];
             /** Unsupported */
             unsupported: string[];
         };
@@ -6802,11 +7259,29 @@ export interface components {
         /** CodingSettings */
         CodingSettings: {
             /** Languages */
-            languages?: ("python" | "javascript" | "typescript" | "sql")[];
+            languages?: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /** Starter Code */
             starter_code?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * CodingTrace
+         * @description An input the reviewer followed through the code, step by step.
+         */
+        CodingTrace: {
+            /** Actual */
+            actual: string;
+            /** Correct */
+            correct: boolean;
+            /** Edge Case */
+            edge_case: boolean;
+            /** Expected */
+            expected: string;
+            /** Input */
+            input: string;
+            /** Steps */
+            steps: string;
         };
         /** CommunicationEvaluation */
         CommunicationEvaluation: {
@@ -7356,6 +7831,7 @@ export interface components {
             communication: components["schemas"]["CommunicationEvaluation"];
             /** Completed At */
             completed_at: string | null;
+            coverage?: components["schemas"]["EvaluationCoverage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -7371,6 +7847,9 @@ export interface components {
             id: string;
             /** Knowledge Gaps */
             knowledge_gaps: components["schemas"]["EvaluationFinding"][];
+            /** Live Fallback */
+            live_fallback?: string[];
+            overall_parts?: components["schemas"]["EvaluationParts"] | null;
             /** Overall Score */
             overall_score: number | null;
             /** Questions */
@@ -7385,7 +7864,10 @@ export interface components {
             skills: components["schemas"]["SkillEvaluation"][];
             /** Strengths */
             strengths: components["schemas"]["EvaluationFinding"][];
+            transcript_confidence?: components["schemas"]["TranscriptConfidence"] | null;
             versions: components["schemas"]["EvaluationVersions"];
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** EvaluationBrief */
         EvaluationBrief: {
@@ -7395,6 +7877,11 @@ export interface components {
             /** Knowledge Gaps */
             knowledge_gaps: string[];
             overall: components["schemas"]["ScoreValueResponse"] | null;
+            /**
+             * Score Hidden
+             * @default false
+             */
+            score_hidden: boolean;
             /** Skills */
             skills: components["schemas"]["hirevion_api__candidate360__schemas__SkillScore"][];
             /**
@@ -7404,6 +7891,8 @@ export interface components {
             state: "none" | "ready";
             /** Strengths */
             strengths: string[];
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /**
          * EvaluationCoding
@@ -7411,6 +7900,8 @@ export interface components {
          *     from before SP-16 has `status: pending` and `source: sp-16`.
          */
         EvaluationCoding: {
+            /** Points */
+            points?: number | null;
             /** Prompt Version */
             prompt_version?: string | null;
             /** Questions */
@@ -7427,6 +7918,37 @@ export interface components {
             weights?: {
                 [key: string]: number;
             };
+        };
+        /**
+         * EvaluationCoverage
+         * @description How much of what was planned the scores rest on.
+         */
+        EvaluationCoverage: {
+            /** Answered */
+            answered: number;
+            /** Asked */
+            asked: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "required" | "planned";
+            /** Excused */
+            excused: components["schemas"]["ExcusedQuestion"][];
+            /** Minimum */
+            minimum: number;
+            /** Not Answered */
+            not_answered: number;
+            /** Not Assessed */
+            not_assessed: string[];
+            /** Planned Questions */
+            planned_questions: number | null;
+            /** Questions */
+            questions: number | null;
+            /** Required Not Assessed */
+            required_not_assessed: string[];
+            /** Skill Weight */
+            skill_weight: number;
         };
         /** EvaluationDimension */
         EvaluationDimension: {
@@ -7472,6 +7994,22 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * EvaluationParts
+         * @description What the overall score is made of (ADR-0107): (1 - w) x answers + w x coding / 10.
+         */
+        EvaluationParts: {
+            /** Answers */
+            answers: number | null;
+            /** Coding Counted */
+            coding_counted: boolean;
+            /** Coding Points */
+            coding_points: number | null;
+            /** Coding Weight */
+            coding_weight: number;
+            /** Provisional */
+            provisional: number | null;
+        };
         /** EvaluationResponse */
         EvaluationResponse: {
             evaluation: components["schemas"]["EvaluationBody"] | null;
@@ -7482,6 +8020,8 @@ export interface components {
             interview_id: string;
             /** Interview Status */
             interview_status: string;
+            /** Next Try At */
+            next_try_at?: string | null;
             /**
              * State
              * @enum {string}
@@ -7670,6 +8210,18 @@ export interface components {
             /** Upload Url */
             upload_url: string;
         };
+        /**
+         * ExcusedQuestion
+         * @description A question that was asked, not answered and not counted, with why.
+         */
+        ExcusedQuestion: {
+            /** Excused */
+            excused: string;
+            /** How */
+            how: string;
+            /** Question Id */
+            question_id: string;
+        };
         /** ExportBody */
         ExportBody: {
             /** Candidate Id */
@@ -7743,6 +8295,27 @@ export interface components {
              */
             when: "strong" | "partial" | "weak";
         };
+        /**
+         * FollowUpsBody
+         * @description The follow-up for each kind of answer; empty for none.
+         */
+        FollowUpsBody: {
+            /**
+             * Partial
+             * @default
+             */
+            partial: string;
+            /**
+             * Strong
+             * @default
+             */
+            strong: string;
+            /**
+             * Weak
+             * @default
+             */
+            weak: string;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /** Email */
@@ -7781,6 +8354,11 @@ export interface components {
             experience_level: "junior" | "mid" | "senior" | "lead";
             /** Job Id */
             job_id?: string | null;
+            /**
+             * Languages
+             * @description For coding questions: the languages they may be answered in. Empty: the ones the organisation allows.
+             */
+            languages?: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /** Skills */
             skills: string[];
             /** Template Id */
@@ -8057,6 +8635,24 @@ export interface components {
              */
             subject_type: "candidate" | "interview";
         };
+        /** HumanAgreementResponse */
+        HumanAgreementResponse: {
+            /** Ai As Close As People */
+            ai_as_close_as_people: boolean | null;
+            human_ai: components["schemas"]["AgreementComparison"];
+            human_human: components["schemas"]["AgreementComparison"];
+            /** Interviews */
+            interviews: number;
+            minimum: components["schemas"]["AgreementMinimum"];
+            /** Open Sheets */
+            open_sheets: number;
+            /** Reviewers */
+            reviewers: number;
+            /** Scored By Two */
+            scored_by_two: number;
+            /** Target Kappa */
+            target_kappa: number;
+        };
         /** HumanScoreBody */
         HumanScoreBody: {
             /** Dimensions */
@@ -8149,6 +8745,13 @@ export interface components {
             /** Provider */
             provider: string;
         };
+        /** IntegritySign */
+        IntegritySign: {
+            /** Detail */
+            detail: string;
+            /** Signal */
+            signal: string;
+        };
         /** InterviewAnalytics */
         InterviewAnalytics: {
             /** Communication */
@@ -8176,6 +8779,8 @@ export interface components {
             started_at: string | null;
             /** Status */
             status: string;
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** InterviewBriefingSettings */
         InterviewBriefingSettings: {
@@ -8240,11 +8845,14 @@ export interface components {
         };
         /**
          * InterviewDefaults
-         * @description The organisation's defaults for new templates, and what each proctoring level means.
+         * @description The organisation's defaults for new templates, its rules for every interview (C9), and
+         *     what each proctoring level means.
          */
         InterviewDefaults: {
             /** Adaptive Follow Ups */
             adaptive_follow_ups: boolean;
+            /** Allowed Coding Languages */
+            allowed_coding_languages: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /** Coding */
             coding: {
                 [key: string]: unknown;
@@ -8255,6 +8863,8 @@ export interface components {
             };
             /** Duration Minutes */
             duration_minutes: number;
+            /** Plan Approval */
+            plan_approval: boolean;
             /**
              * Proctoring Level
              * @enum {string}
@@ -8286,10 +8896,15 @@ export interface components {
             /** Use Resume */
             use_resume: boolean;
         };
-        /** InterviewDefaultsUpdate */
+        /**
+         * InterviewDefaultsUpdate
+         * @description The defaults and rules to change; what isn't sent stays.
+         */
         InterviewDefaultsUpdate: {
             /** Adaptive Follow Ups */
             adaptive_follow_ups?: boolean | null;
+            /** Allowed Coding Languages */
+            allowed_coding_languages?: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[] | null;
             coding?: components["schemas"]["TemplateCoding"] | null;
             /** Difficulty */
             difficulty?: {
@@ -8297,6 +8912,8 @@ export interface components {
             } | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
+            /** Plan Approval */
+            plan_approval?: boolean | null;
             /** Proctoring Level */
             proctoring_level?: ("off" | "basic" | "standard" | "strict") | null;
             /** Question Count */
@@ -8432,6 +9049,8 @@ export interface components {
             duration_minutes: number;
             /** Ended At */
             ended_at?: string | null;
+            /** Ended Reason */
+            ended_reason?: ("finished" | "time_up" | "candidate_ended" | "candidate_unwell" | "no_response" | "left_early" | "technical" | "abandoned") | null;
             /** Events */
             events: components["schemas"]["InterviewEventResponse"][];
             /**
@@ -8469,6 +9088,12 @@ export interface components {
             questions: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Questions Approval
+             * @default not_needed
+             * @enum {string}
+             */
+            questions_approval: "not_needed" | "waiting" | "approved" | "changed";
             /** Reference */
             reference: string;
             /** Reschedule Count */
@@ -8477,6 +9102,11 @@ export interface components {
             result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
             /** Reviewers */
             reviewers: components["schemas"]["PersonRef"][];
+            /**
+             * Score Hidden
+             * @default false
+             */
+            score_hidden: boolean;
             /** Started At */
             started_at?: string | null;
             /**
@@ -8507,6 +9137,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** InterviewSummary */
         InterviewSummary: {
@@ -8527,6 +9159,8 @@ export interface components {
             duration_minutes: number;
             /** Ended At */
             ended_at?: string | null;
+            /** Ended Reason */
+            ended_reason?: ("finished" | "time_up" | "candidate_ended" | "candidate_unwell" | "no_response" | "left_early" | "technical" | "abandoned") | null;
             /**
              * Expires At
              * Format: date-time
@@ -8550,10 +9184,21 @@ export interface components {
             overall_score?: number | null;
             /** Proctoring Level */
             proctoring_level: string;
+            /**
+             * Questions Approval
+             * @default not_needed
+             * @enum {string}
+             */
+            questions_approval: "not_needed" | "waiting" | "approved" | "changed";
             /** Reference */
             reference: string;
             /** Result Choices */
             result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
+            /**
+             * Score Hidden
+             * @default false
+             */
+            score_hidden: boolean;
             /** Started At */
             started_at?: string | null;
             /**
@@ -8582,6 +9227,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** InvitationResponse */
         InvitationResponse: {
@@ -9949,12 +10596,24 @@ export interface components {
             interview_id: string;
             /** Job Title */
             job_title: string;
+            /**
+             * Listen To
+             * @default 0
+             */
+            listen_to: number;
             /** Overall Score */
             overall_score: number | null;
             /** Reference */
             reference: string;
+            /**
+             * Score Hidden
+             * @default false
+             */
+            score_hidden: boolean;
             /** Unreviewed Critical */
             unreviewed_critical: number;
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** PendingReviewList */
         PendingReviewList: {
@@ -10073,26 +10732,43 @@ export interface components {
         };
         /**
          * PlannedQuestionBody
-         * @description One prepared question (C8-10), as recruiters read it.
+         * @description One question of the interview (C8-10, C9), as recruiters read and change it.
          */
         PlannedQuestionBody: {
+            /** Added */
+            added: boolean;
+            /** Checked */
+            checked: ("full" | "rules") | null;
             /** Concept */
             concept: string | null;
             /** Difficulty */
             difficulty: string;
+            /** Edited */
+            edited: boolean;
+            /** Expected Concepts */
+            expected_concepts: string[];
+            /** Follow Ups */
+            follow_ups: components["schemas"]["FollowUpRule"][];
+            /** Key */
+            key: string;
+            /** Languages */
+            languages: string[];
             /** Quote */
             quote: string | null;
+            reason: components["schemas"]["QuestionReason"];
             /** Skill */
             skill: string;
             /**
              * Source
              * @enum {string}
              */
-            source: "library" | "generated" | "resume";
+            source: "library" | "generated" | "resume" | "recruiter";
             /** Text */
             text: string;
             /** Type */
             type: string;
+            /** Warnings */
+            warnings: components["schemas"]["QuestionWarning"][];
         };
         /** PlaybackFile */
         PlaybackFile: {
@@ -10719,6 +11395,8 @@ export interface components {
             overall_score: number | null;
             /** Skills */
             skills: components["schemas"]["hirevion_api__public_api__SkillScore"][];
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** Purpose */
         Purpose: {
@@ -10740,6 +11418,53 @@ export interface components {
             prompt_versions: string[];
             /** Purpose */
             purpose: string;
+        };
+        /**
+         * QuestionAddBody
+         * @description A question of the recruiter's own (skill, difficulty and text), or one of the library's.
+         */
+        QuestionAddBody: {
+            /**
+             * Difficulty
+             * @default medium
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
+            /** Expected Concepts */
+            expected_concepts?: string[];
+            /**
+             * @default {
+             *       "partial": "",
+             *       "strong": "",
+             *       "weak": ""
+             *     }
+             */
+            follow_ups: components["schemas"]["FollowUpsBody"];
+            /** Library Question Id */
+            library_question_id?: string | null;
+            /** Skill */
+            skill?: string | null;
+            /** Text */
+            text?: string | null;
+            /**
+             * Type
+             * @default technical
+             * @enum {string}
+             */
+            type: "technical" | "conceptual" | "scenario" | "problem_solving" | "system_design";
+            /**
+             * Version
+             * @description The plan version being changed.
+             */
+            version: number;
+        };
+        /** QuestionApprovalBody */
+        QuestionApprovalBody: {
+            /**
+             * Version
+             * @description The plan version being changed.
+             */
+            version: number;
         };
         /**
          * QuestionBody
@@ -10810,8 +11535,29 @@ export interface components {
              */
             type: "technical" | "conceptual" | "scenario" | "system_design" | "coding" | "resume_based" | "project_based" | "problem_solving";
         };
+        /**
+         * QuestionEditBody
+         * @description What to change; a part left out stays.
+         */
+        QuestionEditBody: {
+            /** Expected Concepts */
+            expected_concepts?: string[] | null;
+            follow_ups?: components["schemas"]["FollowUpsBody"] | null;
+            /** Text */
+            text?: string | null;
+            /**
+             * Version
+             * @description The plan version being changed.
+             */
+            version: number;
+        };
         /** QuestionEvaluationBrief */
         QuestionEvaluationBrief: {
+            /**
+             * Answered
+             * @default true
+             */
+            answered: boolean;
             /** Flags */
             flags: string[];
             /** Kind */
@@ -10833,6 +11579,8 @@ export interface components {
             skill: string | null;
             /** Text */
             text: string;
+            /** Transcript Confidence */
+            transcript_confidence?: number | null;
             /** Unsupported */
             unsupported: string[];
             /** Weight */
@@ -10840,6 +11588,11 @@ export interface components {
         };
         /** QuestionEvaluationDetail */
         QuestionEvaluationDetail: {
+            /**
+             * Answered
+             * @default true
+             */
+            answered: boolean;
             /** Dimensions */
             dimensions: components["schemas"]["EvaluationDimension"][];
             /** Flags */
@@ -10869,21 +11622,81 @@ export interface components {
             skill: string | null;
             /** Text */
             text: string;
+            /** Transcript Confidence */
+            transcript_confidence?: number | null;
             /** Unsupported */
             unsupported: string[];
             /** Weight */
             weight: number;
         };
-        /** QuestionPlanResponse */
+        /** QuestionOrderBody */
+        QuestionOrderBody: {
+            /**
+             * Keys
+             * @description Every question of the skill, in the new order.
+             */
+            keys: string[];
+            /** Skill */
+            skill: string;
+            /**
+             * Version
+             * @description The plan version being changed.
+             */
+            version: number;
+        };
+        /**
+         * QuestionPlanResponse
+         * @description An interview's questions. The interviewer asks the pinned ones first, then moves between
+         *     the levels with the answers; within a skill and level it follows the order here.
+         */
         QuestionPlanResponse: {
+            /**
+             * Approval
+             * @enum {string}
+             */
+            approval: "not_needed" | "waiting" | "approved" | "changed";
+            /** Approved At */
+            approved_at: string | null;
+            approved_by: components["schemas"]["PersonRef"] | null;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Invitation Waits */
+            invitation_waits: boolean;
+            /** Pinned */
+            pinned: components["schemas"]["PlannedQuestionBody"][];
             /** Questions */
             questions: components["schemas"]["PlannedQuestionBody"][];
+            /** Skills */
+            skills: string[];
             /**
              * Status
              * @enum {string}
              */
             status: "pending" | "ready" | "failed";
             /** Version */
+            version: number;
+        };
+        /** QuestionReason */
+        QuestionReason: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "library" | "job" | "resume" | "coding" | "coding_background" | "stand_in" | "top_up" | "recruiter" | "pinned";
+            /** Message */
+            message: string;
+        };
+        /** QuestionReplaceBody */
+        QuestionReplaceBody: {
+            /**
+             * Library Question Id
+             * @description An approved library question; null: the AI writes one of the same skill and level.
+             */
+            library_question_id?: string | null;
+            /**
+             * Version
+             * @description The plan version being changed.
+             */
             version: number;
         };
         /** QuestionResponse */
@@ -11027,6 +11840,16 @@ export interface components {
             type: "technical" | "conceptual" | "scenario" | "system_design" | "coding" | "resume_based" | "project_based" | "problem_solving";
             /** Version */
             version: number;
+        };
+        /**
+         * QuestionWarning
+         * @description What the quality gate says about a person's wording: advice, not a refusal.
+         */
+        QuestionWarning: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /**
          * QuotaBody
@@ -12097,6 +12920,48 @@ export interface components {
             /** Target */
             target: string | null;
         };
+        /** ScoreSheet */
+        ScoreSheet: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dimensions */
+            dimensions: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Missing */
+            missing: string[];
+            /** Questions */
+            questions: components["schemas"]["SheetQuestion"][];
+            /** Requested By Name */
+            requested_by_name: string | null;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /** Scores */
+            scores: components["schemas"]["HumanScoreResponse"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "submitted";
+            /** Submitted At */
+            submitted_at: string | null;
+        };
         /** ScoreValueResponse */
         ScoreValueResponse: {
             /** Ai */
@@ -12121,6 +12986,8 @@ export interface components {
              */
             interview_id: string;
             overall: components["schemas"]["ScoreValueResponse"];
+            /** Provisional Score */
+            provisional_score?: number | null;
             /** Questions */
             questions: {
                 [key: string]: components["schemas"]["ScoreValueResponse"];
@@ -12129,6 +12996,8 @@ export interface components {
             skills: {
                 [key: string]: components["schemas"]["ScoreValueResponse"];
             };
+            /** Withheld Reason */
+            withheld_reason?: ("low_coverage" | "required_skill_not_assessed" | "too_few_answers") | null;
         };
         /** ScreenAccepted */
         ScreenAccepted: {
@@ -12640,6 +13509,80 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** SheetBody */
+        SheetBody: {
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+        };
+        /** SheetList */
+        SheetList: {
+            /** Can Ask */
+            can_ask: boolean;
+            /** Items */
+            items: components["schemas"]["SheetStatus"][];
+        };
+        /**
+         * SheetQuestion
+         * @description An answered question as the AI's evaluator read it.
+         */
+        SheetQuestion: {
+            /** Answer */
+            answer: string;
+            /** Difficulty */
+            difficulty: string | null;
+            /** Expected Concepts */
+            expected_concepts: string[];
+            /** Kind */
+            kind: string;
+            /** Parent Question */
+            parent_question: string | null;
+            /**
+             * Question Id
+             * Format: uuid
+             */
+            question_id: string;
+            /** Skill */
+            skill: string | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * SheetStatus
+         * @description Who is scoring an interview blind and whether they are done. Never their scores.
+         */
+        SheetStatus: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Requested By Name */
+            requested_by_name: string | null;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "submitted";
+            /** Submitted At */
+            submitted_at: string | null;
+        };
         /** SignedInResponse */
         SignedInResponse: {
             /** Access Token */
@@ -12727,6 +13670,11 @@ export interface components {
             };
             /** Evidence */
             evidence: components["schemas"]["EvaluationEvidence"][];
+            /**
+             * Not Answered
+             * @default 0
+             */
+            not_answered: number;
             /** Questions */
             questions: number;
             /** Required */
@@ -13090,7 +14038,7 @@ export interface components {
              * Language
              * @enum {string}
              */
-            language: "python" | "javascript" | "typescript" | "sql";
+            language: "python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go";
             /**
              * Question Id
              * Format: uuid
@@ -13119,7 +14067,7 @@ export interface components {
              * Language
              * @enum {string}
              */
-            language: "python" | "javascript" | "typescript" | "sql";
+            language: "python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go";
             /**
              * Question Id
              * Format: uuid
@@ -13299,12 +14247,17 @@ export interface components {
              */
             enabled: boolean;
             /** Languages */
-            languages?: ("python" | "javascript" | "typescript" | "sql")[];
+            languages?: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /**
              * Minutes
              * @default 20
              */
             minutes: number;
+            /**
+             * Weight
+             * @description How much coding counts in the result, in percent; null: the organisation's default.
+             */
+            weight?: number | null;
         };
         /** TemplateCreate */
         TemplateCreate: {
@@ -13349,6 +14302,8 @@ export interface components {
             coding_languages: string[];
             /** Coding Minutes */
             coding_minutes: number;
+            /** Coding Weight */
+            coding_weight: number | null;
             current: components["schemas"]["TemplateVersionResponse"];
             /** Description */
             description: string;
@@ -13394,6 +14349,8 @@ export interface components {
             coding_languages: string[];
             /** Coding Minutes */
             coding_minutes: number;
+            /** Coding Weight */
+            coding_weight: number | null;
             /** Description */
             description: string;
             /** Duration Minutes */
@@ -13564,6 +14521,13 @@ export interface components {
             /** Missing */
             missing: number[];
         };
+        /** TranscriptConfidence */
+        TranscriptConfidence: {
+            /** Low */
+            low: string[];
+            /** Minimum */
+            minimum: number;
+        };
         /** TranscriptQuestion */
         TranscriptQuestion: {
             /** Answers */
@@ -13610,8 +14574,15 @@ export interface components {
         TranscriptResponse: {
             /** Artifacts */
             artifacts: components["schemas"]["ArtifactLink"][];
+            /** Candidate Questions */
+            candidate_questions?: components["schemas"]["CandidateQuestionResponse"][];
             /** Coverage */
             coverage: components["schemas"]["CoverageItem"][];
+            /**
+             * Ended Reason
+             * @description Why it ended, once it has: the same words as the interview's.
+             */
+            ended_reason?: string | null;
             /**
              * Interview Id
              * Format: uuid
@@ -13826,6 +14797,37 @@ export interface components {
             height: number;
             /** Width */
             width: number;
+        };
+        /** WaitingSheet */
+        WaitingSheet: {
+            /** Candidate Name */
+            candidate_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Job Title */
+            job_title: string;
+            /** Reference */
+            reference: string;
+            /** Requested By Name */
+            requested_by_name: string | null;
+        };
+        /** WaitingSheets */
+        WaitingSheets: {
+            /** Items */
+            items: components["schemas"]["WaitingSheet"][];
         };
         /** WithdrawBody */
         WithdrawBody: {
@@ -17003,6 +18005,44 @@ export interface operations {
             };
         };
     };
+    human_agreement_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumanAgreementResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     evaluation_calibration: {
         parameters: {
             query?: never;
@@ -17019,6 +18059,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalibrationResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    score_sheets_waiting_for_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingSheets"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -18004,6 +19082,51 @@ export interface operations {
             };
         };
     };
+    handle_candidate_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateQuestionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateQuestionResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_candidate_visible_report: {
         parameters: {
             query?: never;
@@ -18838,6 +19961,318 @@ export interface operations {
             };
         };
     };
+    approve_question_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    order_planned_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_planned_question: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAddBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_planned_question: {
+        parameters: {
+            query: {
+                /** @description The plan version being changed. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                interview_id: string;
+                /** @description The question's `key` in the plan. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    edit_planned_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                /** @description The question's `key` in the plan. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionEditBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replace_planned_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                /** @description The question's `key` in the plan. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionReplaceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retry_question_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     put_human_scores: {
         parameters: {
             query?: never;
@@ -19194,6 +20629,209 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScoresResponse"];
                 };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_score_sheets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetList"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    open_score_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SheetBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetStatus"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_score_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreSheet"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_my_score_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreSheet"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_score_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

@@ -44,6 +44,9 @@ class OutboundResult:
     hiring_status: str
     completed_at: datetime | None
     skills: dict[str, float | None] = field(default_factory=dict)
+    withheld_reason: str | None = None
+    """Why `overall_score` is None though the interview was evaluated: too little of it was
+    assessed (ADR-0107). An ATS must not read that as 0."""
 
 
 class AdapterError(Exception):

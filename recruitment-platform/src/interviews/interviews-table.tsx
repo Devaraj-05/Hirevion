@@ -19,6 +19,7 @@ import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { evaluationHref } from "@/evaluation/api";
+import { OverallScore } from "@/evaluation/score";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
 import {
@@ -31,7 +32,8 @@ import {
   sendInvitation,
 } from "./assigned-api";
 import { CancelDialog, RescheduleDialog } from "./interview-dialogs";
-import { scoreBand } from "./report-model";
+import { ApprovalBadge } from "./plan/approval-badge";
+import { questionsHref } from "./plan/plan-api";
 import { ResultControl } from "./result-control";
 
 const DASH = "—";
@@ -40,6 +42,8 @@ const POLL_MS = 10_000;
 const MOVING: ReadonlySet<InterviewStatus> = new Set(["in_progress", "interrupted", "evaluating"]);
 /** Interviews that ended: their evaluation can be opened. */
 const FINISHED: ReadonlySet<InterviewStatus> = new Set(["completed", "evaluating", "evaluated"]);
+/** Interviews still to come: their questions can be looked at and changed (C9). */
+const TO_COME: ReadonlySet<InterviewStatus> = new Set(["scheduled", "invited", "expired"]);
 
 type Asking = { kind: "reschedule" | "cancel"; interview: InterviewSummary } | null;
 
@@ -139,27 +143,18 @@ export function InterviewsTable({
     {
       id: "status",
       header: t("status"),
-      cell: (row) => <Badge tone={STATUS_TONES[row.status]}>{statuses(row.status)}</Badge>,
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={STATUS_TONES[row.status]}>{statuses(row.status)}</Badge>
+          <ApprovalBadge interview={row} />
+        </div>
+      ),
     },
     {
       id: "score",
       header: t("score"),
-      className: jobId ? "whitespace-nowrap" : "hidden whitespace-nowrap xl:table-cell",
-      cell: (row) => {
-        const band = scoreBand(row.overall_score);
-        if (row.overall_score === null || row.overall_score === undefined || !band) return DASH;
-        return (
-          <span className="whitespace-nowrap">
-            <span className="font-medium tabular-nums">
-              {format.number(row.overall_score, {
-                minimumFractionDigits: 1,
-                maximumFractionDigits: 1,
-              })}
-            </span>{" "}
-            <span className="text-muted-foreground text-xs">{t(`bands.${band}`)}</span>
-          </span>
-        );
-      },
+      className: jobId ? "min-w-36" : "hidden min-w-36 xl:table-cell",
+      cell: (row) => <OverallScore of={row} />,
     },
     {
       id: "result",
@@ -256,7 +251,12 @@ function RowMenu({
     ? interviewActions(interview.status)
     : { invite: false, reschedule: false, cancel: false };
   const evaluate = canReview && FINISHED.has(interview.status);
-  if (!can.invite && !can.reschedule && !can.cancel && !evaluate) return null;
+  const questions = TO_COME.has(interview.status);
+  // The first invitation waits for the questions' approval, which sends it.
+  const waits =
+    interview.status === "scheduled" &&
+    (interview.questions_approval === "waiting" || interview.questions_approval === "changed");
+  if (!can.invite && !can.reschedule && !can.cancel && !evaluate && !questions) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -266,7 +266,12 @@ function RowMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {can.invite ? (
+        {questions ? (
+          <DropdownMenuItem asChild>
+            <Link href={questionsHref(interview.id)}>{t("questions")}</Link>
+          </DropdownMenuItem>
+        ) : null}
+        {can.invite && !waits ? (
           <DropdownMenuItem onSelect={onInvite}>
             {interview.status === "scheduled"
               ? assigned("sendInvitation")

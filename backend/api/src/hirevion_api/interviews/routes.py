@@ -135,6 +135,7 @@ def _summary(detail: TemplateDetail) -> TemplateSummary:
         coding=bool(v.coding.get("enabled")),
         coding_languages=[str(lang) for lang in v.coding.get("languages") or ["python"]],
         coding_minutes=int(v.coding.get("minutes") or 20),
+        coding_weight=v.coding.get("weight"),
         updated_at=t.updated_at,
     )
 
@@ -148,6 +149,8 @@ def _template(detail: TemplateDetail) -> TemplateResponse:
 
 def _template_fields(body: TemplateBody) -> TemplateFields:
     sent = body.model_dump(exclude_unset=True, exclude_none=True)
+    if body.coding is not None and "weight" in body.coding.model_fields_set:
+        sent["coding"]["weight"] = body.coding.weight  # null: follow the organisation again
     pinned = sent.pop("questions", None)
     return TemplateFields(
         **sent,
@@ -174,7 +177,7 @@ async def _reloaded_template(session: AsyncSession, template_id: UUID) -> Templa
     return _template(await templates.get_template(session, template_id))
 
 
-def _ai(request: Request) -> AiServices:
+def ai_services(request: Request) -> AiServices:
     ai = getattr(request.app.state, "ai", None)
     if ai is None:
         raise ProblemError(
@@ -186,7 +189,7 @@ def _ai(request: Request) -> AiServices:
     return cast(AiServices, ai)
 
 
-def _ai_failed(error: AiError) -> ProblemError:
+def ai_failed(error: AiError) -> ProblemError:
     if isinstance(error, AiBudgetExceeded):
         return ProblemError(
             429,
@@ -264,7 +267,7 @@ async def generate_questions(
     are done before the AI call. The call is made while the `Idempotency-Key` is claimed (one
     connection is held for its duration), and the drafts are saved in that same transaction, so
     they exist exactly when the key's answer does: a retry costs nothing and can't duplicate."""
-    ai = _ai(request)
+    ai = ai_services(request)
     actor = principal.actor(request)
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
@@ -277,6 +280,8 @@ async def generate_questions(
                 raise Refused("forbidden", "You don't have permission to read candidates")
             await candidates.get_candidate(session, body.candidate_id, scope)
         template = await _template_version(session, body.template_id) if body.template_id else None
+        allowed = (await templates.interview_rules(session)).languages
+        templates.require_allowed(body.languages, allowed, field="languages")
         ask = GenerationRequest(
             skills=body.skills,
             count=body.count,
@@ -285,6 +290,7 @@ async def generate_questions(
             candidate_id=body.candidate_id,
             template=template,
             types=body.types,
+            languages=body.languages or allowed,
         )
         message, existing = await generation.gather(session, ask)
     refs = generation.refs_of(ask)
@@ -297,7 +303,7 @@ async def generate_questions(
                     ai.llm, principal.organization_id, message, refs=refs
                 )
             except AiError as error:
-                raise _ai_failed(error) from error
+                raise ai_failed(error) from error
             result = await generation.save_drafts(
                 keeping,
                 actor,
@@ -307,6 +313,7 @@ async def generate_questions(
                 refs=refs,
                 limit=body.count,
                 types=body.types,
+                languages=ask.languages,
             )
             return GenerateResponse(
                 drafts=[_question(d) for d in result.drafts],
@@ -511,7 +518,9 @@ async def restore_template(
 
 @router.get("/interview-defaults")
 async def get_interview_defaults(request: Request, principal: ReadsDefaults) -> InterviewDefaults:
-    """What new templates start from, and what each proctoring level turns on."""
+    """What new templates start from, the organisation's rules for every interview (the coding
+    languages it allows, how much coding counts, whether questions are approved before the
+    invitation), and what each proctoring level turns on."""
     async with own_tenant(request, principal) as session:
         return _defaults(await templates.interview_defaults(session))
 
@@ -520,7 +529,8 @@ async def get_interview_defaults(request: Request, principal: ReadsDefaults) -> 
 async def update_interview_defaults(
     body: InterviewDefaultsUpdate, request: Request, principal: ManagesOrganization
 ) -> InterviewDefaults:
-    """Changes the defaults sent; existing templates keep their settings."""
+    """Changes the defaults and rules sent; existing templates keep their settings, and one
+    with a language no longer allowed keeps working until it is edited."""
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
     async with own_tenant(request, principal) as session:
         saved = await templates.save_interview_defaults(session, principal.actor(request), changes)

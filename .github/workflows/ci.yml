@@ -181,6 +181,8 @@ jobs:
         run: bash scripts/gates.sh bandit
       - name: Interview evaluation gate (a regressed prompt or rubric fails here; mock profile)
         run: uv run hv eval-interviews
+      - name: Scoring consistency (the same answers must get the same scores; mock profile)
+        run: uv run hv eval-consistency
       # Line coverage of hirevion_core, the domain code (see [tool.coverage] in pyproject.toml):
       # the run fails below 85%.
       - name: Tests, with coverage of the domain code

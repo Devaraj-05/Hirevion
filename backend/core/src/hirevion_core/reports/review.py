@@ -17,6 +17,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.scope import ResourceScope, job_scope_clause
+from hirevion_core.evaluation.sheets import open_sheets
+from hirevion_core.evaluation.speech import LOW_CONFIDENCE_FLAG
+from hirevion_core.hiring.scores import standing_overalls
 from hirevion_core.hiring.workflow import FINISHED, allowed_targets
 from hirevion_core.interviews.assignment import InterviewFilters, interviews_statement
 from hirevion_core.interviews.lifecycle import AWAITING
@@ -27,6 +30,7 @@ from hirevion_core.models import (
     Interview,
     Job,
     ProctorEvent,
+    QuestionEvaluation,
     Recording,
 )
 from hirevion_core.models.candidate import HIRING_STATUSES
@@ -129,6 +133,12 @@ class PendingReview:
     overall_score: float | None
     evaluated: bool
     unreviewed_critical: int
+    withheld_reason: str | None = None
+    """Why an evaluated interview has no overall score (ADR-0107)."""
+    listen_to: int = 0
+    """Answers speech recognition was unsure of, which a person should listen to."""
+    score_hidden: bool = False
+    """The reader is scoring this interview blind, so its score is left out."""
 
 
 async def pending_reviews(
@@ -136,6 +146,7 @@ async def pending_reviews(
     scope: ResourceScope,
     *,
     reviewer_only: UUID | None = None,
+    reader: UUID | None = None,
     limit: int = QUEUE_LIMIT,
 ) -> tuple[list[PendingReview], int]:
     """Interviews that have ended and wait for a person to decide, oldest first, and how many
@@ -157,17 +168,27 @@ async def pending_reviews(
     )
     found = [(row[0], row[1], row[2], row[3]) for row in rows]
     ids = [interview.id for interview, *_ in found]
-    scores: dict[UUID, float | None] = {}
+    scores: dict[UUID, tuple[float | None, str | None]] = {}
+    listen: dict[UUID, int] = {}
     critical: dict[UUID, int] = {}
+    hidden: set[UUID] = await open_sheets(session, reader, ids) if reader else set()
     if ids:
-        for interview_id, overall in await session.execute(
-            select(Evaluation.interview_id, Evaluation.overall_score).where(
-                Evaluation.interview_id.in_(ids),
-                Evaluation.kind == "initial",
-                Evaluation.status == "ready",
-            )
+        own = (
+            Evaluation.interview_id.in_(ids),
+            Evaluation.kind == "initial",
+            Evaluation.status == "ready",
+        )
+        scores = {
+            interview_id: (None, None) if interview_id in hidden else standing
+            for interview_id, standing in (await standing_overalls(session, ids)).items()
+        }
+        for interview_id, count in await session.execute(
+            select(Evaluation.interview_id, func.count())
+            .join(QuestionEvaluation, QuestionEvaluation.evaluation_id == Evaluation.id)
+            .where(*own, QuestionEvaluation.flags.contains([LOW_CONFIDENCE_FLAG]))
+            .group_by(Evaluation.interview_id)
         ):
-            scores[interview_id] = float(overall) if overall is not None else None
+            listen[interview_id] = count
         for interview_id, count in await session.execute(
             select(ProctorEvent.interview_id, func.count())
             .where(
@@ -185,7 +206,10 @@ async def pending_reviews(
                 candidate=candidate,
                 job=job,
                 hiring_status=status,
-                overall_score=scores.get(interview.id),
+                overall_score=scores.get(interview.id, (None, None))[0],
+                withheld_reason=scores.get(interview.id, (None, None))[1],
+                listen_to=listen.get(interview.id, 0),
+                score_hidden=interview.id in hidden,
                 evaluated=interview.id in scores,
                 unreviewed_critical=critical.get(interview.id, 0),
             )

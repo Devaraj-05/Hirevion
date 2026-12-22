@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from hirevion_api.deps import get_db
+from hirevion_api.evaluation.schemas import WithheldReason
 from hirevion_api.pagination import Page, PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce
@@ -129,6 +130,9 @@ class PublicResult(BaseModel):
     interview_id: UUID
     evaluation_id: UUID
     overall_score: float | None
+    withheld_reason: WithheldReason | None = None
+    """Why `overall_score` is null: too little of the interview was assessed to give one. It
+    doesn't mean 0."""
     communication_score: float | None
     skills: list[SkillScore]
     completed_at: datetime | None
@@ -246,6 +250,7 @@ async def public_result(
         interview_id=interview_id,
         evaluation_id=view.evaluation_id,
         overall_score=view.overall.value,
+        withheld_reason=view.withheld_reason,  # type: ignore[arg-type]
         communication_score=view.communication.value,
         skills=[SkillScore(skill=name, score=score.value) for name, score in view.skills.items()],
         completed_at=evaluation.completed_at,

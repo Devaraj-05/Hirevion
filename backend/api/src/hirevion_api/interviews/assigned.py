@@ -27,8 +27,7 @@ from hirevion_api.interviews.assigned_schemas import (
     InterviewSummary,
     InvitationResponse,
     PersonRef,
-    PlannedQuestionBody,
-    QuestionPlanResponse,
+    QuestionsApproval,
     RescheduleBody,
     ReviewersBody,
     SkippedApplication,
@@ -38,7 +37,9 @@ from hirevion_api.pagination import Page, PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.routing import api_router
 from hirevion_core.access.scope import ResourceScope, resource_scope
+from hirevion_core.evaluation.sheets import open_sheets
 from hirevion_core.hiring import workflow
+from hirevion_core.hiring.scores import standing_overalls
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import (
@@ -48,10 +49,11 @@ from hirevion_core.interviews.assignment import (
     InterviewFilters,
 )
 from hirevion_core.interviews.lifecycle import reference
+from hirevion_core.interviews.plan_review import approval_state
+from hirevion_core.interviews.templates import interview_rules
 from hirevion_core.models import (
     Application,
     Candidate,
-    Evaluation,
     Interview,
     InterviewQuestionPlan,
     Job,
@@ -66,7 +68,7 @@ Idempotent = Annotated[Idempotency, Depends(idempotency)]
 Pages = Annotated[PageParams, Depends(page_params)]
 
 
-def _settings(request: Request) -> IdentitySettings:
+def identity_settings(request: Request) -> IdentitySettings:
     settings: IdentitySettings = request.app.state.identity
     return settings
 
@@ -87,6 +89,7 @@ def _assignment(body: AssignBody, application_ids: list[UUID]) -> Assignment:
             languages=tuple(body.coding.languages),
             minutes=body.coding.minutes,
             difficulty=body.coding.difficulty,
+            weight=body.coding.weight,
         )
         if body.coding is not None
         else None,
@@ -104,13 +107,16 @@ class _Standing:
     hiring_status: str | None = None
     result_choices: tuple[str, ...] = ()
     overall_score: float | None = None
+    withheld_reason: str | None = None
+    score_hidden: bool = False
+    questions_approval: QuestionsApproval = "not_needed"
 
 
 async def _standings(
     session: AsyncSession, principal: Principal, rows: list[Interview]
 ) -> dict[UUID, _Standing]:
     """Each interview's hiring status, the results the reader may give and the latest AI score,
-    in two queries for the whole page. No result is offered while the candidate has an interview
+    in three queries for the whole page. No result is offered while the candidate has an interview
     still to come or under way: the API refuses one then (cancel the interview first)."""
     can = principal.permissions
     applications: dict[UUID, tuple[str, bool, bool]] = {}
@@ -131,18 +137,25 @@ async def _standings(
         applications = {
             id_: (status, bool(done), bool(waiting)) for id_, status, done, waiting in found
         }
-    scores: dict[UUID, float] = {}
+    scores: dict[UUID, tuple[float | None, str | None, bool]] = {}
     if rows and "reports.interview.view" in can:
-        latest = await session.execute(
-            select(Evaluation.interview_id, Evaluation.overall_score)
-            .where(
-                Evaluation.interview_id.in_({row.id for row in rows}),
-                Evaluation.status == "ready",
-            )
-            .order_by(Evaluation.interview_id, Evaluation.sequence.desc())
-            .distinct(Evaluation.interview_id)
+        hidden = await open_sheets(session, principal.user_id, {row.id for row in rows})
+        standing_scores = await standing_overalls(session, {row.id for row in rows} - hidden)
+        scores = {
+            id_: (score, withheld, False) for id_, (score, withheld) in standing_scores.items()
+        } | {id_: (None, None, True) for id_ in hidden}
+    plans: dict[UUID, tuple[int, int | None]] = {}
+    required = False
+    if rows:
+        required = (await interview_rules(session)).plan_approval
+        prepared = await session.execute(
+            select(
+                InterviewQuestionPlan.interview_id,
+                InterviewQuestionPlan.version,
+                InterviewQuestionPlan.approved_version,
+            ).where(InterviewQuestionPlan.interview_id.in_({row.id for row in rows}))
         )
-        scores = {id_: float(score) for id_, score in latest if score is not None}
+        plans = {id_: (version, approved) for id_, version, approved in prepared}
 
     def standing(row: Interview) -> _Standing:
         status, interviewed, waiting = applications.get(row.application_id, (None, False, False))
@@ -152,7 +165,13 @@ async def _standings(
                 status, can_decide="hiring.decide" in can, has_interview=interviewed
             )
             choices = tuple(result for result in RESULTS if result in allowed)
-        return _Standing(status, choices, scores.get(row.id))
+        version, approved = plans.get(row.id, (None, None))
+        return _Standing(
+            status,
+            choices,
+            *scores.get(row.id, (None, None, False)),
+            approval_state(row, version, approved, required=required),
+        )
 
     return {row.id: standing(row) for row in rows}
 
@@ -182,8 +201,12 @@ def _summary(
         hiring_status=standing.hiring_status,  # type: ignore[arg-type]
         result_choices=list(standing.result_choices),  # type: ignore[arg-type]
         overall_score=standing.overall_score,
+        withheld_reason=standing.withheld_reason,  # type: ignore[arg-type]
+        score_hidden=standing.score_hidden,
         started_at=interview.started_at,
         ended_at=interview.ended_at,
+        ended_reason=interview.ended_reason,  # type: ignore[arg-type]
+        questions_approval=standing.questions_approval,
     )
 
 
@@ -313,7 +336,7 @@ async def create_interview(
                 principal.actor(request),
                 _assignment(body, [body.application_id]),
                 scope,
-                settings=_settings(request),
+                settings=identity_settings(request),
             )
             if result.skipped:
                 skipped = result.skipped[0]
@@ -342,7 +365,7 @@ async def create_interviews(
             principal.actor(request),
             _assignment(body, body.application_ids),
             scope,
-            settings=_settings(request),
+            settings=identity_settings(request),
         )
         # Reload the new rows: the database set their timestamps.
         created_ids = [interview.id for interview in result.created]
@@ -374,39 +397,10 @@ async def get_interview(
         return await _reloaded(session, principal, scope, interview_id)
 
 
-@router.get("/interviews/{interview_id}/question-plan")
-async def get_question_plan(
-    interview_id: UUID, request: Request, principal: Views
-) -> QuestionPlanResponse:
-    """The questions prepared for the interview from the job and the resume (C8-10), read-only,
-    each with where it comes from."""
-    async with own_tenant(request, principal) as session:
-        scope = await resource_scope(session, principal.user_id)
-        interview = await assignment.get_interview(session, interview_id, scope)
-        plan = await session.get(InterviewQuestionPlan, interview.id)
-    if plan is None:
-        return QuestionPlanResponse(status="pending", version=0, questions=[])
-    return QuestionPlanResponse(
-        status=plan.status,  # type: ignore[arg-type]
-        version=plan.version,
-        questions=[
-            PlannedQuestionBody(
-                skill=str(entry["skill"]),
-                difficulty=str(entry["difficulty"]),
-                type=str(entry["type"]),
-                text=str(entry["text"]),
-                concept=entry.get("concept"),
-                source=entry.get("source") or "generated",
-                quote=(entry.get("source_ref") or {}).get("quote"),
-            )
-            for entry in plan.items
-        ],
-    )
-
-
-async def _locked(
+async def locked(
     session: AsyncSession, principal: Principal, interview_id: UUID
 ) -> tuple[ResourceScope, Interview]:
+    """The interview, held until the transaction ends so two changes to it take turns."""
     scope = await resource_scope(session, principal.user_id)
     interview = await assignment.get_interview(session, interview_id, scope, lock=True)
     return scope, interview
@@ -418,9 +412,9 @@ async def send_invitation(
 ) -> InterviewResponse:
     """Sends a scheduled interview's invitation, or an invited one's again (with a fresh link)."""
     async with own_tenant(request, principal) as session:
-        scope, interview = await _locked(session, principal, interview_id)
+        scope, interview = await locked(session, principal, interview_id)
         await assignment.invite(
-            session, principal.actor(request), interview, settings=_settings(request)
+            session, principal.actor(request), interview, settings=identity_settings(request)
         )
         return await _reloaded(session, principal, scope, interview_id)
 
@@ -431,7 +425,7 @@ async def reschedule_interview(
 ) -> InterviewResponse:
     """Gives an interview that hasn't started a new window, and tells the candidate."""
     async with own_tenant(request, principal) as session:
-        scope, interview = await _locked(session, principal, interview_id)
+        scope, interview = await locked(session, principal, interview_id)
         await assignment.reschedule(
             session,
             principal.actor(request),
@@ -439,7 +433,7 @@ async def reschedule_interview(
             body.starts_at,
             body.expires_at,
             reason=body.reason,
-            settings=_settings(request),
+            settings=identity_settings(request),
         )
         return await _reloaded(session, principal, scope, interview_id)
 
@@ -450,13 +444,13 @@ async def cancel_interview(
 ) -> InterviewResponse:
     """Cancels an interview that hasn't started; an invited candidate is told why."""
     async with own_tenant(request, principal) as session:
-        scope, interview = await _locked(session, principal, interview_id)
+        scope, interview = await locked(session, principal, interview_id)
         await assignment.cancel(
             session,
             principal.actor(request),
             interview,
             reason=body.reason,
-            settings=_settings(request),
+            settings=identity_settings(request),
         )
         return await _reloaded(session, principal, scope, interview_id)
 
@@ -467,7 +461,7 @@ async def set_interview_reviewers(
 ) -> InterviewResponse:
     """Replaces who reviews the interview."""
     async with own_tenant(request, principal) as session:
-        scope, interview = await _locked(session, principal, interview_id)
+        scope, interview = await locked(session, principal, interview_id)
         await assignment.set_reviewers(
             session, principal.actor(request), interview, body.reviewer_ids
         )

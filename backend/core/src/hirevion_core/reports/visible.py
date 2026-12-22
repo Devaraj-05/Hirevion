@@ -4,7 +4,11 @@ candidate about their interview, and only after a recruiter approves each releas
 - **The organisation chooses** which of the five items may ever be shown
   (`organization_settings.candidate_report`).
 - **A draft** is written from the evaluation in plain words, with no scores, no flags and nothing
-  from proctoring, and a recruiter edits it.
+  from proctoring, and a recruiter edits it. A sentence that mentions any of those, or how the
+  person speaks, or that rests on no verified quote is left out of the draft.
+- **Warnings** point out the same things in what the recruiter typed. They never stop a release: a
+  person decides what is sent.
+- **The preview** is exactly what approving would release (`releasable` decides both).
 - **Approving** freezes what the organisation allows into `released_items`. The portal reads
   that and nothing else, so a later change to the evaluation, the draft or the hiring status
   never changes what a candidate was shown; withdrawing hides it again.
@@ -14,6 +18,7 @@ candidate about their interview, and only after a recruiter approves each releas
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -25,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid
+from hirevion_core.evaluation.speech import mentions_speech_style
 from hirevion_core.hiring.workflow import FINISHED
 from hirevion_core.models import Interview, Job, OrganizationSettings, Report
 from hirevion_core.reports import blocks as b
@@ -102,10 +108,40 @@ async def save_allowed_items(
 # The draft.
 
 
+_SCORE = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:/|of|out of)\s*(?:5|10|100)\b|\bscor(?:e|es|ed|ing)\b"
+    r"|\brat(?:ed|ings?)\b|\branked\b|\bpoints out of\b",
+    re.IGNORECASE,
+)
+_INTEGRITY = re.compile(
+    r"\bproctor\w*|\bcheat\w*|\bsuspicious\w*|\b(?<!referential )(?<!data )integrity\b"
+    r"|\bthird[- ]eye\b|\bgaze\b|\blook(?:ed|ing) away\b|\bpasted\b|\bflagged\b"
+    r"|\banother person\b|\bbackground apps?\b",
+    re.IGNORECASE,
+)
+
+
+def text_warnings(item: str, text: str, suggested: str) -> list[str]:
+    """What a recruiter should look at again before a candidate reads it: `score`, `integrity`,
+    `speech` (how the person sounds), and `outdated` when the next step still says what an earlier
+    hiring status would."""
+    found = []
+    if _SCORE.search(text):
+        found.append("score")
+    if _INTEGRITY.search(text):
+        found.append("integrity")
+    if mentions_speech_style(text):
+        found.append("speech")
+    if item == "next_step" and text != suggested and text in NEXT_STEP.values():
+        found.append("outdated")
+    return found
+
+
 def _sentences(items: list[dict[str, Any]], limit: int = 3) -> list[str]:
-    return [
-        str(item["text"]).strip() for item in items[:limit] if str(item.get("text", "")).strip()
-    ]
+    """The findings a candidate may read, at most `limit`: a verified quote behind each, and no
+    score, integrity signal or judgement of how they speak."""
+    texts = [str(item.get("text", "")).strip() for item in items if item.get("supported", True)]
+    return [text for text in texts if text and not text_warnings("", text, text)][:limit]
 
 
 def coding_feedback(coding: Mapping[str, Any], *, asked: bool) -> str:
@@ -119,6 +155,8 @@ def coding_feedback(coding: Mapping[str, Any], *, asked: bool) -> str:
         )
     if coding.get("status") == "no_code":
         return "Thank you for your time on the coding question; there was no code to review."
+    if coding.get("status") == "interrupted":
+        return "The interview ended before you could finish the coding question."
     return "Thank you for working through the coding question."
 
 
@@ -152,6 +190,26 @@ def draft_items(data: InterviewData) -> dict[str, dict[str, Any]]:
     return {
         item: {"text": drafts[item], "include": item in ("completion", "next_step")}
         for item in ITEMS
+    }
+
+
+def current_items(data: InterviewData, report: Report | None) -> dict[str, dict[str, Any]]:
+    """The five items as they stand: what was saved, else the draft."""
+    saved = report.items if report is not None else {}
+    return {key: {**value, **saved.get(key, {})} for key, value in draft_items(data).items()}
+
+
+def releasable(
+    items: Mapping[str, Mapping[str, Any]], allowed: Mapping[str, bool]
+) -> dict[str, dict[str, str]]:
+    """What approving `items` would show the candidate: allowed by the organisation, included by
+    the recruiter and not empty."""
+    return {
+        item: {"title": ITEM_TITLES[item], "text": text}
+        for item in ITEMS
+        if allowed.get(item)
+        and (value := items.get(item, {})).get("include")
+        and (text := str(value.get("text", "")).strip())
     }
 
 
@@ -226,11 +284,7 @@ async def approve(session: AsyncSession, actor: Actor, data: InterviewData) -> R
         report = await save_draft(session, actor, data, {})
     if report.status == "released":
         raise Conflict("released", "That report is already released")
-    released = {
-        item: {"title": ITEM_TITLES[item], "text": value["text"]}
-        for item, value in report.items.items()
-        if allowed.get(item) and value.get("include") and str(value.get("text", "")).strip()
-    }
+    released = releasable(current_items(data, report), allowed)
     if not released:
         raise Conflict("nothing-to-release", "Nothing is both allowed and included to release")
     report.status = "released"
@@ -296,7 +350,10 @@ async def released_reports(
 
 def released_list(report: Report) -> list[dict[str, str]]:
     """The released items in PRD §99's order (a JSON object doesn't keep one)."""
-    items = report.released_items or {}
+    return item_list(report.released_items or {})
+
+
+def item_list(items: Mapping[str, Mapping[str, Any]]) -> list[dict[str, str]]:
     return [
         {"key": key, "title": str(items[key]["title"]), "text": str(items[key]["text"])}
         for key in ITEMS

@@ -8,7 +8,8 @@ the time left) and sends `hv.control` (repeat, need a moment, done answering).
 
 One agent per interview holds its Valkey lock; a replacement after a crash waits for the lock,
 then resumes from the checkpoint with an apology and the open question again. When the
-candidate drops out the agent stays in the room; when they come back it recaps.
+candidate drops out the agent stays in the room; when they come back it recaps. When they go quiet
+it prompts them, step by step (`quiet.py`, ADR-0106).
 
 Run it (with `uv run hv up --media` already running):
     uv run python -m hirevion_interview_agent.agent download-files   # once
@@ -22,7 +23,7 @@ import contextlib
 import json
 import logging
 import os
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from livekit.agents import (
     cli,
     llm,
     room_io,
+    stt,
 )
 from livekit.agents.metrics import EOUMetrics, LLMMetrics, TTSMetrics
 from livekit.agents.voice.events import (
@@ -49,12 +51,14 @@ from livekit.agents.voice.events import (
     UserInputTranscribedEvent,
     UserStateChangedEvent,
 )
+from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins import deepgram
 from redis.asyncio import Redis
 
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.settings import load_ai_settings
 from hirevion_core.db.session import create_database
+from hirevion_core.engine.integrity import pace_of
 from hirevion_core.engine.phrasing import keyterms, pronounce
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import candidate_identity
@@ -76,8 +80,9 @@ from .latency import LatencyCollector, TurnLatency
 from .load import session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
+from .quiet import SilenceWatch
 from .settings import AgentSettings
-from .turns import SpeechWindow
+from .turns import AudioTimeline, Said, SpeechLog, SpeechWindow, join, split
 from .voices import Heard, VoiceWatch
 from .warm import IDLE_RUNNERS, INITIALIZE_TIMEOUT_SECONDS, prewarm, start_telemetry
 
@@ -85,6 +90,7 @@ logger = logging.getLogger("hirevion.interview_agent")
 
 TICK_SECONDS = 5.0
 CODING_TICK_SECONDS = 1.0
+QUIET_TICK_SECONDS = 1.0
 VOICE_STATES = {"listening": "listening", "thinking": "thinking", "speaking": "speaking"}
 
 
@@ -155,6 +161,16 @@ class Interviewer(Agent):
             self._speaker.no_words()
         raise StopResponse()
 
+    async def stt_node(
+        self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
+    ) -> AsyncIterator[stt.SpeechEvent]:
+        """The pipeline's own recogniser; each transcript's time is noted on the way (Q60)."""
+        timeline = AudioTimeline()
+        events = Agent.default.stt_node(self, timeline.follow(audio), model_settings)
+        async for event in events:
+            self._speaker.recognised(event, timeline)
+            yield event
+
     def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> Any:
         """Technical terms are spoken from the lexicon; captions keep the written text."""
 
@@ -180,6 +196,9 @@ class Speaker:
         self._bridge = bridge
         self._acks = acks
         self._speech = SpeechWindow()
+        self._said = SpeechLog()
+        self.quiet = SilenceWatch(bridge)
+        self._last: SpeechHandle | None = None
         self._turn = 0
         self._tasks: set[asyncio.Task[None]] = set()
         self.completed = asyncio.Event()
@@ -198,12 +217,14 @@ class Speaker:
                 json.dumps(state), reliable=True, topic=STATE_TOPIC
             )
 
-    async def say(self, spoken: Spoken | None) -> None:
+    async def say(self, spoken: Spoken | None, *, to_silence: bool = False) -> None:
         if spoken is None:
             return
+        self.quiet.said(to_silence=to_silence)
         await self.publish(spoken.state)
         if spoken.text:
             handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
+            self._last = handle
             if spoken.completed:
                 await handle.wait_for_playout()
         if spoken.completed:
@@ -214,10 +235,41 @@ class Speaker:
         now = datetime.now(UTC)
         if event.new_state == "speaking":
             self._speech.speaking(now)
+            self.quiet.candidate(True)
             self.background(self._bridge.candidate_speaking(True))
         elif event.old_state == "speaking":
             self._speech.stopped(now)
+            self.quiet.candidate(False)
             self.background(self._bridge.candidate_speaking(False))
+
+    def recognised(self, event: stt.SpeechEvent, timeline: AudioTimeline) -> None:
+        """Notes what the recogniser heard and when it was spoken. It must never stop the
+        recogniser, so a transcript whose times can't be read simply has none."""
+        if event.type not in (
+            stt.SpeechEventType.INTERIM_TRANSCRIPT,
+            stt.SpeechEventType.FINAL_TRANSCRIPT,
+        ):
+            return
+        heard = event.alternatives[0] if event.alternatives else None
+        if heard is None or not heard.text.strip():
+            return
+        self.quiet.words()
+        said = Said(heard.text, confidence=heard.confidence)
+        try:
+            if heard.end_time > 0:
+                timeline.heard(heard.end_time)
+                starts = [getattr(word, "start_time", None) for word in heard.words or ()]
+                said = Said(
+                    heard.text,
+                    timeline.at(heard.start_time),
+                    timeline.at(heard.end_time),
+                    heard.confidence,
+                    tuple(s for s in starts if isinstance(s, int | float)),
+                )
+        except Exception:
+            logger.warning("A transcript's times couldn't be read", exc_info=True)
+        if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
+            self._said.heard(said, datetime.now(UTC))
 
     def no_words(self) -> None:
         """A turn the recogniser heard no words in: its sound starts no answer."""
@@ -227,6 +279,7 @@ class Speaker:
         if event.new_state == "speaking":
             # Sound heard before the interviewer speaks again isn't the next answer's start.
             self._speech.clear()
+        self.quiet.interviewer(event.new_state == "speaking")
         voice = VOICE_STATES.get(event.new_state)
         if voice is not None:
             self.background(self.voice(voice))
@@ -237,9 +290,31 @@ class Speaker:
     async def answered(self, text: str, confidence: float | None) -> None:
         # From the answer's first speech to its last; speech from here on is the next answer's.
         started_at, ended_at = self._speech.take(datetime.now(UTC))
+        parts = self._said.take(text)
+        if not parts or any(part.started_at is None for part in parts):
+            # Nobody knows when each word was spoken: it is all about the open question.
+            starts = join(parts).starts if parts else ()
+            await self._hear(Said(text, started_at, ended_at, confidence, starts), timed=False)
+            return
+        before, after = split(parts, self._bridge.answers_since)
+        if before is not None:
+            # The last words of the answer before, slow to arrive: they join it, unthanked, and
+            # the question they may have talked over is asked again.
+            await self._hear(before, timed=True, late=True)
+            if after is None and self._last is not None and self._last.interrupted:
+                await self.say(await self._bridge.control("repeat"))
+        if after is not None and not self.completed.is_set():
+            await self._hear(after, timed=True)
+
+    async def _hear(self, said: Said, *, timed: bool, late: bool = False) -> None:
         # A short acknowledgement covers an answer's analysis (master plan §6.8's latency path).
         # Someone thinking aloud while they code is left to it (ADR-0104).
-        acknowledged = self._bridge.coding is None and acknowledges(text)
+        acknowledged = (
+            not late
+            and self._bridge.coding is None
+            and not self._bridge.confirming
+            and acknowledges(said.text)
+        )
         if acknowledged:
             self._turn += 1
             phrase = self._acks.pick(self._turn)
@@ -247,13 +322,19 @@ class Speaker:
             self._session.say(
                 phrase, audio=NOT_GIVEN if audio is None else audio, add_to_chat_ctx=False
             )
-        spoken = await self._bridge.heard(
-            text,
-            started_at=started_at,
-            ended_at=ended_at,
-            confidence=confidence,
-            acknowledged=acknowledged,
-        )
+        self.quiet.working(True)
+        try:
+            spoken = await self._bridge.heard(
+                said.text,
+                started_at=said.started_at,
+                ended_at=said.ended_at,
+                confidence=said.confidence,
+                acknowledged=acknowledged,
+                pace=pace_of(said.starts),
+                timed=timed,
+            )
+        finally:
+            self.quiet.working(False)
         await self.say(spoken)
 
     async def ended_elsewhere(self) -> None:
@@ -264,6 +345,9 @@ class Speaker:
 
     async def recap(self) -> None:
         await self.say(await self._bridge.recap())
+
+    async def silence(self) -> None:
+        await self.say(await self.quiet.check(), to_silence=True)
 
     async def control(self, action: str) -> None:
         if action == "done_answering":
@@ -280,7 +364,9 @@ async def entrypoint(ctx: JobContext) -> None:
     redis = Redis.from_url(core.valkey_url())
     ai = build_ai(load_ai_settings(), db)
     lock = AgentLock(redis, interview_id, owner=ctx.job.id)
-    conductor = Conductor(db, redis, llm=ai.llm, origin=f"agent:{ctx.job.id}")
+    conductor = Conductor(
+        db, redis, llm=ai.llm, origin=f"agent:{ctx.job.id}", silence=settings.silence()
+    )
     bridge = InterviewBridge(conductor, organization_id, interview_id, job_id=ctx.job.id)
 
     async def cleanup() -> None:
@@ -404,6 +490,7 @@ async def entrypoint(ctx: JobContext) -> None:
     def on_left(participant: rtc.RemoteParticipant) -> None:
         if participant.identity == candidate_identity(UUID(state.candidate.id)):
             returning["away"] = True
+            speaker.quiet.present(False)
 
     @ctx.room.on("participant_connected")
     def on_joined(participant: rtc.RemoteParticipant) -> None:
@@ -412,6 +499,7 @@ async def entrypoint(ctx: JobContext) -> None:
             and returning["away"]
         ):
             returning["away"] = False
+            speaker.quiet.present(True)
             speaker.background(speaker.recap())
 
     await session.start(
@@ -444,11 +532,23 @@ async def entrypoint(ctx: JobContext) -> None:
             except Exception:
                 logger.exception("Interview %s: the clock's tick failed", interview_id)
 
+    async def quiet() -> None:
+        # Prompts someone who has gone quiet, and moves on (ADR-0106). It asks the engine only
+        # when something is due, so a second's look costs nothing.
+        while not speaker.completed.is_set():
+            await asyncio.sleep(QUIET_TICK_SECONDS)
+            try:
+                await speaker.silence()
+            except Exception:
+                logger.exception("Interview %s: a prompt to silence failed", interview_id)
+
     ticking = asyncio.create_task(clock())
+    prompting = asyncio.create_task(quiet())
     # Proctoring nudges (SP-14) reach the desktop as `hv.state` notices, from this agent.
     nudging = asyncio.create_task(relay_nudges(redis, bridge, speaker.publish, speaker.completed))
     await speaker.completed.wait()
     ticking.cancel()
+    prompting.cancel()
     nudging.cancel()
     ctx.shutdown(reason="interview complete" if not lock.lost.is_set() else "lock lost")
 

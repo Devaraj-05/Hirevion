@@ -25,10 +25,12 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
 
+MAX_DURATION_MS = 6 * 3600 * 1000
+"""An event longer than this is only "very long": no interview lasts six hours."""
 SESSION_STATUSES = ("open", "closed")
 SEVERITIES = ("INFO", "WARNING", "CRITICAL")
 ORIGINS = ("client", "server")
@@ -198,6 +200,11 @@ class ProctorEvent(IdMixin, TenantMixin, Base):
     review_status: Mapped[str] = mapped_column(Text, server_default="pending")
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+    @validates("duration_ms")
+    def _within_reach(self, _key: str, value: int | None) -> int | None:
+        """However long a session was left open, its events fit the column."""
+        return None if value is None else min(value, MAX_DURATION_MS)
 
 
 class ProctorEvidence(IdMixin, TenantMixin, Base):

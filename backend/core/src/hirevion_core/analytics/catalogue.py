@@ -85,8 +85,9 @@ ANALYTICS: tuple[Metric, ...] = (
         "coding_performance",
         "analytics",
         "score",
-        "The mean coding score of evaluated interviews that asked a coding question, and how "
-        "many asked one.",
+        "The mean coding score of evaluated interviews that asked a coding question, from 0 to "
+        "10 and as points out of 100, and how many asked one. Coding cut short by a failure or "
+        "the interview's end isn't scored.",
     ),
     Metric(
         "proctoring_events",
@@ -143,7 +144,8 @@ KPIS: tuple[Metric, ...] = (
         "Agreement between the AI's ranking and recruiters' shortlist and reject actions: the "
         "share of those actions that weren't overrides (shortlisting from the bottom half, "
         "rejecting from the top quarter). The override rate and the shortlisted candidates' "
-        "mean interview score are shown beside it.",
+        "mean interview score are shown beside it; interviews with too little assessed to have "
+        "a score are counted apart.",
     ),
     Metric(
         "recruiter_time_saved",

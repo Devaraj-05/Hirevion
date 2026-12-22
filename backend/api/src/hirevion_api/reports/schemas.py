@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from hirevion_api.evaluation.schemas import WithheldReason
+
 ReportKind = Literal["interview", "proctoring", "coding", "candidate", "candidate_visible"]
 SectionStatus = Literal["populated", "empty", "pending"]
 
@@ -122,6 +124,14 @@ class CandidateReportItem(BaseModel):
     include: bool
     allowed: bool
     """Whether the organisation lets this item be released at all."""
+    suggested: str = ""
+    """The draft written from the evaluation as it is now, to compare with or go back to."""
+    warnings: list[Literal["score", "integrity", "speech", "outdated"]] = Field(
+        default_factory=list
+    )
+    """What to look at again before a candidate reads this text: it mentions a `score`, an
+    `integrity` signal or how the person speaks (`speech`), or its next step belongs to an earlier
+    hiring status (`outdated`). Warnings never stop a release."""
 
 
 class ReleasedItem(BaseModel):
@@ -136,6 +146,12 @@ class CandidateReportResponse(BaseModel):
     ready: bool
     """Whether the interview has ended, so a report can be drafted and released."""
     items: list[CandidateReportItem]
+    preview: list[ReleasedItem] = Field(default_factory=list)
+    """Exactly what the candidate would read if the report were approved now, in order; empty
+    when nothing is both allowed and included, or the report is already released."""
+    can_release: bool = False
+    """Whether approving would work now: the interview has ended, the report isn't released and
+    the preview isn't empty."""
     released: list[ReleasedItem]
     approved_by: UUID | None
     approved_by_name: str | None
@@ -279,6 +295,9 @@ class InterviewAnalytics(BaseModel):
     ended_at: datetime | None
     duration_ms: int | None
     overall: float | None
+    withheld_reason: WithheldReason | None = None
+    """Why there is no overall score (ADR-0107); null when there is one, or before the
+    evaluation. Show "not enough to score", never 0."""
     communication: float | None
     questions: list[AnalyticsQuestion]
     skills: list[AnalyticsSkill]

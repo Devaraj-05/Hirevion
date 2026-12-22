@@ -263,6 +263,38 @@ async def test_the_standard_template_is_made_once_from_the_defaults(
     assert stored == fresh.template_id
 
 
+async def test_changed_defaults_reach_the_standard_interview(
+    app_db: Database, make_organization: MakeOrganization, make_hiring
+) -> None:
+    """C9: the settings page changes what is scheduled next, not only templates made later; an
+    interview already scheduled keeps the rules it was given."""
+    acme = await make_organization("Acme")
+    first = await make_hiring(acme)
+    [before] = (await assign(app_db, first, template_id=None)).created
+    actor = actor_for(acme, first.recruiter_id)
+    async with app_db.tenant(acme) as session:
+        await templates.save_interview_defaults(
+            session,
+            actor,
+            {"question_count": 6, "third_eye": "off", "use_jd": False, "coding": {"weight": 20}},
+        )
+    second = await make_hiring(acme, recruiter_id=first.recruiter_id)
+    choice = CodingChoice(enabled=True, languages=("python",), minutes=20, difficulty="medium")
+    [after] = (await assign(app_db, second, template_id=None, coding=choice)).created
+    assert after.template_id == before.template_id
+    assert (before.template_version, after.template_version) == (1, 2)
+    assert (before.policy["question_count"], after.policy["question_count"]) == (10, 6)
+    assert (before.policy["third_eye"], after.policy["third_eye"]) == ("optional", "off")
+    assert after.policy["use_jd"] is True  # it has no skills of its own, so it reads the job
+    assert after.policy["coding"]["weight"] == 20
+    # The weight alone isn't the template's: no new version for it.
+    async with app_db.tenant(acme) as session:
+        await templates.save_interview_defaults(session, actor, {"coding": {"weight": 30}})
+    third = await make_hiring(acme, recruiter_id=first.recruiter_id)
+    [later] = (await assign(app_db, third, template_id=None, coding=choice)).created
+    assert (later.template_version, later.policy["coding"]["weight"]) == (2, 30)
+
+
 async def test_two_first_schedulings_at_once_make_one_standard_template(
     app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization, make_hiring
 ) -> None:
@@ -718,6 +750,7 @@ async def test_the_recruiter_decides_the_coding_question_when_scheduling(
         "languages": ["python", "sql"],
         "minutes": 15,
         "difficulty": "hard",
+        "weight": 0,  # nobody said how much it counts (Q77)
         "source": "scheduling",
     }
     assert as_template.policy["coding"]["source"] == "template"

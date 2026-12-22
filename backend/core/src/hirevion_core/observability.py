@@ -124,6 +124,10 @@ class Signals:
         self._proctor_errors = meter.create_counter(
             "hv.proctoring.errors", description="Proctoring engine failures, by step"
         )
+        self._questions_rejected = meter.create_counter(
+            "hv.questions.rejected",
+            description="AI-written questions the quality gate refused, by reason",
+        )
 
     @_never_raises
     def ai_call(self, purpose: str, provider: str, *, ok: bool, latency_ms: float) -> None:
@@ -165,6 +169,10 @@ class Signals:
     @_never_raises
     def proctoring_error(self, step: str) -> None:
         self._proctor_errors.add(1, {"step": step})
+
+    @_never_raises
+    def question_rejected(self, reason: str, count: int = 1) -> None:
+        self._questions_rejected.add(count, {"reason": reason[:_REASON_MAX]})
 
 
 def after_commit(session: AsyncSession, action: Callable[[], None]) -> None:

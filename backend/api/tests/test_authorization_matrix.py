@@ -169,11 +169,38 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/interviews/bulk": (("interviews.manage",), False),
     "GET /api/v1/interviews/{interview_id}": (("interviews.view",), False),
     "GET /api/v1/interviews/{interview_id}/question-plan": (("interviews.view",), False),
+    # C9 (Q64): changing an interview's questions needs what scheduling it needs.
+    "POST /api/v1/interviews/{interview_id}/question-plan/questions": (
+        ("interviews.manage",),
+        False,
+    ),
+    "PATCH /api/v1/interviews/{interview_id}/question-plan/questions/{key}": (
+        ("interviews.manage",),
+        False,
+    ),
+    "DELETE /api/v1/interviews/{interview_id}/question-plan/questions/{key}": (
+        ("interviews.manage",),
+        False,
+    ),
+    "POST /api/v1/interviews/{interview_id}/question-plan/questions/{key}/replacement": (
+        ("interviews.manage",),
+        False,
+    ),
+    "PUT /api/v1/interviews/{interview_id}/question-plan/order": (("interviews.manage",), False),
+    "POST /api/v1/interviews/{interview_id}/question-plan/approval": (
+        ("interviews.manage",),
+        False,
+    ),
+    "POST /api/v1/interviews/{interview_id}/question-plan/retry": (("interviews.manage",), False),
     "POST /api/v1/interviews/{interview_id}/invitation": (("interviews.manage",), False),
     "POST /api/v1/interviews/{interview_id}/reschedule": (("interviews.manage",), False),
     "POST /api/v1/interviews/{interview_id}/cancel": (("interviews.manage",), False),
     "PUT /api/v1/interviews/{interview_id}/reviewers": (("interviews.manage",), False),
     "GET /api/v1/interviews/{interview_id}/transcript": (("interviews.view",), False),
+    "PATCH /api/v1/interviews/{interview_id}/candidate-questions/{question_id}": (
+        ("interviews.manage",),
+        False,
+    ),
     "GET /api/v1/interviews/{interview_id}/accommodations": (("interviews.view",), False),
     "GET /api/v1/interviews/{interview_id}/recordings": (("reports.interview.view",), False),
     "POST /api/v1/interviews/{interview_id}/accommodations/{accommodation_id}/decision": (
@@ -319,6 +346,23 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     ),
     "GET /api/v1/interviews/{interview_id}/human-scores": (("reports.interview.view",), False),
     "GET /api/v1/evaluation/calibration": (("reports.analytics.view",), False),
+    # Blind scoring and human agreement (ADR-0107).
+    "POST /api/v1/interviews/{interview_id}/score-sheets": (("reports.interview.view",), False),
+    "GET /api/v1/interviews/{interview_id}/score-sheets": (("reports.interview.view",), False),
+    "GET /api/v1/interviews/{interview_id}/score-sheets/mine": (
+        ("reports.interview.view",),
+        False,
+    ),
+    "POST /api/v1/interviews/{interview_id}/score-sheets/mine/submit": (
+        ("reports.interview.view",),
+        False,
+    ),
+    "DELETE /api/v1/interviews/{interview_id}/score-sheets/{sheet_id}": (
+        ("reports.interview.view",),
+        False,
+    ),
+    "GET /api/v1/evaluation/score-sheets": (("reports.interview.view",), False),
+    "GET /api/v1/evaluation/agreement": (("reports.analytics.view",), False),
     "GET /api/v1/interviews/{interview_id}/evaluation/reruns": (("admin.ai.manage",), False),
     "POST /api/v1/interviews/{interview_id}/evaluation/rerun": (("admin.ai.manage",), False),
     "GET /api/v1/candidate-requests": (("candidates.requests.view",), False),

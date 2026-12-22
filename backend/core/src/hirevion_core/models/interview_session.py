@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal, TypedDict
 from uuid import UUID
 
 from sqlalchemy import (
@@ -39,6 +39,9 @@ ANSWER_QUALITIES = ("strong", "partial", "weak", "no_answer")
 WORKSPACE_KINDS = ("code", "whiteboard")
 SPEAKERS = ("ai", "candidate")
 TRANSCRIPT_STATUSES = ("pending", "ready", "failed")
+CANDIDATE_QUESTION_STATUSES = ("open", "answered", "closed")
+"""`open`: waiting for a person. `answered`: someone wrote the answer. `closed`: dealt with in
+another way (on the phone, or it needed nothing)."""
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -155,14 +158,42 @@ class InterviewSession(TenantMixin, TimestampMixin, Base):
 PLAN_STATUSES = ("pending", "ready", "failed")
 
 
+class PlanEdit(TypedDict):
+    """One change a person made to a question plan, as kept in `InterviewQuestionPlan.edits`."""
+
+    key: str
+    """The item's `key`: before the change, or the new item's when it was added."""
+    action: Literal["edited", "replaced", "removed", "added"]
+    by: str
+    """The user's id."""
+    at: str
+    """ISO 8601, UTC."""
+    before: dict[str, Any] | None
+    """The whole item as it was; None when added."""
+    after: dict[str, Any] | None
+    """The whole item as it became; None when removed."""
+
+
 class InterviewQuestionPlan(TenantMixin, TimestampMixin, Base):
     """One interview's prepared questions (C8-10, ADR-0050): written by the worker from the job's
     required skills and the candidate's resume, at easy, medium and hard, checked to be distinct.
-    `version` rises with each top-up; the conductor merges a newer one into the running pool."""
+    `version` rises with each top-up and each edit; the conductor merges a newer one into the
+    running pool.
+
+    A recruiter may review it before the interview (C9): `items` is always what will be asked,
+    `edits` is every change a person made to it, oldest first, and the approval names the version
+    it was given to, so a plan changed since then (`version` is higher) shows as such."""
 
     __tablename__ = "interview_question_plans"
     __table_args__ = (
         _interview_fk(),
+        ForeignKeyConstraint(
+            ["organization_id", "approved_by"], ["users.organization_id", "users.id"]
+        ),
+        CheckConstraint(
+            "num_nonnulls(approved_by, approved_at, approved_version) IN (0, 3)", name="approval"
+        ),
+        CheckConstraint("jsonb_typeof(edits) = 'array'", name="edits"),
         CheckConstraint(_in("status", PLAN_STATUSES), name="status"),
         CheckConstraint("version >= 0", name="version"),
     )
@@ -176,6 +207,12 @@ class InterviewQuestionPlan(TenantMixin, TimestampMixin, Base):
     model: Mapped[str | None] = mapped_column(Text)
     prompt_version: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+    edits: Mapped[list[PlanEdit]] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"))
+    """Assign a new list to add one (`plan.edits = [*plan.edits, edit]`): a change made inside
+    the list isn't noticed."""
+    approved_by: Mapped[UUID | None]
+    approved_at: Mapped[datetime | None]
+    approved_version: Mapped[int | None] = mapped_column(Integer)
 
 
 class InterviewQuestion(IdMixin, TenantMixin, Base):
@@ -248,6 +285,37 @@ class InterviewAnswer(IdMixin, TenantMixin, Base):
     quality: Mapped[str | None] = mapped_column(Text)
     flags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql_text("'{}'::text[]"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CandidateQuestion(IdMixin, TenantMixin, TimestampMixin, Base):
+    """Something the candidate asked that the interviewer couldn't answer (C9), passed to the
+    recruiter with what they did about it."""
+
+    __tablename__ = "candidate_questions"
+    __table_args__ = (
+        _interview_fk(),
+        ForeignKeyConstraint(
+            ["organization_id", "handled_by"], ["users.organization_id", "users.id"]
+        ),
+        CheckConstraint("length(btrim(text)) > 0", name="text"),
+        CheckConstraint(_in("status", CANDIDATE_QUESTION_STATUSES), name="status"),
+        CheckConstraint(
+            "num_nonnulls(handled_by, handled_at) = CASE WHEN status = 'open' THEN 0 ELSE 2 END",
+            name="handled",
+        ),
+        CheckConstraint(
+            "status <> 'answered' OR length(btrim(coalesce(answer, ''))) > 0", name="answer"
+        ),
+        Index("ix_candidate_questions_interview_id", "interview_id", "asked_at"),
+    )
+
+    interview_id: Mapped[UUID]
+    text: Mapped[str] = mapped_column(Text)
+    asked_at: Mapped[datetime]
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    answer: Mapped[str | None] = mapped_column(Text)
+    handled_by: Mapped[UUID | None]
+    handled_at: Mapped[datetime | None]
 
 
 class WorkspaceSnapshot(IdMixin, TenantMixin, Base):

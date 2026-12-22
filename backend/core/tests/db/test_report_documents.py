@@ -399,7 +399,15 @@ async def test_the_coding_report_shows_the_code_every_submission_the_review_and_
     assert "never run" in blocks[0]["text"]
     criteria = next(b for b in blocks if b["type"] == "table")
     assert [row[0] for row in criteria["rows"]][3] == "Time complexity (estimated)"
-    assert criteria["caption"].startswith("Criteria for question ")
+    assert criteria["caption"].startswith("Points for question ")
+    assert criteria["columns"][1] == "Points"
+    assert criteria["rows"][-1][:2] == ["Total", total := criteria["rows"][-1][1]]
+    points = [float(row[1].split(" of ")[0]) for row in criteria["rows"][:-1]]
+    assert f"{round(sum(points), 1):g} of 100" == total
+    assert total in str(sections["coding_summary"])
+    assert "What the task requires" in str(blocks)
+    traces = [b for b in blocks if str(b.get("caption", "")).startswith("Inputs followed")]
+    assert len(traces) == 1 and any(row[1] == "Edge case" for row in traces[0]["rows"])
     quotes = next(b for b in blocks if b["type"] == "quotes")
     assert all(" · line " in item["source"] for item in quotes["items"])
     assert all(item["text"] in CODE for item in quotes["items"])

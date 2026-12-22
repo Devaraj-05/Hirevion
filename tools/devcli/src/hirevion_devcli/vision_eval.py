@@ -293,7 +293,8 @@ def distance(box: Box) -> str:
 
 
 def _clipped(values: NDArray[np.floating[Any]]) -> Pixels:
-    return np.clip(values, 0, 255).astype(np.uint8)
+    kept: Pixels = np.clip(values, 0, 255).astype(np.uint8)
+    return kept
 
 
 def dim(picture: Picture, rng: np.random.Generator) -> Picture:
@@ -392,6 +393,10 @@ def _rng(*parts: str) -> np.random.Generator:
 Maker = Callable[[Picture, np.random.Generator], Picture]
 
 
+def _from_afar(backdrop: Pixels, share: float) -> Maker:
+    return lambda picture, _: far(picture, backdrop, share)
+
+
 def _makers(item: Item, backdrops: Sequence[Pixels]) -> dict[str, Maker]:
     makers: dict[str, Maker] = {"as_is": lambda picture, _: picture, "dim": dim}
     if not item.has_phone:
@@ -403,9 +408,7 @@ def _makers(item: Item, backdrops: Sequence[Pixels]) -> dict[str, Maker]:
     for index, share in enumerate(FAR_WIDTHS):
         if backdrops:
             behind = backdrops[(int(_digest(item.id.encode())[:6], 16) + index) % len(backdrops)]
-            makers[f"far_{round(share * 100)}"] = lambda picture, _, b=behind, s=share: far(
-                picture, b, s
-            )
+            makers[f"far_{round(share * 100)}"] = _from_afar(behind, share)
     return makers
 
 

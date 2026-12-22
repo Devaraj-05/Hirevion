@@ -109,7 +109,10 @@ async def simulate(
                 stale = await client.submit_code(interview_id, submitted, "python", "late = True")
                 report.refusals.append(f"{stale.status_code} {stale.json().get('code')}")
             text = candidate.answer(question)
-            await interviewer.hears(text)
+            if text:
+                await interviewer.hears(text)
+            else:
+                await interviewer.hears_nothing()
         report.exchanges.append(
             Exchange(question["id"], question["type"], question["text"], text, status)
         )

@@ -15,8 +15,9 @@ from fastapi import Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant, scoped_interview
+from hirevion_api.access.viewing import audit_view, may_see_scores
 from hirevion_api.authz import Principal, requires
-from hirevion_api.deps import get_db, get_redis, get_storage
+from hirevion_api.deps import get_db, get_storage
 from hirevion_api.problems import ProblemError
 from hirevion_api.reports import schemas
 from hirevion_api.reports.schemas import (
@@ -60,7 +61,6 @@ Releases = Annotated[Principal, requires("reports.release")]
 ReadsSettings = Annotated[Principal, requires("reports.view")]
 ManagesOrganization = Annotated[Principal, requires("admin.organization.manage")]
 
-AUDIT_QUIET = 300
 # What a reader needs to hold, besides the route's own permission, to see each kind.
 KIND_PERMISSION = {
     "interview": "reports.interview.view",
@@ -85,28 +85,6 @@ def _may_see(principal: Principal, kind: str) -> bool:
 def _needs(principal: Principal, kind: str) -> None:
     if not _may_see(principal, kind):
         raise ProblemError(403, "forbidden", "You don't have permission to do this")
-
-
-async def _viewed(
-    request: Request,
-    session: AsyncSession,
-    principal: Principal,
-    kind: str,
-    resource_type: str,
-    resource_id: UUID,
-) -> None:
-    """Audits a look at a report; a page that reloads is recorded once every five minutes."""
-    key = f"hv:rp:audit:report.viewed:{principal.user_id}:{kind}:{resource_id}"
-    if not await get_redis(request).set(key, "1", nx=True, ex=AUDIT_QUIET):
-        return
-    await audit.record(
-        session,
-        principal.actor(request),
-        "report.viewed",
-        resource_type,
-        resource_id,
-        details={"kind": kind},
-    )
 
 
 def _pdf_unavailable() -> ProblemError:
@@ -135,9 +113,10 @@ async def get_interview_report(
     """The interview report: PRD §69's thirteen sections. Viewing it is audited."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview)
         doc = interview_report.interview_report(data, principal.permissions)
-        await _viewed(request, session, principal, "interview", "interview", interview.id)
+        await audit_view(request, session, principal, "interview", "interview", interview.id)
     return schemas.document_of(doc)
 
 
@@ -150,11 +129,12 @@ async def get_interview_analytics(
     proctoring, its events and the process list at the start. Viewing it is audited."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview)
         result = analytics.interview_analytics(
             data, proctoring="reports.proctoring.view" in principal.permissions
         )
-        await _viewed(request, session, principal, "analytics", "interview", interview.id)
+        await audit_view(request, session, principal, "analytics", "interview", interview.id)
     return schemas.InterviewAnalytics.model_validate(result)
 
 
@@ -168,7 +148,7 @@ async def get_proctoring_report_document(
         interview = await scoped_interview(session, principal, interview_id)
         data = await load_interview_data(session, interview)
         doc = proctoring_report.proctoring_report(data)
-        await _viewed(request, session, principal, "proctoring", "interview", interview.id)
+        await audit_view(request, session, principal, "proctoring", "interview", interview.id)
     return schemas.document_of(doc)
 
 
@@ -180,9 +160,10 @@ async def get_coding_report(
     is SP-16). Viewing it is audited."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview)
         doc = coding.coding_report(data)
-        await _viewed(request, session, principal, "coding", "interview", interview.id)
+        await audit_view(request, session, principal, "coding", "interview", interview.id)
     return schemas.document_of(doc)
 
 
@@ -195,8 +176,9 @@ async def get_candidate_report(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         c360 = await load_candidate_360(session, candidate_id, scope, principal.permissions)
+        await may_see_scores(session, principal, *(d.interview.id for d in c360.interviews))
         doc = await candidate_report.candidate_report(session, c360)
-        await _viewed(request, session, principal, "candidate", "candidate", candidate_id)
+        await audit_view(request, session, principal, "candidate", "candidate", candidate_id)
     return schemas.document_of(doc)
 
 
@@ -214,6 +196,7 @@ async def _document_for(
         if body.candidate_id is None:
             raise Invalid("candidate-required", "Say which candidate", field="candidate_id")
         c360 = await load_candidate_360(session, body.candidate_id, scope, principal.permissions)
+        await may_see_scores(session, principal, *(d.interview.id for d in c360.interviews))
         doc = await candidate_report.candidate_report(session, c360)
         return doc, f"C-{str(body.candidate_id)[:8]}"
     if body.interview_id is None:
@@ -222,6 +205,8 @@ async def _document_for(
         session, body.interview_id, scope, reviewer_only=principal.reviewer_only
     )
     ref = reference(interview.number)
+    if body.kind != "proctoring":
+        await may_see_scores(session, principal, interview.id)
     if body.kind == "candidate_visible":
         report = await visible.get_report(session, interview.id)
         if report is None or report.status != "released":
@@ -339,14 +324,17 @@ async def download_report_export(export_id: UUID, request: Request, principal: E
             interview = await assignment.get_interview(
                 session, row.interview_id, scope, reviewer_only=principal.reviewer_only
             )
+            if row.kind != "proctoring":
+                await may_see_scores(session, principal, interview.id)
             name = exports.file_name(row, reference(interview.number))
         else:
-            await load_candidate_360(
+            c360 = await load_candidate_360(
                 session,
                 row.candidate_id,  # type: ignore[arg-type]
                 scope,
                 principal.permissions,
             )
+            await may_see_scores(session, principal, *(d.interview.id for d in c360.interviews))
             name = exports.file_name(row, f"C-{str(row.candidate_id)[:8]}")
         await audit.record(
             session,
@@ -379,19 +367,24 @@ async def _state(
     report = await visible.get_report(session, interview.id)
     ready = interview.status in workflow.FINISHED
     drafts = visible.draft_items(data) if ready else {}
-    saved = report.items if report is not None else {}
+    current = visible.current_items(data, report) if ready else {}
     items = []
     for key in visible.ITEMS:
-        value = {**drafts.get(key, {"text": "", "include": False}), **saved.get(key, {})}
+        value = current.get(key, {})
+        text, suggested = str(value.get("text", "")), str(drafts.get(key, {}).get("text", ""))
         items.append(
             CandidateReportItem(
                 key=key,
                 title=visible.ITEM_TITLES[key],
-                text=str(value.get("text", "")),
+                text=text,
                 include=bool(value.get("include")),
                 allowed=allowed[key],
+                suggested=suggested,
+                warnings=visible.text_warnings(key, text, suggested),  # type: ignore[arg-type]
             )
         )
+    released = report is not None and report.status == "released"
+    preview = [] if released else visible.item_list(visible.releasable(current, allowed))
     approver = None
     if report is not None and report.approved_by is not None:
         approver = await session.get(User, report.approved_by)
@@ -400,6 +393,8 @@ async def _state(
         status=report.status if report is not None else "none",  # type: ignore[arg-type]
         ready=ready,
         items=items,
+        preview=[ReleasedItem(**item) for item in preview],
+        can_release=bool(preview),
         released=[ReleasedItem(**item) for item in visible.released_list(report)]
         if report is not None and report.status == "released"
         else [],
@@ -415,11 +410,14 @@ async def _state(
 async def get_candidate_visible_report(
     interview_id: UUID, request: Request, principal: ViewsCandidateReport
 ) -> CandidateReportResponse:
-    """What the candidate may be shown (PRD §99): the draft, which items the organisation allows
-    and, once approved, exactly what was released."""
+    """What the candidate may be shown (PRD §99): the draft beside what the evaluation suggests,
+    which items the organisation allows, a preview of what approving would show and, once approved,
+    exactly what was released."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
+        await audit_view(request, session, principal, "candidate_report", "interview", interview.id)
         return await _state(session, principal, data)
 
 
@@ -430,6 +428,7 @@ async def save_candidate_visible_report(
     """Saves the recruiter's edits to the draft. A released report must be withdrawn first."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.save_draft(
             session,
@@ -448,6 +447,7 @@ async def approve_candidate_visible_report(
     recruiter included, frozen as it reads now. Audited."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.approve(session, principal.actor(request), data)
         return await _state(session, principal, data)
@@ -460,6 +460,7 @@ async def withdraw_candidate_visible_report(
     """Takes a released report off the candidate's portal, with the reason. Audited."""
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
+        await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.withdraw(session, principal.actor(request), interview, body.reason)
         return await _state(session, principal, data)

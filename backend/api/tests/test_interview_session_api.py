@@ -11,7 +11,7 @@ import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -31,7 +31,7 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import FakeMedia
 from hirevion_core.interviews.lifecycle import By
-from hirevion_core.models import Interview, InterviewAnswer, InterviewSession
+from hirevion_core.models import AuditLog, Interview, InterviewAnswer, InterviewSession
 from hirevion_interview_simulator.client import DesktopClient
 from hirevion_interview_simulator.personas import PERSONAS, persona
 from hirevion_interview_simulator.run import simulate
@@ -217,15 +217,25 @@ async def test_every_persona_finishes_a_full_interview(
     assert report.final_state["voice"] == "ended" and report.final_state["question"] is None
     assert report.repeats == []  # never the same question twice (C8-10)
     kinds = [e.question_type for e in report.exchanges]
-    assert kinds[0] == "introduction" and kinds[-1] == "final"
-
+    async with app_db.tenant(seed.organization_id) as session:
+        interview = await session.get_one(Interview, seed.interview_id)
     browser = await signed_in(seed.organization_id, recruiter)
     transcript = (await browser.get(f"/api/v1/interviews/{seed.interview_id}/transcript")).json()
     assert transcript["status"] == "completed" and transcript["stage"] == "evaluation"
+    if name == "silent":
+        # Nobody was heard: prompted, asked again, asked to check the microphone, and after two
+        # questions like that it ends kindly instead of asking every question to an empty room
+        # (ADR-0106).
+        assert len(kinds) == 2 and interview.ended_reason == "technical"
+        spoken = " ".join(s["text"] for s in transcript["segments"])
+        assert "microphone" in spoken and {s["speaker"] for s in transcript["segments"]} == {"ai"}
+        return
+    assert interview.ended_reason == "finished"
+    assert kinds[0] == "introduction" and kinds[-1] == "final"
     required = [c for c in transcript["coverage"] if c["required"]]
     assert {c["skill"] for c in required} == {"Python", "PostgreSQL"}
     assert all(c["covered"] for c in required), transcript["coverage"]
-    assert {s["speaker"] for s in transcript["segments"]} == {"ai", "candidate"} or name == "silent"
+    assert {s["speaker"] for s in transcript["segments"]} == {"ai", "candidate"}
     mains = [q for q in transcript["questions"] if q["kind"] == "main"]
     assert mains and all(q["source"] in ("library", "resume", "generated", "pinned") for q in mains)
     resume = [q for q in mains if q["source"] == "resume"]
@@ -245,12 +255,86 @@ async def test_every_persona_finishes_a_full_interview(
         assert "manipulation" in flags
     if name == "cheating":
         assert {"ai_text_suspected", "repeated_answer"} <= flags
+        # A person sees why, not only that something was noticed (ADR-0106).
+        signs = [
+            answer["integrity"]
+            for question in transcript["questions"]
+            for answer in question["answers"]
+            if answer["integrity"]
+        ]
+        assert "review" in {sign["level"] for sign in signs}
+        assert all(reason["detail"] for sign in signs for reason in sign["reasons"])
         assert report.refusals and all(r == "409 question-not-current" for r in report.refusals)
     if name == "strong":
         spoken = " ".join(s["text"] for s in transcript["segments"] if s["speaker"] == "ai")
         assert "five working days" in spoken  # the FAQ, and only the FAQ, answered it
     if name in ("strong", "partial"):
         assert "manipulation" not in flags
+
+
+async def test_the_recruiter_sees_what_was_asked_and_why_it_ended(
+    interviewer_for: Any,
+    client: AsyncClient,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_user: Any,
+    signed_in: Any,
+) -> None:
+    """ADR-0106: a question nobody could answer reaches the hiring team, and an interview the
+    candidate stopped says so."""
+    seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
+    desktop = await desktop_for(client, seed)
+    iv = str(seed.interview_id)
+    briefing = await desktop.briefing(iv)
+    check = await desktop.system_check(iv, briefing["mandatory_checks"])
+    consent = await desktop.consent(iv, briefing["notice"])
+    await desktop.start(iv, check["id"], consent["id"])
+    interviewer = interviewer_for(seed)
+    await interviewer.begin()
+    browser = await signed_in(seed.organization_id, recruiter)
+    path = f"/api/v1/interviews/{seed.interview_id}/transcript"
+    running = (await browser.get(path)).json()
+    assert running["ended_reason"] is None and running["candidate_questions"] == []
+    await interviewer.hears("Is there a joining bonus for this role?")
+    await interviewer.hears("I'm not feeling well, can we stop?")
+    assert (await desktop.state(iv))["status"] == "in_progress"  # asked first, never assumed
+    await interviewer.hears("Yes please")
+    assert (await desktop.state(iv))["voice"] == "ended"
+    ended = (await browser.get(path)).json()
+    assert ended["ended_reason"] == "candidate_unwell"
+    [asked] = ended["candidate_questions"]
+    assert asked["text"] == "Is there a joining bonus for this role?"
+    assert asked["status"] == "open" and asked["answer"] is None
+
+    one = f"/api/v1/interviews/{seed.interview_id}/candidate-questions/{asked['id']}"
+    nothing_said = await browser.patch(one, json={"status": "answered", "answer": "  "})
+    assert nothing_said.status_code == 422 and nothing_said.json()["code"] == "answer-required"
+    said = {"status": "answered", "answer": "Yes, paid after the first month."}
+    replied = await browser.patch(one, json=said)
+    assert replied.status_code == 200, replied.text
+    assert replied.json()["answer"] == said["answer"] and replied.json()["handled_by_name"]
+    again = await browser.patch(one, json=said)
+    assert again.json()["handled_at"] == replied.json()["handled_at"]  # nothing changed
+    [seen] = (await browser.get(path)).json()["candidate_questions"]
+    assert seen == replied.json()
+    reopened = (await browser.patch(one, json={"status": "open"})).json()
+    assert reopened["answer"] is None and reopened["handled_at"] is None
+    closed = (await browser.patch(one, json={"status": "closed"})).json()
+    assert closed["status"] == "closed" and closed["handled_at"]
+    elsewhere = await browser.patch(
+        f"/api/v1/interviews/{seed.interview_id}/candidate-questions/{uuid4()}",
+        json={"status": "closed"},
+    )
+    assert elsewhere.status_code == 404
+    async with app_db.tenant(seed.organization_id) as session:
+        logged = await session.scalars(
+            select(AuditLog.details).where(
+                AuditLog.action == "interview.candidate_question_handled"
+            )
+        )
+        moves = [(d["from"], d["to"]) for d in logged]
+    assert sorted(moves) == [("answered", "open"), ("open", "answered"), ("open", "closed")]
 
 
 async def test_the_recruiter_decides_accommodations_before_the_interview(

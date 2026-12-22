@@ -37,6 +37,7 @@ export function InterviewSummary({
   reportHref: string | null;
 }) {
   const t = useTranslations("interviews.summary");
+  const withheld = useTranslations("evaluation.withheld");
   const format = useFormatter();
   const analytics = useQuery({
     queryKey: analyticsKeys.detail(interviewId),
@@ -47,7 +48,8 @@ export function InterviewSummary({
     queryFn: () => getEvaluation(interviewId),
   });
   if (analytics.isPending || evaluation.isPending) return <Skeleton className="h-32 w-full" />;
-  const overall = evaluation.data?.evaluation?.overall_score ?? null;
+  const body = evaluation.data?.evaluation;
+  const overall = body?.overall_score ?? null;
   const band = scoreBand(overall);
   const counts = analytics.data?.integrity?.counts ?? null;
   const level = integrityLevel(counts);
@@ -75,6 +77,13 @@ export function InterviewSummary({
               </span>
             </p>
             <p className="text-muted-foreground text-xs">{t("aiNote")}</p>
+          </>
+        ) : body?.withheld_reason ? (
+          <>
+            <p className="font-semibold text-lg">{withheld("title")}</p>
+            <p className="text-muted-foreground text-xs">
+              {withheld(`plain.${body.withheld_reason}`)}
+            </p>
           </>
         ) : (
           <p className="text-muted-foreground text-sm">

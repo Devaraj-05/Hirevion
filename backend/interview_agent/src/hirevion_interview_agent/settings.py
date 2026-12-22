@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from typing import Literal
 
-from pydantic import PositiveInt, SecretStr
+from pydantic import PositiveFloat, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from hirevion_core.engine.silence import SilenceSettings
 
 TurnDetection = Literal["vad", "multilingual", "inference"]
 
@@ -36,3 +39,19 @@ class AgentSettings(BaseSettings):
     # Sessions one worker takes before LiveKit stops sending it more (see load.py).
     hv_agent_max_sessions: PositiveInt = 10
     hv_metrics_file: str | None = None
+
+    # Seconds of quiet before each prompt to a silent candidate (ADR-0106); what each means and
+    # its default are in `SilenceSettings`.
+    hv_silence_nudge: PositiveFloat | None = None
+    hv_silence_repeat: PositiveFloat | None = None
+    hv_silence_microphone: PositiveFloat | None = None
+    hv_silence_give_up: PositiveFloat | None = None
+    hv_silence_pause: PositiveFloat | None = None
+    hv_silence_moment: PositiveFloat | None = None
+    hv_silence_stop_confirm: PositiveFloat | None = None
+    hv_silence_stop_give_up: PositiveFloat | None = None
+    hv_silence_final: PositiveFloat | None = None
+
+    def silence(self) -> SilenceSettings:
+        given = {f.name: getattr(self, f"hv_silence_{f.name}") for f in fields(SilenceSettings)}
+        return SilenceSettings(**{name: s for name, s in given.items() if s is not None})

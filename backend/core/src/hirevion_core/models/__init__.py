@@ -17,7 +17,12 @@ from hirevion_core.models.coding import CodingSubmission, CodingTelemetry
 from hirevion_core.models.department import Department
 from hirevion_core.models.desktop_release import DesktopChannel, DesktopRelease
 from hirevion_core.models.document import Document
-from hirevion_core.models.evaluation import Evaluation, HumanScore, QuestionEvaluation
+from hirevion_core.models.evaluation import (
+    Evaluation,
+    HumanScore,
+    HumanScoreSheet,
+    QuestionEvaluation,
+)
 from hirevion_core.models.feature_flag import FeatureFlag
 from hirevion_core.models.governance import LegalHold
 from hirevion_core.models.idempotency_key import IdempotencyKey
@@ -37,6 +42,7 @@ from hirevion_core.models.interview_config import (
 )
 from hirevion_core.models.interview_session import (
     Accommodation,
+    CandidateQuestion,
     Consent,
     InterviewAnswer,
     InterviewQuestion,
@@ -103,6 +109,7 @@ __all__ = [
     "CandidateDevice",
     "CandidateNote",
     "CandidateOtp",
+    "CandidateQuestion",
     "CandidateRefreshToken",
     "CandidateRequest",
     "CandidateSkill",
@@ -120,6 +127,7 @@ __all__ = [
     "FeatureFlag",
     "HiringInput",
     "HumanScore",
+    "HumanScoreSheet",
     "IdempotencyKey",
     "Integration",
     "IntegrationLink",

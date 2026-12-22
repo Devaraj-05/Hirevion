@@ -157,3 +157,60 @@ DIMENSION_LABELS = {
 
 def event_label(event: str) -> str:
     return EVENT_LABELS.get(event, event.replace("_", " ").capitalize())
+
+
+# The evaluation's words (ADR-0107).
+
+NOT_ENOUGH = "Not enough to score"
+"""What shows in place of an overall score that is held back."""
+WITHHELD_LABELS = {
+    "low_coverage": "Too little of what was planned could be assessed to give one score.",
+    "required_skill_not_assessed": "A required skill was never assessed, so there is no one score.",
+    "too_few_answers": "Too few questions were answered to give a score.",
+}
+UNANSWERED_LABELS = {
+    "timed_out": "No answer in the time given",
+    "silence": "No answer",
+    "skipped": "Skipped",
+    "open": "Still open when the interview ended",
+    "not_recorded": "An answer was given, but its words were not kept",
+}
+EXCUSED_LABELS = {
+    "interview_ended": "Not counted: the interview ended while it was open",
+    "technical": "Not counted: a technical problem ended the interview",
+    "candidate_unwell": "Not counted: the candidate was unwell",
+    "last_moments": "Not counted: it was asked in the last moments",
+    "not_recorded": "Not counted: the gap is ours, not the candidate's",
+    "already_counted": "Counted once, with the question it follows",
+}
+COUNTS_ZERO = "Counts 0"
+FLAG_LABELS = {
+    "no_scored_answers": "No answer could be scored",
+    "skill_not_assessed": "Skill never assessed",
+    "skill_not_answered": "No question on this skill was answered",
+    "unsupported_skill": "No quote from the candidate backs this skill's score",
+    "coding_not_answered": "The coding question was left empty",
+    "coding_interrupted": "The coding question was cut short",
+    "coding_unsupported": "Some coding scores have no line of code behind them",
+    "coding_not_traced": "The code review did not follow at least two inputs",
+    "coding_defect": "The code gives a wrong result for an ordinary input",
+    "coding_defect_unproven": "The code review named a mistake without the line that shows it",
+    "low_transcript_confidence": "Speech recognition was unsure: a person should listen",
+    "speech_style_mentioned": "A remark about how the candidate speaks was removed",
+    "manipulation_attempt": "The answer tried to instruct the AI",
+    "manipulation": "The answer tried to instruct the AI",
+    "not_answered": "Not answered",
+    "late": "Answered after the time was up",
+    "off_topic": "Off the question",
+    "ai_text_suspected": "Reads like prepared or generated text",
+    "repeated_answer": "Repeats an earlier answer",
+    "integrity_review": "Several signs of help with an answer",
+    "late_transcript": "Some words arrived after the interviewer had moved on",
+}
+
+
+def flag_label(flag: str) -> str:
+    """An evaluation flag in words; `skill_not_assessed:Go` names the skill."""
+    name, _, subject = flag.partition(":")
+    words = FLAG_LABELS.get(name, name.replace("_", " ").capitalize())
+    return f"{words}: {subject}" if subject else words

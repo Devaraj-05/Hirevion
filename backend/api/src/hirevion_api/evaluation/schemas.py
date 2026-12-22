@@ -9,6 +9,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 EvaluationState = Literal["none", "evaluating", "ready", "failed"]
+WithheldReason = Literal["low_coverage", "required_skill_not_assessed", "too_few_answers"]
+"""Why there is no overall score (ADR-0107): too little of the required skills' weight was
+assessed, a required skill never was, or nothing was answered."""
 
 
 class EvaluationEvidence(BaseModel):
@@ -44,6 +47,11 @@ class QuestionEvaluationBrief(BaseModel):
     scores: dict[str, float]
     unsupported: list[str]
     flags: list[str]
+    answered: bool = True
+    """False for a question that was asked and not answered: it counts 0 in its skill."""
+    transcript_confidence: float | None = None
+    """How sure speech recognition was of the answer, 0 to 1, weighted by its words; null when it
+    isn't known. Under the evaluation's minimum the flags hold `low_transcript_confidence`."""
 
 
 class QuestionEvaluationDetail(QuestionEvaluationBrief):
@@ -59,6 +67,8 @@ class SkillEvaluation(BaseModel):
     required: bool
     score: float | None
     questions: int
+    not_answered: int = 0
+    """How many of those questions were asked and not answered; each counts 0."""
     dimensions: dict[str, float]
     evidence: list[EvaluationEvidence]
     supported: bool
@@ -109,6 +119,29 @@ class CodingCriterion(BaseModel):
     estimate: str | None = None
     """Time and space complexity: the reviewer's big-O estimate from reading the code."""
     estimated: bool = False
+    points: float | None = None
+    """What the score is worth out of the question's 100: score / 10 x the criterion's weight."""
+    max_points: float | None = None
+
+
+class CodingTrace(BaseModel):
+    """An input the reviewer followed through the code, step by step."""
+
+    input: str
+    edge_case: bool
+    steps: str
+    expected: str
+    actual: str
+    correct: bool
+
+
+class CodingDefect(CodingEvidence):
+    """Something wrong in the code, with the lines that show it."""
+
+    problem: str
+    breaks: Literal["ordinary", "edge", "none"]
+    """`ordinary` inputs give a wrong result (correctness is capped), only an `edge` case does,
+    or `none` does but the code is unsafe or wasteful."""
 
 
 class CodingQuestionEvaluation(BaseModel):
@@ -118,8 +151,16 @@ class CodingQuestionEvaluation(BaseModel):
     submission_id: str | None
     source: str
     """`submitted`, `time_limit`, `closed`, `snapshot` or `none` (nothing was typed)."""
-    status: Literal["scored", "no_code"]
-    score: float
+    status: Literal["scored", "no_code", "interrupted"]
+    """`no_code` counts 0; `interrupted` (the interview was cut short before anything was
+    written) isn't scored."""
+    score: float | None
+    points: float | None = None
+    """Out of 100; the criteria's points add up to it."""
+    requires: str = ""
+    """What the reviewer understood the task to require, stated before scoring."""
+    traces: list[CodingTrace] = Field(default_factory=list)
+    defects: list[CodingDefect] = Field(default_factory=list)
     criteria: dict[str, CodingCriterion]
     summary: str
     edge_cases_missed: list[str]
@@ -134,11 +175,62 @@ class EvaluationCoding(BaseModel):
 
     status: str
     score: float | None
+    points: float | None = None
+    """The coding total out of 100: the mean of its questions' points."""
     source: str | None = None
     prompt_version: str | None = None
     rubric_version: str | None = None
     weights: dict[str, int] = Field(default_factory=dict)
     questions: list[CodingQuestionEvaluation] = Field(default_factory=list)
+
+
+class EvaluationParts(BaseModel):
+    """What the overall score is made of (ADR-0107): (1 - w) x answers + w x coding / 10."""
+
+    answers: float | None
+    """The answers' part, 0 to 10."""
+    coding_points: float | None
+    """The coding total out of 100; null when no coding was reviewed."""
+    coding_weight: int
+    """The interview's coding weight in percent, 0 to 50."""
+    coding_counted: bool
+    """Whether that weight was used: a coding question was asked and reviewed."""
+    provisional: float | None
+    """Only while the overall is withheld: what the assessed part alone would come to. Always
+    label it provisional; never sort, compare or average by it."""
+
+
+class ExcusedQuestion(BaseModel):
+    """A question that was asked, not answered and not counted, with why."""
+
+    question_id: str
+    how: str
+    excused: str
+
+
+class EvaluationCoverage(BaseModel):
+    """How much of what was planned the scores rest on."""
+
+    skill_weight: float
+    """The assessed share, 0 to 1, of the required skills' weight."""
+    minimum: float
+    """Under this share there is no overall score."""
+    basis: Literal["required", "planned"]
+    not_assessed: list[str]
+    required_not_assessed: list[str]
+    questions: float | None
+    """The assessed share of the planned questions."""
+    planned_questions: int | None
+    asked: int
+    answered: int
+    not_answered: int
+    excused: list[ExcusedQuestion]
+
+
+class TranscriptConfidence(BaseModel):
+    minimum: float
+    low: list[str]
+    """The questions whose answers a person should listen to."""
 
 
 class EvaluationVersions(BaseModel):
@@ -160,6 +252,15 @@ class EvaluationBody(BaseModel):
     created_at: datetime
     completed_at: datetime | None
     overall_score: float | None
+    """0 to 10; null when it is withheld. Show "not enough to score" then, never 0."""
+    withheld_reason: WithheldReason | None = None
+    overall_parts: EvaluationParts | None = None
+    """Null for an evaluation from before `evaluation-v2`, like the three below."""
+    coverage: EvaluationCoverage | None = None
+    transcript_confidence: TranscriptConfidence | None = None
+    live_fallback: list[str] = Field(default_factory=list)
+    """Questions the live interview judged with its backup rules; the full model judged their
+    answers again for these scores."""
     communication: CommunicationEvaluation
     skills: list[SkillEvaluation]
     strengths: list[EvaluationFinding]
@@ -175,6 +276,9 @@ class EvaluationResponse(BaseModel):
     interview_status: str
     state: EvaluationState
     evaluation: EvaluationBody | None
+    next_try_at: datetime | None = None
+    """When a `failed` evaluation is asked for again by itself: the interview waits for the full
+    model. Null when a person has to ask."""
 
 
 class RerunResponse(BaseModel):

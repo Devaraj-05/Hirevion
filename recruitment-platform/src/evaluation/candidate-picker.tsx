@@ -7,7 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useDeferredValue, useState } from "react";
 import { interviewKeys, listInterviews } from "@/interviews/assigned-api";
 import { heldAt } from "./finished-interviews";
-import { ScoreText } from "./score";
+import { OverallScore } from "./score";
 
 const PICKER_LIMIT = 20;
 
@@ -96,12 +96,11 @@ export function CandidatePicker({
                   {format.dateTime(heldAt(item), { dateStyle: "medium", timeStyle: "short" })}
                 </span>
               </span>
-              <span className="text-sm">
-                {item.overall_score === null || item.overall_score === undefined ? (
-                  <span className="text-muted-foreground text-xs">{t("notScored")}</span>
-                ) : (
-                  <ScoreText score={item.overall_score} />
-                )}
+              <span className="max-w-44 text-right text-sm">
+                <OverallScore
+                  of={item}
+                  none={<span className="text-muted-foreground text-xs">{t("notScored")}</span>}
+                />
               </span>
             </button>
           ))}

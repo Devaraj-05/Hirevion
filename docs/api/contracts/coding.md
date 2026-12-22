@@ -31,7 +31,7 @@ The open coding question, or `{"question": null}` when the open question isn't o
 }
 ```
 
-- `languages`: some of `python`, `javascript`, `typescript`, `sql`, as the question allows.
+- `languages`: some of `python`, `javascript`, `typescript`, `sql`, `java`, `csharp`, `cpp`, `go`, as the question allows.
 - `starter_code`: the recruiter's starting text per language (may be empty). Put it in the box when the candidate picks a language and the box is empty.
 - `draft`: the last text saved with `POST /workspace`, or `null`.
 

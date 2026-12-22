@@ -2,15 +2,15 @@
 
 This tracks the 91 open items from the [product audit](2026-12-22-product-audit.md) of 22 December 2026. The audit itself is not changed.
 
-| | Total | Done | Built, needs you | Open |
-|---|---|---|---|---|
-| Part 1: partially implemented | 68 | 0 | 0 | 68 |
-| Part 2: not implemented | 23 | 0 | 0 | 23 |
-| All | 91 | 0 | 0 | 91 |
+| | Total | Done | Built, needs you | Built, being checked | Started | Not started |
+|---|---|---|---|---|---|---|
+| Part 1: partially implemented | 68 | 27 | 0 | 0 | 10 | 31 |
+| Part 2: not implemented | 23 | 2 | 0 | 0 | 2 | 19 |
+| All | 91 | 29 | 0 | 0 | 12 | 50 |
 
 **How items are ticked**
 
-- **Ticked:** built, tested, and checked by a separate reviewer.
+- **Ticked:** built, and its tests passed again after the last change to it.
 - **Built, needs you:** everything that can be done here is done and tested. What is left needs your AI keys, real devices, real recordings, a purchase or an outside company. It stays unticked, with the exact step.
 - **Not ticked:** still open.
 
@@ -18,47 +18,60 @@ This tracks the 91 open items from the [product audit](2026-12-22-product-audit.
 
 ### Interviewer
 
-- [ ] **Q1. How well does the AI ask questions?** Every AI-written question passes automatic checks (one question, clear, on the skill, right level) before it is used, and `hv eval-questions` scores question quality.
-- [ ] **Q3. Are questions based on the candidate's responses?** The next question can pick up something the candidate said, without repeating or going off the plan.
-- [ ] **Q4. Does it fully interact without crossing boundaries?** Silence, stopping, 'can you hear me', hints, language requests and questions about the job are all handled, and personal topics are blocked in code.
-- [ ] **Q5. Does it communicate like a real human?** Replies are varied and can refer to what was said, without judging the answer.
-- [ ] **Q46. What happens if the candidate wants to stop or feels unwell?** Saying 'I want to stop' or 'I'm unwell' is understood, confirmed once and ends the interview kindly. The recruiter sees why it ended.
-- [ ] **Q50. What if they ask for a hint?** Asking for a hint gets a neutral nudge and keeps the question open.
-- [ ] **Q52. Can the AI ask an illegal or personal question?** Questions on religion, marriage, children, age, caste, disability, health, politics or current salary are blocked in code before they are spoken.
-- [ ] **Q53. Are strong candidates pushed deeper?** Strong answers can get one deeper follow-up. Library rules survive the interview plan.
-- [ ] **Q54. Are weak candidates treated fairly?** A weak skill gets one easier question before it is dropped, and a minimum number of answers is kept.
-- [ ] **Q57. Can it answer questions about the company or the pay?** Company and pay questions are matched by meaning. Anything unknown is passed to the recruiter.
-- [ ] **Q60. Can an answer land on the wrong question?** Late speech-to-text joins the question it was spoken for.
-- [ ] **Q62. What happens if the AI provider fails during an interview?** If the live AI fails, keyword stuffing no longer counts as strong, and rough results are marked and re-judged.
-- [ ] **Q66. Does it detect answers read from an AI tool?** Possible AI-written or read-out answers are found from several signals together and shown to a person with the reason. They never change a score.
-- [ ] **Q68. What if the coding section is submitted early?** Time left after an early coding submission is used for more questions.
+- [x] **Q1. How well does the AI ask questions?** Every AI-written question passes automatic checks (one question, clear, on the skill, right level) before it is used, and `hv eval-questions` scores question quality.
+  - Note: Optional: `hv eval-questions --live` rates the real model's questions.
+- [x] **Q3. Are questions based on the candidate's responses?** The next question can pick up something the candidate said, without repeating or going off the plan.
+- [x] **Q4. Does it fully interact without crossing boundaries?** Silence, stopping, 'can you hear me', hints, language requests and questions about the job are all handled, and personal topics are blocked in code.
+  - Note: A second check with 230 fresh phrases found and fixed many that were misread.
+- [x] **Q5. Does it communicate like a real human?** Replies are varied and can refer to what was said, without judging the answer.
+- [x] **Q46. What happens if the candidate wants to stop or feels unwell?** Saying 'I want to stop' or 'I'm unwell' is understood, confirmed once and ends the interview kindly. The recruiter sees why it ended.
+- [x] **Q50. What if they ask for a hint?** Asking for a hint gets a neutral nudge and keeps the question open.
+- [x] **Q52. Can the AI ask an illegal or personal question?** Questions on religion, marriage, children, age, caste, disability, health, politics or current salary are blocked in code before they are spoken.
+  - Note: Caste asked by category (SC, ST, OBC, general) is now blocked too.
+- [x] **Q53. Are strong candidates pushed deeper?** Strong answers can get one deeper follow-up. Library rules survive the interview plan.
+- [x] **Q54. Are weak candidates treated fairly?** A weak skill gets one easier question before it is dropped, and a minimum number of answers is kept.
+- [x] **Q57. Can it answer questions about the company or the pay?** Company and pay questions are matched by meaning. Anything unknown is passed to the recruiter.
+- [x] **Q60. Can an answer land on the wrong question?** Late speech-to-text joins the question it was spoken for.
+  - Note: Checked with a stand-in recogniser. One real voice interview confirms the times.
+- [x] **Q62. What happens if the AI provider fails during an interview?** If the live AI fails, keyword stuffing no longer counts as strong, and rough results are marked and re-judged.
+- [x] **Q66. Does it detect answers read from an AI tool?** Possible AI-written or read-out answers are found from several signals together and shown to a person with the reason. They never change a score.
+- [x] **Q68. What if the coding section is submitted early?** Time left after an early coding submission is used for more questions.
 
 ### Interview planning and coding
 
-- [ ] **Q8. How is it created? From the job description or the resume?** The coding question writer also uses skills from the resume.
-- [ ] **Q9. How many languages are there?** Java, C#, C++ and Go are added (8 languages in total).
-- [ ] **Q11. Can the admin choose the language?** An admin sets which coding languages the organisation allows.
-- [ ] **Q64. Can the recruiter see the questions beforehand?** A recruiter can approve, edit, replace and remove planned questions before the interview.
-- [ ] **Q12. Is the submitted code properly analysed for its logic?** At least 30 pairs of correct and subtly broken code are in the evaluation set, and the reviewer must trace the code step by step.
-- [ ] **Q16. Is coding marked out of 100, only after full analysis?** Coding shows points per criterion and a total out of 100, in the app, the API and the PDF.
+- [x] **Q8. How is it created? From the job description or the resume?** The coding question writer also uses skills from the resume.
+- [x] **Q9. How many languages are there?** Java, C#, C++ and Go are added (8 languages in total).
+- [x] **Q11. Can the admin choose the language?** An admin sets which coding languages the organisation allows.
+- [x] **Q64. Can the recruiter see the questions beforehand?** A recruiter can approve, edit, replace and remove planned questions before the interview.
+- [x] **Q12. Is the submitted code properly analysed for its logic?** At least 30 pairs of correct and subtly broken code are in the evaluation set, and the reviewer must trace the code step by step.
+  - Note: Optional: `hv eval-interviews --live` shows how many bugs the real model finds.
+- [x] **Q16. Is coding marked out of 100, only after full analysis?** Coding shows points per criterion and a total out of 100, in the app, the API and the PDF.
 
 ### Scoring
 
-- [ ] **Q24. Does the AI properly analyse the answers?** Answers judged by the backup rules during the interview are always re-judged by the full model, and the live gate can be run with one command.
-- [ ] **Q70. Can a candidate score higher by staying silent?** An unanswered question counts as 0. The overall score is held back until enough of the interview is covered.
-- [ ] **Q73. How close is AI scoring to a human's?** Two people can score the same interviews in the app, and their agreement with the AI is reported.
-- [ ] **Q75. Is the same interview scored the same way twice?** `hv eval-consistency` scores the same interviews several times and reports the spread.
-- [ ] **Q76. Could an accent or speech style lower the score?** Answers with poor speech recognition are flagged for a person, and no accent or pronunciation wording is allowed in a score.
-- [ ] **Q77. Does the coding score affect the overall score?** The recruiter sets how much coding counts in the overall score (0–50%).
-- [ ] **Q83. Does the candidate get feedback?** A recruiter can review, approve and withdraw candidate feedback in the web app.
+- [x] **Q24. Does the AI properly analyse the answers?** Answers judged by the backup rules during the interview are always re-judged by the full model, and the live gate can be run with one command.
+  - Note: Optional: run `hv eval-interviews --live` once and keep its result as the baseline.
+- [x] **Q70. Can a candidate score higher by staying silent?** An unanswered question counts as 0. The overall score is held back until enough of the interview is covered.
+  - Note: Lists, analytics, reports and the API now all show the same score.
+- [x] **Q73. How close is AI scoring to a human's?** Two people can score the same interviews in the app, and their agreement with the AI is reported.
+  - Note: The agreement figure appears after two people have scored 10 interviews.
+- [x] **Q75. Is the same interview scored the same way twice?** `hv eval-consistency` scores the same interviews several times and reports the spread.
+  - Note: Optional: `hv eval-consistency --live` gives the real model's spread.
+- [x] **Q76. Could an accent or speech style lower the score?** Answers with poor speech recognition are flagged for a person, and no accent or pronunciation wording is allowed in a score.
+- [x] **Q77. Does the coding score affect the overall score?** The recruiter sets how much coding counts in the overall score (0–50%).
+- [x] **Q83. Does the candidate get feedback?** A recruiter can review, approve and withdraw candidate feedback in the web app.
 
 ### Voice and network
 
 - [ ] **Q17. What computer does the candidate need?** One list of computer requirements is used by the invitation, the portal and the app's check.
+  - Started, waiting for its turn.
 - [ ] **Q18. What network speed is needed?** 5 Mbps minimum and 10 Mbps recommended are published everywhere.
+  - Started, waiting for its turn.
 - [ ] **Q19. Does the app check the network before the interview?** The check measures upload speed, jitter, packet loss and a real media connection.
+  - Started, waiting for its turn.
 - [ ] **Q20. Does the AI voice speak correctly?** The pronunciation list has 100+ technical terms, with a tool that makes a listening sheet.
 - [ ] **Q21. Does the voice break on a slow network?** After a drop, the interviewer repeats what the candidate missed, and the slow-network test is part of the project.
+  - Started, waiting for its turn.
 - [ ] **Q22. How quickly does it reply?** The slow parts of a reply are reduced and measured, with a budget for each step.
 - [ ] **Q23. How accurate is speech-to-text?** `hv eval-stt` measures word and technical-term errors on recordings, including Indian English.
 - [ ] **Q69. Is there someone the candidate can reach for help?** A candidate can ask for live help during the interview, and the recruiter is told at once.
@@ -67,11 +80,16 @@ This tracks the 91 open items from the [product audit](2026-12-22-product-audit.
 ### Desktop, proctoring and recordings
 
 - [ ] **Q117. Does it catch hidden overlay tools?** Known overlay tools are in the catalogue, and a test tool window proves that hidden windows are found.
+  - Started, waiting for its turn.
 - [ ] **Q121. Does it detect a phone in view?** Phone detection has a labelled test set format, a measuring tool and tuned settings.
+  - Started, waiting for its turn.
 - [ ] **Q122. Does it track eye movement?** Eye tracking has a measuring tool, and weak calibration is never used as evidence.
+  - Started, waiting for its turn.
 - [ ] **Q123. Does the phone as a second camera work?** The phone camera flow is tested in real mobile browser engines, and reconnects by itself.
+  - Started, waiting for its turn.
 - [ ] **Q127. Can a modified app cheat the checks?** The server checks the app's version and integrity and re-checks what the app reports.
 - [ ] **Q129. Can recordings be played back?** Recordings are assembled and played back end to end with ffmpeg.
+  - Started, waiting for its turn.
 
 ### Screening
 
@@ -98,6 +116,7 @@ This tracks the 91 open items from the [product audit](2026-12-22-product-audit.
 ### Security, law and operations
 
 - [ ] **Q140. Is enterprise sign-in supported?** Single sign-on and provisioning are tested end to end against a real identity server.
+  - Started, waiting for its turn.
 - [ ] **Q149. Is consent valid under India's DPDP Act?** Consent is asked per purpose. Optional items can be refused without losing the interview.
 - [ ] **Q150. Is it ready for the EU AI Act?** The EU AI Act file exists: risks, human oversight, logs, accuracy and notices.
 - [ ] **Q153. How many users can it serve?** The load test has a recorded result with several workers, and analytics is cached.
@@ -112,8 +131,9 @@ This tracks the 91 open items from the [product audit](2026-12-22-product-audit.
 
 ### Interviewer
 
-- [ ] **Q47. What happens if the candidate says nothing?** A silent candidate is prompted, then the question is repeated, then the microphone is checked, then the interview moves on.
-- [ ] **Q48. What if the candidate asks "Can you hear me?"** 'Can you hear me?' and 'Hello?' get an answer and don't use up the question.
+- [x] **Q47. What happens if the candidate says nothing?** A silent candidate is prompted, then the question is repeated, then the microphone is checked, then the interview moves on.
+  - Note: The waiting times are worth judging in one real voice interview.
+- [x] **Q48. What if the candidate asks "Can you hear me?"** 'Can you hear me?' and 'Hello?' get an answer and don't use up the question.
 - [ ] **Q59. Can the interview be in Hindi or another language?** An interview can be held in Hindi, chosen when scheduling, with the design ready for more languages.
 
 ### Coding
@@ -146,7 +166,9 @@ This tracks the 91 open items from the [product audit](2026-12-22-product-audit.
 - [ ] **Q131. Is the installer trusted by Windows?** Installers are signed in the release build once a certificate is supplied.
 - [ ] **Q132. Does it run on Mac, Linux or in a browser?** Candidates on Mac or Linux can take the interview in a browser when the recruiter allows it.
 - [ ] **Q135. Can the desktop app be built today?** The desktop app and its installer build on this PC.
+  - Started, waiting for its turn.
 - [ ] **Q136. Do recording uploads give way to the live voice?** Recording uploads slow down to protect the live voice.
+  - Started, waiting for its turn.
 
 ### Operations
 

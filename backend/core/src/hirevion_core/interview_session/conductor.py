@@ -13,6 +13,10 @@ restarted agent after a crash), it goes the same way:
 
 So every committed turn survives a crash, and an uncommitted one is simply asked again.
 
+Silence, late transcripts and integrity (ADR-0106): the agent measures the quiet and `silence()`
+decides what it calls for; words spoken before the open question was asked join the answer they
+belong to; and while the model judges an answer, what else is known about the moment is looked up.
+
 Interruptions follow the interview's resume policy: the candidate leaving the room pauses the
 interview (`interrupted`, the clock paused); `start` again within the grace period and under
 the interruption limit resumes it with a recap; the scheduler abandons it after the grace.
@@ -26,7 +30,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -39,11 +43,14 @@ from hirevion_core.access.errors import Conflict, Gone, Invalid, NotFound, TooLa
 from hirevion_core.ai.types import LLMService
 from hirevion_core.coding import console
 from hirevion_core.db.session import Database
+from hirevion_core.engine import integrity
 from hirevion_core.engine.analysis import Analysed, AnswerAnalyzer
+from hirevion_core.engine.breaker import Breaker
 from hirevion_core.engine.context import ContextBuilder
 from hirevion_core.engine.followups import FollowUpGenerator
 from hirevion_core.engine.orchestrator import Control, EngineError, Orchestrator, Turn, build_state
 from hirevion_core.engine.planner import merge_plan
+from hirevion_core.engine.silence import SilenceSettings
 from hirevion_core.engine.state import AskedQuestion, InterviewState
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.attempts import TAKEN
@@ -66,6 +73,7 @@ from hirevion_core.interviews.plan import ensure_plan, queue_plan, wants_top_up
 from hirevion_core.models import (
     Application,
     CandidateAccount,
+    CandidateQuestion,
     CodingSubmission,
     Consent,
     Interview,
@@ -73,10 +81,12 @@ from hirevion_core.models import (
     InterviewQuestion,
     InterviewQuestionPlan,
     InterviewSession,
+    ProctorEvent,
     SystemCheckResult,
     Transcript,
     WorkspaceSnapshot,
 )
+from hirevion_core.models.interview import ENDED_REASONS
 from hirevion_core.observability import signals
 from hirevion_core.screening.engine import record_stage
 
@@ -94,6 +104,12 @@ STARTABLE = ("invited", "in_progress", "interrupted")
 LEFT_EARLY = "left_early"
 """The end reason of an interview whose candidate didn't come back under the one-attempt
 policy (C8-9): it is completed with what was answered, and evaluated."""
+AROUND_SECONDS = 1.5
+"""How long the look at what else is known about an answer may take: it runs beside the model's
+judgement, and never makes the candidate wait for it."""
+OTHERS_LIMIT = 50
+SPOKEN_WORDS_PER_SECOND = 2.6
+"""About how fast the interviewer speaks, to tell a long question from a long silence."""
 _RELEASE = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) "
     "else return 0 end"
@@ -130,6 +146,8 @@ class QuestionView:
     time_limit_seconds: int | None
     workspace: str
     languages: list[str]
+    asked_at: datetime | None = None
+    """For the agent: speech that began before this isn't about this question (ADR-0106)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +165,11 @@ class SessionView:
     stage: str
     message: str | None
     notice: dict[str, Any] | None
+    silence_after: float | None = None
+    """For the agent: after how many seconds of quiet to call `silence()`; None: not at all."""
+    confirming: bool = False
+    """For the agent: they were just asked whether they want to stop, so what they say next is no
+    answer to thank them for."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +194,11 @@ class Speech:
     started_at: datetime | None = None
     ended_at: datetime | None = None
     confidence: float | None = None
+    pace: float | None = None
+    """How much the gaps between words vary (`integrity.pace_of`), when they were timed."""
+    timed: bool = False
+    """Whether `started_at` is when the speech truly began, from the recogniser's own times or
+    the microphone's: only then can it tell which question the words are about."""
 
 
 def question_view(question: AskedQuestion | None) -> QuestionView | None:
@@ -184,6 +212,7 @@ def question_view(question: AskedQuestion | None) -> QuestionView | None:
         time_limit_seconds=question.time_limit_seconds,
         workspace="code" if question.workspace == "code" else "none",
         languages=list(question.languages),
+        asked_at=question.asked_at,
     )
 
 
@@ -230,15 +259,17 @@ class Conductor:
         media: MediaControl | None = None,
         origin: str = "api",
         clock: Callable[[], datetime] = _now,
+        silence: SilenceSettings | None = None,
     ) -> None:
         self._db = db
         self._redis = redis
         self._media = media
         self._origin = origin
         self._clock = clock
-        self._analyzer = AnswerAnalyzer(llm)
-        self._follow_ups = FollowUpGenerator(llm)
-        self._engine = Orchestrator()
+        self._breaker = Breaker()
+        self._analyzer = AnswerAnalyzer(llm, breaker=self._breaker)
+        self._follow_ups = FollowUpGenerator(llm, breaker=self._breaker)
+        self._engine = Orchestrator(silence)
 
     # Locks and the hot copy.
 
@@ -373,6 +404,15 @@ class Conductor:
                     analysis=answer.analysis,
                     quality=answer.quality,
                     flags=answer.flags,
+                )
+            )
+        for asked_text in turn.candidate_questions:
+            session.add(
+                CandidateQuestion(
+                    organization_id=interview.organization_id,
+                    interview_id=interview.id,
+                    text=asked_text,
+                    asked_at=now,
                 )
             )
         await close_questions(session, interview, state, turn, now)
@@ -537,7 +577,15 @@ class Conductor:
             message=turn.text or None,
             notice=turn.notice,
         )
+        view = self._for_the_agent(view, state)
         return TurnResult(view, turn.text, question_view(turn.asked), turn.completed)
+
+    def _for_the_agent(self, view: SessionView, state: InterviewState) -> SessionView:
+        return replace(
+            view,
+            silence_after=self._engine.silence_after(state),
+            confirming=state.stopping is not None,
+        )
 
     # The contract.
 
@@ -791,7 +839,7 @@ class Conductor:
             state = InterviewState.from_json(row.state) if row is not None and row.state else None
         hot = await self._hot(interview_id)
         notice = json.loads(hot["notice"]) if hot.get("notice") else None
-        return session_view(
+        view = session_view(
             interview,
             row,
             state,
@@ -800,6 +848,7 @@ class Conductor:
             message=hot.get("message") or None,
             notice=notice,
         )
+        return view if state is None else self._for_the_agent(view, state)
 
     async def begin(self, organization_id: UUID, interview_id: UUID, *, by: By) -> TurnResult:
         """The greeting and first question, once the agent is in the room; a restarted agent that
@@ -850,10 +899,12 @@ class Conductor:
     ) -> TurnResult:
         """One spoken answer to the open question (`question_id`, when given, must be it). While a
         coding question is open it is the candidate thinking aloud (ADR-0104).
-        `acknowledged`: the agent already played an acknowledgement."""
+        `acknowledged`: the agent already played an acknowledgement. Words that began before the
+        open question was asked are the end of an earlier answer, and join it (ADR-0106)."""
         if len(text) > ANSWER_MAX:
             raise Invalid("answer-too-long", "The answer is too long", field="text")
         speech = speech or Speech()
+        changed: str | None = None
         async with self._turn(interview_id):
             for attempt in (1, 2):
                 interview, row, state = await self._checkpoint(organization_id, interview_id)
@@ -865,15 +916,26 @@ class Conductor:
                         "question-not-current", "That question isn't the one being asked"
                     )
                 started = speech.started_at or question.asked_at
-                timing = Speech(started, speech.ended_at, speech.confidence)
+                spoken_at = speech.started_at if speech.timed else None
                 expected = row.state_seq
-                now = self._clock()
+                heard_at = now = self._clock()
+                timing = replace(speech, started_at=started, ended_at=speech.ended_at or heard_at)
                 analysed: Analysed | None = None
-                if self._engine.needs_analysis(state, text):
-                    analysed = await self._analyzer.analyze(
-                        interview.organization_id, interview.id, question, text
+                signs: integrity.Integrity | None = None
+                if self._engine.needs_analysis(state, text, spoken_at):
+                    analysed, around = await asyncio.gather(
+                        self._analyzer.analyze(
+                            interview.organization_id, interview.id, question, text
+                        ),
+                        self._around(interview, question),
                     )
-                plan = self._engine.follow_up_plan(state, analysed, now)
+                    signs = integrity.look(
+                        text,
+                        earlier=state.answer_prints,
+                        delivery=_delivery(question, speech),
+                        around=around,
+                    )
+                plan = self._engine.follow_up_plan(state, analysed, now, text)
                 phrased = (
                     await self._follow_ups.phrase(
                         interview.organization_id, interview.id, question, text, plan
@@ -881,6 +943,9 @@ class Conductor:
                     if plan is not None
                     else None
                 )
+                # The next question is asked now, not when this answer ended: the time the model
+                # took isn't the candidate's.
+                now = self._clock()
                 try:
                     turn = self._engine.answer(
                         state,
@@ -889,9 +954,16 @@ class Conductor:
                         analysed=analysed,
                         follow_up_text=phrased,
                         acknowledged=acknowledged,
+                        heard_at=heard_at,
+                        spoken_at=spoken_at,
+                        signs=signs,
                     )
                 except EngineError as error:
                     raise Conflict(error.code, str(error)) from error
+                changed = self._breaker.change() or changed
+                if changed is not None:
+                    turn.events.append((f"ai.{changed}", {"used_by": "live_analysis"}))
+                about = turn.said_about or question.id
                 try:
                     async with self._db.tenant(organization_id) as session:
                         interview, row = await self._locked(session, interview_id)
@@ -904,19 +976,95 @@ class Conductor:
                             now,
                             by=by,
                             expected_seq=expected,
-                            candidate=(text, question.id, timing, "voice"),
+                            candidate=(text, about, timing, "voice"),
                         )
                 except Conflict as error:
                     if error.code == "state-conflict" and attempt == 1:
                         continue
                     raise
                 result = await self._result(interview, row, state, turn, now, seq)
-                done = (state, turn, now, (text, question.id, timing, "voice"))
+                done = (state, turn, now, (text, about, timing, "voice"))
                 break
             else:
                 raise Conflict("state-conflict", "The interview moved on; try again")
         state, turn, now, answered = done
         await self._publish(interview_id, state, turn, now, answered=answered)
+        return result
+
+    async def _around(
+        self, interview: Interview, question: AskedQuestion
+    ) -> integrity.Around | None:
+        """What else is known about the moment of an answer (product audit Q66): the window left
+        or text pasted since the question was asked, and what others who applied to the job said
+        to the same question. A signal for a person, so a slow or failed look is no loss."""
+
+        async def look() -> integrity.Around:
+            async with self._db.tenant(interview.organization_id) as session:
+                events = await session.execute(
+                    select(ProctorEvent.event, ProctorEvent.started_at)
+                    .where(
+                        ProctorEvent.interview_id == interview.id,
+                        ProctorEvent.started_at >= question.asked_at,
+                    )
+                    .order_by(ProctorEvent.started_at)
+                    .limit(OTHERS_LIMIT)
+                )
+                job = (
+                    select(Application.job_id)
+                    .where(Application.id == interview.application_id)
+                    .scalar_subquery()
+                )
+                others = await session.scalars(
+                    select(InterviewAnswer.text)
+                    .join(InterviewQuestion, InterviewQuestion.id == InterviewAnswer.question_id)
+                    .join(Interview, Interview.id == InterviewAnswer.interview_id)
+                    .join(Application, Application.id == Interview.application_id)
+                    .where(
+                        Application.job_id == job,
+                        InterviewAnswer.interview_id != interview.id,
+                        InterviewQuestion.text == question.text,
+                    )
+                    .order_by(InterviewAnswer.id.desc())
+                    .limit(OTHERS_LIMIT)
+                )
+                return integrity.Around(
+                    events=[(kind, at) for kind, at in events.all()], others=list(others)
+                )
+
+        try:
+            return await asyncio.wait_for(look(), AROUND_SECONDS)
+        except Exception:
+            log.warning("Couldn't look around an answer of interview %s", interview.id)
+            return None
+
+    async def silence(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        question_id: UUID,
+        quiet: float,
+        *,
+        by: By,
+    ) -> TurnResult | None:
+        """What `quiet` seconds without a word call for (ADR-0106): the agent asks when the last
+        turn's `silence_after` has passed. None when nothing does, or when the question has been
+        answered meanwhile."""
+        now = self._clock()
+        async with self._turn(interview_id):
+            interview, row, state = await self._checkpoint(organization_id, interview_id)
+            expected = row.state_seq
+            if state.current is None or state.current.id != str(question_id):
+                return None
+            turn = self._engine.silence(state, quiet, now)
+            if not turn.say and turn.completed is None:
+                return None
+            async with self._db.tenant(organization_id) as session:
+                interview, row = await self._locked(session, interview_id)
+                seq = await self._apply(
+                    session, interview, row, state, turn, now, by=by, expected_seq=expected
+                )
+            result = await self._result(interview, row, state, turn, now, seq)
+        await self._publish(interview_id, state, turn, now)
         return result
 
     async def control(
@@ -1277,6 +1425,17 @@ class Conductor:
             )
 
 
+def _delivery(question: AskedQuestion, speech: Speech) -> integrity.Delivery:
+    """How an answer was spoken, as far as it is known."""
+    return integrity.Delivery(
+        started_at=speech.started_at if speech.timed else None,
+        ended_at=speech.ended_at,
+        asked_at=question.asked_at,
+        question_seconds=len(question.text.split()) / SPOKEN_WORDS_PER_SECOND,
+        pace=speech.pace,
+    )
+
+
 async def complete_interview(
     session: AsyncSession,
     interview: Interview,
@@ -1286,7 +1445,9 @@ async def complete_interview(
     reason: str,
 ) -> None:
     """Completes `interview` for `reason`: the transition (which queues its evaluation and the
-    transcript's artifacts), the session's end, the application's stage and the transcript row."""
+    transcript's artifacts), the session's end, the application's stage and the transcript row.
+    `ended_reason` is what the recruiter is told; it is set here, so no path can leave it out."""
+    interview.ended_reason = reason if reason in ENDED_REASONS else None
     await transition(session, interview, "completed", "completed", by, reason=reason, now=now)
     if row is not None:
         row.ended_at = now
@@ -1338,6 +1499,7 @@ async def abandon(session: AsyncSession, interview: Interview, now: datetime) ->
     """Ends an interview interrupted for longer than its grace (the scheduler calls this, in
     the interview's tenant, with the interview locked)."""
     row = await session.get(InterviewSession, interview.id, with_for_update=True)
+    interview.ended_reason = "abandoned"
     await transition(
         session,
         interview,

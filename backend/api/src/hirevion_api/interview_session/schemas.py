@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 CheckStatus = Literal["pass", "warn", "fail", "skipped"]
 Voice = Literal["listening", "thinking", "speaking", "waiting", "paused", "ended", "error"]
@@ -183,6 +183,21 @@ class TranscriptSegmentResponse(BaseModel):
     confidence: float | None
 
 
+class IntegritySign(BaseModel):
+    signal: str
+    detail: str
+
+
+class AnswerIntegrity(BaseModel):
+    """Why an answer may have been written or read out (ADR-0106): for a person to look at. It is
+    never proof, and no score uses it."""
+
+    level: Literal["note", "review"] = Field(
+        description="`review`: several signs together. `note`: one weak sign, only worth knowing."
+    )
+    reasons: list[IntegritySign]
+
+
 class AnswerResponse(BaseModel):
     mode: Literal["voice", "text"] = Field(
         description="`text` is a coding question's code (and typed answers before ADR-0104)."
@@ -190,6 +205,7 @@ class AnswerResponse(BaseModel):
     text: str
     late: bool
     flags: list[str]
+    integrity: AnswerIntegrity | None = None
     created_at: datetime
 
 
@@ -226,14 +242,44 @@ class ArtifactLink(BaseModel):
     sha256: str
 
 
+class CandidateQuestionResponse(BaseModel):
+    """Something the candidate asked that the interviewer couldn't answer from the FAQ: they were
+    told the hiring team would get it."""
+
+    id: UUID
+    text: str
+    asked_at: datetime
+    status: Literal["open", "answered", "closed"]
+    answer: str | None
+    """What the candidate was told, once someone has replied."""
+    handled_by_name: str | None = None
+    handled_at: datetime | None = None
+
+
+class CandidateQuestionBody(BaseModel):
+    """What was done about a question the candidate asked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["open", "answered", "closed"] = Field(
+        description="`answered`: the candidate was told `answer`. `closed`: no reply was needed. "
+        "`open`: it still needs one."
+    )
+    answer: str | None = Field(None, max_length=2000)
+
+
 class TranscriptResponse(BaseModel):
     interview_id: UUID
     status: str
+    ended_reason: str | None = Field(
+        default=None, description="Why it ended, once it has: the same words as the interview's."
+    )
     stage: str | None
     transcript_status: Literal["none", "pending", "ready", "failed"]
     coverage: list[CoverageItem]
     questions: list[TranscriptQuestion]
     segments: list[TranscriptSegmentResponse]
+    candidate_questions: list[CandidateQuestionResponse] = Field(default_factory=list)
     artifacts: list[ArtifactLink]
 
 

@@ -38,6 +38,17 @@ INTERVIEW_STATUSES = (
 ACTIVE_STATUSES = ("scheduled", "invited", "in_progress", "interrupted")
 EVENT_ACTORS = ("user", "candidate", "system", "agent")
 INVITATION_KINDS = ("invitation", "reminder", "reschedule", "cancellation")
+# Why an interview that was held ended (C9), the same words as the engine's own `ended_reason`.
+ENDED_REASONS = (
+    "finished",  # every question was asked
+    "time_up",
+    "candidate_ended",  # the End button, or asking to stop
+    "candidate_unwell",
+    "no_response",  # the candidate stopped answering
+    "left_early",  # dropped out and didn't come back, under the one-attempt policy
+    "technical",  # something on our side, or the candidate's devices, failed
+    "abandoned",  # dropped out for longer than the grace; nothing is evaluated
+)
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -86,6 +97,9 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
         CheckConstraint("starts_at < expires_at", name="window"),
         CheckConstraint("duration_minutes BETWEEN 15 AND 360", name="duration"),
         CheckConstraint("reschedule_count >= 0", name="reschedule_count"),
+        CheckConstraint(
+            f"ended_reason IS NULL OR {_in('ended_reason', ENDED_REASONS)}", name="ended_reason"
+        ),
         Index("ix_interviews_application_id", "application_id"),
         Index("ix_interviews_candidate_id", "candidate_id"),
         Index("ix_interviews_status_expires_at", "status", "expires_at"),
@@ -121,6 +135,9 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
     started_at: Mapped[datetime | None]
     completed_at: Mapped[datetime | None]
     ended_at: Mapped[datetime | None]
+    # Why it ended, one of `ENDED_REASONS`; None before the end, for one that was never held
+    # (cancelled, expired), and for old ones nothing was recorded for.
+    ended_reason: Mapped[str | None] = mapped_column(Text)
     # When the candidate last dropped out (SP-09): the resume policy's grace runs from here.
     interrupted_at: Mapped[datetime | None]
     cancel_reason: Mapped[str | None] = mapped_column(Text)

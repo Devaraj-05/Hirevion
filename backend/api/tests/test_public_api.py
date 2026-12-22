@@ -219,6 +219,33 @@ async def test_a_result_is_not_ready_until_evaluated(
     assert pending.status_code == 404 and pending.json()["code"] == "result-not-ready"
 
 
+async def test_a_result_without_an_overall_score_says_why(
+    admin: AsyncClient,
+    anonymous: AsyncClient,
+    admin_engine: AsyncEngine,
+    make_hiring,
+    org: UUID,  # type: ignore[no-untyped-def]
+) -> None:
+    """Too little was assessed (ADR-0107): null with a reason, never 0 or the provisional figure."""
+    hiring = await make_hiring(org)
+    interview = await seed_interview(admin_engine, hiring, evaluated=True)
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE evaluations SET overall_score = NULL, withheld_reason = 'low_coverage', "
+                "summary = CAST(:summary AS jsonb) WHERE interview_id = :iv"
+            ),
+            {"iv": interview, "summary": json.dumps({"overall": {"provisional": 8.25}})},
+        )
+    key, _ = await new_key(admin, "results:read")
+    response = await anonymous.get(
+        f"/api/v1/public/interviews/{interview}/result", headers=bearer(key)
+    )
+    result = response.json()
+    assert result["overall_score"] is None and result["withheld_reason"] == "low_coverage"
+    assert "8.25" not in response.text
+
+
 async def test_calls_are_rate_limited_per_key(
     admin: AsyncClient, anonymous: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

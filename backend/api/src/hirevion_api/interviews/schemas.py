@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
+
 QuestionType = Literal[
     "technical",
     "conceptual",
@@ -23,7 +25,6 @@ Difficulty = Literal["easy", "medium", "hard"]
 QuestionStatus = Literal["draft", "approved", "archived"]
 ProctoringLevel = Literal["off", "basic", "standard", "strict"]
 ThirdEye = Literal["off", "optional", "required"]
-CodingLanguage = Literal["python", "javascript", "typescript", "sql"]
 
 
 def _python() -> list[CodingLanguage]:
@@ -121,6 +122,12 @@ class GenerateRequest(BaseModel):
     candidate_id: UUID | None = None
     template_id: UUID | None = None
     types: list[QuestionType] = Field(default_factory=list)
+    languages: list[CodingLanguage] = Field(
+        default_factory=list,
+        max_length=20,
+        description="For coding questions: the languages they may be answered in. Empty: the "
+        "ones the organisation allows.",
+    )
 
 
 class GenerateResponse(BaseModel):
@@ -143,6 +150,13 @@ class TemplateCoding(BaseModel):
     enabled: bool = False
     languages: list[CodingLanguage] = Field(default_factory=_python)
     minutes: int = Field(20, ge=5, le=90)
+    weight: int | None = Field(
+        None,
+        ge=0,
+        le=CODING_WEIGHT_MAX,
+        description="How much coding counts in the result, in percent; null: the "
+        "organisation's default.",
+    )
 
 
 class Recording(BaseModel):
@@ -222,6 +236,8 @@ class TemplateSummary(BaseModel):
     coding_languages: list[str]
     """The template's coding languages: the scheduling dialog's default (C8-11)."""
     coding_minutes: int
+    coding_weight: int | None
+    """How much coding counts, 0 to 50 percent; null: the organisation's default."""
     updated_at: datetime
 
 
@@ -258,7 +274,8 @@ class MatrixRowResponse(BaseModel):
 
 
 class InterviewDefaults(BaseModel):
-    """The organisation's defaults for new templates, and what each proctoring level means."""
+    """The organisation's defaults for new templates, its rules for every interview (C9), and
+    what each proctoring level means."""
 
     duration_minutes: int
     question_count: int
@@ -272,11 +289,20 @@ class InterviewDefaults(BaseModel):
     third_eye: ThirdEye
     recording: dict[str, bool]
     rubric: list[dict[str, Any]]
+    allowed_coding_languages: list[CodingLanguage]
+    """The languages templates and scheduling may choose from (Q11); all of them by default."""
+    plan_approval: bool
+    """Whether a recruiter approves an interview's questions before its invitation is sent."""
     proctoring_presets: dict[str, list[str]]
 
 
 class InterviewDefaultsUpdate(BaseModel):
+    """The defaults and rules to change; what isn't sent stays."""
+
     model_config = ConfigDict(extra="forbid")
+
+    allowed_coding_languages: list[CodingLanguage] | None = Field(None, min_length=1)
+    plan_approval: bool | None = None
 
     duration_minutes: int | None = Field(None, ge=15, le=180)
     question_count: int | None = Field(None, ge=1, le=50)

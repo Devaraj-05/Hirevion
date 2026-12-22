@@ -5,9 +5,11 @@ other words: once the library ran out, nine generic templates per skill filled t
 when an interview is created, the worker prepares its questions from the job's required skills
 and the candidate's resume:
 - approved library questions fill slots first;
-- the AI writes the rest, one call per skill, each question on its own concept;
-- every question is checked (the output guard, a quoted resume line found in the resume, a
-  concept used once) and deduplicated by meaning with embeddings before it is stored.
+- the AI writes the rest, one call per skill, each question on its own concept, with a
+  follow-up for a strong, a partial and a weak answer (C9);
+- every question it writes passes the quality gate (`quality`: rules, then one critic call for
+  the lot), quotes only what the resume says, and is deduplicated by meaning with embeddings
+  before it is stored. One that is refused is asked for again, twice at most (C9, ADR-0108).
 
 The plan is sized to fill the interview's time at easy, medium and hard (owner, 2026-11-22:
 "make sure you have bunch of questions for 20mins"). A running interview that runs low asks for
@@ -21,7 +23,7 @@ import logging
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from typing import Any, Literal
@@ -34,29 +36,49 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.ai import AiServices
 from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, EmbeddingService, LLMService
+from hirevion_core.coding.languages import suited, supported
+from hirevion_core.coding.starters import (
+    BadSignature,
+    Record,
+    Signature,
+    query_starter,
+    starters,
+)
 from hirevion_core.db.session import Database
 from hirevion_core.engine import phrasing
 from hirevion_core.engine.context import ContextBuilder, InterviewContext, LibraryQuestion
-from hirevion_core.engine.guardrails import safe_question, safe_statement
+from hirevion_core.engine.guardrails import safe_statement
 from hirevion_core.engine.orchestrator import build_state
 from hirevion_core.engine.planner import concept_key, library_order, said, seed_for, speaks
 from hirevion_core.engine.state import ResumeHook
+from hirevion_core.interviews import quality
+from hirevion_core.interviews.background import (
+    Background,
+    coding_background,
+    names_someone,
+    private_names,
+)
 from hirevion_core.interviews.generation import job_text, prompt_block, work_text
+from hirevion_core.interviews.quality import MESSAGES, Asked, GateReport, criticise
+from hirevion_core.jobs.taxonomy import relations
 from hirevion_core.models import (
+    Candidate,
+    CandidateAccount,
     Interview,
     InterviewQuestion,
     InterviewQuestionPlan,
     Job,
     JobSkill,
 )
+from hirevion_core.observability import signals
 from hirevion_core.outbox import publish_event
 
 log = logging.getLogger(__name__)
 
 PLAN_TOPIC = "interview.plan"
 CODING_PURPOSE = "questions.plan_coding"
-CODING_PROMPT_VERSION = "interview-coding-v1"
-PROMPT_VERSION = "interview-plan-v1"
+CODING_PROMPT_VERSION = "interview-coding-v2"
+PROMPT_VERSION = "interview-plan-v2"
 PURPOSE = "questions.plan"
 SIMILARITY_PURPOSE = "questions.plan_similarity"
 RUNGS: tuple[str, str, str] = ("easy", "medium", "hard")
@@ -70,6 +92,10 @@ CROSS_SKILL_MAX = 0.92
 """Cosine similarity at or above which two questions are the same question in other words."""
 MAX_PER_CALL = 24
 MAX_TOP_UPS = 2
+"""Times a running interview may ask for more questions, and times a first plan may ask again to
+replace refused ones (a top-up asks again once: the candidate is waiting for it)."""
+TURNED_AWAY_SENT = 12
+CODING_TRIES = 2
 TOP_UP_PER_SKILL = 3
 LOW_WATER = 3
 """Fewer fresh questions than this, with `TOP_UP_SECONDS` left, asks for a top-up."""
@@ -110,6 +136,14 @@ def lint(prompt: str) -> list[str]:
     return [name for name, clause in CLAUSES.items() if clause not in plain]
 
 
+class FollowUps(BaseModel):
+    """What to ask next, by how the answer went (Q53)."""
+
+    strong: str = Field(default="", max_length=400)
+    partial: str = Field(default="", max_length=400)
+    weak: str = Field(default="", max_length=400)
+
+
 class PlannedQuestion(BaseModel):
     text: str = Field(max_length=600)
     concept: str = Field(max_length=120)
@@ -117,16 +151,21 @@ class PlannedQuestion(BaseModel):
     type: str = Field(max_length=40)
     expected_concepts: list[str] = Field(default_factory=list, max_length=6)
     resume_quote: str | None = Field(None, max_length=300)
+    follow_ups: FollowUps = FollowUps()
 
 
 class WrittenCoding(BaseModel):
-    """The coding question the plan writes when the template and the library have none (C8-11)."""
+    """The coding question the plan writes when the template and the library have none (C8-11).
+    It names the function or the tables once; `coding.starters` writes the starter code from
+    that, the same task in every language (C9)."""
 
     text: str = Field(max_length=2000)
+    kind: Literal["function", "query"] = "function"
     skill: str = Field(max_length=100)
     concept: str = Field(max_length=120)
     expected_concepts: list[str] = Field(default_factory=list, max_length=6)
-    starter_code: dict[str, str] = Field(default_factory=dict)
+    signature: Signature | None = None
+    tables: list[Record] = Field(default_factory=list, max_length=4)
 
 
 class PlannedQuestions(BaseModel):
@@ -243,8 +282,11 @@ def item(
     rubric: Sequence[dict[str, Any]] = (),
     time_limit_seconds: int | None = None,
     languages: Sequence[str] = (),
+    follow_up_rules: Sequence[dict[str, Any]] = (),
+    checked: Literal["full", "rules"] | None = None,
 ) -> dict[str, Any]:
-    """One stored plan item, as the planner turns it into a pool question."""
+    """One stored plan item, as the planner turns it into a pool question. `checked` says how an
+    AI-written question passed the quality gate: rules and critic, or the rules alone."""
     return {
         "key": key,
         "skill": skill,
@@ -256,13 +298,59 @@ def item(
         "rubric": [dict(r) for r in rubric],
         "time_limit_seconds": time_limit_seconds,
         "languages": list(languages),
+        "follow_up_rules": [dict(r) for r in follow_up_rules],
+        "checked": checked,
         "source": source,
         "source_ref": {**source_ref, "plan": True, "concept": concept},
     }
 
 
-def _names(text: str, skill: str) -> bool:
-    return f" {concept_key(skill)} " in f" {concept_key(text)} "
+@dataclass(frozen=True, slots=True)
+class TurnedAway:
+    """A question the checks refused, and why, as the next ask tells the model."""
+
+    text: str
+    difficulty: str
+    codes: tuple[str, ...]
+
+    def line(self) -> str:
+        reasons = "; ".join(MESSAGES.get(code, code) for code in self.codes)
+        return f"- {self.text[:300]} ({reasons})"
+
+
+def _refusal(
+    question: PlannedQuestion,
+    *,
+    skill: str,
+    resume: str,
+    taken_texts: set[str],
+    taken_concepts: set[str],
+    other_skills: Sequence[str],
+    taken_quotes: set[str],
+) -> tuple[str, ...]:
+    """Why `question` can't be asked, as codes; empty when it can."""
+    concept = concept_key(question.concept)
+    if not concept:
+        return ("concept",)
+    if said(question.text) in taken_texts or concept in taken_concepts:
+        return ("duplicate",)
+    if question.type not in QUESTION_TYPES:
+        return ("type",)
+    if question.type in ("resume_based", "project_based") or question.resume_quote:
+        if not quote_found(question.resume_quote, resume):
+            return ("quote",)
+        if _plain(question.resume_quote or "") in taken_quotes:
+            return ("duplicate",)  # one question per resume line in the whole interview
+    return tuple(
+        found.code
+        for found in quality.rule_problems(
+            question.text,
+            skill=skill,
+            concepts=question.expected_concepts,
+            other_skills=other_skills,
+            concept=question.concept,
+        )
+    )
 
 
 def checked(
@@ -275,39 +363,42 @@ def checked(
     taken_concepts: set[str],
     other_skills: Sequence[str] = (),
     taken_quotes: set[str] | None = None,
+    report: GateReport | None = None,
+    turned_away: list[TurnedAway] | None = None,
 ) -> list[PlannedQuestion]:
-    """The model's questions that pass every check, at most `counts` per difficulty: the output
-    guard, a concept and a text not used before, a known type, a resume quote that is real, and
-    a question that tests this skill (one naming another skill of the interview but not this one
-    belongs to that skill)."""
+    """The model's questions that pass every rule, at most `counts` per difficulty: the quality
+    gate's rules, a concept and a text not used before, a known type, a resume quote that is
+    real, and a question that tests this skill (one naming another skill of the interview but
+    not this one belongs to that skill). One beyond the count isn't refused, only not needed."""
     room = dict(counts)
     keep: list[PlannedQuestion] = []
+    quotes = taken_quotes if taken_quotes is not None else set()
     for question in questions:
-        text = safe_question(question.text)
-        concept = concept_key(question.concept)
-        if not text or not concept or room.get(question.difficulty, 0) <= 0:
+        if room.get(question.difficulty, 0) <= 0:
             continue
-        wording = f"{text} {question.concept}"
-        if not _names(wording, skill) and any(
-            _names(wording, other) for other in other_skills if other.casefold() != skill.casefold()
-        ):
+        question = question.model_copy(update={"text": " ".join(question.text.split())})
+        codes = _refusal(
+            question,
+            skill=skill,
+            resume=resume,
+            taken_texts=taken_texts,
+            taken_concepts=taken_concepts,
+            other_skills=other_skills,
+            taken_quotes=quotes,
+        )
+        if report is not None:
+            report.written += 1
+            report.turned_away.update(codes[:1])
+        if codes:
+            if turned_away is not None:
+                turned_away.append(TurnedAway(question.text, question.difficulty, codes))
             continue
-        if said(text) in taken_texts or concept in taken_concepts:
-            continue
-        if question.type not in QUESTION_TYPES:
-            continue
-        quoted = question.type in ("resume_based", "project_based") or question.resume_quote
-        if quoted and not quote_found(question.resume_quote, resume):
-            continue
-        quote = _plain(question.resume_quote) if question.resume_quote else None
-        if quote and taken_quotes is not None:
-            if quote in taken_quotes:
-                continue  # one question per resume line in the whole interview
-            taken_quotes.add(quote)
-        taken_texts.add(said(text))
-        taken_concepts.add(concept)
+        if question.resume_quote:
+            quotes.add(_plain(question.resume_quote))
+        taken_texts.add(said(question.text))
+        taken_concepts.add(concept_key(question.concept) or "")
         room[question.difficulty] -= 1
-        keep.append(question.model_copy(update={"text": text}))
+        keep.append(question)
     return keep
 
 
@@ -315,7 +406,12 @@ def checked(
 
 
 def _ask_message(
-    job: str, resume: str, skill: str, counts: dict[str, int], avoid: Sequence[str]
+    job: str,
+    resume: str,
+    skill: str,
+    counts: dict[str, int],
+    avoid: Sequence[str],
+    turned_away: Sequence[TurnedAway] = (),
 ) -> str:
     parts = [prompt_block("job", job)]
     if resume:
@@ -327,6 +423,9 @@ def _ask_message(
     )
     if avoid:
         parts.append(prompt_block("avoid", "\n".join(f"- {text[:300]}" for text in avoid)))
+    if turned_away:
+        lines = [refused.line() for refused in turned_away[-TURNED_AWAY_SENT:]]
+        parts.append(prompt_block("turned_away", "\n".join(lines)))
     return "\n\n".join(parts)
 
 
@@ -383,7 +482,9 @@ def _mock_plan(messages: Sequence[ChatMessage]) -> dict[str, Any]:
     skill = found.group(1).strip() if found else "the skill"
     counts = _COUNTS.search(body)
     wanted = dict(zip(RUNGS, (int(n) for n in counts.groups()), strict=True)) if counts else {}
-    taken = len(re.findall(r"^- ", body, re.MULTILINE))
+    # Numbered past every question it was shown, so a replacement never repeats one.
+    seen = [int(n) for n in re.findall(r"situation \w+ (\d+)", body)]
+    taken = max([len(re.findall(r"^- ", body, re.MULTILINE)), *seen])
     questions = []
     for rung in RUNGS:
         for n in range(wanted.get(rung, 0)):
@@ -396,6 +497,12 @@ def _mock_plan(messages: Sequence[ChatMessage]) -> dict[str, Any]:
                     "type": "scenario",
                     "expected_concepts": [f"{skill} trade-off {mark}", "a concrete example"],
                     "resume_quote": None,
+                    "follow_ups": {
+                        "strong": f"What would break first in situation {mark} at ten times "
+                        "the load?",
+                        "partial": f"Which part of situation {mark} would worry you most, and why?",
+                        "weak": f"What would you look at first in situation {mark}?",
+                    },
                 }
             )
     return {"questions": questions}
@@ -410,29 +517,117 @@ def _mock_coding(messages: Sequence[ChatMessage]) -> dict[str, Any]:
     skills = re.search(r"<skills>\n(.*?)\n</skills>", body, re.DOTALL)
     wanted = [lang.strip() for lang in (languages.group(1) if languages else "python").split(",")]
     skill = (skills.group(1) if skills else "Python").split(",")[0].strip()
-    starters = {"python": "def merge_intervals(rows):\n    pass\n", "sql": "SELECT\n"}
+    if wanted == ["sql"]:
+        return {
+            "text": "Write one query that lists each customer with more than two orders in the "
+            "last 30 days, and how many. Example: customer 7 with orders on three days gives 7, 3.",
+            "kind": "query",
+            "skill": skill,
+            "concept": "Counting per group",
+            "expected_concepts": ["group by customer", "filter the dates", "having more than two"],
+            "signature": None,
+            "tables": [
+                {
+                    "name": "orders",
+                    "fields": [
+                        {"name": "id", "type": "int"},
+                        {"name": "customer_id", "type": "int"},
+                        {"name": "ordered_at", "type": "date"},
+                    ],
+                }
+            ],
+        }
     return {
         "text": "Write merge_intervals(rows) that merges overlapping [start, end] pairs and "
         "returns them sorted. Example: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]].",
+        "kind": "function",
         "skill": skill,
         "concept": "Merging intervals",
         "expected_concepts": ["sort by start", "merge in one pass", "O(n log n) time"],
-        "starter_code": {lang: starters.get(lang, "") for lang in wanted},
+        "signature": {
+            "function": "merge_intervals",
+            "parameters": [{"name": "rows", "type": "list<list<int>>"}],
+            "returns": "list<list<int>>",
+            "records": [],
+        },
+        "tables": [],
     }
 
 
 respond_with(CODING_PURPOSE, _mock_coding)
 
 
+@dataclass(frozen=True, slots=True)
+class PlanOwner:
+    """Whose plan it is, for callers without an interview row (`hv eval-questions`)."""
+
+    id: UUID
+    organization_id: UUID
+
+
+def _coding_message(
+    inputs: _Inputs,
+    skills: Sequence[str],
+    languages: Sequence[str],
+    level: str,
+    minutes: int,
+    background: Background,
+    avoid: Sequence[str] = (),
+) -> str:
+    parts = [
+        prompt_block("job", inputs.job),
+        prompt_block("skills", ", ".join(skills)),
+        prompt_block("languages", ", ".join(languages)),
+        prompt_block("level", level),
+        prompt_block("minutes", str(minutes)),
+    ]
+    if background:
+        parts.append(prompt_block("background", background.text()))
+    if avoid:
+        parts.append(prompt_block("avoid", "\n".join(f"- {text[:300]}" for text in avoid)))
+    return "\n\n".join(parts)
+
+
+def _starter_code(written: WrittenCoding, languages: Sequence[str]) -> dict[str, str]:
+    """The starter in every offered language; none when what the AI described can't be written
+    out (the question still says what to do)."""
+    if written.kind == "query":
+        return {"sql": query_starter(written.tables)} if "sql" in languages else {}
+    if written.signature is None:
+        return {}
+    try:
+        return starters(written.signature, languages)
+    except BadSignature as error:
+        log.warning("A written coding question has no starter code: %s", error)
+        return {}
+
+
+def _statement(written: WrittenCoding, inputs: _Inputs, background: Background) -> str | None:
+    """The coding question's text when it is fit to show, else None."""
+    text = safe_statement(written.text)
+    if text is None or quality.statement_problems(text):
+        return None
+    if background and names_someone(text, inputs.names, allowed=inputs.job):
+        return None  # the setting may suit the candidate; it may not say who they are
+    return text
+
+
 async def coding_item(
-    ai: AiServices, interview: Interview, inputs: _Inputs, n: int
+    ai: AiServices,
+    interview: Interview | PlanOwner,
+    inputs: _Inputs,
+    n: int,
+    *,
+    instead_of: Sequence[str] = (),
 ) -> dict[str, Any] | None:
-    """The coding question the recruiter asked for, written from the job when neither the
-    template nor the library has one in its languages at its level (C8-11); None otherwise."""
+    """The coding question the recruiter asked for, written from the job (and, for its setting
+    only, up to three of the candidate's skills and projects that fit it) when neither the
+    template nor the library has one in its languages at its level (C8-11); None otherwise.
+    With `instead_of` (the tasks a recruiter turned down, Q64) another is written regardless."""
     coding = inputs.context.coding
     if not coding.get("enabled"):
         return None
-    languages = [str(lang).lower() for lang in coding.get("languages") or ["python"]]
+    languages = supported(coding.get("languages") or []) or ["python"]
     level = str(coding.get("difficulty") or "medium")
 
     # The pool always takes the template's pinned coding question, and a library one only in the
@@ -440,65 +635,83 @@ async def coding_item(
     if any(q.type == "coding" for q in inputs.context.pinned):
         return None
     wanted = set(languages)
-    if any(
+    if not instead_of and any(
         q.type == "coding" and q.difficulty == level and speaks(q, wanted)
         for q in inputs.context.library
     ):
         return None
     minutes = int(coding.get("minutes") or 20)
     skills = [share.name for share in inputs.shares]
-    message = "\n\n".join(
-        [
-            prompt_block("job", inputs.job),
-            prompt_block("skills", ", ".join(skills)),
-            prompt_block("languages", ", ".join(languages)),
-            prompt_block("level", level),
-            prompt_block("minutes", str(minutes)),
-        ]
-    )
     context = AiContext(
         organization_id=interview.organization_id,
         purpose=CODING_PURPOSE,
         prompt_version=CODING_PROMPT_VERSION,
         input_refs={"interview_id": str(interview.id)},
     )
-    messages: list[ChatMessage] = [
-        {"role": "system", "content": _CODING_PROMPT},
-        {"role": "user", "content": message},
-    ]
-    try:
-        written = (await ai.llm.complete(context, messages, WrittenCoding, tier="strong")).value
-    except Exception:
-        # The skill questions are already written: losing the coding question must not lose them.
-        log.warning("The coding question for %s couldn't be written", interview.id, exc_info=True)
-        return None
-    text = safe_statement(written.text)
-    if text is None:
+    use_resume = bool(inputs.context.policy.get("use_resume", True))
+    background = coding_background(
+        inputs.context.profile if use_resume else {},
+        job_skills=[*skills, *(s.name for s in inputs.context.job_skills)],
+        adjacent=inputs.adjacent,
+        names=inputs.names,
+    )
+    for _ in range(CODING_TRIES):
+        messages: list[ChatMessage] = [
+            {"role": "system", "content": _CODING_PROMPT},
+            {
+                "role": "user",
+                "content": _coding_message(
+                    inputs, skills, languages, level, minutes, background, instead_of
+                ),
+            },
+        ]
+        try:
+            result = await ai.llm.complete(context, messages, WrittenCoding, tier="strong")
+        except Exception:
+            # The skill questions are already written: losing the coding question must not lose
+            # them.
+            log.warning(
+                "The coding question for %s couldn't be written", interview.id, exc_info=True
+            )
+            return None
+        written = result.value
+        text = _statement(written, inputs, background)
+        offered = suited(languages, query=written.kind == "query")
+        again = text is not None and said(text) in {said(other) for other in instead_of}
+        if text is not None and offered and not again:
+            break
         log.warning("The written coding question for %s failed the guard", interview.id)
+        background = Background()  # once more, from the job alone
+    else:
         return None
     skill = next(
         (s for s in skills if s.casefold() == written.skill.casefold()),
         skills[0] if skills else written.skill,
     )
+    ref: dict[str, Any] = {
+        "from": "jd+resume" if background else "jd",
+        "kind": written.kind,
+        "starter_code": _starter_code(written, offered),
+    }
+    if background:
+        ref |= {
+            "resume_skills": list(background.skills),
+            "resume_projects": list(background.projects),
+        }
+    if written.kind == "function" and written.signature is not None:
+        ref["signature"] = written.signature.model_dump()
     return item(
         f"plan:{n}",
         skill=skill,
         difficulty=level,
         type="coding",
-        text=text,
+        text=text or "",
         concept=written.concept,
         expected_concepts=written.expected_concepts,
         source="generated",
-        source_ref={
-            "from": "jd",
-            "starter_code": {
-                lang.lower(): code
-                for lang, code in written.starter_code.items()
-                if lang.lower() in wanted
-            },
-        },
+        source_ref=ref,
         time_limit_seconds=minutes * 60,
-        languages=languages,
+        languages=offered,
     )
 
 
@@ -514,29 +727,61 @@ class _Inputs:
     seed: int
     hooks: list[ResumeHook]
     """Verified resume quotes per skill (PRD §36), the fallback for a resume question."""
+    adjacent: Sequence[str] = ()
+    """The skills our taxonomy puts next to the job's."""
+    names: Sequence[str] = ()
+    """The candidate's name, employers and schools: a written question never says one."""
+
+
+def inputs_from(
+    context: InterviewContext,
+    job: str,
+    *,
+    seed: int,
+    adjacent: Sequence[str] = (),
+    people: Sequence[str] = (),
+) -> _Inputs:
+    """What the AI writes from, worked out of an interview's context alone."""
+    now = datetime.now(UTC)
+    state = build_state(context, now=now, deadline=now + timedelta(hours=1))
+    # The context already holds this application's resume, or nothing when the template leaves
+    # the resume out.
+    use_resume = bool(context.policy.get("use_resume", True))
+    return _Inputs(
+        context,
+        [SkillShare(s.name, s.weight, s.required) for s in state.skills],
+        job,
+        work_text(context.profile) if use_resume else "",
+        seed,
+        list(state.resume) if use_resume else [],
+        adjacent=adjacent,
+        names=private_names(context.profile, people),
+    )
 
 
 async def _inputs(session: AsyncSession, interview: Interview) -> _Inputs:
     context = await ContextBuilder().build(session, interview)
-    now = datetime.now(UTC)
-    state = build_state(context, now=now, deadline=now + timedelta(hours=1))
-    shares = [SkillShare(s.name, s.weight, s.required) for s in state.skills]
     job = await session.get_one(Job, interview.job_id)
     job_skills = (
         await session.scalars(
             select(JobSkill).where(JobSkill.job_id == job.id).order_by(JobSkill.position)
         )
     ).all()
-    # The context already holds this application's resume, or nothing when the template
-    # leaves the resume out.
-    resume = work_text(context.profile) if context.policy.get("use_resume", True) else ""
-    return _Inputs(
+    links = await relations(session, {s.skill_id for s in job_skills if s.skill_id is not None})
+    people = [
+        await session.scalar(select(Candidate.name).where(Candidate.id == interview.candidate_id)),
+        await session.scalar(
+            select(CandidateAccount.name).where(
+                CandidateAccount.candidate_id == interview.candidate_id
+            )
+        ),
+    ]
+    return inputs_from(
         context,
-        shares,
         job_text(job, job_skills),
-        resume,
-        seed_for(str(interview.id)),
-        list(state.resume) if context.policy.get("use_resume", True) else [],
+        seed=seed_for(str(interview.id)),
+        adjacent=sorted({name for link in links for name in (link.source, link.target)}),
+        people=[name for name in people if name],
     )
 
 
@@ -577,9 +822,18 @@ def _library_items(
                 },
                 rubric=question.rubric,
                 time_limit_seconds=question.time_limit_seconds,
+                follow_up_rules=question.follow_up_rules,
             )
         )
     return chosen, left
+
+
+HOOK_FOLLOW_UPS: tuple[dict[str, Any], ...] = (
+    {"when": "strong", "prompt": "If you built it again today, what would you do differently?"},
+    {"when": "partial", "prompt": "Which part of that was your own work, and how did you do it?"},
+    {"when": "weak", "prompt": "Take one part of it you remember well: what did you do there?"},
+)
+"""For the fixed resume question: they suit any project."""
 
 
 def _hook_item(hook: ResumeHook, n: int) -> dict[str, Any]:
@@ -601,15 +855,17 @@ def _hook_item(hook: ResumeHook, n: int) -> dict[str, Any]:
             "page": hook.page,
             "section": hook.section,
         },
+        follow_up_rules=HOOK_FOLLOW_UPS,
     )
 
 
 def _model_items(
-    questions: Sequence[PlannedQuestion], skill: str, start: int
+    questions: Sequence[PlannedQuestion], skill: str, start: int, *, top_up: bool = False
 ) -> list[dict[str, Any]]:
     out = []
     for n, question in enumerate(questions, start=start):
         quoted = bool(question.resume_quote)
+        ref: dict[str, Any] = {"quote": question.resume_quote} if quoted else {"from": "jd"}
         out.append(
             item(
                 f"plan:{n}",
@@ -620,7 +876,11 @@ def _model_items(
                 concept=question.concept,
                 expected_concepts=question.expected_concepts,
                 source="resume" if quoted else "generated",
-                source_ref={"quote": question.resume_quote} if quoted else {"from": "jd"},
+                source_ref={**ref, "top_up": True} if top_up else ref,
+                follow_up_rules=quality.follow_up_rules(
+                    question.follow_ups.model_dump(), question.text
+                ),
+                checked="rules",
             )
         )
     return out
@@ -659,6 +919,17 @@ class _Draft:
     existing: list[dict[str, Any]]
     asked: list[str]
     base_version: int
+    dropped: list[dict[str, Any]] = field(default_factory=list)
+    """Questions a recruiter took out of the plan (or replaced): never written again."""
+
+
+@dataclass(slots=True)
+class Composed:
+    """What the AI calls came to, before it is stored."""
+
+    items: list[dict[str, Any]]
+    model: str | None
+    report: GateReport
 
 
 async def write_plan(
@@ -673,8 +944,8 @@ async def write_plan(
     draft = await _read_draft(session, interview, top_up=top_up)
     if isinstance(draft, InterviewQuestionPlan):
         return draft
-    fresh, model = await _compose(ai, interview, draft, top_up=top_up)
-    return await _store(session, interview, draft, fresh, model, top_up=top_up)
+    composed = await compose(ai, interview, draft, top_up=top_up)
+    return await _store(session, interview, draft, composed, top_up=top_up)
 
 
 # A pending plan is a worker's claim while it writes, for as long as the queue waits before
@@ -719,104 +990,269 @@ async def _read_draft(
         existing=list(plan.items) if top_up else [],
         asked=list(asked),
         base_version=plan.version or 0,
+        dropped=dropped_items(plan),
     )
 
 
-async def _compose(
-    ai: AiServices, interview: Interview, draft: _Draft, *, top_up: bool
-) -> tuple[list[dict[str, Any]], str | None]:
-    """The new questions and the model that wrote them. No database work: it runs between the
-    worker's transactions, so a minute of AI calls never holds a lock."""
-    inputs, existing, asked = draft.inputs, draft.existing, draft.asked
-    context = inputs.context
-    taken_texts = {said(q.text) for q in context.pinned}
-    taken_texts |= {said(i["text"]) for i in existing} | {said(text) for text in asked}
-    taken_concepts = {key for i in existing if (key := concept_key(i.get("concept")))}
-    taken_quotes = {
-        _plain(quote) for i in existing if (quote := (i.get("source_ref") or {}).get("quote"))
-    }
-    allowed = set(context.question_types)
-    coding_minutes = int(context.coding.get("minutes") or 0) if context.coding.get("enabled") else 0
-    if top_up:
-        wanted = {
-            s.name: {rung: 1 for rung in RUNGS} for s in inputs.shares if s.required or s.weight > 0
+def dropped_items(plan: InterviewQuestionPlan) -> list[dict[str, Any]]:
+    """The questions a recruiter removed or replaced, as they were."""
+    return [
+        edit["before"]
+        for edit in plan.edits or []
+        if edit["before"] is not None and edit["action"] in ("removed", "replaced")
+    ]
+
+
+async def _past_the_critic(
+    ai: AiServices,
+    owner: Interview | PlanOwner,
+    job_title: str,
+    items: list[dict[str, Any]],
+    report: GateReport,
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], tuple[str, ...]]]]:
+    """`items` the critic passes, and the ones it refuses with why. Where it gives no answer the
+    rules' verdict stands, and the item says so (`checked`)."""
+    verdicts = await criticise(
+        ai.llm,
+        owner.organization_id,
+        {"interview_id": str(owner.id)},
+        job_title,
+        [Asked(i["text"], i["skill"], i["difficulty"], i["expected_concepts"]) for i in items],
+    )
+    kept: list[dict[str, Any]] = []
+    refused: list[tuple[dict[str, Any], tuple[str, ...]]] = []
+    for entry, problems in zip(items, verdicts, strict=True):
+        if problems:
+            codes = tuple(p.code for p in problems)
+            report.turned_away.update(codes[:1])
+            refused.append((entry, codes))
+            continue
+        if problems is None:
+            report.unchecked += 1
+        kept.append({**entry, "checked": "rules" if problems is None else "full"})
+    return kept, refused
+
+
+class _Writer:
+    """Writes questions for one interview, a round at a time, through the quality gate. It holds
+    what the plan may not repeat (texts, concepts, resume lines) and what was turned away."""
+
+    def __init__(self, ai: AiServices, owner: Interview | PlanOwner, draft: _Draft) -> None:
+        self.ai, self.owner, self.draft = ai, owner, draft
+        self.report = GateReport()
+        self.models: list[str] = []
+        self.turned: dict[str, list[TurnedAway]] = {}
+        self.fixed = [*draft.existing, *draft.dropped]
+        pinned = draft.inputs.context.pinned
+        self.texts = {said(q.text) for q in pinned} | {said(i["text"]) for i in self.fixed}
+        self.texts |= {said(text) for text in draft.asked}
+        self.concepts = {key for i in self.fixed if (key := concept_key(i.get("concept")))}
+        self.quotes = {
+            _plain(quote) for i in self.fixed if (quote := (i.get("source_ref") or {}).get("quote"))
         }
-    else:
-        total = plan_size(context.duration_minutes, coding_minutes)
-        wanted = targets(total, inputs.shares, dict(context.policy.get("difficulty") or {}))
 
-    library: list[dict[str, Any]] = []
-    asks: list[tuple[str, dict[str, int]]] = []
-    for skill, counts in wanted.items():
-        chosen, left = (
-            ([], counts)
-            if top_up
-            else _library_items(context.library, skill, counts, inputs.seed, taken_texts, allowed)
+    async def write(
+        self,
+        asks: dict[str, dict[str, int]],
+        *,
+        library: Sequence[dict[str, Any]] = (),
+        again: int = MAX_TOP_UPS,
+        top_up: bool = False,
+    ) -> list[dict[str, Any]]:
+        """`library`, then as many questions as `asks` wants (skill, then difficulty), all unlike
+        each other and the rest of the interview. Refused ones are asked for `again` times."""
+        fresh: list[dict[str, Any]] = []
+        waiting = list(library)  # goes through the dedupe with the first round's questions
+        for round_ in range(1 + again):
+            asks = {skill: left for skill, left in asks.items() if sum(left.values()) > 0}
+            if not asks and not waiting:
+                break
+            self.report.rounds += 1 if round_ else 0
+            before = {skill: len(self.turned.setdefault(skill, [])) for skill in asks}
+            passed = await self._round(asks, [*fresh, *waiting], top_up=top_up)
+            kept = await _distinct_items(
+                self.ai.embeddings,
+                self.owner.organization_id,
+                self.owner.id,
+                self.draft.inputs.context.pinned,
+                [*waiting, *passed],
+                earlier=[*self.fixed, *fresh],
+            )
+            keys = {entry["key"] for entry in kept}
+            for entry in passed:
+                if entry["key"] not in keys:
+                    self.report.turned_away["duplicate"] += 1
+                    self._turn_away(entry, ("duplicate",))
+            fresh += kept
+            waiting = []
+            asks = {
+                skill: _to_replace(left, self.turned[skill][before[skill] :], kept, skill)
+                for skill, left in asks.items()
+            }
+        self.report.kept += sum(1 for entry in fresh if entry["checked"] is not None)
+        self._count()
+        return fresh
+
+    async def _round(
+        self, asks: dict[str, dict[str, int]], sofar: Sequence[dict[str, Any]], *, top_up: bool
+    ) -> list[dict[str, Any]]:
+        """One ask per skill, checked by the rules, then one critic call for everything."""
+        avoid = [q.text for q in self.draft.inputs.context.pinned]
+        avoid += [i["text"] for i in [*self.fixed, *sofar]] + list(self.draft.asked)
+        answers = await asyncio.gather(
+            *(self._write_skill(skill, left, avoid) for skill, left in asks.items())
         )
-        library.extend(chosen)
-        if sum(left.values()) > 0:
-            asks.append((skill, left))
-    avoid = [q.text for q in context.pinned] + [i["text"] for i in [*existing, *library]]
-    avoid += list(asked)
-    models: list[str] = []
+        number = next_number([*self.fixed, *sofar])
+        written: list[dict[str, Any]] = []
+        for skill, kept in zip(asks, answers, strict=True):
+            written.extend(_model_items(kept, skill, number, top_up=top_up))
+            number += len(kept)
+        passed, refused = await _past_the_critic(
+            self.ai, self.owner, self.draft.inputs.context.job.title, written, self.report
+        )
+        for entry, codes in refused:
+            self._turn_away(entry, codes)
+            # The concept and the quote may be asked about again, in a better question.
+            self.concepts.discard(concept_key(entry["concept"]) or "")
+            self.quotes.discard(_plain(entry["source_ref"].get("quote") or ""))
+        return passed
 
-    async def write_skill(skill: str, left: dict[str, int]) -> list[PlannedQuestion]:
+    async def _write_skill(
+        self, skill: str, left: dict[str, int], avoid: Sequence[str]
+    ) -> list[PlannedQuestion]:
         """The skill's questions, a chunk at a time: each chunk sees the ones written before."""
+        inputs = self.draft.inputs
         kept: list[PlannedQuestion] = []
         for chunk in _chunks(left):
-            questions, model_used = await _ask(
-                ai.llm,
-                interview.organization_id,
-                interview.id,
-                _ask_message(
-                    inputs.job, inputs.resume, skill, chunk, [*avoid, *(q.text for q in kept)]
-                ),
+            message = _ask_message(
+                inputs.job,
+                inputs.resume,
                 skill,
+                chunk,
+                [*avoid, *(q.text for q in kept)],
+                self.turned[skill],
             )
-            models.append(model_used)
+            questions, model = await _ask(
+                self.ai.llm, self.owner.organization_id, self.owner.id, message, skill
+            )
+            self.models.append(model)
             kept += checked(
                 questions,
                 skill=skill,
                 counts=chunk,
                 resume=inputs.resume,
-                taken_texts=taken_texts,
-                taken_concepts=taken_concepts,
+                taken_texts=self.texts,
+                taken_concepts=self.concepts,
                 other_skills=[share.name for share in inputs.shares],
-                taken_quotes=taken_quotes,
+                taken_quotes=self.quotes,
+                report=self.report,
+                turned_away=self.turned[skill],
             )
         return kept
 
-    answers = await asyncio.gather(*(write_skill(skill, left) for skill, left in asks))
-    written: list[dict[str, Any]] = []
-    model = models[-1] if models else None
-    start = next_number(existing)
-    for (skill, _), kept in zip(asks, answers, strict=True):
-        written.extend(_model_items(kept, skill, start))
-        start += len(kept)
-    fresh = await _distinct_items(
-        ai.embeddings,
-        interview.organization_id,
-        interview.id,
-        context.pinned,
-        [*library, *written],
-        earlier=existing,
-    )
-    if not top_up:
+    def _turn_away(self, entry: dict[str, Any], codes: tuple[str, ...]) -> None:
+        self.turned[entry["skill"]].append(TurnedAway(entry["text"], entry["difficulty"], codes))
+
+    def _count(self) -> None:
+        if not self.report.refused:
+            return
+        log.info(
+            "The question gate refused %d of %d AI-written questions for %s: %s",
+            self.report.refused,
+            self.report.written,
+            self.owner.id,
+            dict(self.report.turned_away),
+        )
+        for code, count in self.report.turned_away.items():
+            signals().question_rejected(code, count)
+
+
+async def compose(
+    ai: AiServices, interview: Interview | PlanOwner, draft: _Draft, *, top_up: bool = False
+) -> Composed:
+    """The new questions and how the quality gate judged them. No database work: it runs between
+    the worker's transactions, so a minute of AI calls never holds a lock."""
+    inputs = draft.inputs
+    context = inputs.context
+    writer = _Writer(ai, interview, draft)
+    coding_minutes = int(context.coding.get("minutes") or 0) if context.coding.get("enabled") else 0
+    if top_up:
+        # A running interview's candidate is waiting, so refused ones are asked for once more.
+        fresh = await writer.write(
+            {
+                s.name: {rung: 1 for rung in RUNGS}
+                for s in inputs.shares
+                if s.required or s.weight > 0
+            },
+            again=1,
+            top_up=True,
+        )
+    else:
+        total = plan_size(context.duration_minutes, coding_minutes)
+        wanted = targets(total, inputs.shares, dict(context.policy.get("difficulty") or {}))
+        library: list[dict[str, Any]] = []
+        asks: dict[str, dict[str, int]] = {}
+        for skill, counts in wanted.items():
+            chosen, asks[skill] = _library_items(
+                context.library,
+                skill,
+                counts,
+                inputs.seed,
+                writer.texts,
+                set(context.question_types),
+            )
+            library.extend(chosen)
+        fresh = await writer.write(asks, library=library)
         # After the dedupe, so nothing it drops can take these away.
-        fresh = with_resume(fresh, inputs.hooks, taken_quotes, next_number([*existing, *fresh]))
-        fresh = with_every_required_skill(fresh, inputs.shares, next_number([*existing, *fresh]))
-        written_coding = await coding_item(ai, interview, inputs, next_number([*existing, *fresh]))
-        if written_coding is not None:
-            fresh.append(written_coding)
-    return fresh, model
+        fresh = with_resume(
+            fresh, inputs.hooks, writer.quotes, next_number([*writer.fixed, *fresh])
+        )
+        fresh = with_every_required_skill(
+            fresh, inputs.shares, next_number([*writer.fixed, *fresh])
+        )
+        written = await coding_item(ai, interview, inputs, next_number([*writer.fixed, *fresh]))
+        if written is not None:
+            fresh.append(written)
+    return Composed(fresh, writer.models[-1] if writer.models else None, writer.report)
+
+
+async def one_more(
+    ai: AiServices, interview: Interview | PlanOwner, draft: _Draft, skill: str, difficulty: str
+) -> dict[str, Any] | None:
+    """One new question for `skill` at `difficulty`, unlike everything in the interview, for a
+    recruiter who wants another (Q64); None when none passed the checks."""
+    writer = _Writer(ai, interview, draft)
+    found = await writer.write({skill: {rung: int(rung == difficulty) for rung in RUNGS}})
+    return found[0] if found else None
+
+
+def _to_replace(
+    asked: dict[str, int],
+    turned_away: Sequence[TurnedAway],
+    kept: Sequence[dict[str, Any]],
+    skill: str,
+) -> dict[str, int]:
+    """How many more to ask for at each level: the refused ones, less any the model made up for
+    by writing more than it was asked."""
+    out = {}
+    for rung in RUNGS:
+        refused = sum(1 for question in turned_away if question.difficulty == rung)
+        there = sum(
+            1
+            for entry in kept
+            if entry["checked"] is not None
+            and entry["skill"] == skill
+            and entry["difficulty"] == rung
+        )
+        out[rung] = min(refused, max(0, asked.get(rung, 0) - there))
+    return out
 
 
 async def _store(
     session: AsyncSession,
     interview: Interview,
     draft: _Draft,
-    fresh: list[dict[str, Any]],
-    model: str | None,
+    composed: Composed,
     *,
     top_up: bool,
 ) -> InterviewQuestionPlan:
@@ -834,7 +1270,7 @@ async def _store(
     status = await session.scalar(select(Interview.status).where(Interview.id == interview.id))
     if status not in (("in_progress",) if top_up else ("scheduled", "invited", "in_progress")):
         return plan
-    existing = draft.existing
+    existing, fresh = draft.existing, composed.items
     if top_up and (plan.version or 0) != draft.base_version:
         existing = list(plan.items)
         texts = {said(entry["text"]) for entry in existing}
@@ -850,7 +1286,7 @@ async def _store(
     plan.items = [*existing, *fresh]
     plan.status = "ready"
     plan.version = (plan.version or 0) + 1
-    plan.model = model or plan.model
+    plan.model = composed.model or plan.model
     plan.prompt_version = PROMPT_VERSION
     plan.error = None
     await session.flush()
@@ -893,9 +1329,9 @@ async def handle_plan_event(
         return
     # No transaction is open while the AI writes (perf, 2026-11-24): one held through these
     # calls kept the new plan row's foreign-key lock on the interview, and a start waited for it.
-    fresh, model = await _compose(ai, interview, draft, top_up=top_up)
+    composed = await compose(ai, interview, draft, top_up=top_up)
     async with db.tenant(organization_id) as session:
-        await _store(session, interview, draft, fresh, model, top_up=top_up)
+        await _store(session, interview, draft, composed, top_up=top_up)
 
 
 async def give_up_plan(db: Database, organization_id: UUID, payload: dict[str, Any]) -> None:

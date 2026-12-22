@@ -4,13 +4,15 @@ invitations, rescheduling, cancelling and reviewers."""
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from hirevion_api.interviews.schemas import CodingLanguage, _python
+from hirevion_api.evaluation.schemas import WithheldReason
+from hirevion_api.interviews.schemas import FollowUpRule, _python
 from hirevion_api.review.schemas import HiringStatus
+from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
 
 InterviewStatus = Literal[
     "scheduled",
@@ -25,6 +27,28 @@ InterviewStatus = Literal[
     "abandoned",
 ]
 StatusGroup = Literal["upcoming", "live", "completed", "finished", "awaiting"]
+EndedReason = Literal[
+    "finished",
+    "time_up",
+    "candidate_ended",
+    "candidate_unwell",
+    "no_response",
+    "left_early",
+    "technical",
+    "abandoned",
+]
+QuestionsApproval = Literal["not_needed", "waiting", "approved", "changed"]
+QuestionReasonCode = Literal[
+    "library",
+    "job",
+    "resume",
+    "coding",
+    "coding_background",
+    "stand_in",
+    "top_up",
+    "recruiter",
+    "pinned",
+]
 
 
 class CodingChoiceBody(BaseModel):
@@ -36,6 +60,13 @@ class CodingChoiceBody(BaseModel):
     languages: list[CodingLanguage] = Field(default_factory=_python, min_length=1)
     minutes: int = Field(20, ge=5, le=45)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
+    weight: int | None = Field(
+        None,
+        ge=0,
+        le=CODING_WEIGHT_MAX,
+        description="How much it counts in the result, in percent; null: the template's, or the "
+        "organisation's default.",
+    )
 
 
 class AssignBody(BaseModel):
@@ -107,11 +138,23 @@ class InterviewSummary(BaseModel):
     additional_review; each takes a reason. Selected needs a finished interview and
     `hiring.decide`; empty without `candidates.manage`."""
     overall_score: float | None = None
-    """The AI's overall score, 0 to 10, from the latest evaluation that finished; null before
-    one, or for a reader without `reports.interview.view`. The AI makes no hiring call (PRD §6)."""
+    """The overall score, 0 to 10, as the interview's own page shows it: the AI's, or what a
+    person changed it to. A repeated evaluation doesn't change it. Null before the evaluation, or
+    for a reader without `reports.interview.view`. The AI makes no hiring call (PRD §6)."""
+    withheld_reason: WithheldReason | None = None
+    """Why an evaluated interview has no overall score (ADR-0107). Show "not enough to score": the
+    score isn't 0, and a list sorts it apart from the scored ones."""
+    score_hidden: bool = False
+    """This reader is scoring the interview blind, so its score is left out until they submit
+    (ADR-0107)."""
     started_at: datetime | None = None
     """When the candidate started; null before (C8-27, moved up from the detail)."""
     ended_at: datetime | None = None
+    ended_reason: EndedReason | None = None
+    """Why an interview that was held ended; null before, or when nothing was recorded."""
+    questions_approval: QuestionsApproval = "not_needed"
+    """Whether a recruiter approved the prepared questions (Q64). `waiting` when the organisation
+    asks for it and nobody has; `changed` when they were edited after."""
 
 
 class InterviewEventResponse(BaseModel):
@@ -204,21 +247,140 @@ class DashboardSummary(BaseModel):
     before any interview isn't an interview's result."""
 
 
-class PlannedQuestionBody(BaseModel):
-    """One prepared question (C8-10), as recruiters read it."""
+class QuestionReason(BaseModel):
+    code: QuestionReasonCode
+    message: str
 
+
+class QuestionWarning(BaseModel):
+    """What the quality gate says about a person's wording: advice, not a refusal."""
+
+    code: str
+    message: str
+
+
+class PlannedQuestionBody(BaseModel):
+    """One question of the interview (C8-10, C9), as recruiters read and change it."""
+
+    key: str
+    """Its id in this plan, for changing it."""
     skill: str
     difficulty: str
     type: str
     text: str
     concept: str | None
-    source: Literal["library", "generated", "resume"]
-    """`library` (approved), `generated` (the AI, from the job) or `resume` (quoting it)."""
+    source: Literal["library", "generated", "resume", "recruiter"]
+    """`library` (approved), `generated` (the AI, from the job), `resume` (quoting it) or
+    `recruiter` (a person wrote it for this interview)."""
+    reason: QuestionReason
+    """Why it is in the interview."""
     quote: str | None
     """For a resume question: the resume line it comes from."""
+    expected_concepts: list[str]
+    """What a strong answer covers."""
+    follow_ups: list[FollowUpRule]
+    """What the interviewer may ask next, by how the answer went."""
+    languages: list[str]
+    """For a coding question: the languages it is offered in."""
+    checked: Literal["full", "rules"] | None
+    """How it passed the quality gate: the rules and the AI critic, or the rules alone; null for
+    an approved library question and the fixed ones."""
+    warnings: list[QuestionWarning]
+    edited: bool
+    added: bool
 
 
 class QuestionPlanResponse(BaseModel):
+    """An interview's questions. The interviewer asks the pinned ones first, then moves between
+    the levels with the answers; within a skill and level it follows the order here."""
+
     status: Literal["pending", "ready", "failed"]
     version: int
+    """Rises with every change: send it back when changing something."""
     questions: list[PlannedQuestionBody]
+    pinned: list[PlannedQuestionBody]
+    """The template's own questions, always asked: change them in the template."""
+    skills: list[str]
+    """The skills a question may be about."""
+    approval: QuestionsApproval
+    approved_by: PersonRef | None
+    approved_at: datetime | None
+    invitation_waits: bool
+    """The invitation is sent when the questions are approved."""
+    can_edit: bool
+    """Whether this reader may change the questions now."""
+
+
+class FollowUpsBody(BaseModel):
+    """The follow-up for each kind of answer; empty for none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strong: str = Field(default="", max_length=500)
+    partial: str = Field(default="", max_length=500)
+    weak: str = Field(default="", max_length=500)
+
+
+Concepts = list[Annotated[str, Field(max_length=200)]]
+PlanVersion = Annotated[int, Field(ge=1, description="The plan version being changed.")]
+
+
+class QuestionEditBody(BaseModel):
+    """What to change; a part left out stays."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: PlanVersion
+    text: str | None = Field(None, min_length=1, max_length=4000)
+    expected_concepts: Concepts | None = Field(None, max_length=20)
+    follow_ups: FollowUpsBody | None = None
+
+
+class QuestionReplaceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: PlanVersion
+    library_question_id: UUID | None = Field(
+        None,
+        description="An approved library question; null: the AI writes one of the same skill and "
+        "level.",
+    )
+
+
+class QuestionAddBody(BaseModel):
+    """A question of the recruiter's own (skill, difficulty and text), or one of the library's."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: PlanVersion
+    library_question_id: UUID | None = None
+    skill: str | None = Field(None, max_length=100)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    type: Literal["technical", "conceptual", "scenario", "problem_solving", "system_design"] = (
+        "technical"
+    )
+    text: str | None = Field(None, max_length=1000)
+    expected_concepts: Concepts = Field(default_factory=list, max_length=20)
+    follow_ups: FollowUpsBody = FollowUpsBody()
+
+    @model_validator(mode="after")
+    def _one_or_the_other(self) -> QuestionAddBody:
+        if self.library_question_id is None and not (self.skill and self.text):
+            raise ValueError("give a library question, or a skill and the question's text")
+        return self
+
+
+class QuestionOrderBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: PlanVersion
+    skill: str = Field(max_length=100)
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(
+        min_length=1, max_length=100, description="Every question of the skill, in the new order."
+    )
+
+
+class QuestionApprovalBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: PlanVersion

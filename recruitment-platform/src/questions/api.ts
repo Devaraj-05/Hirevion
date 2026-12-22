@@ -34,8 +34,18 @@ export const CATEGORIES = [
 ] as const satisfies readonly Category[];
 export const DIFFICULTIES = ["easy", "medium", "hard"] as const satisfies readonly Difficulty[];
 export const LEVELS = ["junior", "mid", "senior", "lead"] as const;
-export const CODING_LANGUAGES = ["python", "javascript", "typescript", "sql"] as const;
-export type CodingLanguage = (typeof CODING_LANGUAGES)[number];
+export type CodingLanguage = Schemas["InterviewDefaults"]["allowed_coding_languages"][number];
+/** The languages a coding question may be answered in (Q9), in the order they're offered. */
+export const CODING_LANGUAGES = [
+  "python",
+  "javascript",
+  "typescript",
+  "java",
+  "csharp",
+  "cpp",
+  "go",
+  "sql",
+] as const satisfies readonly CodingLanguage[];
 
 export interface Page<T> {
   items: T[];

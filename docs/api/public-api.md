@@ -43,7 +43,7 @@ Lists return `{ "items": [...], "next_cursor": "…" }`, newest first. Pass `nex
 | `GET /api/v1/public/jobs?status=open` | `jobs:read` | id, number, title, status, location, work model, employment type, times |
 | `GET /api/v1/public/jobs/{job_id}/applications` | `candidates:read` | each application's stage and hiring status, rank and source, with the candidate's id, name and email; 404 `job-not-found` |
 | `GET /api/v1/public/interviews?job_id=…&status=completed` | `interviews:read` | ids, status, window, started and completed times |
-| `GET /api/v1/public/interviews/{interview_id}/result` | `results:read` | overall and communication scores and per-skill scores from the latest finished evaluation; 404 `result-not-ready` until then |
+| `GET /api/v1/public/interviews/{interview_id}/result` | `results:read` | overall and communication scores and per-skill scores from the interview's evaluation; 404 `result-not-ready` until then. `overall_score` is null when too little of the interview was assessed to give one, and `withheld_reason` says why (`low_coverage`, `required_skill_not_assessed` or `too_few_answers`): treat it as "not enough to score", never as 0 |
 
 Errors are RFC 9457 problems (`application/problem+json`) with a `code` field.
 

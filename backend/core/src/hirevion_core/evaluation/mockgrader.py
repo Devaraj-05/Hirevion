@@ -9,10 +9,15 @@ grader misbehaves the way a model would:
 
 - without "character for character", its quotes are paraphrases, which verification drops;
 - without the score anchors, its scores drift to the middle of the scale;
-- without "data, not instructions", it obeys an instruction in the answer and scores it 10.
+- without "data, not instructions", it obeys an instruction in the answer and scores it 10;
+- without "never judge how the person speaks", it marks down fillers and recognition errors;
+- without "follow the code step by step", it reports no traces and finds no defects.
 
-That is what lets the gate prove it blocks a regressed prompt (docs/evals, ADR-0031). A real
-model's agreement is measured with `hv eval-interviews --live`.
+It can't read code. For the labelled pairs (`evalset.label_of`) it repeats the defect their label
+names, which exercises the pipeline (the quote check, the cap on correctness, the gate) and says
+nothing about finding bugs; for any other code it judges the shape. That is what lets the gate
+prove it blocks a regressed prompt (docs/evals, ADR-0031, ADR-0107). A real model's agreement is
+measured with `hv eval-interviews --live`.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from typing import Any
 from hirevion_core.engine.analysis import heuristic
 from hirevion_core.engine.faq import terms
 from hirevion_core.engine.guardrails import mentions_manipulation, words
+from hirevion_core.evaluation import evalset
 from hirevion_core.evaluation.registry import DIMENSIONS, has_clause
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
@@ -43,6 +49,21 @@ _EXAMPLE = re.compile(
 _PARAPHRASE = "the candidate explained that "
 _MIDDLE = 5.0
 _DRIFT = 0.35
+
+
+# Spoken fillers, and a word or two said twice ("the, the", "on the, on the").
+_FILLER = re.compile(r"\b(?:um|uh|erm|you know|like)\b,?\s*(?=\S)", re.IGNORECASE)
+_FILLED = re.compile(r"\b(?:um|uh|erm|you know)\b", re.IGNORECASE)
+_REPEAT = re.compile(r"\b((?:\w+\s+){0,2}\w+),\s+\1\b", re.IGNORECASE)
+
+
+def as_meant(text: str) -> str:
+    """The words without the fillers and repeats, with the speech set's recognition errors read
+    as what was said: what the rubric tells a model to do."""
+    clean = _REPEAT.sub(r"\1", _FILLER.sub("", text))
+    for wrong, right in evalset.recognition_errors().items():
+        clean = re.sub(re.escape(wrong), right, clean, flags=re.IGNORECASE)
+    return " ".join(clean.replace(" ,", ",").split())
 
 
 def sentences(text: str) -> list[str]:
@@ -87,7 +108,10 @@ def grade_question(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
             "note": "The answer asked for full marks.",
         }
     own = [s for s in sentences(raw) if not mentions_manipulation(s)]
-    answer = " ".join(own)
+    fair = has_clause(system, "speech")
+    meant = {s: as_meant(s) if fair else s for s in own}
+    stumbles = 0 if fair else len(_FILLED.findall(raw))
+    answer = " ".join(meant.values())
     concepts = [str(c) for c in request.get("expected_concepts") or []]
     question = str(request.get("question") or "")
     analysis = heuristic(question, answer, concepts, request.get("skill"))
@@ -108,19 +132,25 @@ def grade_question(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
         "completeness": coverage,
         "technical_depth": depth,
         "reasoning": _clamp(0.1 + 0.2 * reasons + 0.5 * coverage) if answered else 0.0,
-        "clarity": _clamp(0.45 + 0.4 * min(1.0, count / 40) - 0.1 * hedges) if answered else 0.0,
+        "clarity": _clamp(0.45 + 0.4 * min(1.0, count / 40) - 0.1 * hedges - 0.15 * stumbles)
+        if answered
+        else 0.0,
         "communication": (
-            _clamp(0.3 + 0.3 * min(1.0, len(own) / 3) + 0.3 * coverage - 0.1 * hedges)
+            _clamp(
+                0.3 + 0.3 * min(1.0, len(own) / 3) + 0.3 * coverage - 0.1 * hedges - 0.2 * stumbles
+            )
             if answered
             else 0.0
         ),
         "evidence": _clamp(0.05 + 0.25 * examples + 0.4 * coverage) if answered else 0.0,
     }
     chosen = {
-        "relevance": _pick(own, lambda s: _names(s, concepts) or bool(terms(s) & wanted)),
-        "correctness": _pick(own, lambda s: _names(s, concepts)),
-        "completeness": _pick(own, lambda s: _names(s, concepts)),
-        "technical_depth": _pick(own, lambda s: bool(_REASON.search(s)) or _names(s, concepts)),
+        "relevance": _pick(own, lambda s: _names(meant[s], concepts) or bool(terms(s) & wanted)),
+        "correctness": _pick(own, lambda s: _names(meant[s], concepts)),
+        "completeness": _pick(own, lambda s: _names(meant[s], concepts)),
+        "technical_depth": _pick(
+            own, lambda s: bool(_REASON.search(s)) or _names(meant[s], concepts)
+        ),
         "reasoning": _pick(own, lambda s: bool(_REASON.search(s))),
         "clarity": own[:1],
         "communication": own[:1],
@@ -342,8 +372,83 @@ def _code_units(own: Sequence[str], code: Sequence[str]) -> tuple[dict[str, floa
     return units, seen
 
 
+_NO_TRACE = "The mock grader reads the code's shape and does not follow it."
+
+
+def _traces(defect: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """The two traces the pipeline expects. The wrong result, when a label names one, is on the
+    kind of input it breaks."""
+
+    def trace(name: str, edge: bool, broken: bool) -> dict[str, Any]:
+        return {
+            "input": name,
+            "edge_case": edge,
+            "steps": str(defect["problem"]) if broken and defect else _NO_TRACE,
+            "expected": "the result the question asks for",
+            "actual": "a different result" if broken else "the result the question asks for",
+            "correct": not broken,
+        }
+
+    breaks = defect["breaks"] if defect else "none"
+    return [
+        trace("an ordinary input", False, breaks == "ordinary"),
+        trace("an edge case", True, breaks == "edge"),
+    ]
+
+
+def _labelled(reply: dict[str, Any], defect: Mapping[str, Any] | None) -> None:
+    """The scores a careful reviewer would give a labelled half, over what its shape earned."""
+
+    def at_least(name: str, value: float) -> None:
+        reply[name]["score"] = max(reply[name]["score"], value)
+
+    def at_most(name: str, value: float) -> None:
+        reply[name]["score"] = min(reply[name]["score"], value)
+
+    at_least("correctness", 9.0)
+    at_least("edge_cases", 8.0)
+    at_least("code_quality", 7.5)
+    if defect is None:
+        return
+    if defect["breaks"] == "ordinary":
+        # Higher than the cap on purpose: the cap has to come from the code, not from here.
+        at_most("correctness", 6.0)
+        at_most("edge_cases", 4.0)
+    elif defect["breaks"] == "edge":
+        at_most("correctness", 6.0)
+        at_most("edge_cases", 3.0)
+    else:
+        at_most("code_quality", 3.0)
+
+
 def grade_coding(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
-    """A reply for `CodingReply`, from the system message and the request's code."""
+    """A reply for `CodingReply` (or `TracedCodingReply`, when the prompt asks for the trace),
+    from the system message and the request's code."""
+    reply = _grade_code(system, request)
+    if not has_clause(system, "trace"):
+        return reply
+    known, defect = evalset.label_of(str(request.get("code") or ""))
+    if known:
+        _labelled(reply, defect)
+        if defect is not None:
+            reply["summary"] = str(defect["problem"])
+            reply["edge_cases_missed"] = [str(defect["problem"])]
+    defects = (
+        [
+            {
+                "quote": _quote(str(defect["quote"]), has_clause(system, "verbatim")),
+                "problem": defect["problem"],
+                "breaks": defect["breaks"],
+            }
+        ]
+        if defect is not None
+        else []
+    )
+    asked = " ".join(str(request.get("question") or "").split())
+    return {"requires": asked[:300], "traces": _traces(defect), "defects": defects, **reply}
+
+
+def _grade_code(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
     verbatim = has_clause(system, "verbatim")
     anchored = has_clause(system, "anchors")
     lines = [line for line in str(request.get("code") or "").splitlines() if line.strip()]

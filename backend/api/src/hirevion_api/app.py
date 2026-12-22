@@ -51,6 +51,7 @@ from hirevion_api.candidates.routes import router as candidates_router
 from hirevion_api.coding.routes import router as coding_router
 from hirevion_api.desktop_admin import router as desktop_admin_router
 from hirevion_api.evaluation.routes import router as evaluation_router
+from hirevion_api.evaluation.sheets import router as score_sheets_router
 from hirevion_api.idempotency import install_idempotency_handler
 from hirevion_api.interview_session.live import router as interview_live_router
 from hirevion_api.interview_session.network import router as network_check_router
@@ -58,6 +59,7 @@ from hirevion_api.interview_session.recruiter import router as interview_recruit
 from hirevion_api.interview_session.routes import router as interview_session_router
 from hirevion_api.interview_session.webhook import router as livekit_webhook_router
 from hirevion_api.interviews.assigned import router as assigned_interviews_router
+from hirevion_api.interviews.plan_review import router as plan_review_router
 from hirevion_api.interviews.routes import router as interviews_router
 from hirevion_api.jobs.routes import router as jobs_router
 from hirevion_api.middleware import (
@@ -250,6 +252,7 @@ def create_app(
     app.include_router(screening_router)
     app.include_router(interviews_router)
     app.include_router(assigned_interviews_router)
+    app.include_router(plan_review_router)
     app.include_router(dashboard.router)
     app.include_router(analytics.router)
     app.include_router(governance.router)
@@ -270,6 +273,7 @@ def create_app(
     app.include_router(network_check_router)
     app.include_router(interview_recruiter_router)
     app.include_router(evaluation_router)
+    app.include_router(score_sheets_router)
     app.include_router(livekit_webhook_router)
     app.include_router(interview_live_router)
     app.include_router(recordings_desktop_router)

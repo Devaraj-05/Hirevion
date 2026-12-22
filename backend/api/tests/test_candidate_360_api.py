@@ -57,6 +57,7 @@ async def test_candidate_360_has_the_tabs_data_for_a_recruiter(
         "submissions": 0,
         "status": "not_asked",
         "score": None,
+        "points": None,
         "notable_signals": 0,
     }
     assert {s["skill"] for s in body["skills"]} == {"PostgreSQL", "Python"}

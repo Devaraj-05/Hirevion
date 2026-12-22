@@ -296,6 +296,8 @@ def interview_analytics(data: InterviewData, *, proctoring: bool) -> dict[str, A
         "ended_at": ended,
         "duration_ms": _offset_ms(data, ended),
         "overall": _score(scores.overall) if scores else None,
+        # Why there is no overall score, when it is held back (ADR-0107).
+        "withheld_reason": scores.withheld_reason if scores else None,
         "communication": _score(scores.communication) if scores else None,
         "questions": questions,
         "skills": skills,

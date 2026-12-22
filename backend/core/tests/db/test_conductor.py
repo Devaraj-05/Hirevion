@@ -1235,9 +1235,10 @@ async def test_the_plan_writes_the_coding_question_when_the_library_has_none(
         interview = await session.get_one(Interview, scene.interview_id)
         plan = await write_plan(session, ai, interview)
         [written] = [i for i in plan.items if i["type"] == "coding"]
-    assert written["difficulty"] == "hard" and written["languages"] == ["python", "sql"]
+    # It is a function, so it is offered in Python and not in SQL (C9; ADR-0108).
+    assert written["difficulty"] == "hard" and written["languages"] == ["python"]
     assert written["time_limit_seconds"] == 600
-    assert set(written["source_ref"]["starter_code"]) == {"python", "sql"}
+    assert set(written["source_ref"]["starter_code"]) == {"python"}
     check, consent = await prepare(app_db, scene)
     await start(conductor(app_db, valkey), scene, check, consent)
     async with app_db.tenant(scene.organization_id) as session:

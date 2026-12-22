@@ -303,7 +303,13 @@ async def test_the_rates_jobs_and_interview_figures(admin: AsyncClient, world: W
         {"skill": "PostgreSQL", "average": 8.0, "interviews": 1},
         {"skill": "Python", "average": 6.0, "interviews": 1},
     ]
-    assert data["coding"] == {"evaluated": 1, "asked": 1, "average": 7.5}
+    # The seeded entry keeps no criteria, so there are no points to average.
+    assert data["coding"] == {
+        "evaluated": 1,
+        "asked": 1,
+        "average": 7.5,
+        "average_points": None,
+    }
     assert data["times"]["time_to_shortlist"] is not None
     assert data["times"]["time_to_interview"] is not None
     assert sum(data["proctoring"]["by_severity"].values()) > 0

@@ -7,6 +7,11 @@ dimension left with no verified quote is capped at `UNSUPPORTED_CAP` and flagged
 does (ADR-0016). The question's score is the mean of the eight dimensions weighted by the
 interview's rubric.
 
+Every answer is judged here by the full (strong) model, whatever judged it live: when the live
+interview had to fall back to its word rules (`live_fallback`), that rough verdict only steered
+the interview and is never used as a score. A question with no answer is not sent anywhere:
+`unanswered_score` gives it 0 (ADR-0107).
+
 The evaluator has no tools and its reply is schema-checked: the candidate's words reach it only
 as JSON data under a prompt that says so, and nothing it returns can do more than set a bounded
 number and some quotes that must be verified (docs/security/threat-model.md, SP-10).
@@ -29,6 +34,14 @@ from hirevion_core.engine.guardrails import mentions_manipulation
 from hirevion_core.evaluation import mockgrader, registry
 from hirevion_core.evaluation.evidence import Evidence, Quotable, Turn
 from hirevion_core.evaluation.registry import DIMENSIONS, Rubric
+from hirevion_core.evaluation.speech import (
+    LOW_CONFIDENCE_FLAG,
+    SPEECH_STYLE_FLAG,
+    answer_confidence,
+    is_low,
+    without_speech_style,
+)
+from hirevion_core.evaluation.unanswered import NOT_ANSWERED, UnansweredQuestion
 
 PURPOSE = "evaluation.question"
 UNSUPPORTED_CAP = 5.0
@@ -39,6 +52,8 @@ TURN_MAX = 4_000
 ANSWER_MAX = 12_000
 EARLIER_MAX = 1_500
 SCORED_KINDS = tuple(QUESTION_WEIGHTS)
+NO_MODEL = "none"
+"""The model of a question no model judged, because it had no answer."""
 
 
 class DimensionReply(BaseModel):
@@ -92,6 +107,13 @@ class QuestionCase:
     design_notes: str = ""
     """What the candidate typed in the notes pad for a design question (ADR-0041): weighed with
     the answer, never quoted as evidence."""
+    live_fallback: bool = False
+    """The live interview judged this answer with its backup rules, not the model."""
+
+    @property
+    def confidence(self) -> float | None:
+        """How sure the speech recognition was of the whole answer."""
+        return answer_confidence(self.turns)
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,9 +150,33 @@ class QuestionScore:
     model: str
     input_digest: str
     unsupported: list[str] = field(default_factory=list)
+    confidence: float | None = None
+    """The answer's transcript confidence (`speech`); None when it isn't known."""
+
+    @property
+    def answered(self) -> bool:
+        return NOT_ANSWERED not in self.flags
 
     def scores(self) -> dict[str, float]:
         return {name: dimension.score for name, dimension in self.dimensions.items()}
+
+
+def unanswered_score(question: UnansweredQuestion) -> QuestionScore:
+    """The 0 of a question that was asked and not answered: no model, no evidence, and a flag
+    that says why it is 0."""
+    return QuestionScore(
+        question_id=question.question_id,
+        kind=question.kind,
+        skill=question.skill,
+        weight=QUESTION_WEIGHTS.get(question.kind, 1.0),
+        dimensions={name: DimensionScore(0.0, 0.0, False, [], "") for name in DIMENSIONS},
+        overall=0.0,
+        missing_concepts=[],
+        note="",
+        flags=[NOT_ANSWERED],
+        model=NO_MODEL,
+        input_digest=digest({"question": question.text, "unanswered": question.how}),
+    )
 
 
 def clock(ms: int) -> str:
@@ -227,6 +273,15 @@ class QuestionEvaluator:
         result = await self._llm.complete(context, messages, QuestionReply, tier="strong")
         reply = result.value
         quotable = Quotable(case.turns)
+        speech_style = False
+
+        def about_the_answer(text: str) -> str:
+            """The text, unless it judges how the person speaks (`speech`)."""
+            nonlocal speech_style
+            kept, dropped = without_speech_style(" ".join(text.split()))
+            speech_style = speech_style or dropped
+            return kept
+
         dimensions: dict[str, DimensionScore] = {}
         for name in DIMENSIONS:
             item: DimensionReply = getattr(reply, name)
@@ -238,8 +293,11 @@ class QuestionEvaluator:
                 raw_score=round(item.score, 1),
                 supported=supported,
                 evidence=evidence,
-                rationale=" ".join(item.rationale.split())[:400],
+                rationale=about_the_answer(item.rationale)[:400],
             )
+        note = about_the_answer(reply.note)[:600]
+        missing = [about_the_answer(c)[:200] for c in reply.missing_concepts]
+        confidence = case.confidence
         flags = list(case.flags)
         if case.late:
             flags.append("late")
@@ -247,6 +305,10 @@ class QuestionEvaluator:
             case.design_notes
         ):
             flags.append("manipulation_attempt")
+        if is_low(confidence):
+            flags.append(LOW_CONFIDENCE_FLAG)
+        if speech_style:
+            flags.append(SPEECH_STYLE_FLAG)
         return QuestionScore(
             question_id=case.question_id,
             kind=case.kind,
@@ -254,14 +316,13 @@ class QuestionEvaluator:
             weight=QUESTION_WEIGHTS.get(case.kind, 1.0),
             dimensions=dimensions,
             overall=round(rubric.mean({n: d.score for n, d in dimensions.items()}), 2),
-            missing_concepts=[
-                " ".join(c.split())[:200] for c in reply.missing_concepts if c.strip()
-            ],
-            note=" ".join(reply.note.split())[:600],
+            missing_concepts=[concept for concept in missing if concept],
+            note=note,
             flags=flags,
             model=result.model,
             input_digest=input_digest,
             unsupported=[name for name, d in dimensions.items() if not d.supported],
+            confidence=confidence,
         )
 
 

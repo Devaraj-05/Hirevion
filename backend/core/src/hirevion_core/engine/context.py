@@ -157,7 +157,7 @@ class ContextBuilder:
             )
         )
         policy = dict(interview.policy or {})
-        pinned = await self._pinned(session, interview.questions)
+        pinned = await self.pinned(session, interview.questions)
         names = {str(item.get("name", "")).casefold() for item in policy.get("skills") or []}
         if policy.get("use_jd", True):
             names |= {s.name.casefold() for s in job_skills if s.importance == "required"}
@@ -187,9 +187,10 @@ class ContextBuilder:
             plan_version=plan.version if plan is not None and plan.status == "ready" else 0,
         )
 
-    async def _pinned(
+    async def pinned(
         self, session: AsyncSession, refs: Sequence[dict[str, Any]]
     ) -> list[LibraryQuestion]:
+        """The template's pinned questions, in its order, at the versions the interview keeps."""
         keys = [(UUID(str(r["question_id"])), int(r["version"])) for r in refs]
         if not keys:
             return []

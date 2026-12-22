@@ -15,7 +15,13 @@ from hirevion_core.evaluation.aggregate import (
 )
 from hirevion_core.evaluation.evidence import Evidence
 from hirevion_core.evaluation.offline import offline_llm
-from hirevion_core.evaluation.registry import DIMENSIONS, Rubric, rubric_from_policy
+from hirevion_core.evaluation.registry import (
+    ACTIVE_SYNTHESIS_PROMPT,
+    DIMENSIONS,
+    EVALUATION_V1,
+    Rubric,
+    rubric_from_policy,
+)
 from hirevion_core.evaluation.scoring import DimensionScore, QuestionEvaluator, QuestionScore
 
 from .factory import ORG, PARTIAL, STRONG, WEAK, make_case
@@ -69,13 +75,16 @@ def test_skills_are_the_weighted_mean_of_their_questions_and_follow_ups_count_ha
     assert result.overall == pytest.approx((60 * python.score + 40 * 4.0) / 100, abs=0.01)
 
 
-def test_a_skill_with_no_scored_question_is_listed_not_scored_and_left_out_of_the_overall() -> None:
+def test_a_skill_with_no_scored_question_is_listed_and_not_scored() -> None:
+    """From evaluation-v2 a required skill nobody asked about also holds the overall score back
+    (test_overall.py); evaluation-v1, which a pinned re-run still follows, left it out."""
     plan = [SkillPlan("Python", 50, True), SkillPlan("Go", 50, True)]
     result = aggregate([question("Python", 7.0)], plan, EVEN)
     go = result.skills[1]
     assert go.score is None and go.questions == 0
-    assert result.overall == 7.0
+    assert result.overall is None
     assert "skill_not_assessed:Go" in result.flags
+    assert aggregate([question("Python", 7.0)], plan, EVEN, version=EVALUATION_V1).overall == 7.0
 
 
 def test_skills_the_plan_did_not_name_still_count_with_a_default_weight() -> None:
@@ -146,7 +155,7 @@ async def test_the_synthesis_cites_verified_quotes_and_is_one_call() -> None:
     result = aggregate(scores, [], EVEN)
     synthesis = await Synthesizer(llm).synthesize(ORG, scores, cases, result, EVEN, refs=REFS)
     assert [r["purpose"] for r in recorder.rows] == [SYNTHESIS_PURPOSE]
-    assert recorder.rows[0]["prompt_version"] == "evaluation-synthesis-v1"
+    assert recorder.rows[0]["prompt_version"] == ACTIVE_SYNTHESIS_PROMPT
     assert synthesis.strengths and synthesis.gaps
     for finding in [*synthesis.strengths, *synthesis.gaps]:
         assert finding.supported and finding.evidence

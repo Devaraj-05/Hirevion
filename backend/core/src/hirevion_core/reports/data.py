@@ -82,6 +82,8 @@ class InterviewData:
     """Every coding submission, oldest first (SP-16)."""
     console_events: list[CodingTelemetry] = field(default_factory=list)
     """The coding console's integrity events, in time order (SP-16)."""
+    scores_hidden: bool = False
+    """The reader is scoring this interview blind (ADR-0107), so the evaluation was left out."""
 
     @property
     def anchor(self) -> datetime | None:
@@ -114,10 +116,15 @@ async def user_names(session: AsyncSession, user_ids: Iterable[UUID | None]) -> 
 
 
 async def load_interview_data(
-    session: AsyncSession, interview: Interview, *, with_transcript: bool = True
+    session: AsyncSession,
+    interview: Interview,
+    *,
+    with_transcript: bool = True,
+    hide_scores: bool = False,
 ) -> InterviewData:
     """`with_transcript=False` leaves out the transcript's segments, for readers that don't need
-    them (the timeline), since they are the bulk of the data."""
+    them (the timeline), since they are the bulk of the data. `hide_scores` leaves out the
+    evaluation and people's changes to it, for a reader who is scoring the interview blind."""
     candidate = await session.get_one(Candidate, interview.candidate_id)
     job = await session.get_one(Job, interview.job_id)
     application = await session.get_one(Application, interview.application_id)
@@ -147,7 +154,7 @@ async def load_interview_data(
         .order_by(InterviewAnswer.created_at, InterviewAnswer.id)
     ):
         answers.setdefault(answer.question_id, []).append(answer)
-    evaluation = await scores.latest_evaluation(session, interview.id)
+    evaluation = None if hide_scores else await scores.latest_evaluation(session, interview.id)
     question_evaluations: dict[UUID, QuestionEvaluation] = {}
     score_view: ScoreView | None = None
     if evaluation is not None:
@@ -222,6 +229,7 @@ async def load_interview_data(
         evaluation=evaluation,
         question_evaluations=question_evaluations,
         scores=score_view,
+        scores_hidden=hide_scores,
         system_check=await session.scalar(
             select(SystemCheckResult)
             .where(SystemCheckResult.interview_id == interview.id)

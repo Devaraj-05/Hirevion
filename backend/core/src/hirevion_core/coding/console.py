@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.coding.languages import supported
 from hirevion_core.engine.state import AskedQuestion
 from hirevion_core.models import (
     CodingSubmission,
@@ -66,10 +67,10 @@ class TelemetryEvent:
 
 
 def offered_languages(languages: Sequence[str]) -> list[str]:
-    """The languages the console offers and a submission may use: the question's supported ones,
-    else all four (a question whose languages aren't supported must still be answerable)."""
-    chosen = [lang for lang in (q.lower() for q in languages) if lang in CODING_LANGUAGES]
-    return chosen or list(CODING_LANGUAGES)
+    """The languages the console offers and a submission may use: the question's supported ones
+    (the engine already kept only those that suit it, `planner.pick_coding`), else all of them:
+    a question whose languages aren't supported must still be answerable."""
+    return supported(languages) or list(CODING_LANGUAGES)
 
 
 def sha256(code: str) -> str:

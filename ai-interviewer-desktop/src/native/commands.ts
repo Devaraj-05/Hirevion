@@ -381,7 +381,8 @@ export interface StartResult {
 export interface CodingQuestion {
   question_id: string;
   text: string;
-  /** Some of python, javascript, typescript, sql: a label the candidate picks. */
+  /** Some of python, javascript, typescript, sql, java, csharp, cpp, go: a label the candidate
+   * picks. */
   languages: string[];
   starter_code: Record<string, string>;
   time_limit_seconds: number | null;

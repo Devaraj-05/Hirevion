@@ -48,22 +48,26 @@ def test_without_a_submission_the_last_saved_draft_is_the_final_code() -> None:
 
 def test_the_console_and_the_submission_offer_the_same_languages() -> None:
     assert offered_languages(["Python", "sql"]) == ["python", "sql"]
-    # A question whose languages aren't supported offers all four rather than none.
-    assert offered_languages(["java"]) == list(CODING_LANGUAGES)
+    # A question whose languages aren't supported offers all of them rather than none.
+    assert offered_languages(["cobol"]) == list(CODING_LANGUAGES)
     assert offered_languages([]) == list(CODING_LANGUAGES)
 
 
 def test_the_reports_line_never_prints_a_missing_estimate() -> None:
-    scored = {"status": "scored", "score": 7.5, "criteria": {"time_complexity": {"estimate": None}}}
-    assert question_line(scored) == "7.5"
+    scored = {"status": "scored", "points": 75.0, "criteria": {"time_complexity": {}}}
+    assert question_line(scored) == "75 of 100"
     estimated = {
         "status": "scored",
-        "score": 7.5,
+        "points": 72.5,
         "criteria": {"time_complexity": {"estimate": "O(n)"}},
     }
-    assert question_line(estimated) == "7.5, estimated O(n) time"
-    assert question_line({"status": "no_code", "score": 0.0}) == "No code was given"
+    assert question_line(estimated) == "72.5 of 100, estimated O(n) time"
+    assert question_line({"status": "no_code", "score": 0.0}) == "No code was given: 0 of 100"
     assert question_line({}) is None
+
+
+def test_points_that_are_missing_are_never_a_zero() -> None:
+    assert question_line({"status": "scored", "score": 7.5}) is None
 
 
 def test_the_candidates_draft_says_only_what_happened() -> None:

@@ -9,8 +9,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from hirevion_api.interview_session.schemas import SessionState
+from hirevion_core.models.coding import CodingLanguage as Language
 
-Language = Literal["python", "javascript", "typescript", "sql"]
 EventKind = Literal["typing_started", "typing_stopped", "paste", "copy", "cut", "focus", "blur"]
 
 

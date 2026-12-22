@@ -57,9 +57,9 @@ async def test_the_evaluation_has_scores_evidence_and_versions(
     data = response.json()
     assert data["state"] == "ready" and data["interview_status"] == "evaluated"
     body = data["evaluation"]
-    assert body["versions"]["evaluation"] == "evaluation-v1"
+    assert body["versions"]["evaluation"] == "evaluation-v2"
     assert body["versions"]["prompt"] == "evaluation-question-v2"
-    assert body["versions"]["rubric"].startswith("dimensions-v1+w")
+    assert body["versions"]["rubric"].startswith("dimensions-v2+w")
     assert body["versions"]["model"] == "mock-llm" and sum(body["rubric_weights"].values()) == 100
     assert body["overall_score"] is not None and body["coding"]["status"] == "not_asked"
     assert {s["skill"] for s in body["skills"]} == {"PostgreSQL", "Python"}
@@ -70,6 +70,18 @@ async def test_the_evaluation_has_scores_evidence_and_versions(
     assert body["knowledge_gaps"]
     assert [q["position"] for q in body["questions"]] == [2, 3, 4]
     assert body["follow_up_performance"]["asked"] == 1
+    # What the overall score rests on (ADR-0107): everything planned was assessed.
+    assert body["withheld_reason"] is None
+    assert body["overall_parts"] == {
+        "answers": body["overall_score"],
+        "coding_points": None,
+        "coding_weight": 0,
+        "coding_counted": False,
+        "provisional": None,
+    }
+    assert body["coverage"]["skill_weight"] == 1.0 and body["coverage"]["not_answered"] == 0
+    assert all(q["answered"] for q in body["questions"])
+    assert body["live_fallback"] == [] and body["transcript_confidence"]["low"] == []
 
     detail = await client.get(url(scene, f"/evaluation/questions/{scene.questions['postgres']}"))
     assert detail.status_code == 200

@@ -45,6 +45,8 @@ function made(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSumma
     third_eye: "optional",
     created_at: "2026-12-05T00:00:00Z",
     updated_at: "2026-12-05T00:00:00Z",
+    score_hidden: false,
+    questions_approval: "not_needed",
     ...overrides,
   };
 }
@@ -178,7 +180,13 @@ describe("ScheduleDialog", () => {
         expect.objectContaining({
           duration_minutes: 20,
           invite: false,
-          coding: { enabled: true, languages: ["python", "sql"], minutes: 10, difficulty: "hard" },
+          coding: {
+            enabled: true,
+            languages: ["python", "sql"],
+            minutes: 10,
+            difficulty: "hard",
+            weight: 0,
+          },
         }),
       ),
     );
@@ -197,6 +205,106 @@ describe("ScheduleDialog", () => {
     expect(screen.getByText("Meera Iyer: has no email address to invite")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+/** The organisation's defaults the dialog reads, as the API answers them. */
+function defaults(overrides: Partial<defaultsApi.InterviewDefaults> = {}) {
+  return {
+    duration_minutes: 45,
+    coding: { enabled: false, languages: ["java"], minutes: 20, weight: 20 },
+    allowed_coding_languages: ["python", "java", "csharp", "cpp", "go", "sql"],
+    plan_approval: false,
+    ...overrides,
+  } as defaultsApi.InterviewDefaults;
+}
+
+describe("The coding question's languages and weight", () => {
+  beforeEach(() => {
+    vi.mocked(api.assignInterviews)
+      .mockReset()
+      .mockResolvedValue({ created: [made()], skipped: [] });
+  });
+
+  it("offers every language when the organisation limits none", async () => {
+    open();
+    await userEvent.click(await screen.findByLabelText("Include a coding question"));
+    const group = screen.getByRole("group", { name: "Languages the candidate may answer in" });
+    expect(
+      within(group)
+        .getAllByRole("checkbox")
+        .map((box) => document.querySelector(`label[for="${box.id}"]`)?.textContent),
+    ).toEqual(["Python", "JavaScript", "TypeScript", "Java", "C#", "C++", "Go", "SQL"]);
+  });
+
+  it("offers only the languages the organisation allows, and starts from its choice", async () => {
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue(defaults());
+    open();
+    await userEvent.click(await screen.findByLabelText("Include a coding question"));
+    expect(
+      await screen.findByText("Only the languages your organisation allows."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("JavaScript")).toBeNull();
+    expect(screen.getByLabelText("Java")).toBeChecked();
+    await userEvent.click(screen.getByLabelText("C++"));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() =>
+      expect(api.assignInterviews).toHaveBeenCalledWith(
+        expect.objectContaining({
+          coding: expect.objectContaining({ languages: ["java", "cpp"], weight: 20 }),
+        }),
+      ),
+    );
+  });
+
+  it("explains the weight in one line and keeps it from 0 to 50", async () => {
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue(defaults());
+    open();
+    await userEvent.click(await screen.findByLabelText("Include a coding question"));
+    const weight = screen.getByLabelText("Coding's share of the overall score (%)");
+    await waitFor(() => expect(weight).toHaveValue(20));
+    expect(weight).toHaveAccessibleDescription(
+      "The coding answer is 20% of the overall score and the spoken answers are 80%.",
+    );
+    await userEvent.clear(weight);
+    await userEvent.type(weight, "0");
+    expect(weight).toHaveAccessibleDescription(/doesn't change the overall score/);
+    await userEvent.clear(weight);
+    await userEvent.type(weight, "60");
+    expect(weight).toBeInvalid();
+    expect(weight).toHaveAccessibleDescription("Choose a whole number from 0 to 50.");
+    expect(screen.getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+  });
+
+  it("asks for a language when the last one is taken away", async () => {
+    open();
+    await userEvent.click(await screen.findByLabelText("Include a coding question"));
+    await userEvent.click(screen.getByLabelText("Python"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose at least one language.");
+    expect(screen.getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+  });
+
+  it("says the invitation waits for the questions to be approved, and leads to them", async () => {
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue(
+      defaults({ plan_approval: true }),
+    );
+    vi.mocked(api.assignInterviews).mockResolvedValue({
+      created: [made({ status: "scheduled", questions_approval: "waiting" })],
+      skipped: [],
+    });
+    open();
+    expect(
+      await screen.findByText(
+        "Each invitation goes out once you've approved that interview's questions.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Schedule and invite" }));
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("The invitation waits until the questions are approved.");
+    expect(within(status).getByRole("link", { name: "Look at the questions" })).toHaveAttribute(
+      "href",
+      "/interviews/iv-1/questions",
+    );
   });
 });
 
