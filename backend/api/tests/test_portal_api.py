@@ -29,6 +29,7 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import Assignment
+from hirevion_core.interviews.computer_requirements import portal_requirements
 from hirevion_core.models import CandidateAccount
 
 pytestmark = pytest.mark.db
@@ -339,5 +340,6 @@ async def test_notices_and_downloads_are_public(portal) -> None:
     ]
     downloads = await client.get("/api/v1/portal/downloads")
     assert downloads.status_code == 200
-    assert downloads.json()["system_requirements"]
+    # The same lines the invitation email carries, from one definition (Q17, ADR-0110).
+    assert downloads.json()["system_requirements"] == portal_requirements()
     assert "download_url" in downloads.json()

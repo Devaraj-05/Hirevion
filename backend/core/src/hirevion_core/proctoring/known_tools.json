@@ -1,0 +1,235 @@
+{
+  "version": 1,
+  "checked_on": "2026-12-22",
+  "about": [
+    "Tools sold or published for getting hidden help in an interview, from public pages only. None was downloaded or run.",
+    "A match is a signal for a person to review. It never proves anything and never decides anything.",
+    "No public page gave the program name, publisher or signer of the commercial tools, so those fields are null. Fill one in only from a source, and name the source.",
+    "A renamed tool matches no rule here. The desktop's window checks (hidden from capture, click-through, no taskbar button) don't depend on names, and are what finds it.",
+    "To change the list: edit it, raise `version`, set `checked_on`. An interview keeps the list it started with."
+  ],
+  "tools": [
+    {
+      "name": "Cluely",
+      "origin": "commercial",
+      "process_name": "cluely",
+      "publisher": null,
+      "window_title": "Cluely",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://www.codility.com/1p/cheating-apps-detection/",
+        "https://fabrichq.ai/blogs/how-to-detect-cluely-in-interviews"
+      ],
+      "rules": [
+        { "match": "name", "value": "cluely", "with": [{ "match": "window_title", "value": "Cluely" }] }
+      ]
+    },
+    {
+      "name": "Interview Coder",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Interview Coder",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://www.codility.com/1p/cheating-apps-detection/",
+        "https://fabrichq.ai/blogs/how-to-detect-interview-coder-detecting-invisible-interview-assistants"
+      ],
+      "rules": [{ "match": "window_title", "value": "Interview Coder" }]
+    },
+    {
+      "name": "Final Round AI",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Final Round AI",
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://www.finalroundai.com/blog/interview-assistant-app"],
+      "rules": [{ "match": "window_title", "value": "Final Round AI" }]
+    },
+    {
+      "name": "LockedIn AI",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "LockedIn AI",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://honorlock.com/blog/how-to-detect-ai-coding-assistants-in-technical-interviews/",
+        "https://www.finalroundai.com/blog/aeo/blog/listicle/ai-interview-assistants-that-stay-hidden-during-screen-sharing-top-options"
+      ],
+      "rules": [{ "match": "window_title", "value": "LockedIn AI" }]
+    },
+    {
+      "name": "Parakeet AI",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Parakeet AI",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://www.finalroundai.com/blog/aeo/blog/listicle/ai-interview-assistants-that-stay-hidden-during-screen-sharing-top-options"
+      ],
+      "rules": [{ "match": "window_title", "value": "Parakeet AI" }]
+    },
+    {
+      "name": "Verve AI",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Verve AI",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://www.finalroundai.com/blog/aeo/blog/listicle/ai-interview-assistants-that-stay-hidden-during-screen-sharing-top-options"
+      ],
+      "rules": [{ "match": "window_title", "value": "Verve AI" }]
+    },
+    {
+      "name": "Interview Sidekick",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Interview Sidekick",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://www.finalroundai.com/blog/aeo/blog/listicle/ai-interview-assistants-that-stay-hidden-during-screen-sharing-top-options"
+      ],
+      "rules": [{ "match": "window_title", "value": "Interview Sidekick" }]
+    },
+    {
+      "name": "Leetcode Wizard",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Leetcode Wizard",
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://alternativeto.net/software/leetcode-wizard/about"],
+      "rules": [{ "match": "window_title", "value": "Leetcode Wizard" }]
+    },
+    {
+      "name": "Interview Solver",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Interview Solver",
+      "hides_by": [],
+      "sources": ["https://topai.tools/t/interview-solver"],
+      "rules": [{ "match": "window_title", "value": "Interview Solver" }]
+    },
+    {
+      "name": "Beyz AI",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Beyz AI",
+      "hides_by": [],
+      "sources": [
+        "https://filmdaily.co/tech/https-filmdaily-co-news-best-hidden-ai-tools-for-interviews/"
+      ],
+      "rules": [{ "match": "window_title", "value": "Beyz AI" }]
+    },
+    {
+      "name": "GhostDesk",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "GhostDesk",
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://www.producthunt.com/products/ghostdesk-2/launches"],
+      "rules": [{ "match": "window_title", "value": "GhostDesk" }]
+    },
+    {
+      "name": "Stealth Interview",
+      "origin": "commercial",
+      "process_name": null,
+      "publisher": null,
+      "window_title": null,
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://theresanaiforthat.com/ai/stealth-interview/"],
+      "rules": [],
+      "no_rule_because": "The name is an everyday phrase: matching it would flag articles about interviews. The window checks find it."
+    },
+    {
+      "name": "Pluely",
+      "origin": "open_source",
+      "process_name": "pluely",
+      "publisher": null,
+      "window_title": "Pluely - AI Assistant",
+      "hides_by": ["excluded_from_capture", "no_taskbar_button", "transparent"],
+      "sources": ["https://github.com/iamsrikanthnani/pluely"],
+      "rules": [
+        { "match": "window_title", "value": "Pluely - AI Assistant" },
+        { "match": "name", "value": "pluely", "with": [{ "match": "window_title", "value": "Pluely" }] }
+      ]
+    },
+    {
+      "name": "OpenCluely",
+      "origin": "open_source",
+      "process_name": "opencluely",
+      "publisher": null,
+      "window_title": null,
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://github.com/TechyCSR/OpenCluely"],
+      "rules": [
+        { "match": "name", "value": "opencluely", "with": [{ "match": "window_title", "value": "Cluely" }] }
+      ]
+    },
+    {
+      "name": "free-cluely",
+      "origin": "open_source",
+      "process_name": null,
+      "publisher": null,
+      "window_title": null,
+      "hides_by": ["always_on_top", "transparent"],
+      "sources": ["https://github.com/Prat011/free-cluely"],
+      "rules": [],
+      "no_rule_because": "Its page names no program or window title. The window checks find it."
+    },
+    {
+      "name": "Open Interview Coder",
+      "origin": "open_source",
+      "process_name": null,
+      "publisher": null,
+      "window_title": "Interview Coder",
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://github.com/phulelouch/open-interview-coder"],
+      "rules": [{ "match": "window_title", "value": "Interview Coder" }]
+    },
+    {
+      "name": "Ezzi",
+      "origin": "open_source",
+      "process_name": "ezzi",
+      "publisher": null,
+      "window_title": "Ezzi",
+      "hides_by": ["excluded_from_capture"],
+      "sources": [
+        "https://levelup.gitconnected.com/building-ezzi-an-invisible-tech-interview-assistant-a1963a8fe0f3"
+      ],
+      "rules": [
+        { "match": "name", "value": "ezzi", "with": [{ "match": "window_title", "value": "Ezzi" }] }
+      ]
+    },
+    {
+      "name": "Ghost",
+      "origin": "open_source",
+      "process_name": null,
+      "publisher": null,
+      "window_title": null,
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://github.com/dedsec1911/ghost"],
+      "rules": [],
+      "no_rule_because": "The name is an everyday word that other programs use. The window checks find it."
+    },
+    {
+      "name": "crack-coder",
+      "origin": "open_source",
+      "process_name": null,
+      "publisher": null,
+      "window_title": null,
+      "hides_by": ["excluded_from_capture"],
+      "sources": ["https://github.com/xxdydx/crack-coder"],
+      "rules": [],
+      "no_rule_because": "Its page names no program or window title. The window checks find it."
+    }
+  ]
+}

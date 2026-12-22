@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::observation::{
     CaptureDevice, DeviceChange, DeviceChangeKind, DisplayChange, DisplayChangeKind, DisplayInfo,
-    Observation, ProcessInfo, RemoteSession, VirtualDeviceFound, WindowSighting,
+    Observation, ProcessInfo, RemoteSession, VirtualDeviceFound, WindowSighting, WindowTraits,
 };
 use crate::virtual_devices::VirtualDeviceCatalogue;
 
@@ -275,11 +275,11 @@ pub struct WindowFacts {
     pub process_name: String,
     pub title: String,
     pub visible: bool,
-    /// Hidden by DWM (a suspended UWP app, another virtual desktop).
+    /// Not drawn by the window manager: the shell hid it (a suspended Store app, another
+    /// virtual desktop), or its own process did (`traits.self_cloaked`).
     pub cloaked: bool,
     pub display_affinity: u32,
-    pub topmost: bool,
-    pub layered: bool,
+    pub traits: WindowTraits,
     pub width: u32,
     pub height: u32,
 }
@@ -311,22 +311,28 @@ impl WindowTracker {
             process_name: w.process_name.clone(),
             window_title: w.title.clone(),
             display_affinity: w.display_affinity,
+            traits: w.traits,
             width: w.width,
             height: w.height,
         };
         for window in windows {
-            if !window.visible || window.cloaked || interview.contains(&window.pid) {
+            if !window.visible || interview.contains(&window.pid) {
                 continue;
             }
-            if window.display_affinity != 0 {
+            // A window the shell put away (another virtual desktop) is reported when it comes
+            // back. One that hides itself may show for a moment between two scans, so it is
+            // reported while it hides.
+            let away = window.cloaked && !window.traits.self_cloaked;
+            if window.display_affinity != 0 && !away {
                 let key = (window.hwnd, window.display_affinity);
                 excluded.insert(key);
                 if !self.excluded.contains(&key) {
                     seen.push(Observation::CaptureExcludedWindow(sighting(window)));
                 }
             }
-            if window.topmost
-                && window.layered
+            if !window.cloaked
+                && window.traits.topmost
+                && (window.traits.layered || window.traits.click_through)
                 && window.width >= OVERLAY_MIN_SIDE
                 && window.height >= OVERLAY_MIN_SIDE
             {

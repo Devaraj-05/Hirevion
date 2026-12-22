@@ -172,9 +172,13 @@ def test_unknown_events_are_information() -> None:
 
 
 @pytest.mark.parametrize("level", ["basic", "standard", "strict"])
-def test_the_eye_check_is_information_when_passed_and_a_warning_when_failed(level: str) -> None:
-    # C8-16 (owner, 2026-12-02): five targets before Start; the centre judged once. It runs
-    # whatever the level checks, because it protects the interview itself.
+def test_the_eye_check_is_only_ever_information(level: str) -> None:
+    # C8-16 made a failed check a warning; C9 (ADR-0112) doesn't: glasses, a squint or a dim room
+    # is not something a candidate did, and a weak eye check is evidence of nothing.
     policy = base_policy(level, single_display=False)
     assert verdict("GAZE_CALIBRATED", policy=policy) == "INFO"
-    assert verdict("GAZE_CALIBRATION_FAILED", policy=policy) == "WARNING"
+    assert verdict("GAZE_CALIBRATION_FAILED", policy=policy) == "INFO"
+    # A policy pinned or edited before can't make it more.
+    raised = base_policy(level, overrides={"fixed": {"GAZE_CALIBRATION_FAILED": "CRITICAL"}})
+    capped = evaluate(raised, "GAZE_CALIBRATION_FAILED", duration_ms=0)
+    assert capped.severity == "INFO" and capped.reasons[-1] == "capped:eye-check"

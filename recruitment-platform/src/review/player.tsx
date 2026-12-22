@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MediaTrack, ReviewMedia } from "./api";
 import { trackChoice } from "./review-model";
-import { clock, filePosition, hasRecording, offsetFromFile, type TrackTiming } from "./sync";
+import { clock, filePosition, follow, hasRecording, type TrackTiming } from "./sync";
 
 /** How far a follower may drift from the leader before it is moved back (milliseconds). */
 const DRIFT_MS = 400;
@@ -93,7 +93,15 @@ export function MediaPlayer({
       if (Math.abs(element.currentTime * 1000 - position) > DRIFT_MS) {
         element.currentTime = position / 1000;
       }
-      if (play && element.paused) void element.play().catch(() => onPlayingChange(false));
+      if (play && element.paused) {
+        void element.play().catch((error: unknown) => {
+          // Only a browser that won't play stops the review. A `play` cut short by a pause (the
+          // recording reached a gap) is no failure, and a broken file raises its own error.
+          if (error instanceof DOMException && error.name === "NotAllowedError") {
+            onPlayingChange(false);
+          }
+        });
+      }
     },
     [media.anchor, onPlayingChange],
   );
@@ -133,7 +141,8 @@ export function MediaPlayer({
     return () => window.clearInterval(timer);
   }, [inGap, end, playable, place, onOffset, onPlayingChange]);
 
-  /** The track whose own clock moves the interview's: the first with something at `at`. */
+  /** The track whose own clock moves the interview's: the first with something at `at` and
+   * something left to play. */
   function clockLeader(at: number): MediaTrack | undefined {
     const recorded = playable.filter(
       (track) => filePosition(media.anchor, at, timing(track)) !== null,
@@ -145,8 +154,16 @@ export function MediaPlayer({
     if (track.track !== clockLeader(offsetRef.current)?.track) return;
     const element = elements.current.get(track.track);
     if (!element) return;
-    const at = offsetFromFile(media.anchor, element.currentTime * 1000, timing(track));
-    if (at === null) return;
+    const step = follow(
+      media.anchor,
+      offsetRef.current,
+      element.currentTime * 1000,
+      timing(track),
+      element.ended,
+    );
+    if (step === null) return;
+    const { at } = step;
+    if (step.rests) element.pause();
     onOffset(at);
     for (const other of playable) {
       if (other.track !== track.track) place(other, at, playing);
@@ -215,6 +232,7 @@ export function MediaPlayer({
                       src={track.url ?? undefined}
                       preload="metadata"
                       onTimeUpdate={() => followLeader(track)}
+                      onEnded={() => followLeader(track)}
                       onError={() => failedToLoad(track)}
                       aria-label={track.label}
                     />
@@ -234,6 +252,7 @@ export function MediaPlayer({
                     muted={track.track !== leader?.track}
                     playsInline
                     onTimeUpdate={() => followLeader(track)}
+                    onEnded={() => followLeader(track)}
                     onError={() => failedToLoad(track)}
                     aria-label={track.label}
                     className="size-full object-contain"
@@ -241,7 +260,7 @@ export function MediaPlayer({
                 )
               ) : (
                 <p className="grid h-full place-content-center px-6 text-center text-[var(--stage-muted)] text-sm">
-                  {failed.has(track.track)
+                  {failed.has(track.track) || track.status === "failed"
                     ? t("failed")
                     : track.stalled
                       ? t("stalled")

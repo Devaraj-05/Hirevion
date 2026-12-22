@@ -84,6 +84,7 @@ testpaths = [
   "backend/vision_agent/tests",
   "tools/interview-simulator/tests",
   "tools/voice_bench/tests",
+  "tools/netcheck/tests",
 ]
 # importlib: test modules in different packages may share a name (e.g. test_settings.py).
 addopts = "-q --strict-markers --import-mode=importlib"

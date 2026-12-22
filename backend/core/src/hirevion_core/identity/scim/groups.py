@@ -374,7 +374,7 @@ async def patch_group(
         current["externalId"] = group.external_id
     if members:
         current["members"] = [{"value": str(user_id)} for user_id, _ in members]
-    document = patch_document(current, body, GROUP)
+    document = patch_document(current, body, GROUP, resource_id=str(group.id))
     if not document.get("displayName"):
         raise invalid_value("displayName is required")
     return await _store(session, context, group, document)

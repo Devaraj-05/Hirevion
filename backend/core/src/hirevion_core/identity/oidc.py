@@ -10,6 +10,10 @@ PKCE, built on `pyjwt` and `httpx` rather than a client library.
   `kid` (fetched again once for an unknown `kid`, at most once a minute), `iss`, `aud`, `azp`
   when there are several audiences, `exp` and `iat` with a minute's leeway, and the `nonce`. An
   Entra connection also needs its tenant's `tid`; a step-up needs a fresh `auth_time`.
+- **What providers differ in** comes from discovery: how the client proves itself at the token
+  endpoint, whether the answer names its issuer (RFC 9207), whether there is a scope named after
+  the role claim (Okta's `groups`), and where the claims are that the ID token leaves out
+  (UserInfo, OIDC Core 5.4: Okta keeps them there).
 
 `OidcError` messages are safe to log and to store: they never hold a token, a code or a secret.
 """
@@ -27,7 +31,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote_plus, urlencode
 
 import httpx
 import jwt
@@ -62,6 +66,20 @@ class Provider:
     authorization_endpoint: str
     token_endpoint: str
     jwks_uri: str
+    userinfo_endpoint: str | None = None
+    # `client_secret_post` when the provider takes it, else `client_secret_basic`.
+    auth_method: str = "client_secret_post"
+    scopes: frozenset[str] = frozenset()
+    # The provider names itself in every answer (`iss`, RFC 9207), so one without it is refused.
+    names_itself: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Tokens:
+    """What a code was traded for."""
+
+    id_token: str
+    access_token: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,15 +158,23 @@ class OidcClient:
         )
 
     async def _call(
-        self, method: str, url: str, what: str, form: Mapping[str, str] | None = None
+        self,
+        method: str,
+        url: str,
+        what: str,
+        form: Mapping[str, str] | None = None,
+        authorization: str | None = None,
     ) -> tuple[int, Any]:
+        headers = {"Accept": "application/json"}
+        if authorization is not None:
+            headers["Authorization"] = authorization
         async with await self._client(url) as client:
             try:
                 async with client.stream(
                     method,
                     url,
                     data=dict(form) if form else None,
-                    headers={"Accept": "application/json"},
+                    headers=headers,
                 ) as response:
                     if response.is_redirect:
                         raise OidcError(f"The provider's {what} redirected; that isn't followed")
@@ -165,8 +191,10 @@ class OidcClient:
         except ValueError as error:
             raise OidcError(f"The provider's {what} didn't answer with JSON") from error
 
-    async def _get_object(self, url: str, what: str) -> dict[str, Any]:
-        status, document = await self._call("GET", url, what)
+    async def _get_object(
+        self, url: str, what: str, authorization: str | None = None
+    ) -> dict[str, Any]:
+        status, document = await self._call("GET", url, what, authorization=authorization)
         if status != 200 or not isinstance(document, dict):
             raise OidcError(f"The provider's {what} answered {status}")
         return document
@@ -191,7 +219,17 @@ class OidcClient:
             if not isinstance(value, str):
                 raise OidcError(f"The discovery document has no {name}")
             endpoints[name] = self._checked(value, name.replace("_", " "))
-        provider = Provider(issuer=issuer, **endpoints)
+        userinfo = document.get("userinfo_endpoint")
+        provider = Provider(
+            issuer=issuer,
+            **endpoints,
+            userinfo_endpoint=self._checked(userinfo, "userinfo endpoint")
+            if isinstance(userinfo, str)
+            else None,
+            auth_method=_auth_method(document),
+            scopes=frozenset(_strings(document.get("scopes_supported"))),
+            names_itself=document.get("authorization_response_iss_parameter_supported") is True,
+        )
         self._providers[issuer] = (now + DISCOVERY_TTL_SECONDS, provider)
         return provider
 
@@ -209,12 +247,16 @@ class OidcClient:
         login_hint: str | None = None,
         prompt: str | None = None,
         max_age: int | None = None,
+        role_claim: str | None = None,
     ) -> str:
+        # Okta gives the groups only to a request with its `groups` scope; Entra and Keycloak
+        # have no such scope and refuse one they don't know, so it is asked for when announced.
+        extra = [role_claim] if role_claim in provider.scopes - set(SCOPES) else []
         params = {
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": redirect_uri,
-            "scope": " ".join(SCOPES),
+            "scope": " ".join([*SCOPES, *(name for name in extra if name)]),
             "state": state,
             "nonce": nonce,
             "code_challenge": code_challenge,
@@ -237,20 +279,24 @@ class OidcClient:
         code: str,
         redirect_uri: str,
         code_verifier: str,
-    ) -> str:
-        """Trades the code for the ID token (client_secret_post, with the PKCE verifier)."""
+    ) -> Tokens:
+        """Trades the code for the ID token, with the PKCE verifier and the client's secret, in
+        the body or as Basic authentication, whichever the provider takes."""
+        form = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "code_verifier": code_verifier,
+        }
+        authorization = None
+        if provider.auth_method == "client_secret_basic":
+            # RFC 6749 2.3.1: both are form-encoded first.
+            pair = f"{quote_plus(client_id)}:{quote_plus(client_secret)}".encode("ascii")
+            authorization = f"Basic {base64.b64encode(pair).decode('ascii')}"
+        else:
+            form |= {"client_id": client_id, "client_secret": client_secret}
         status, answer = await self._call(
-            "POST",
-            provider.token_endpoint,
-            "token endpoint",
-            {
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": redirect_uri,
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "code_verifier": code_verifier,
-            },
+            "POST", provider.token_endpoint, "token endpoint", form, authorization
         )
         if status != 200 or not isinstance(answer, dict):
             error = answer.get("error") if isinstance(answer, dict) else None
@@ -259,7 +305,22 @@ class OidcClient:
         token = answer.get("id_token")
         if not isinstance(token, str) or not token:
             raise OidcError("The provider sent no ID token")
-        return token
+        access = answer.get("access_token")
+        return Tokens(token, access if isinstance(access, str) and access else None)
+
+    async def userinfo(
+        self, provider: Provider, access_token: str, *, subject: str
+    ) -> dict[str, Any]:
+        """What the provider's UserInfo endpoint says about the person the ID token named; an
+        answer about anyone else is refused (OIDC Core 5.3.2)."""
+        if provider.userinfo_endpoint is None:
+            raise OidcError("The provider has no UserInfo endpoint")
+        found = await self._get_object(
+            provider.userinfo_endpoint, "UserInfo endpoint", f"Bearer {access_token}"
+        )
+        if found.get("sub") != subject:
+            raise OidcError("The UserInfo answer is about someone else")
+        return found
 
     # Keys and tokens
 
@@ -327,6 +388,31 @@ class OidcClient:
         return claims
 
 
+def _strings(value: Any) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def _auth_method(document: Mapping[str, Any]) -> str:
+    """How we prove who we are at the token endpoint. Discovery leaves the list out when only
+    Basic is taken (OIDC Discovery 3)."""
+    methods = _strings(document.get("token_endpoint_auth_methods_supported")) or [
+        "client_secret_basic"
+    ]
+    for method in ("client_secret_post", "client_secret_basic"):
+        if method in methods:
+            return method
+    raise OidcError("The provider's token endpoint doesn't take a client secret")
+
+
+def with_userinfo(claims: Mapping[str, Any], found: Mapping[str, Any]) -> dict[str, Any]:
+    """The ID token's claims, completed by UserInfo's. The signed token wins, and "verified" only
+    ever describes the email address it came with."""
+    merged = {**found, **claims}
+    if found.get("email") != merged.get("email"):
+        merged["email_verified"] = claims.get("email_verified")
+    return merged
+
+
 def _pick(
     keys: list[tuple[str | None, str | None, jwt.PyJWK]], kid: str | None, alg: str
 ) -> jwt.PyJWK | None:
@@ -368,6 +454,8 @@ __all__ = [
     "OidcClient",
     "OidcError",
     "Provider",
+    "Tokens",
     "entra_issuer",
     "pkce_pair",
+    "with_userinfo",
 ]

@@ -3,10 +3,11 @@ import { useTranslations } from "use-intl";
 import type { SupportContact } from "../../checks/app-list";
 import { appsVerdict, continueAnyway } from "../../checks/apps";
 import { checkCamera } from "../../checks/camera";
+import { checkNetwork } from "../../checks/measure-network";
 import { checkMicrophone } from "../../checks/microphone";
-import { networkResult } from "../../checks/network";
+import { testVoice } from "../../checks/network-media";
 import type { SystemCheckPayload } from "../../checks/payload";
-import { buildPayload, missingMandatory } from "../../checks/payload";
+import { buildPayload, latestResults, missingMandatory } from "../../checks/payload";
 import { shownToCandidate } from "../../checks/shown";
 import { playTestTone, speakerResult } from "../../checks/speaker";
 import { webview2Result } from "../../checks/thresholds";
@@ -14,6 +15,7 @@ import type { CheckResult } from "../../checks/types";
 import { useAppsRecheck } from "../../checks/use-apps-recheck";
 import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
 import { onlyThirdEyeFailed, type ThirdEyeMode } from "../../third-eye/pairing";
+import { SupportLine } from "../../ui/help";
 import { Icon } from "../../ui/icons";
 import { Button, Notice, Spinner } from "../../ui/kit";
 import { type ErrorKey, errorKey } from "../errors";
@@ -30,13 +32,13 @@ async function nativeResults(): Promise<CheckResult[]> {
   return [...native, capture];
 }
 
-async function network(): Promise<CheckResult> {
-  try {
-    return networkResult((await commands.apiRoundTrip()).rtt_ms);
-  } catch {
-    return networkResult(null);
-  }
-}
+const network = (interviewId: string): Promise<CheckResult> =>
+  checkNetwork(interviewId, {
+    roundTrip: commands.apiRoundTrip,
+    upload: commands.networkUpload,
+    room: commands.networkRoom,
+    voice: testVoice,
+  });
 
 type AppsLook = AppsToClose | "failed" | null;
 
@@ -55,9 +57,10 @@ async function lookAtApps(rules: AppRules | null): Promise<AppsLook> {
 }
 
 /**
- * PRD §29: the native checks run in Rust while the webview checks the camera, the
- * microphone (the candidate says a few words) and the network; the candidate confirms the
- * test sound; the API decides from the interview's policy whether the computer passes.
+ * PRD §29: the native checks run in Rust while the webview checks the camera and the
+ * microphone (the candidate says a few words) and measures the connection (about ten seconds,
+ * ADR-0110); the candidate confirms the test sound; the API decides from the interview's policy
+ * whether the computer passes.
  * Then the running apps (ADR-0046, C8-17): every app found holds the step back until it is
  * closed, and each is named with how to quit it (C8-42). The page looks again by itself while
  * the panel shows, and moves on once they're gone. The first look starts with the check, so its
@@ -78,7 +81,7 @@ export function ChecksStep({
   /** The server's word on open apps (C8-29): `allow` (a test server) lets the candidate go on
    * with them open; the native start command follows the same briefing. */
   openApps: OpenApps;
-  /** Who to write to when an app won't close. */
+  /** Who to write to when a check keeps failing or an app won't close. */
   support: SupportContact | null;
   /** `waitingForPhone`: it failed only on a required third eye, which the phone step sets up
    * and then sends this check again. */
@@ -91,6 +94,7 @@ export function ChecksStep({
   const [phase, setPhase] = useState<Phase>("running");
   const [results, setResults] = useState<CheckResult[]>([]);
   const [listening, setListening] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const [error, setError] = useState<ErrorKey | null>(null);
   const appVersion = useRef("unknown");
@@ -114,6 +118,7 @@ export function ChecksStep({
       await measure();
     } catch (failure) {
       setListening(false);
+      setConnecting(false);
       onError(failure);
       setError(errorKey(failure));
       setPhase("error");
@@ -129,13 +134,18 @@ export function ChecksStep({
     const info = await commands.appInfo().catch(() => null);
     appVersion.current = info?.version ?? "unknown";
     const native = nativeResults();
-    const web: CheckResult[] = [webview2Result(navigator.userAgent), await network()];
-    setResults([...web]);
+    // Beside the camera and the microphone, neither of which uses the connection.
+    const connection = network(interviewId);
+    const web: CheckResult[] = [webview2Result(navigator.userAgent)];
     web.push(await checkCamera());
     setResults([...web]);
     setListening(true);
     web.push(await checkMicrophone());
     setListening(false);
+    setResults([...web]);
+    setConnecting(true);
+    web.push(await connection);
+    setConnecting(false);
     const all = [...(await native), ...web];
     setResults(all);
     setPhase("speaker");
@@ -215,9 +225,7 @@ export function ChecksStep({
     const found = await lookAtApps(appRules);
     if (found !== "failed") showApps(found);
   });
-  const shown = shownToCandidate(
-    buildPayload({ appVersion: "", native: results, web: [] }).results,
-  );
+  const shown = shownToCandidate(latestResults(results));
   return (
     <div className="grid gap-5">
       {shown.length > 0 ? (
@@ -237,7 +245,7 @@ export function ChecksStep({
       {phase === "running" ? (
         <p role="status" className="flex items-center gap-3">
           <Spinner />
-          {listening ? p("speak") : p("running")}
+          {listening ? p("speak") : connecting ? p("connection") : p("running")}
         </p>
       ) : null}
 
@@ -292,6 +300,9 @@ export function ChecksStep({
                   items: failed.map((check) => t(`names.${check}` as "names.camera")).join(", "),
                 })}
           </Notice>
+          <p className="text-[0.95rem] text-muted-foreground">
+            {p("stillStuck")} <SupportLine support={support} />
+          </p>
           <Button variant="secondary" className="w-fit" onClick={() => void run()}>
             {t("again")}
           </Button>

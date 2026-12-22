@@ -53,6 +53,7 @@ from hirevion_api.desktop_admin import router as desktop_admin_router
 from hirevion_api.evaluation.routes import router as evaluation_router
 from hirevion_api.idempotency import install_idempotency_handler
 from hirevion_api.interview_session.live import router as interview_live_router
+from hirevion_api.interview_session.network import router as network_check_router
 from hirevion_api.interview_session.recruiter import router as interview_recruiter_router
 from hirevion_api.interview_session.routes import router as interview_session_router
 from hirevion_api.interview_session.webhook import router as livekit_webhook_router
@@ -89,6 +90,7 @@ from hirevion_core.candidate_access.tokens import (
     load_candidate_auth_settings,
 )
 from hirevion_core.db.session import Database, create_database
+from hirevion_core.desktop.network_check import UPLOAD_MAX_BYTES as NETWORK_CHECK_BYTES
 from hirevion_core.documents.intake import BlobStore
 from hirevion_core.identity.breach import (
     CompositeChecker,
@@ -117,6 +119,8 @@ CANDIDATE_PASSWORD_MIN = 12
 # Routes that take file uploads, and so a larger body: a description, or a resume or ZIP of them.
 DESCRIPTION_UPLOAD = re.compile(rf"{API_PREFIX}/jobs/[^/]+/jd")
 RESUME_UPLOAD = re.compile(rf"{API_PREFIX}/jobs/[^/]+/resumes")
+# The desktop's upload measurement: random bytes, counted and dropped (ADR-0110).
+NETWORK_CHECK_UPLOAD = re.compile(rf"{API_PREFIX}/interviews/[^/]+/network-check/upload")
 
 
 def create_app(
@@ -263,6 +267,7 @@ def create_app(
     app.include_router(candidate_auth_router)
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)
+    app.include_router(network_check_router)
     app.include_router(interview_recruiter_router)
     app.include_router(evaluation_router)
     app.include_router(livekit_webhook_router)
@@ -303,6 +308,7 @@ def create_app(
         upload_limits=[
             (DESCRIPTION_UPLOAD, settings.max_upload_bytes),
             (RESUME_UPLOAD, settings.max_archive_upload_bytes),
+            (NETWORK_CHECK_UPLOAD, NETWORK_CHECK_BYTES),
         ],
     )
     app.add_middleware(RateLimitMiddleware, rule=ip_rule)

@@ -49,6 +49,7 @@ from hirevion_core.models import (
     ThirdEyePairing,
     User,
 )
+from hirevion_core.proctoring import gaze
 from hirevion_core.proctoring.catalogue import RECORDS
 
 SHORTLIST_OR_LATER = (
@@ -368,7 +369,7 @@ async def _proctoring(session: AsyncSession, ivs: Any, result: Analytics) -> Non
         str(severity): int(count)
         for severity, count in await session.execute(
             select(ProctorEvent.severity, func.count())
-            .where(in_scope)
+            .where(in_scope, gaze.counts())
             .group_by(ProctorEvent.severity)
         )
     }
@@ -376,7 +377,7 @@ async def _proctoring(session: AsyncSession, ivs: Any, result: Analytics) -> Non
         {"event": str(event), "count": int(count)}
         for event, count in await session.execute(
             select(ProctorEvent.event, func.count())
-            .where(in_scope, ProctorEvent.event.not_in(RECORDS))
+            .where(in_scope, ProctorEvent.event.not_in(RECORDS), gaze.counts())
             .group_by(ProctorEvent.event)
             .order_by(func.count().desc(), ProctorEvent.event)
             .limit(TOP_EVENTS)

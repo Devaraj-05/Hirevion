@@ -172,7 +172,7 @@ async fn flaky_servers_are_retried_with_backoff() {
 #[tokio::test]
 async fn a_crash_after_the_server_acknowledged_is_settled_by_recovery() {
     let fake = Fake::start().await;
-    fake.with(|s| s.acknowledged.insert(("screen-1".into(), 0)));
+    fake.holds("screen-1", 0, b"bytes");
     let dir = TempDir::new();
     let store = open_store(dir.path());
     let stored = store

@@ -8,7 +8,7 @@ use hv_monitor::track::{
 };
 use hv_monitor::{
     CaptureDevice, DeviceChangeKind, DeviceKind, DisplayChangeKind, DisplayInfo, Observation,
-    ProcessInfo, SignatureInfo, VirtualDeviceCatalogue,
+    ProcessInfo, SignatureInfo, VirtualDeviceCatalogue, WindowTraits,
 };
 
 fn display(name: &str, width: u32, height: u32, primary: bool) -> DisplayInfo {
@@ -324,8 +324,7 @@ fn window(hwnd: isize, pid: u32, affinity: u32) -> WindowFacts {
         visible: true,
         cloaked: false,
         display_affinity: affinity,
-        topmost: false,
-        layered: false,
+        traits: WindowTraits::default(),
         width: 400,
         height: 300,
     }
@@ -367,8 +366,11 @@ fn topmost_layered_windows_of_other_processes_are_overlays() {
     let mut tracker = WindowTracker::default();
     let interview = std::collections::HashSet::new();
     let overlay = WindowFacts {
-        topmost: true,
-        layered: true,
+        traits: WindowTraits {
+            topmost: true,
+            layered: true,
+            ..WindowTraits::default()
+        },
         ..window(9, 60, 0)
     };
     let tiny = WindowFacts {
@@ -385,6 +387,65 @@ fn topmost_layered_windows_of_other_processes_are_overlays() {
     assert_eq!(seen.len(), 1, "{seen:?}");
     assert!(matches!(&seen[0], Observation::OverlayWindow(w) if w.pid == 60));
     assert_eq!(seen[0].contract_event(), None);
+}
+
+#[test]
+fn a_window_that_cloaks_itself_is_still_reported_when_it_hides_from_capture() {
+    let mut tracker = WindowTracker::default();
+    let interview = std::collections::HashSet::new();
+    let hidden = WindowFacts {
+        cloaked: true,
+        traits: WindowTraits {
+            self_cloaked: true,
+            no_taskbar: true,
+            ..WindowTraits::default()
+        },
+        ..window(1, 70, 0x11)
+    };
+    // The shell put this one away (another virtual desktop): nobody can see it.
+    let elsewhere = WindowFacts {
+        cloaked: true,
+        ..window(2, 71, 0x11)
+    };
+    let seen = tracker.update(1, &[hidden.clone(), elsewhere.clone()], &interview);
+    let [Observation::CaptureExcludedWindow(sighting)] = &seen[..] else {
+        panic!("{seen:?}")
+    };
+    assert_eq!(sighting.pid, 70);
+    assert!(sighting.traits.self_cloaked && sighting.traits.no_taskbar);
+    // Showing itself is not a second finding; the other one coming back is the first of its own.
+    let shown = WindowFacts {
+        cloaked: false,
+        traits: WindowTraits::default(),
+        ..hidden
+    };
+    let back = WindowFacts {
+        cloaked: false,
+        ..elsewhere
+    };
+    let seen = tracker.update(2, &[shown, back], &interview);
+    assert!(
+        matches!(&seen[..], [Observation::CaptureExcludedWindow(w)] if w.pid == 71),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_click_through_window_on_top_is_an_overlay_without_being_layered() {
+    let mut tracker = WindowTracker::default();
+    let glass = WindowFacts {
+        traits: WindowTraits {
+            topmost: true,
+            click_through: true,
+            ..WindowTraits::default()
+        },
+        ..window(9, 60, 0)
+    };
+    let seen = tracker.update(1, &[glass], &std::collections::HashSet::new());
+    assert!(
+        matches!(&seen[..], [Observation::OverlayWindow(w)] if w.traits.click_through),
+        "{seen:?}"
+    );
 }
 
 #[test]

@@ -1,8 +1,9 @@
 """The proctoring policy a session is pinned to (PRD §61, §64; master plan §6.12).
 
 `build_policy` reads the interview's snapshot (SP-07a: the level, its checks, the third-eye
-requirement and the approved accommodations), the platform catalogue of application rules and
-the organisation's own, and writes one self-contained dictionary. The proctor session stores it
+requirement and the approved accommodations), the platform catalogue of application rules, the
+organisation's own and the list of known hidden helpers (`known_tools.json`), and writes one
+self-contained dictionary. The proctor session stores it
 when it opens, so editing the catalogue or the template later never changes a running interview,
 and every event carries the policy version it was judged under.
 
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.interviews.templates import PROCTORING_PRESETS
 from hirevion_core.models import AppCategory, AppRule, Interview
+from hirevion_core.proctoring.known_tools import known_tool_rules, known_tools
 from hirevion_core.proctoring.rules import (
     DEFAULT_ESCALATION,
     DEFAULT_FIXED,
@@ -174,11 +176,10 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
         row.key: {"severity": row.severity}
         for row in (await session.scalars(select(AppCategory))).all()
     }
-    rules = (
+    catalogue = (
         await session.scalars(
             select(AppRule)
             .where(
-                AppRule.enabled.is_(True),
                 or_(
                     AppRule.organization_id.is_(None),
                     AppRule.organization_id == interview.organization_id,
@@ -187,6 +188,14 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
             .order_by(AppRule.created_at, AppRule.id)
         )
     ).all()
+    rules = [rule for rule in catalogue if rule.enabled]
+    # Only the platform can switch a known tool's rule off: an organisation that wants a tool
+    # allowed writes an allow rule, which the review can see.
+    known = known_tool_rules(
+        (rule.match, rule.value)
+        for rule in catalogue
+        if rule.action == "block" and (rule.enabled or rule.organization_id is None)
+    )
     overrides = snapshot.get("proctoring")
     # The organisation's policy (D5-2) sits under the interview's own overrides.
     from hirevion_core.proctoring.admin import organization_overrides
@@ -208,16 +217,19 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
             if event not in (own.get("tiers") or {})
         }
         overrides = _merge(base, own)
-    return base_policy(
+    policy = base_policy(
         level,
         third_eye=str(snapshot.get("third_eye") or "optional"),
         categories=categories,
         accommodations=[str(item) for item in snapshot.get("accommodations") or []],
         overrides=overrides if isinstance(overrides, Mapping) else None,
-        blocked=[_rule_body(rule) for rule in rules if rule.action == "block"],
+        blocked=[*(_rule_body(rule) for rule in rules if rule.action == "block"), *known],
         allowed=[_rule_body(rule) for rule in rules if rule.action == "allow"],
         recording=snapshot.get("recording") or None,
     )
+    # Which list this interview was judged under, for whoever reviews it later.
+    policy["known_tools_version"] = int(known_tools()["version"])
+    return policy
 
 
 def session_view(policy: Mapping[str, Any]) -> dict[str, Any]:

@@ -185,3 +185,18 @@ def test_hosts_reports_names_that_still_fail(repo: Path, monkeypatch: pytest.Mon
     assert "api.hirevion.localhost" in result.output
     monkeypatch.setattr(cli, "ensure_hosts", lambda *args, **kwargs: [])
     assert runner.invoke(cli.app, ["hosts"]).exit_code == 0
+
+
+def test_a_named_environment_needs_no_settings_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]
+) -> None:
+    """A pipeline or a throwaway stack sets everything in its environment (C9)."""
+    (tmp_path / "MASTER_IMPLEMENTATION_PLAN.md").write_text("# plan\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HV_ENVIRONMENT", raising=False)
+    refused = runner.invoke(cli.app, ["api", "--no-reload"])
+    assert refused.exit_code == 1 and "init-env" in refused.output
+    assert calls == []
+    monkeypatch.setenv("HV_ENVIRONMENT", "ci")
+    assert runner.invoke(cli.app, ["api", "--no-reload"]).exit_code == 0
+    assert calls[0][-3:] == ["--port", "8000", "--no-access-log"]

@@ -96,53 +96,72 @@ impl AppState {
         integrity_variables: Vec<String>,
         debugger_present: bool,
     ) -> Result<Self, String> {
-        let os = hv_system_check::os_description();
         let stub = cfg!(debug_assertions)
             && std::env::var("HV_DESKTOP_STUB").is_ok_and(|value| value == "1");
-        let info = AppInfoView {
-            version: version.to_owned(),
-            channel: CHANNEL.to_owned(),
-            arch: arch().to_owned(),
-            os: os.clone(),
-            debug: cfg!(debug_assertions),
-            stub,
-        };
-        let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".to_owned());
+        if stub {
+            return Ok(Self {
+                integrity_variables,
+                debugger_present,
+                ..Self::stubbed(version)
+            });
+        }
+        let info = app_info(version, false);
+        // The User-Agent wants the build ("26200.9457"), the last word of the description.
+        let build = info.os.rsplit(' ').next().unwrap_or("unknown");
+        let api = ApiClient::new(
+            api_url()?,
+            device_key()?,
+            user_agent(version, build, arch()),
+        )
+        .map_err(|error| error.to_string())?;
+        let session = Arc::new(SessionManager::new(api, Vault::new(data_dir.join("vault"))));
         let session_tokens = Arc::new(SessionTokens::default());
-        let (backend, services) = if stub {
-            (Backend::Stub(Stub::from_env()), Services::disabled())
-        } else {
-            // The User-Agent wants the build ("26200.9457"), the last word of the description.
-            let build = os.rsplit(' ').next().unwrap_or("unknown");
-            let api = ApiClient::new(
-                api_url()?,
-                device_key()?,
-                user_agent(version, build, arch()),
-            )
-            .map_err(|error| error.to_string())?;
-            let session = Arc::new(SessionManager::new(api, Vault::new(data_dir.join("vault"))));
-            // The recording store opens at launch; a crash's leftovers are repaired here and
-            // uploaded after sign-in.
-            let services =
-                Services::live(version, data_dir, session.clone(), session_tokens.clone());
-            (Backend::Live(session), services)
-        };
+        // The recording store opens at launch; a crash's leftovers are repaired here and
+        // uploaded after sign-in.
+        let services = Services::live(version, data_dir, session.clone(), session_tokens.clone());
         Ok(Self {
             info,
-            device_name,
-            backend,
+            device_name: device_name(),
+            backend: Backend::Live(session),
             session_tokens,
             services,
             integrity_variables,
             debugger_present,
-            third_eye: if stub {
-                Pairings::default()
-            } else {
-                Pairings::load(data_dir.join("third-eye.json"))
-            },
+            third_eye: Pairings::load(data_dir.join("third-eye.json")),
             app_rules: std::sync::Mutex::default(),
         })
     }
+
+    /// The app without a server (`HV_DESKTOP_STUB=1`, and the integration tests): canned
+    /// answers, nothing recorded, nothing written.
+    pub fn stubbed(version: &str) -> Self {
+        Self {
+            info: app_info(version, true),
+            device_name: device_name(),
+            backend: Backend::Stub(Stub::from_env()),
+            session_tokens: Arc::new(SessionTokens::default()),
+            services: Services::disabled(),
+            integrity_variables: Vec::new(),
+            debugger_present: false,
+            third_eye: Pairings::default(),
+            app_rules: std::sync::Mutex::default(),
+        }
+    }
+}
+
+fn app_info(version: &str, stub: bool) -> AppInfoView {
+    AppInfoView {
+        version: version.to_owned(),
+        channel: CHANNEL.to_owned(),
+        arch: arch().to_owned(),
+        os: hv_system_check::os_description(),
+        debug: cfg!(debug_assertions),
+        stub,
+    }
+}
+
+fn device_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".to_owned())
 }
 
 #[cfg(test)]

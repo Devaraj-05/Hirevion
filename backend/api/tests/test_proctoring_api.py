@@ -122,6 +122,23 @@ def event(seq: int, name: str = "WINDOW_MINIMIZED", **fields: Any) -> dict[str, 
     }
 
 
+def eye_check(seq: int) -> dict[str, Any]:
+    """A good eye check, as the desktop reports it before the first question."""
+
+    def point(across: float, down: float) -> dict[str, float]:
+        numbers = {"yaw": across * 0.12, "pitch": 0.5 + down * 0.1, "eyeX": 0.0, "eyeY": 0.0}
+        return {**numbers, "samples": 3, "spread": 0.05}
+
+    corners = {
+        "topLeft": point(1, -1),
+        "topRight": point(-1, -1),
+        "bottomRight": point(-1, 1),
+        "bottomLeft": point(1, 1),
+    }
+    details = {"corners": corners, "centre": point(0, 0), "taken_at": now().isoformat()}
+    return event(seq, "GAZE_CALIBRATED", source="camera", duration_ms=0, details=details)
+
+
 @pytest.fixture
 async def desk(
     client: AsyncClient,
@@ -488,7 +505,11 @@ async def test_a_look_away_gets_the_screen_the_webcam_and_the_phone_at_once(
     desk: Desk, signed_in: Any, app_db: Database, valkey: Redis
 ) -> None:
     # C8-20 (owner, 2026-12-04): three pictures at the same moment, shown as one event.
-    await desk.events(event(1, "GAZE_DEVIATION", source="camera", duration_ms=12_000))  # a warning
+    # Only a look away judged against a good eye check counts (C9).
+    await desk.events(
+        eye_check(1),
+        event(2, "GAZE_DEVIATION", source="camera", duration_ms=12_000),  # a warning
+    )
     requests = (await desk.heartbeat()).json()["snapshot_requests"]
     # The desktop takes the screen and the webcam; the phone's is the vision agent's.
     assert sorted(r["kind"] for r in requests) == ["camera", "screen"]

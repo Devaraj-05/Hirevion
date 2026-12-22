@@ -1,6 +1,7 @@
 """What a reviewer can play back for an interview (SP-12; PRD §97 "recording viewed"): per track
 the assembled file and its timeline map once the media worker has built them, and until then each
-acknowledged segment. Every URL is read-only and short-lived."""
+acknowledged segment. A track that is being built again for a late segment keeps its last file
+until the new one replaces it. Every URL is read-only and short-lived."""
 
 from __future__ import annotations
 
@@ -75,12 +76,7 @@ async def playable_tracks(
             last_seq=recording.last_seq,
             gaps=list(recording.gaps),
         )
-        if (
-            recording.status == "assembled"
-            and recording.blob_path
-            and recording.timeline_path
-            and recording.container
-        ):
+        if recording.blob_path and recording.timeline_path and recording.container:
             item.file = PlayableFile(
                 url=signer.download_url(
                     organization_id, stored_blob(organization_id, recording.blob_path)

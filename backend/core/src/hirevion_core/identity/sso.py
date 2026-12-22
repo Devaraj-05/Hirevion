@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -49,7 +50,14 @@ from hirevion_core.access.errors import Invalid, Unavailable
 from hirevion_core.access.scope import default_scope
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.db.session import Database
-from hirevion_core.identity.oidc import Expected, OidcClient, OidcError, pkce_pair
+from hirevion_core.identity.oidc import (
+    Expected,
+    OidcClient,
+    OidcError,
+    Provider,
+    pkce_pair,
+    with_userinfo,
+)
 from hirevion_core.identity.saml import (
     EMAIL_ATTRIBUTES,
     EMAIL_FORMAT,
@@ -80,6 +88,8 @@ from hirevion_core.models import (
     UserRole,
     VerifiedDomain,
 )
+
+_log = logging.getLogger(__name__)
 
 CALLBACK_PATH = "/api/v1/auth/sso/callback"
 ACS_PATH = "/api/v1/auth/sso/saml/acs"
@@ -358,6 +368,8 @@ class SsoService:
             "nonce": nonce,
             "verifier": verifier,
             "redirect_uri": redirect_uri,
+            "issuer": provider.issuer,
+            "names_itself": provider.names_itself,
             "binding": _digest(binding),
         }
         await self._redis.set(
@@ -375,6 +387,7 @@ class SsoService:
             login_hint=login_hint,
             prompt=prompt,
             max_age=max_age,
+            role_claim=connection.role_claim,
         )
         return SsoStart(url, binding)
 
@@ -425,12 +438,15 @@ class SsoService:
         state: str | None,
         code: str | None,
         error: str | None,
+        issuer: str | None = None,
         binding: str | None,
         current: SessionContext | None,
         ip: str | None,
         user_agent: str | None,
     ) -> SsoOutcome:
-        """The OpenID provider sent the browser back: sign in, step up, or say why not."""
+        """The OpenID provider sent the browser back: sign in, step up, or say why not.
+        `issuer` is who the answer says it is from (`iss`, RFC 9207): each organisation brings
+        its own provider, and none may pass on another one's answer (a mix-up attack)."""
         flow = await self._take(state)
         if flow is None:
             return SsoRefused("expired", "/")
@@ -438,6 +454,10 @@ class SsoService:
         async def claims() -> tuple[SsoConnection, dict[str, Any]]:
             if flow.get("protocol", "oidc") != "oidc":
                 raise _Refusal("failed", "the sign-in wasn't started with OpenID Connect")
+            if issuer is not None and issuer != flow.get("issuer", issuer):
+                raise _Refusal("failed", "the answer came from another provider")
+            if issuer is None and flow.get("names_itself"):
+                raise _Refusal("failed", "the answer doesn't say which provider it is from")
             if error:
                 reason: RefusalReason = "cancelled" if error == "access_denied" else "failed"
                 raise _Refusal(reason, f"the provider answered {error[:40]}")
@@ -541,7 +561,7 @@ class SsoService:
             raise _Refusal("failed", "the connection is no longer OpenID Connect")
         try:
             provider = await self._oidc.provider(connection.issuer)
-            token = await self._oidc.exchange_code(
+            tokens = await self._oidc.exchange_code(
                 provider,
                 client_id=connection.client_id,
                 client_secret=open_client_secret(
@@ -553,7 +573,7 @@ class SsoService:
             )
             claims = await self._oidc.verify_id_token(
                 provider,
-                token,
+                tokens.id_token,
                 Expected(
                     client_id=connection.client_id,
                     nonce=flow["nonce"],
@@ -563,7 +583,36 @@ class SsoService:
             )
         except OidcError as error:
             raise _Refusal("failed", str(error)) from error
+        if flow["kind"] == "login" and tokens.access_token is not None:
+            claims = await self._completed(connection, provider, claims, tokens.access_token)
         return connection, claims
+
+    async def _completed(
+        self,
+        connection: SsoConnection,
+        provider: Provider,
+        claims: dict[str, Any],
+        access_token: str,
+    ) -> dict[str, Any]:
+        """The claims, with those the ID token leaves out: a provider may keep the email and the
+        groups for its UserInfo endpoint (OIDC Core 5.4; Okta does). Only a new account needs
+        them, so someone already linked still gets in when that endpoint fails. Entra ID puts
+        them in the token, and its UserInfo has nothing more."""
+        wanted = ["email", "email_verified"]
+        if connection.role_claim:
+            wanted.append(connection.role_claim)
+        if (
+            connection.provider == "entra"
+            or provider.userinfo_endpoint is None
+            or all(claims.get(name) is not None for name in wanted)
+        ):
+            return claims
+        try:
+            found = await self._oidc.userinfo(provider, access_token, subject=claims["sub"])
+        except OidcError as error:
+            _log.warning("single sign-on: %s", error)
+            return claims
+        return with_userinfo(claims, found)
 
     async def _saml_claims(
         self, flow: dict[str, Any], answer: str

@@ -44,6 +44,7 @@ fn every_name_matches_its_wire_form_and_unknown_names_are_refused() {
     for name in [
         EventName::VmDetected,
         EventName::CaptureExcludedWindow,
+        EventName::UnexpectedWindow,
         EventName::UnexpectedPersonDetected,
         EventName::EditorFocusChange,
         EventName::MicReconnected,

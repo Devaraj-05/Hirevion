@@ -5,6 +5,7 @@ use hv_monitor::{
     AppRef, CaptureDevice, DeviceChange, DeviceChangeKind, DeviceKind, DisplayChange,
     DisplayChangeKind, DisplayInfo, FocusChange, IntegrityFinding, MinimizeChange, Observation,
     ProcessInfo, RemoteSession, SignatureInfo, VirtualDeviceFound, VirtualMachine, WindowSighting,
+    WindowTraits,
 };
 use serde_json::json;
 
@@ -480,6 +481,7 @@ fn environment_observations_map_to_their_events() {
         process_name: "overlay.exe".to_owned(),
         window_title: "Helper".to_owned(),
         display_affinity: 0x11,
+        traits: WindowTraits::default(),
         width: 300,
         height: 200,
     };
@@ -537,6 +539,7 @@ fn environment_observations_map_to_their_events() {
         process_name: "x.exe".to_owned(),
         window_title: String::new(),
         display_affinity: 0x11,
+        traits: WindowTraits::default(),
         width: 1,
         height: 1,
     }));
@@ -544,6 +547,71 @@ fn environment_observations_map_to_their_events() {
         excluded[0].details["display_affinity"],
         "exclude_from_capture"
     );
+}
+
+/// A window that lies on top of the others, hiding in the given ways.
+fn overlay(pid: u32, affinity: u32, traits: WindowTraits) -> Observation {
+    Observation::OverlayWindow(WindowSighting {
+        at_ms: 20,
+        pid,
+        process_name: "notes.exe".to_owned(),
+        window_title: "Notes".to_owned(),
+        display_affinity: affinity,
+        traits: WindowTraits {
+            topmost: true,
+            ..traits
+        },
+        width: 400,
+        height: 300,
+    })
+}
+
+#[test]
+fn an_overlay_is_sent_only_when_it_also_hides() {
+    let mut rules = rules();
+    let plain = WindowTraits::default();
+    let click_through = WindowTraits {
+        click_through: true,
+        ..plain
+    };
+    let no_taskbar = WindowTraits {
+        no_taskbar: true,
+        ..plain
+    };
+    assert!(rules.observe(&overlay(60, 0, plain)).is_empty());
+    for traits in [click_through, no_taskbar] {
+        let drafts = rules.observe(&overlay(60, 0, traits));
+        assert_eq!(names(&drafts), [EventName::UnexpectedWindow]);
+        assert_eq!(drafts[0].details["process_name"], "notes.exe");
+        assert_eq!(drafts[0].details["display_affinity"], "none");
+        // Without a duration the server keeps it as information for the reviewer.
+        assert_eq!(drafts[0].duration_ms, None);
+    }
+    // Hidden from capture too: CAPTURE_EXCLUDED_WINDOW already tells of it.
+    assert!(rules.observe(&overlay(60, 0x11, click_through)).is_empty());
+}
+
+#[test]
+fn windows_own_overlays_are_not_sent_and_the_publisher_is_named() {
+    let mut rules = rules();
+    let mut shell = process(61, "explorer.exe", "aa");
+    shell.path = Some(r"C:\Windows\explorer.exe".to_owned());
+    let mut helper = process(62, "notes.exe", "bb");
+    helper.path = Some(r"D:\Tools\notes.exe".to_owned());
+    helper.signature.signer = Some("Example Ltd".to_owned());
+    helper.signature.status = hv_monitor::SignatureStatus::Valid;
+    for process in [shell, helper] {
+        rules.observe(&started(1, true, process));
+    }
+    let traits = WindowTraits {
+        no_taskbar: true,
+        ..WindowTraits::default()
+    };
+    assert!(rules.observe(&overlay(61, 0, traits)).is_empty());
+    let drafts = rules.observe(&overlay(62, 0, traits));
+    assert_eq!(names(&drafts), [EventName::UnexpectedWindow]);
+    assert_eq!(drafts[0].details["publisher"], "Example Ltd");
+    assert_eq!(drafts[0].details["no_taskbar"], true);
 }
 
 #[test]

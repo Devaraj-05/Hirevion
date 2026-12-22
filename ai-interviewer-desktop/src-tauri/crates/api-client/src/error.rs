@@ -59,6 +59,14 @@ impl ApiError {
         }
     }
 
+    /// A text member the problem carries beside the standard ones, such as `segment_id`.
+    pub fn extension(&self, name: &str) -> Option<&str> {
+        match self {
+            Self::Problem { body, .. } => body.get(name)?.as_str(),
+            _ => None,
+        }
+    }
+
     /// Whether this is a problem with this code.
     pub fn is_problem(&self, code: &str) -> bool {
         matches!(self, Self::Problem { code: c, .. } if c == code)

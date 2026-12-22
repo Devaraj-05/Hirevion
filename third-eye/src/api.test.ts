@@ -35,6 +35,7 @@ describe("redeem", () => {
     ["token-expired", "expired"],
     ["pairing-revoked", "cancelled"],
     ["pairing-not-found", "isn't valid"],
+    ["interview-over", "is over"],
   ])("explains %s", async (code, words) => {
     const failed = redeem("t", "ua", answer(code === "pairing-not-found" ? 404 : 410, { code }));
     await expect(failed).rejects.toBeInstanceOf(PairingError);

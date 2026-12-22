@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayload, DEFAULT_MANDATORY, missingMandatory } from "./payload";
+import { buildPayload, DEFAULT_MANDATORY, latestResults, missingMandatory } from "./payload";
 import { CHECK_NAMES, type CheckResult } from "./types";
 
 const native: CheckResult[] = [
@@ -82,6 +82,27 @@ describe("buildPayload", () => {
     const extra: CheckResult = { check: "gpu", status: "pass", value: "UHD 620" };
     const payload = buildPayload({ appVersion: "1", native: [extra, ...native], web });
     expect(payload.results.at(-1)).toEqual(extra);
+  });
+
+  it("sends a slow but usable network as passed, with its numbers and its warning", () => {
+    // The server starts an interview only when every mandatory check is `pass`, and a slow
+    // connection still holds a conversation (ADR-0110). A failed one stays failed.
+    const slow: CheckResult = { check: "network", status: "warn", value: "3 Mbps up", detail: "x" };
+    const sent = buildPayload({ appVersion: "1", native, web: [slow] });
+    expect(sent.results.find((result) => result.check === "network")).toEqual({
+      ...slow,
+      status: "pass",
+    });
+    expect(missingMandatory(sent.results, ["network"])).toEqual([]);
+    const failed = buildPayload({ appVersion: "1", native, web: [{ ...slow, status: "fail" }] });
+    expect(missingMandatory(failed.results, ["network"])).toEqual(["network"]);
+  });
+
+  it("keeps the later of two results for a check", () => {
+    const again: CheckResult = { check: "disk", status: "fail" };
+    const latest = latestResults([...native, again]);
+    expect(latest.filter((result) => result.check === "disk")).toEqual([again]);
+    expect(latest).toHaveLength(native.length);
   });
 
   it("leaves out checks that never ran, except third_eye", () => {

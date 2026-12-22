@@ -44,7 +44,10 @@ Body:
   - `403 wrong-interview`: the body names another interview than the token;
   - `422 validation-failed`: a malformed body (unknown track, `seq` below 0 or above 10,000, a `sha256` that isn't 64 hex digits, a `started_at` without a time zone).
 - **Retries:** asking again for the same `(interview_id, track, seq)` returns the same `segment_id` with a fresh URL, so retries are safe.
-- **`409 segment-acknowledged`:** the segment is already done, so the desktop deletes its local copy.
+- **`409 segment-acknowledged`:** the server already has a segment with this number, named by `segment_id` in the problem. It says nothing about the bytes, so the desktop asks before it deletes: it acknowledges that `segment_id` again with its own `sha256`.
+  - `200`: the server holds the same bytes. The segment is done, and the desktop deletes its local copy.
+  - `422 hash-mismatch`: the server holds other footage under this number. The desktop keeps its segment, gives it a number above every one used (its own and the listing's `acknowledged_through`), and uploads it under that.
+- **Numbering when a recording starts again** in the same interview (the app was restarted, or the voice was lost and the app joined again): it continues after the highest number the desktop used, one further for each ten-second window that passed in between (720 at most). A number is never used for two segments, and the skipped ones are the gap.
 - **The blob's path** follows §85: `/{org}/interviews/{id}/{screen|camera|audio}/…`.
 
 ## Acknowledge — `POST /recordings/segments/{segment_id}/ack`
@@ -64,7 +67,7 @@ Body:
   - `acknowledged_through` is the highest acknowledged `seq`, or `null` when nothing is acknowledged yet.
   - `missing` lists every `seq` below it that is not acknowledged, including numbers the desktop skipped and never asked for.
   - Every track the interview records is listed, with `null` and `[]` until its first segment.
-- **What the desktop does:** uploads whatever it still holds that isn't acknowledged, for example at its next launch after a power loss. A number it no longer holds stays in `missing` as a gap.
+- **What the desktop does:** uploads whatever it still holds that isn't acknowledged, for example at its next launch after a power loss. For a segment whose number is acknowledged it compares the bytes first, as for `409 segment-acknowledged`. A number it no longer holds stays in `missing` as a gap.
 - **Wrong interview:** a token for another interview is `403 wrong-interview`.
 
 ## Status
@@ -84,3 +87,4 @@ Body:
   - error codes the first draft left unnamed: `422 unsupported-format`, `409 interview-not-started`, `403 wrong-interview`, `404 segment-not-found`, `422 validation-failed` (the API's usual body validation); an acknowledgement for a blob larger than declared is `422 hash-mismatch`;
   - the camera and the mic take `webm` with `vp8` or `opus` and `mp4` with `h264` or `aac`, as the draft words it (the server does not tie a codec to a track beyond that); screens take `mp4` with `h264`.
 - 2026-10-11, after review (D2): `recording.gap` is `stalled` while an interview runs, and `missing` or `corrupt` once its track is assembled; it is never raised for numbers that a backlog can still bring.
+- 2026-12-22 (audit Q129; ADR-0110): no change to the calls. The desktop's side of `409 segment-acknowledged`, of the recovery listing and of the numbering when a recording starts again is written down as above; until now it numbered from 0 again, and the new footage was refused by the desktop's own store or deleted as already sent.

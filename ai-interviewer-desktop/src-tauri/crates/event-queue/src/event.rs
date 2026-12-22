@@ -34,6 +34,9 @@ pub enum EventName {
     ApplicationOpened,
     /// An app that had a window closed during the interview (C8-27).
     ApplicationClosed,
+    /// A window lies over the others and hides too: clicks fall through it, or it has no
+    /// taskbar button (§62; Q117).
+    UnexpectedWindow,
     ExternalDisplayChange,
     // environment
     CaptureExcludedWindow,
@@ -76,6 +79,7 @@ impl EventName {
             Self::ProcessInventory => "PROCESS_INVENTORY",
             Self::ApplicationOpened => "APPLICATION_OPENED",
             Self::ApplicationClosed => "APPLICATION_CLOSED",
+            Self::UnexpectedWindow => "UNEXPECTED_WINDOW",
             Self::ExternalDisplayChange => "EXTERNAL_DISPLAY_CHANGE",
             Self::CaptureExcludedWindow => "CAPTURE_EXCLUDED_WINDOW",
             Self::RemoteSessionDetected => "REMOTE_SESSION_DETECTED",

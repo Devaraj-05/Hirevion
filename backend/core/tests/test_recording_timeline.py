@@ -112,12 +112,14 @@ def test_an_empty_track_has_no_timeline() -> None:
 
 
 def test_the_concat_list_quotes_names() -> None:
-    assert concat_list(["seg-000000.mp4", "seg-000001.mp4"]) == (
-        "file 'seg-000000.mp4'\nfile 'seg-000001.mp4'\n"
+    assert concat_list(["seg-000000.mp4", "seg-000001.mp4"], [10_000, 9_967]) == (
+        "file 'seg-000000.mp4'\nduration 10.000\nfile 'seg-000001.mp4'\nduration 9.967\n"
     )
-    assert concat_list(["it's.mp4"]) == "file 'it'\\''s.mp4'\n"
+    assert concat_list(["it's.mp4"], [500]) == "file 'it'\\''s.mp4'\nduration 0.500\n"
     with pytest.raises(ValueError, match="newline"):
-        concat_list(["a\nb.mp4"])
+        concat_list(["a\nb.mp4"], [1000])
+    with pytest.raises(ValueError):
+        concat_list(["a.mp4", "b.mp4"], [1000])  # every file has its duration
 
 
 def test_the_ffmpeg_command_copies_without_re_encoding() -> None:

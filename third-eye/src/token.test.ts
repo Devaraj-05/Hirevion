@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { readToken, recallDevice, rememberDevice, wantsAutoStart } from "./token";
+import {
+  forgetFilming,
+  readToken,
+  recallDevice,
+  rememberDevice,
+  rememberFilming,
+  wantsAutoStart,
+  wasFilming,
+} from "./token";
 
 describe("readToken", () => {
   it("reads the pairing token from the URL fragment", () => {
@@ -45,5 +53,30 @@ describe("the device secret", () => {
     expect(() => rememberDevice(broken, "secret")).not.toThrow();
     expect(recallDevice(broken)).toBeNull();
     expect(recallDevice(undefined)).toBeNull();
+  });
+});
+
+describe("a reload while the camera was on", () => {
+  it("is remembered with the device secret, until the interview is over", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    } as unknown as Storage;
+    expect(wasFilming(storage)).toBe(false);
+    rememberFilming(storage);
+    expect(wasFilming(storage)).toBe(false); // nothing to rejoin with
+    rememberDevice(storage, "secret");
+    expect(wasFilming(storage)).toBe(true);
+    forgetFilming(storage);
+    expect(wasFilming(storage)).toBe(false);
+    expect(recallDevice(storage)).toBeNull();
+  });
+
+  it("does nothing without storage", () => {
+    expect(() => rememberFilming(undefined)).not.toThrow();
+    expect(() => forgetFilming(undefined)).not.toThrow();
+    expect(wasFilming(undefined)).toBe(false);
   });
 });

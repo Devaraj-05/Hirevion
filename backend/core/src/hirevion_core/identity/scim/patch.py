@@ -18,8 +18,10 @@ PUT would, so every rule of a replacement holds after a PATCH too.
 - **Remove** needs a path (else `noTarget`); a multi-valued attribute loses all its values, the
   matching ones, or, as Entra ID asks, those listed in `value`. A required attribute can't be
   removed (`mutability`).
-- **Read-only attributes** can't change (`mutability`). Attributes Hirevion doesn't keep, and
-  other schemas' attributes, are ignored. Only one value stays `primary`: the newest.
+- **Read-only attributes** can't change (`mutability`). Naming the resource's own `id` changes
+  nothing, so it passes: Okta sends it with a group's name on every membership push. Attributes
+  Hirevion doesn't keep, and other schemas' attributes, are ignored. Only one value stays
+  `primary`: the newest.
 """
 
 from __future__ import annotations
@@ -53,9 +55,14 @@ def _get(document: Mapping[str, Any], name: str) -> Any:
 
 
 def patch_document(
-    document: Mapping[str, Any], body: Any, resource: ResourceSchema
+    document: Mapping[str, Any],
+    body: Any,
+    resource: ResourceSchema,
+    *,
+    resource_id: str | None = None,
 ) -> dict[str, Any]:
-    """The document after the PatchOp request `body`; `document` itself is left as it was."""
+    """The document after the PatchOp request `body`; `document` itself is left as it was.
+    `resource_id` is the resource's own id, which a request may repeat but not change."""
     if not isinstance(body, Mapping):
         raise invalid_syntax("A PATCH takes a PatchOp object")
     schemas = _get(body, "schemas")
@@ -76,7 +83,7 @@ def patch_document(
         if not isinstance(op, str) or op.lower() not in ("add", "replace", "remove"):
             raise invalid_syntax("op must be add, replace or remove")
         path = _get(operation, "path")
-        value = _get(operation, "value")
+        value = _without_own_id(path, _get(operation, "value"), resource_id)
         if path is not None and not isinstance(path, str):
             raise ScimError(400, "path must be a string", "invalidPath")
         if path is None or not path.strip():
@@ -84,6 +91,14 @@ def patch_document(
         else:
             _apply(result, op.lower(), parse_path(path), value, resource)
     return result
+
+
+def _without_own_id(path: Any, value: Any, resource_id: str | None) -> Any:
+    """A pathless value without the resource's own id, which says nothing new."""
+    if path or resource_id is None or not isinstance(value, Mapping):
+        return value
+    own = resource_id.lower()
+    return {k: v for k, v in value.items() if k.lower() != "id" or str(v).lower() != own}
 
 
 def _pathless(document: dict[str, Any], op: str, value: Any, resource: ResourceSchema) -> None:

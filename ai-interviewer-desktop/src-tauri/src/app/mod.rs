@@ -5,6 +5,7 @@ pub mod close_guard;
 pub mod commands;
 pub mod error;
 pub mod interview;
+pub mod network_check;
 mod proctoring;
 pub mod service_commands;
 mod services;
@@ -13,6 +14,7 @@ pub mod state;
 mod stub;
 pub mod third_eye;
 pub mod update;
+mod upload_limit;
 mod views;
 
 pub use state::AppState;

@@ -40,6 +40,18 @@ pub async fn services_stop(state: State<'_, AppState>) -> CommandResult<()> {
     Ok(())
 }
 
+/// The most the recordings may upload now, in kilobits per second, so the voice keeps its place on
+/// the connection (Q136); `null` lifts it. The webview sends it as it watches the call. It holds
+/// only while an interview records: afterwards the rest uploads at full speed.
+#[tauri::command]
+pub async fn recording_upload_limit(
+    state: State<'_, AppState>,
+    kbps: Option<u32>,
+) -> CommandResult<()> {
+    state.services.uploads().want(kbps);
+    Ok(())
+}
+
 /// The camera and microphone the interview uses, as their labels (`MediaDeviceInfo.label`);
 /// `null` for one that isn't capturing.
 #[tauri::command]
@@ -61,12 +73,16 @@ pub async fn proctoring_enqueue(state: State<'_, AppState>, event: FaceEvent) ->
 pub struct RecordingClockView {
     /// Server time minus this PC's time, in milliseconds.
     pub server_offset_ms: i64,
+    /// The number the camera's and the microphone's first segment gets: after the ones an
+    /// earlier run of this interview used, when the app was closed and opened again.
+    pub first_seq: u64,
 }
 
 #[tauri::command]
 pub async fn recording_clock(state: State<'_, AppState>) -> CommandResult<RecordingClockView> {
     Ok(RecordingClockView {
         server_offset_ms: state.services.clock_offset_ms().await,
+        first_seq: state.services.first_media_seq()?,
     })
 }
 

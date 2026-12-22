@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { NetworkRoom } from "../checks/network-media";
 import type { SystemCheckPayload } from "../checks/payload";
 import type { CheckResult } from "../checks/types";
 import type { LiveThirdEye } from "../third-eye/pairing";
@@ -133,6 +134,13 @@ export const commands = {
   /** The running apps to close before Start, matched with the interview's own rules. */
   appsToClose: (rules: AppRules) => invoke<AppsToClose>("apps_to_close", { rules }),
   apiRoundTrip: () => invoke<{ rtt_ms: number }>("api_round_trip"),
+  /** A short timed upload of random bytes to our API, which counts and drops them (Q19). */
+  networkUpload: (interviewId: string) =>
+    invoke<{ mbps: number; bytes: number; elapsed_ms: number }>("network_upload", { interviewId }),
+  /** A room of its own for the sound test; nulls when the server has no media server. */
+  networkRoom: (interviewId: string) => interviewRequest<NetworkRoom>(interviewId, "network_room"),
+  /** The most the recordings may upload during the interview; `null` lifts the limit (Q136). */
+  recordingUploadLimit: (kbps: number | null) => invoke<null>("recording_upload_limit", { kbps }),
   submitChecks: (interviewId: string, payload: SystemCheckPayload) =>
     interviewRequest<ChecksSubmitted>(interviewId, "system_checks", payload),
   briefing: (interviewId: string) => interviewRequest<Briefing>(interviewId, "briefing"),
@@ -236,6 +244,7 @@ export const SERVICES_EVENTS = {
 export type InterviewAction =
   | "briefing"
   | "system_checks"
+  | "network_room"
   | "consents"
   | "accommodations"
   | "start"

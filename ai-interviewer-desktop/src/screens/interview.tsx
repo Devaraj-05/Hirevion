@@ -1,8 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
-import { type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
+import { ConnectionQuality, type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
+import { measuredUpload } from "../checks/measure-network";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
@@ -13,6 +14,7 @@ import {
   type ServicePart,
   noticeKey as servicesNoticeKey,
 } from "../interview/health";
+import { LIVE_PUBLISH, LinkWatch, VideoThrottle } from "../interview/link-watch";
 import { LookAway, type LookNudge, lookOf } from "../interview/look-away";
 import {
   livekitTracks,
@@ -22,7 +24,13 @@ import {
 } from "../interview/native-services";
 import type { StageNotice } from "../interview/notices";
 import { InterviewServices, type LocalTracks } from "../interview/services";
-import { mergeState, parseStateMessage, STATE_TOPIC } from "../interview/session";
+import {
+  audioGapMessage,
+  CONTROL_TOPIC,
+  mergeState,
+  parseStateMessage,
+  STATE_TOPIC,
+} from "../interview/session";
 import type { Connection } from "../interview/speech";
 import {
   isFinalSegment,
@@ -112,9 +120,13 @@ export function InterviewScreen({
   // all started.
   const [problems, setProblems] = useState<Set<ServicePart> | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  // The interviewer's voice went missing for a moment (Q21); each gap shows its own notice.
+  const [gap, setGap] = useState(0);
   const [phone, setPhone] = useState<LiveThirdEye | null>(null);
   const room = useRef<Room | null>(null);
   const speaker = useRef<HTMLDivElement>(null);
+  const speaking = useRef(false);
+  speaking.current = state.voice === "speaking";
   const services = useRef<InterviewServices | null>(null);
   // The candidate's look-away warning (C8-16): from the face module's frames, at the
   // server's own 10 s and never before it (C8-43).
@@ -322,8 +334,44 @@ export function InterviewScreen({
     if (!start.livekit_url || !start.participant_token) return;
     // No adaptive stream: the only video taken is the phone's, at the layer asked for (with
     // adaptive stream on, LiveKit ignores a requested quality).
-    const next = new Room({ adaptiveStream: false, dynacast: true });
+    const next = new Room({
+      adaptiveStream: false,
+      dynacast: true,
+      publishDefaults: LIVE_PUBLISH,
+    });
     room.current = next;
+    // The recordings and the live picture give way to the voice (Q136), and a gap in the
+    // interviewer's voice is told to the interviewer, once (Q21).
+    let interviewer: RemoteTrack | null = null;
+    const video = new VideoThrottle();
+    const watch = new LinkWatch(measuredUpload(), {
+      microphone: async () =>
+        next.localParticipant
+          .getTrackPublication(Track.Source.Microphone)
+          ?.track?.getRTCStatsReport(),
+      interviewer: async () => interviewer?.getRTCStatsReport(),
+      speaking: () => speaking.current,
+      poor: () => {
+        const quality = next.localParticipant.connectionQuality;
+        return quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost;
+      },
+      apply: (plan) => {
+        void commands.recordingUploadLimit(plan.uploadKbps).catch(() => undefined);
+        const camera = next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+        void video.set(camera?.sender, plan.video).catch(() => undefined);
+      },
+      onGap: (seconds) => {
+        setGap((count) => count + 1);
+        void next.localParticipant
+          .publishData(audioGapMessage(seconds), { reliable: true, topic: CONTROL_TOPIC })
+          .catch((failure) => console.warn("interview: the gap couldn't be told", failure));
+      },
+      now: () => performance.now(),
+      repeat: (run, ms) => {
+        const timer = window.setInterval(run, ms);
+        return () => window.clearInterval(timer);
+      },
+    });
     // One loss per joining: a failed join also reports itself as disconnected.
     let over = false;
     const lose = (failure: unknown) => {
@@ -339,11 +387,13 @@ export function InterviewScreen({
     // The interviewer's voice also drives its level meter.
     const heard = (track: RemoteTrack, _: unknown, from: { identity: string }) => {
       if (track.kind === "audio" && !isPhoneCamera("video", from.identity)) {
+        interviewer = track;
         setInterviewerAudio(track.mediaStreamTrack);
       }
     };
     const gone = (track: RemoteTrack) => {
       if (track.kind === "audio") {
+        if (interviewer === track) interviewer = null;
         setInterviewerAudio((now) => (now === track.mediaStreamTrack ? null : now));
       }
     };
@@ -356,8 +406,14 @@ export function InterviewScreen({
       setState((current) => mergeState(current, patch));
       if (patch.remaining_seconds !== undefined) setClockSync((count) => count + 1);
     });
-    next.on(RoomEvent.Reconnecting, () => setConnection("reconnecting"));
-    next.on(RoomEvent.Reconnected, () => setConnection("connected"));
+    next.on(RoomEvent.Reconnecting, () => {
+      setConnection("reconnecting");
+      watch.reconnecting();
+    });
+    next.on(RoomEvent.Reconnected, () => {
+      setConnection("connected");
+      watch.reconnected();
+    });
     // LiveKit stopped trying (the screen used to say "reconnecting" for ever here).
     next.on(RoomEvent.Disconnected, (reason) => lose({ code: "network", reason }));
     next.on(RoomEvent.AudioPlaybackStatusChanged, () => setSoundBlocked(!next.canPlaybackAudio));
@@ -394,6 +450,7 @@ export function InterviewScreen({
         failures.current = 0;
         setLost(null);
         setConnection("connected");
+        watch.start();
         // One that won't open is no reason to leave the room and spend the one reconnect.
         const heard = await publish(next, "microphone");
         await publish(next, "camera");
@@ -408,6 +465,7 @@ export function InterviewScreen({
       .catch(lose);
     return () => {
       over = true;
+      watch.stop();
       stopAudio();
       next.off(RoomEvent.TrackSubscribed, heard);
       next.off(RoomEvent.TrackUnsubscribed, gone);
@@ -450,6 +508,14 @@ export function InterviewScreen({
     return () => window.clearTimeout(timer);
   }, [noticeKey]);
 
+  const [gapShown, setGapShown] = useState(false);
+  useEffect(() => {
+    if (gap === 0) return;
+    setGapShown(true);
+    const timer = window.setTimeout(() => setGapShown(false), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [gap]);
+
   // A coding question closed elsewhere (answered, or its time ran out): fetch the state.
   const refresh = useCallback(async () => {
     try {
@@ -488,6 +554,7 @@ export function InterviewScreen({
       action: { label: t("openMicrophone"), run: () => void openMicrophone() },
     });
   }
+  if (gapShown && connection === "connected") notices.push({ kind: "gap", text: t("gap") });
   if (phoneView?.alert) notices.push({ kind: "phone", text: t("phoneLost") });
   if (servicesNotice) notices.push({ kind: "services", text: t(servicesNotice) });
   if (lookNudge) notices.push({ kind: "look", text: nudges(lookNudge) });

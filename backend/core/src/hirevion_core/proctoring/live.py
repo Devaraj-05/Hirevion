@@ -21,6 +21,7 @@ from hirevion_core.models import (
     ProctorSession,
     TranscriptSegment,
 )
+from hirevion_core.proctoring import gaze
 from hirevion_core.proctoring.store import event_json, status_json
 
 RECENT_EVENTS = 30
@@ -30,7 +31,7 @@ TRANSCRIPT_TAIL = 8
 async def counts(session: AsyncSession, interview_id: UUID) -> dict[str, Any]:
     rows = await session.execute(
         select(ProctorEvent.severity, ProctorEvent.review_status, func.count())
-        .where(ProctorEvent.interview_id == interview_id)
+        .where(ProctorEvent.interview_id == interview_id, gaze.counts())
         .group_by(ProctorEvent.severity, ProctorEvent.review_status)
     )
     by_severity = {"INFO": 0, "WARNING": 0, "CRITICAL": 0}
@@ -60,7 +61,7 @@ async def snapshot(session: AsyncSession, redis: Redis, interview: Interview) ->
     recent = (
         await session.scalars(
             select(ProctorEvent)
-            .where(ProctorEvent.interview_id == interview.id)
+            .where(ProctorEvent.interview_id == interview.id, gaze.counts())
             .order_by(ProctorEvent.started_at.desc(), ProctorEvent.id.desc())
             .limit(RECENT_EVENTS)
         )

@@ -3,8 +3,8 @@
 mod app;
 mod crash;
 
-// The updater is public so its integration test (tests/updater.rs) can drive it.
-pub use app::update;
+// Public so that their integration tests (tests/updater.rs, tests/upload_limit.rs) can drive them.
+pub use app::{AppState, service_commands, update};
 // Spike support (SP-00d) is compiled into debug builds only.
 #[cfg(debug_assertions)]
 mod perf;
@@ -122,6 +122,7 @@ pub fn run() {
             app::commands::apps_to_close,
             app::commands::screen_capture_probe,
             app::commands::api_round_trip,
+            app::network_check::network_upload,
             app::update::update_install,
             crash::crash_report,
             crash::service_problem,
@@ -130,6 +131,7 @@ pub fn run() {
             app::close_guard::close_guard_answered,
             app::service_commands::services_start,
             app::service_commands::services_stop,
+            app::service_commands::recording_upload_limit,
             app::service_commands::proctoring_set_devices,
             app::service_commands::proctoring_enqueue,
             app::service_commands::recording_clock,
@@ -157,6 +159,7 @@ pub fn run() {
         app::commands::apps_to_close,
         app::commands::screen_capture_probe,
         app::commands::api_round_trip,
+        app::network_check::network_upload,
         app::update::update_install,
         crash::crash_report,
         crash::service_problem,
@@ -165,6 +168,7 @@ pub fn run() {
         app::close_guard::close_guard_answered,
         app::service_commands::services_start,
         app::service_commands::services_stop,
+        app::service_commands::recording_upload_limit,
         app::service_commands::proctoring_set_devices,
         app::service_commands::proctoring_enqueue,
         app::service_commands::recording_clock,

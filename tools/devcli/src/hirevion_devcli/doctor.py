@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from .checks import (
     run_command,
 )
 from .envfile import is_placeholder, parse_env
+from .ffmpeg_setup import check_ffmpeg
 from .vendors import (
     check_deepgram,
     check_gemini,
@@ -79,6 +81,14 @@ def gather(
     env_path = repo_root / ".env"
     values = parse_env(env_path.read_text(encoding="utf-8")) if env_path.exists() else None
     results.append(check_env(values))
+    configured = os.environ.get("HV_FFMPEG_PATH") or (values or {}).get("HV_FFMPEG_PATH")
+    results.append(
+        check_ffmpeg(
+            configured or None,
+            which=which,
+            version=lambda path: runner([path, "-version"]).stdout,
+        )
+    )
     models: dict[str, list[str]] = {}
     if values is None:
         return results, models

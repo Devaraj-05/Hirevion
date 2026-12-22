@@ -43,11 +43,19 @@ const detections = (...found: Array<[string, number]>): FromObjectWorker => ({
 });
 
 describe("PhoneWatch", () => {
-  it("asks the object worker for phones only", async () => {
+  it("asks the object worker for phones and what they are mistaken for", async () => {
     const { watch, worker } = setup();
     await watch.look();
     expect(worker.posted).toHaveLength(1);
     expect(worker.posted[0]?.labels).toEqual(PHONE_LABELS);
+    expect(PHONE_LABELS).toContain("remote");
+  });
+
+  it("never counts a remote control as a phone (C9)", async () => {
+    const { watch, worker } = setup();
+    await watch.look();
+    worker.answer(detections(["remote", 0.92]));
+    expect(watch.score()).toBe(0);
   });
 
   it("keeps the best phone score while it is fresh", async () => {

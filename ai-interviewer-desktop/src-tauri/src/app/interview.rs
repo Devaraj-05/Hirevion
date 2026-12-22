@@ -21,6 +21,9 @@ use super::state::{AppCheck, AppState, Backend};
 pub enum InterviewAction {
     Briefing,
     SystemChecks,
+    /// A room of its own for the network check's sound test (Q19): short-lived media tokens for
+    /// a room that is no interview's.
+    NetworkRoom,
     Consents,
     Accommodations,
     Start,
@@ -40,6 +43,7 @@ impl InterviewAction {
         match self {
             Self::Briefing => (Method::GET, "briefing"),
             Self::SystemChecks => (Method::POST, "system-checks"),
+            Self::NetworkRoom => (Method::POST, "network-check/room"),
             Self::Consents => (Method::POST, "consents"),
             Self::Accommodations => (Method::POST, "accommodations"),
             Self::Start => (Method::POST, "start"),
@@ -260,6 +264,8 @@ mod tests {
         let action: InterviewAction = serde_json::from_str("\"system_checks\"").expect("known");
         assert_eq!(action.route(), (Method::POST, "system-checks"));
         assert_eq!(InterviewAction::Briefing.route(), (Method::GET, "briefing"));
+        let room: InterviewAction = serde_json::from_str("\"network_room\"").expect("known");
+        assert_eq!(room.route(), (Method::POST, "network-check/room"));
         assert_eq!(InterviewAction::Session.route(), (Method::GET, "session"));
         assert!(serde_json::from_str::<InterviewAction>("\"logout\"").is_err());
         // Answers are spoken (ADR-0104): there is no typed one to send.

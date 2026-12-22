@@ -71,12 +71,7 @@ export class RotatingRecorder implements TrackRecorder {
       return;
     }
     const previous = this.current;
-    const { seq, stopInMs } = planRotation(
-      this.ctx.time.nowMs(),
-      this.ctx.planner.originServerMs,
-      this.ctx.planner.segmentMs,
-      this.lastSeq,
-    );
+    const { seq, stopInMs } = planRotation(this.ctx.time.nowMs(), this.ctx.planner, this.lastSeq);
     this.lastSeq = seq;
     this.current = this.record(seq);
     this.timer = setTimeout(() => this.rotate(), stopInMs);

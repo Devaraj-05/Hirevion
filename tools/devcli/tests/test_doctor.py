@@ -50,7 +50,7 @@ def unknown(name: str, port: int) -> Sequence[tuple[Any, ...]]:
 def test_gather_without_env_skips_vendor_checks(tmp_path: Path) -> None:
     results, models = gather(tmp_path, which=lambda name: name, runner=runner, resolve=loopback)
     names = [r.name for r in results]
-    assert names == ["git", "docker", "uv", "node", "pnpm", "cargo", "hostnames", ".env"]
+    assert names == ["git", "docker", "uv", "node", "pnpm", "cargo", "hostnames", ".env", "ffmpeg"]
     assert models == {}
 
 

@@ -652,7 +652,15 @@ def add_telemetry(admin_engine: AsyncEngine) -> AddTelemetry:
                         "duration": duration,
                         "confidence": confidence,
                         "severity": severity,
-                        "details": json.dumps({"server": {"reasons": reasons}}),
+                        "details": json.dumps(
+                            {
+                                "server": {
+                                    "reasons": reasons,
+                                    # Only a look away judged against a good eye check counts.
+                                    **({"gaze_quality": 0.9} if name == "GAZE_DEVIATION" else {}),
+                                }
+                            }
+                        ),
                     },
                 )
             for name, kind, ref in (

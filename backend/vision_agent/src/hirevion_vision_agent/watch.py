@@ -112,7 +112,11 @@ class Ended:
 
 
 def people_and_phones(
-    detections: Iterable[Detection], width: int, height: int
+    detections: Iterable[Detection],
+    width: int,
+    height: int,
+    *,
+    phone_min_score: float = PHONE_MIN_SCORE,
 ) -> tuple[list[Detection], list[Detection]]:
     """The people (sure enough, and big enough to be in the room) and the phones a frame shows."""
     least = PERSON_MIN_AREA * width * height
@@ -122,7 +126,7 @@ def people_and_phones(
         if found.label == "person" and found.score >= PERSON_MIN_SCORE:
             if found.width * found.height >= least:
                 people.append(found)
-        elif found.label == "cell phone" and found.score >= PHONE_MIN_SCORE:
+        elif found.label == "cell phone" and found.score >= phone_min_score:
             phones.append(found)
     return people, phones
 
@@ -175,9 +179,11 @@ class _Track:
 
 
 class Watch:
-    """Feeds frames in time order; returns what started or ended at each."""
+    """Feeds frames in time order; returns what started or ended at each. `holds` is how long each
+    kind must last to be reported; only the measurements give their own (`hv eval-vision`)."""
 
-    def __init__(self) -> None:
+    def __init__(self, holds: Mapping[Kind, float] = HOLD_SECONDS) -> None:
+        self._holds = holds
         self._tracks: dict[Kind, _Track] = {kind: _Track() for kind in KINDS}
         # Out of view means something only once the candidate has been in it.
         self._candidate_seen = False
@@ -209,7 +215,7 @@ class Watch:
                     # Still the minute after the last episode: a new one, if any, starts after it.
                     track.since, track.looks, track.sightings = now, 1, 1
                 held = (
-                    now - track.since >= HOLD_SECONDS[kind]
+                    now - track.since >= self._holds[kind]
                     and track.sightings >= HOLD_SHARE * track.looks
                 )
                 if track.open_since is None and held and cooled:

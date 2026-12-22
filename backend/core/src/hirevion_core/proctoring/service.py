@@ -29,7 +29,7 @@ from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.db.session import Database
 from hirevion_core.models import Interview, ProctorEvent, ProctorEvidence, ProctorSession
 from hirevion_core.observability import signals
-from hirevion_core.proctoring import evidence, observed
+from hirevion_core.proctoring import evidence, gaze, observed
 from hirevion_core.proctoring.aggregator import SeqTracker, merge_episode, subtract_windows
 from hirevion_core.proctoring.catalogue import RANK
 from hirevion_core.proctoring.normaliser import (
@@ -40,7 +40,7 @@ from hirevion_core.proctoring.normaliser import (
     normalise,
 )
 from hirevion_core.proctoring.policy import build_policy, session_view
-from hirevion_core.proctoring.rules import evaluate
+from hirevion_core.proctoring.rules import GAZE, evaluate
 from hirevion_core.proctoring.store import (
     ENDED,
     MERGE_WINDOW,
@@ -323,6 +323,28 @@ class ProctorEngine:
     ) -> Change | None:
         policy = proctor.policy
         target = await self._target(session, proctor, n)
+        extra: dict[str, Any] = {}
+        taken_back = False
+        if n.event == GAZE:
+            known = target is not None and gaze.taken_back(target.details)
+            taken_back = known or gaze.taken_back(n.details)
+            if taken_back and not known:
+                gaze.note_dropped(proctor, gaze.Measured(False, "moved"), phase=None)
+            if taken_back and target is None:
+                return None
+            if taken_back:
+                extra = {"gaze_quality": None}
+            elif target is None:
+                # Whatever the device says, a look away counts only against a good eye check
+                # (C9, ADR-0112): acknowledged, and nothing is stored to hold against anybody.
+                result = await gaze.measured(session, proctor, n.started_at)
+                if not result.ok:
+                    gaze.note_dropped(proctor, result, phase=n.phase)
+                    return None
+                extra = {"gaze_quality": result.quality}
+            else:
+                noted = target.details.get("server") or {}
+                extra = {"gaze_quality": noted.get("gaze_quality")}
         recent = recent_for(
             policy, rows, n.event, n.started_at, str(target.id) if target else None, source=n.source
         )
@@ -348,7 +370,10 @@ class ProctorEngine:
                 phase=n.phase,
                 details={
                     **n.details,
-                    "server": server_note(verdict, hint=n.hint, category=n.category),
+                    "server": {
+                        **server_note(verdict, hint=n.hint, category=n.category),
+                        **extra,
+                    },
                 },
                 policy_version=proctor.policy_version,
             )
@@ -395,6 +420,8 @@ class ProctorEngine:
             )
             before = row.severity
             severity = verdict.severity if RANK[verdict.severity] > RANK[before] else before
+            if taken_back:
+                severity = "INFO"  # withdrawn: nothing is held against anybody
             snapshot = (row.phase, row.duration_ms, row.ongoing, row.severity, row.last_seq)
             row.phase, row.ongoing, row.duration_ms = (
                 merged["phase"],
@@ -408,7 +435,7 @@ class ProctorEngine:
             )
             row.details = {
                 **merged["details"],
-                "server": server_note(verdict, hint=n.hint, category=n.category),
+                "server": {**server_note(verdict, hint=n.hint, category=n.category), **extra},
             }
             await session.flush()
             change = Change(row, "updated", severity_before=before)

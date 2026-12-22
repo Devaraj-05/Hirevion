@@ -22,6 +22,16 @@ export function authenticodeStatus(file) {
   return (result.stdout ?? "").trim();
 }
 
+/** The product name and version written into a program or an installer. */
+export function versionInfo(file) {
+  const result = powershell(
+    '$v = (Get-Item -LiteralPath $env:HV_ARG_FILE).VersionInfo; "$($v.ProductName)|$($v.ProductVersion)"',
+    { FILE: file },
+  );
+  const [product = "", version = ""] = (result.stdout ?? "").trim().split("|");
+  return { product: product.trim(), version: version.trim() };
+}
+
 /** Unpacks a .zip into `folder`, which must be a path PowerShell may create. */
 export function expandArchive(zip, folder) {
   const result = powershell(

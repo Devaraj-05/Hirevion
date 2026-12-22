@@ -48,6 +48,9 @@ CREATE INDEX IF NOT EXISTS segments_by_state ON segments (interview_id, state);
 const COLUMNS: &str = "id, interview_id, track, seq, started_at_ms, duration_ms, bytes, sha256, \
                        container, codec, state, attempts, segment_id, last_error";
 
+/// The most numbers a break skips: two hours of ten-second windows.
+const MAX_SKIP: u64 = 720;
+
 /// A segment to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSegment {
@@ -247,6 +250,112 @@ impl SegmentStore {
             db.last_insert_rowid()
         };
         self.get(id)?.ok_or(StoreError::NotFound(id))
+    }
+
+    /// Stores a segment that was just recorded. When its number is taken by other bytes it gets
+    /// the next free one: footage is never refused over a number (Q129). A recorder that starts
+    /// again asks [`SegmentStore::next_seq`] first, so this is the exception.
+    pub fn put_as_new(&self, new: NewSegment, plain: &[u8]) -> Result<Segment, StoreError> {
+        let mut new = new;
+        // Another writer can take the free number in between; the next one is then tried.
+        for _ in 0..5 {
+            match self.put(new.clone(), plain) {
+                Err(StoreError::Conflict(_)) => {
+                    let highest = self.highest(&new.interview_id, new.track)?;
+                    new.seq = highest.map_or(0, |(seq, _)| seq + 1);
+                }
+                stored => return stored,
+            }
+        }
+        self.put(new, plain)
+    }
+
+    /// The number a recording that starts at `now_ms` (server time) begins with: 0 for a track
+    /// that has none yet. After a break it continues from the last number, one further for each
+    /// window that passed, so the numbers in between say how long nothing was recorded
+    /// (recordings.md: numbers only rise, and may skip).
+    ///
+    /// Numbers of segments already uploaded and deleted count: the server keeps those.
+    pub fn next_seq(
+        &self,
+        interview_id: &str,
+        track: Track,
+        now_ms: i64,
+        window_ms: u32,
+    ) -> Result<u64, StoreError> {
+        let Some((seq, started_at_ms)) = self.highest(interview_id, track)? else {
+            return Ok(0);
+        };
+        let passed = now_ms.saturating_sub(started_at_ms) / i64::from(window_ms.max(1));
+        // The server takes numbers up to 10,000: a clock that jumped must not use them up.
+        let passed = u64::try_from(passed).unwrap_or(0).clamp(1, MAX_SKIP);
+        Ok(seq + passed)
+    }
+
+    /// Gives a pending segment another number, because the server holds other bytes under the
+    /// one it has. The new number is above every one used here and above `server_through`, the
+    /// highest the server has. The bytes stay as they are, and so does the time they were
+    /// recorded at.
+    pub fn renumber(&self, id: i64, server_through: Option<u64>) -> Result<Segment, StoreError> {
+        let row = self.get(id)?.ok_or(StoreError::NotFound(id))?;
+        if !row.state.is_pending() {
+            return Err(StoreError::InvalidTransition {
+                id,
+                from: row.state,
+                to: SegmentState::Queued,
+            });
+        }
+        // A crash between the two steps below leaves both: the second try finds the copy.
+        let moved = match self.copy_of(&row)? {
+            Some(copy) => copy,
+            None => {
+                let plain = self.read(id)?;
+                let here = self.highest(&row.interview_id, row.track)?;
+                let used = here.map(|(seq, _)| seq).max(server_through);
+                let new = NewSegment {
+                    interview_id: row.interview_id.clone(),
+                    track: row.track,
+                    seq: used.map_or(0, |seq| seq + 1),
+                    started_at_ms: row.started_at_ms,
+                    duration_ms: row.duration_ms,
+                    container: row.container,
+                    codec: row.codec,
+                };
+                self.put_as_new(new, &plain)?
+            }
+        };
+        // The old number is the server's, with the bytes the server has.
+        self.acknowledge(id)?;
+        self.purge(id)?;
+        Ok(moved)
+    }
+
+    /// The same recording under a later number ([`SegmentStore::renumber`] made it).
+    pub fn copy_of(&self, row: &Segment) -> Result<Option<Segment>, StoreError> {
+        let same = |other: &Segment| {
+            other.track == row.track
+                && other.seq > row.seq
+                && other.started_at_ms == row.started_at_ms
+                && other.sha256 == row.sha256
+        };
+        Ok(self.all(&row.interview_id)?.into_iter().find(same))
+    }
+
+    /// The highest number a track has used on this computer, and when that segment started.
+    fn highest(&self, interview_id: &str, track: Track) -> Result<Option<(u64, i64)>, StoreError> {
+        let Some(interview_id) = canonical_interview_id(interview_id) else {
+            return Ok(None);
+        };
+        let db = self.db();
+        let found = db
+            .query_row(
+                "SELECT seq, started_at_ms FROM segments WHERE interview_id = ?1 AND track = ?2 \
+                 ORDER BY seq DESC LIMIT 1",
+                params![interview_id, track.to_string()],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .optional()?;
+        Ok(found.and_then(|(seq, at)| u64::try_from(seq).ok().map(|seq| (seq, at))))
     }
 
     /// Decrypts a segment and checks it against its manifest row.

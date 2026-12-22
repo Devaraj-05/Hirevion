@@ -136,12 +136,14 @@ async def sso_callback(
     code: Annotated[str | None, Query(max_length=4096)] = None,
     state: Annotated[str | None, Query(max_length=512)] = None,
     error: Annotated[str | None, Query(max_length=200)] = None,
+    iss: Annotated[str | None, Query(max_length=500)] = None,
 ) -> RedirectResponse:
     """The provider's redirect back: signs in (or confirms) and sends the browser on."""
     outcome = await sso.finish(
         state=state,
         code=code,
         error=error,
+        issuer=iss,
         binding=request.cookies.get(SSO_COOKIE),
         current=current,
         ip=client_ip(request),

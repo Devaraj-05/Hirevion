@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { controlMessage, formatClock, mergeState, parseStateMessage } from "./session";
+import {
+  audioGapMessage,
+  controlMessage,
+  formatClock,
+  mergeState,
+  parseStateMessage,
+} from "./session";
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 
@@ -58,5 +64,14 @@ describe("the interview clock", () => {
     expect(formatClock(2700)).toBe("45:00");
     expect(formatClock(61)).toBe("01:01");
     expect(formatClock(-5)).toBe("00:00");
+  });
+});
+
+describe("audioGapMessage", () => {
+  it("names the gap and its seconds as the contract writes it", () => {
+    expect(JSON.parse(new TextDecoder().decode(audioGapMessage(3.5)))).toEqual({
+      action: "audio_gap",
+      seconds: 3.5,
+    });
   });
 });

@@ -1,11 +1,10 @@
 /**
  * Where the candidate looks (SP-15b, PRD §57): frame → face → landmarks → eyes → gaze → temporal
  * smoothing → event. MediaPipe's face landmarker gives 478 landmarks and ARKit-style eye
- * blendshapes; this turns them into four numbers and a direction. Only the numbers leave the
- * worker, never the landmarks; the direction is judged against this candidate's own resting
- * pose (the first readings), because a webcam above the screen makes "looking at the screen" a
- * slight downward look. Gaze is a signal, never proof (§57): it is information until it lasts,
- * a warning after 10 s, and never critical on its own (the server's rules).
+ * blendshapes; this turns them into four numbers. Only the numbers leave the worker, never the
+ * landmarks; `calibration.ts` turns them into a direction, against this candidate's own eye check
+ * and never without one (C9, ADR-0112). Gaze is a signal, never proof (§57): it is information
+ * until it lasts, a warning after 10 s, and never critical on its own (the server's rules).
  */
 
 /** Head turn and eye direction from one frame. */
@@ -22,25 +21,6 @@ export interface GazeReading {
 
 /** Where the candidate looks; up joined the others on 2026-12-04 (C8-20: "looking up or away"). */
 export type GazeDirection = "center" | "left" | "right" | "down" | "up";
-
-/** How far from the resting pose counts as looking away, before and while it holds. */
-export interface GazeRules {
-  yaw: number;
-  pitchDown: number;
-  /** How far above the resting pose the head may tilt (C8-20). */
-  pitchUp: number;
-  eye: number;
-  /** Once away, the bounds are multiplied by this to come back (hysteresis). */
-  hysteresis: number;
-}
-
-export const DEFAULT_GAZE_RULES: GazeRules = {
-  yaw: 0.12,
-  pitchDown: 0.1,
-  pitchUp: 0.1,
-  eye: 0.4,
-  hysteresis: 0.8,
-};
 
 export interface Point {
   x: number;
@@ -61,11 +41,23 @@ const EYE_A = 33;
 const EYE_B = 263;
 const CHIN = 152;
 
+/** Two eyes that look this differently can't be read as one direction: a squint, an eye that
+ * doesn't move, or a reflection on one lens of a pair of glasses. */
+export const EYES_APART = 0.45;
+/** One eye this much more closed than the other: covered, or an eye the candidate doesn't use. */
+export const ONE_EYE_CLOSED = 0.5;
+/** Both eyes this closed is a blink or closed eyes, not a look. */
+export const EYES_CLOSED = 0.8;
+
 function score(shapes: readonly Blendshape[], name: string): number {
   return shapes.find((shape) => shape.categoryName === name)?.score ?? 0;
 }
 
-/** The reading for one face, or null when its landmarks are missing or degenerate. */
+/**
+ * The reading for one face, or null when it can't be read: its landmarks are missing or
+ * degenerate, an eye is closed or covered, or the eyes don't agree. Null is "not measured", never
+ * "looking away".
+ */
 export function readingFromLandmarks(
   landmarks: readonly Point[],
   blendshapes: readonly Blendshape[],
@@ -81,71 +73,19 @@ export function readingFromLandmarks(
   const eyeLine = (eyeA.y + eyeB.y) / 2;
   const height = chin.y - eyeLine;
   if (Math.abs(width) < 1e-3 || height < 1e-3) return null;
-  const left = score(blendshapes, "eyeLookOutLeft") + score(blendshapes, "eyeLookInRight");
-  const right = score(blendshapes, "eyeLookInLeft") + score(blendshapes, "eyeLookOutRight");
+  const blinkLeft = score(blendshapes, "eyeBlinkLeft");
+  const blinkRight = score(blendshapes, "eyeBlinkRight");
+  if (Math.abs(blinkLeft - blinkRight) > ONE_EYE_CLOSED) return null;
+  if (Math.min(blinkLeft, blinkRight) > EYES_CLOSED) return null;
+  const leftEye = score(blendshapes, "eyeLookOutLeft") - score(blendshapes, "eyeLookInLeft");
+  const rightEye = score(blendshapes, "eyeLookInRight") - score(blendshapes, "eyeLookOutRight");
+  if (Math.abs(leftEye - rightEye) > EYES_APART) return null;
   const down = score(blendshapes, "eyeLookDownLeft") + score(blendshapes, "eyeLookDownRight");
   const up = score(blendshapes, "eyeLookUpLeft") + score(blendshapes, "eyeLookUpRight");
   return {
     yaw: (nose.x - a.x) / width - 0.5,
     pitch: (nose.y - eyeLine) / height,
-    eyeX: (left - right) / 2,
+    eyeX: (leftEye + rightEye) / 2,
     eyeY: (down - up) / 2,
   };
-}
-
-/**
- * The direction of one reading against the resting pose. `wasAway` widens the way back, so a
- * look held near the bound doesn't flicker. Sideways wins over down when both hold.
- */
-export function gazeDirection(
-  reading: GazeReading,
-  rest: GazeReading,
-  rules: GazeRules,
-  wasAway: boolean,
-): GazeDirection {
-  const scale = wasAway ? rules.hysteresis : 1;
-  const yaw = reading.yaw - rest.yaw;
-  const eyeX = reading.eyeX - rest.eyeX;
-  if (yaw > rules.yaw * scale || eyeX > rules.eye * scale) return "left";
-  if (yaw < -rules.yaw * scale || eyeX < -rules.eye * scale) return "right";
-  const pitch = reading.pitch - rest.pitch;
-  const eyeY = reading.eyeY - rest.eyeY;
-  if (pitch > rules.pitchDown * scale || eyeY > rules.eye * scale) return "down";
-  if (pitch < -rules.pitchUp * scale || eyeY < -rules.eye * scale) return "up";
-  return "center";
-}
-
-const median = (values: number[]): number => {
-  const sorted = [...values].sort((x, y) => x - y);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2
-    ? (sorted[middle] ?? 0)
-    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
-};
-
-/**
- * The candidate's resting pose: the median of the first `size` readings (about ten seconds at
- * the landmarker's rate), when they are looking at the screen to start the interview.
- */
-export class GazeBaseline {
-  private readonly readings: GazeReading[] = [];
-  private rest: GazeReading | null = null;
-
-  constructor(private readonly size = 40) {}
-
-  add(reading: GazeReading): void {
-    if (this.rest) return;
-    this.readings.push(reading);
-    if (this.readings.length < this.size) return;
-    this.rest = {
-      yaw: median(this.readings.map((r) => r.yaw)),
-      pitch: median(this.readings.map((r) => r.pitch)),
-      eyeX: median(this.readings.map((r) => r.eyeX)),
-      eyeY: median(this.readings.map((r) => r.eyeY)),
-    };
-  }
-
-  value(): GazeReading | null {
-    return this.rest;
-  }
 }

@@ -394,6 +394,10 @@ impl Stub {
                 serde_json::to_value(self.submit(body.unwrap_or(&Value::Null)))
                     .map_err(|error| CommandError::new("unexpected-response", error.to_string()))?
             }
+            // No media server: the sound test is skipped, as against the simulator.
+            InterviewAction::NetworkRoom => {
+                json!({ "livekit_url": null, "sender_token": null, "receiver_token": null })
+            }
             InterviewAction::Consents => {
                 json!({ "id": "stub-consent", "complete": true, "missing": [] })
             }

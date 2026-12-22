@@ -154,6 +154,18 @@ def test_read_only_attributes_cant_change() -> None:
     )
 
 
+def test_the_resources_own_id_may_come_along() -> None:
+    """Okta sends the group's id beside its name; it changes nothing, so it isn't refused."""
+    before = {"displayName": "Old"}
+    renamed = {"op": "replace", "value": {"id": "ABC-1", "displayName": "New"}}
+    body = {"schemas": [PATCH], "Operations": [renamed]}
+    assert patch_document(before, body, GROUP, resource_id="abc-1") == {"displayName": "New"}
+    for other in ("abc-2", None):
+        with pytest.raises(ScimError) as caught:
+            patch_document(before, body, GROUP, resource_id=other)
+        assert caught.value.scim_type == "mutability"
+
+
 def test_unknown_attributes_are_ignored() -> None:
     result = patched(
         {"op": "replace", "path": "title", "value": "Boss"},

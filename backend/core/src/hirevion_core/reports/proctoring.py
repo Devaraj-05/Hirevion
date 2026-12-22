@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from hirevion_core.models import ProctorEvent
-from hirevion_core.proctoring import observed
+from hirevion_core.proctoring import gaze, observed
 from hirevion_core.reports import blocks as b
 from hirevion_core.reports.blocks import Block, Document, Section
 from hirevion_core.reports.data import InterviewData
@@ -352,18 +352,36 @@ def face_events(data: InterviewData) -> Section:
 
 
 def gaze_events(data: InterviewData) -> Section:
-    return _events_section(
+    """What was seen of the candidate's gaze, or plainly that it wasn't measured (C9): silence
+    would read as "always looked at the screen", which nobody checked."""
+    section = _events_section(
         data,
         "gaze_events",
         "Gaze events",
         "No looking away from the screen was recorded. Gaze is only ever a signal.",
     )
+    unmeasured = gaze.not_measured(data.proctor, data.events)
+    if unmeasured is not None:
+        section["note"] = f"{unmeasured} This says nothing about the candidate."
+    return section
 
 
 def object_events(data: InterviewData) -> Section:
-    return _events_section(
-        data, "object_events", "Object events", "No phones or other objects were seen."
+    """Phones and screens, with what the measurement of the detector found (C9, ADR-0112): it is
+    as sure of a calculator as of a phone, and misses small, hidden and dark ones."""
+    section = _events_section(
+        data,
+        "object_events",
+        "Object events",
+        "No phones or other objects were noticed. The check can miss one that is small, partly "
+        "hidden or in the dark.",
     )
+    if any(event.event == "PHONE_DETECTED" for event in data.events):
+        section["note"] = (
+            "A calculator, a remote control or a wallet can look like a phone to the camera check. "
+            "Look at the picture before you decide."
+        )
+    return section
 
 
 def timeline(data: InterviewData) -> Section:

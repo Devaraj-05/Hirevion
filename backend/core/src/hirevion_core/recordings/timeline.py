@@ -4,7 +4,9 @@ An assembled file is its acknowledged segments back to back: gaps are not filled
 where each segment sits in the file (`file_offset_ms`, the sum of the declared durations before
 it) and when it started in server time, so a player turns file time into server time with
 `started_at + (t - file_offset_ms)` inside a segment. Every segment re-anchors that clock to its
-own start, so an error never grows beyond one segment's.
+own start, so an error never grows beyond one segment's. For that to be true of the file, ffmpeg
+is given the declared durations too: a segment is a few frames shorter or longer than it says,
+and left to itself ffmpeg would add those frames up over the interview.
 """
 
 from __future__ import annotations
@@ -135,13 +137,15 @@ def to_server_time(timeline: Mapping[str, Any], offset_ms: int) -> datetime:
     return started + timedelta(milliseconds=offset_ms - owner["file_offset_ms"])
 
 
-def concat_list(names: Sequence[str]) -> str:
-    """The concat demuxer's list file: one quoted name per line."""
+def concat_list(names: Sequence[str], durations_ms: Sequence[int]) -> str:
+    """The concat demuxer's list file: each quoted name and how long that file counts for, so
+    the next one starts where the timeline map says it does."""
     lines = []
-    for name in names:
+    for name, duration in zip(names, durations_ms, strict=True):
         if "\n" in name or "\r" in name:
             raise ValueError("a segment name can't hold a newline")
         lines.append("file '" + name.replace("'", "'\\''") + "'")
+        lines.append(f"duration {duration / 1000:.3f}")
     return "\n".join(lines) + "\n"
 
 
@@ -165,3 +169,50 @@ def concat_command(ffmpeg: str, list_file: str, output: str, container: str) -> 
     if container == "mp4":
         command += ["-movflags", "+faststart"]
     return [*command, output]
+
+
+def convert_command(ffmpeg: str, source: str, output: str) -> list[str]:
+    """ffmpeg turning an MP4 segment into WebM (VP8, Opus), for a track that has both. The
+    segments' own frame times are kept."""
+    return [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+        source,
+        "-fps_mode",
+        "passthrough",
+        "-c:v",
+        "libvpx",
+        "-deadline",
+        "realtime",
+        "-cpu-used",
+        "8",
+        "-b:v",
+        "1500k",
+        "-c:a",
+        "libopus",
+        output,
+    ]
+
+
+def check_command(ffmpeg: str, source: str) -> list[str]:
+    """ffmpeg reading a segment from end to end, writing nothing: whether it can be joined."""
+    return [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-xerror",
+        "-i",
+        source,
+        "-c",
+        "copy",
+        "-f",
+        "null",
+        "-",
+    ]

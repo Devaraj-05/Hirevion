@@ -140,6 +140,23 @@ def test_unusable_metadata_is_refused(metadata: str, why: str) -> None:
         saml.parse_metadata(metadata)
 
 
+def test_metadata_may_still_list_the_certificate_the_provider_replaced() -> None:
+    """After a key roll the old certificate can stay in the metadata past its last day. The ones
+    in date are used; when none is, the metadata is refused, saying why."""
+    _key, old = key_and_certificate("old", valid_from=NOW - timedelta(days=400), days=30)
+    bare = "".join(line for line in old.splitlines() if not line.startswith("-----"))
+    document = IDP.metadata()
+    start = document.index("<md:KeyDescriptor")
+    end = document.index("</md:KeyDescriptor>") + len("</md:KeyDescriptor>")
+    current = document[start:end]
+    body = current[current.index("X509Certificate>") + 16 : current.index("</ds:X509Certificate")]
+    expired = current.replace(body, bare)
+    found = saml.parse_metadata(document[:start] + expired + document[start:])
+    assert found.certificates == (saml.normalise_certificate(IDP.certificate),)
+    with pytest.raises(saml.SamlError, match="expired"):
+        saml.parse_metadata(document[:start] + expired + document[end:])
+
+
 def test_a_certificate_must_parse_and_be_in_date() -> None:
     assert saml.normalise_certificate(IDP.certificate).startswith("-----BEGIN CERTIFICATE-----")
     with pytest.raises(saml.SamlError, match="certificate"):

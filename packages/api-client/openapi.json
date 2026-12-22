@@ -11951,6 +11951,58 @@
         "title": "MfaStatusResponse",
         "type": "object"
       },
+      "NetworkRoom": {
+        "description": "A room of the desktop's own, joined twice: one side sends a test tone, the other hears it.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "livekit_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the server has no media server; the desktop skips the sound test.",
+            "title": "Livekit Url"
+          },
+          "receiver_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiver Token"
+          },
+          "sender_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender Token"
+          }
+        },
+        "required": [
+          "livekit_url",
+          "sender_token",
+          "receiver_token",
+          "expires_at"
+        ],
+        "title": "NetworkRoom",
+        "type": "object"
+      },
       "NewIntegration": {
         "properties": {
           "config": {
@@ -23515,6 +23567,26 @@
         "title": "TranscriptTailItem",
         "type": "object"
       },
+      "UploadMeasured": {
+        "properties": {
+          "duration_ms": {
+            "description": "From the body's first byte to its last, at the server.",
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "received_bytes": {
+            "description": "The body's length as it arrived. Nothing is kept.",
+            "title": "Received Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received_bytes",
+          "duration_ms"
+        ],
+        "title": "UploadMeasured",
+        "type": "object"
+      },
       "UploadResponse": {
         "properties": {
           "expires_at": {
@@ -26431,6 +26503,23 @@
                 }
               ],
               "title": "Error"
+            }
+          },
+          {
+            "in": "query",
+            "name": "iss",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Iss"
             }
           }
         ],
@@ -31303,6 +31392,126 @@
         "summary": "Send Invitation",
         "tags": [
           "interviews"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/network-check/room": {
+      "post": {
+        "description": "A short-lived room in which the desktop hears its own test tone through our media server.",
+        "operationId": "open_network_room",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRoom"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Open Network Room",
+        "tags": [
+          "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/network-check/upload": {
+      "post": {
+        "description": "Counts what the desktop sends, so it can tell its upload speed. The body is never kept.",
+        "operationId": "measure_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "Random bytes, 4 MiB at most.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadMeasured"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Measure Upload",
+        "tags": [
+          "interview-session"
         ]
       }
     },

@@ -3,7 +3,9 @@
 Once an interview is over and a track's segments are acknowledged (or have stopped arriving), the
 acknowledged segments are downloaded, checked against the SHA-256 they were acknowledged with,
 joined with ffmpeg's concat demuxer without re-encoding, and uploaded with the timeline map
-(`timeline.py`). The recording row says what became of it:
+(`timeline.py`). Only a track whose desktop changed format on the way (its H.264 encoder was gone
+after a restart) has its MP4 segments re-encoded, to WebM, so that one file can hold them all; a
+segment ffmpeg can't read is left out as `corrupt`. The recording row says what became of it:
 
     recording -> assembly-pending -> assembling -> assembled | failed
 
@@ -27,6 +29,7 @@ import hashlib
 import json
 import logging
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -44,7 +47,7 @@ from hirevion_core.models import Interview, Recording, RecordingSegment
 from hirevion_core.outbox import publish_event
 from hirevion_core.recordings import tracks
 from hirevion_core.recordings.continuity import gap_payload
-from hirevion_core.recordings.ffmpeg import Concatenator
+from hirevion_core.recordings.ffmpeg import Concatenator, FfmpegError, FfmpegMissing
 from hirevion_core.recordings.segments import (
     ENDED_STATUSES,
     GAP_TOPIC,
@@ -258,17 +261,13 @@ class Assembler:
         if not work.parts:
             await self._finish_empty(organization_id, work, "no acknowledged segments", now)
             return 0
-        if len(containers) != 1:
-            await self._finish_empty(organization_id, work, "mixed containers in one track", now)
-            return 0
-        (container,) = containers
         corrupt: set[int] = set()
         included: list[_Part] = []
         with tempfile.TemporaryDirectory(prefix="hv-assemble-") as scratch:
             workdir = Path(scratch)
             names: list[str] = []
             for index, part in enumerate(work.parts):
-                name = f"seg-{index:06d}.{container}"
+                name = f"seg-{index:06d}.{part.container}"
                 # Re-check what was acknowledged: the upload URL could write the blob again,
                 # with other bytes, or with far more of them, and a blob can go missing. Each is
                 # a gap in the file, never a reason to fail the whole track.
@@ -288,8 +287,11 @@ class Assembler:
                     organization_id, work, "every segment failed its hash", now
                 )
                 return 0
+            container = containers.pop() if len(containers) == 1 else "webm"
             output = f"assembled.{container}"
-            await self.ffmpeg.concat(workdir, names, output, container)
+            joined = await self._join(workdir, names, included, output, container)
+            corrupt |= {p.seq for p in included if p not in joined}
+            included = joined
             produced = workdir / output
             size, digest = produced.stat().st_size, await _sha256(produced)
             timeline = build_timeline(
@@ -365,6 +367,54 @@ class Assembler:
             last_seq = recording.last_seq
         await self._notify(interview_id, work.track, "assembled", last_seq, through)
         return 1
+
+    async def _join(
+        self,
+        workdir: Path,
+        names: Sequence[str],
+        parts: Sequence[_Part],
+        output: str,
+        container: str,
+    ) -> list[_Part]:
+        """Joins the downloaded segments into `output`; answers the ones that are in it. A
+        segment ffmpeg can't read costs itself, never the rest of the interview."""
+        files = dict(zip([p.seq for p in parts], names, strict=True))
+        failure: FfmpegError | None = None
+        try:
+            if await self._concat(workdir, files, parts, output, container):
+                return list(parts)
+        except FfmpegMissing:
+            raise
+        except FfmpegError as error:
+            failure = error
+        good = [p for p in parts if await self.ffmpeg.readable(workdir, files[p.seq])]
+        if len(good) == len(parts):
+            if failure is not None:
+                raise failure  # not one segment's fault
+            return good
+        if not good:
+            raise failure or FfmpegError("ffmpeg can't read any of the segments")
+        await self._concat(workdir, files, good, output, container)
+        return good
+
+    async def _concat(
+        self,
+        workdir: Path,
+        files: dict[int, str],
+        parts: Sequence[_Part],
+        output: str,
+        container: str,
+    ) -> bool:
+        names = []
+        for part in parts:
+            name = files[part.seq]
+            if part.container != container:
+                converted = f"{Path(name).stem}-converted.{container}"
+                await self.ffmpeg.convert(workdir, name, converted)
+                name = converted
+            names.append(name)
+        durations = [p.duration_ms for p in parts]
+        return await self.ffmpeg.concat(workdir, names, durations, output, container)
 
     async def _finish_empty(
         self, organization_id: UUID, work: _Work, note: str, now: datetime | None

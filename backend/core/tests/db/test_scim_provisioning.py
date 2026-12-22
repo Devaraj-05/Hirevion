@@ -32,7 +32,7 @@ from hirevion_core.identity.sessions import create_session
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.sso_config import ConnectionInput, save_connection
 from hirevion_core.ids import uuid7
-from hirevion_core.models import Role, User, UserRole, WebSession
+from hirevion_core.models import MfaRecoveryCode, Passkey, Role, User, UserRole, WebSession
 
 pytestmark = pytest.mark.db
 
@@ -339,6 +339,38 @@ async def test_delete_hides_the_account_and_a_post_revives_it(app_db: Database, 
     assert revived["id"] == created["id"] and revived["userName"] == "bjensen2"
     user, roles = await account(app_db, acme, created["id"])
     assert (user.status, roles) == ("invited", {"recruiter"})
+
+
+async def test_a_revived_account_keeps_no_way_in_from_before(app_db: Database, acme: Org) -> None:
+    """The address may be another person's by then: whoever had the account knows its password."""
+    async with app_db.tenant(acme.id) as session:
+        created = await users.create_user(session, acme.context, person("jo", f"jo@{acme.domain}"))
+        user = await session.get_one(User, UUID(created["id"]))
+        user.status, user.email_verified_at = "active", datetime.now(UTC)
+        user.password_hash, user.totp_secret = "a-hash", b"a-sealed-secret"
+        user.totp_enabled_at = datetime.now(UTC)
+        ids = {"organization_id": acme.id, "user_id": user.id}
+        session.add(MfaRecoveryCode(**ids, code_hash=os.urandom(32)))
+        session.add(
+            Passkey(
+                **ids,
+                credential_id=os.urandom(16),
+                public_key=b"a-key",
+                name="Laptop",
+                device_type="single_device",
+            )
+        )
+    async with app_db.tenant(acme.id) as session:
+        await users.delete_user(session, acme.context, created["id"])
+    async with app_db.tenant(acme.id) as session:
+        await users.create_user(session, acme.context, person("jo", f"jo@{acme.domain}"))
+    revived, _ = await account(app_db, acme, created["id"])
+    assert (revived.status, revived.email_verified_at) == ("invited", None)
+    assert (revived.password_hash, revived.totp_secret, revived.totp_enabled_at) == (None,) * 3
+    async with app_db.tenant(acme.id) as session:
+        for model in (MfaRecoveryCode, Passkey):
+            left = await session.scalars(select(model.id).where(model.user_id == revived.id))
+            assert left.all() == []
 
 
 async def mapped_connection(app_db: Database, org: Org, mapping: dict[str, str]) -> None:

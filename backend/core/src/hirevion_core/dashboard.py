@@ -38,6 +38,7 @@ from hirevion_core.access.scope import ResourceScope, job_scope_clause
 from hirevion_core.hiring.workflow import FINISHED
 from hirevion_core.interviews.assignment import InterviewFilters, interviews_statement
 from hirevion_core.models import Application, Interview, Job, ProctorEvent
+from hirevion_core.proctoring import gaze
 from hirevion_core.reports.review import AWAITING
 
 INTERVIEW_FIGURES: dict[str, tuple[str, ...]] = {
@@ -234,6 +235,7 @@ async def review_figures(
                 and_(
                     ProctorEvent.severity.in_(ALERT_SEVERITIES),
                     ProctorEvent.review_status == "pending",
+                    gaze.counts(),
                 ),
             )
         )

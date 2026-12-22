@@ -171,6 +171,17 @@ def _revoke(row: ThirdEyePairing, reason: str, now: datetime) -> bool:
     return joined
 
 
+def _of_an_older_track(event: MediaEvent, row: ThirdEyePairing) -> bool:
+    """A goodbye to a track the phone has already replaced. LiveKit's times are whole seconds,
+    so after a quick reconnect the two deliveries can't be put in order by time alone."""
+    return (
+        event.kind == "third_eye_unpublished"
+        and event.track_sid is not None
+        and row.track_sid is not None
+        and event.track_sid != row.track_sid
+    )
+
+
 class ThirdEye:
     def __init__(
         self,
@@ -440,7 +451,7 @@ class ThirdEye:
                 raise Gone("pairing-revoked", "This pairing was cancelled; scan the new QR code")
             interview = await session.get_one(Interview, found.interview_id)
             if interview.status not in OPEN_STATUSES:
-                raise Gone("pairing-revoked", f"The interview is {interview.status}")
+                raise Gone("interview-over", f"The interview is {interview.status}")
             company, job_title, look = await self._names(session, interview)
         participant = media.third_eye_token(found.interview_id, row.id, now + LIVEKIT_TTL)
         return Joined(
@@ -488,6 +499,7 @@ class ThirdEye:
             return
         change: Change | None = None
         kick = False
+        published = False
         platform: str | None = None
         async with self._db.tenant(event.organization_id) as session:
             row = await session.get(ThirdEyePairing, pairing_id, with_for_update=True)
@@ -501,34 +513,38 @@ class ThirdEye:
             else:
                 row.last_seen_at = event.at
                 platform = (row.device or {}).get("platform")
-                if event.kind == "third_eye_published" and row.status != "connected":
-                    change = "reconnected" if row.status == "disconnected" else "connected"
-                    if change == "reconnected":
-                        row.reconnects += 1
-                    row.status = "connected"
-                    row.connected_at = row.connected_at or event.at
+                if event.kind == "third_eye_published":
+                    published = True
+                    # Already `connected` when the phone published again before the goodbye of
+                    # its old track arrived: still the new track is what is live and recorded.
+                    if row.status != "connected":
+                        change = "reconnected" if row.status == "disconnected" else "connected"
+                        if change == "reconnected":
+                            row.reconnects += 1
+                        row.status = "connected"
+                        row.connected_at = row.connected_at or event.at
                     row.track_sid = event.track_sid or row.track_sid
                     if event.width and event.height:
                         row.video = {"width": event.width, "height": event.height, "fps": 15}
                 elif (
                     event.kind in ("third_eye_unpublished", "third_eye_left")
                     and row.status == "connected"
+                    and not _of_an_older_track(event, row)
                 ):
                     change = "disconnected"
                     row.status, row.disconnected_at = "disconnected", event.at
         if kick:
             await self._kick(event.interview_id, pairing_id)
             return
-        if change is None:
-            return
-        await self._publish(event.interview_id, pairing_id, change, platform, event.at)
-        await self._vote(
-            event.organization_id,
-            event.interview_id,
-            "down" if change == "disconnected" else "up",
-            event.at,
-        )
-        if event.kind == "third_eye_published":
+        if change is not None:
+            await self._publish(event.interview_id, pairing_id, change, platform, event.at)
+            await self._vote(
+                event.organization_id,
+                event.interview_id,
+                "down" if change == "disconnected" else "up",
+                event.at,
+            )
+        if published:
             await self._record_third_eye(event.organization_id, event.interview_id, event.at)
 
     async def _record_third_eye(

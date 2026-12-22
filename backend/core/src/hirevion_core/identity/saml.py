@@ -239,15 +239,21 @@ def parse_metadata(document: str | bytes, *, now: datetime | None = None) -> Idp
     if not services or not services[0]:
         raise SamlError("the provider offers no HTTP-Redirect sign-in")
     certificates: list[str] = []
+    unusable: SamlError | None = None
     for key in descriptor.findall(f"{{{MD}}}KeyDescriptor"):
         if key.get("use") not in (None, "signing"):
             continue
         for value in key.iter(f"{{{DS}}}X509Certificate"):
-            pem = normalise_certificate(_text(value), now=now)
+            try:
+                pem = normalise_certificate(_text(value), now=now)
+            except SamlError as error:
+                # A provider may go on listing the certificate it replaced: the ones in date do.
+                unusable = unusable or error
+                continue
             if pem not in certificates:
                 certificates.append(pem)
     if not certificates:
-        raise SamlError("the metadata has no signing certificate")
+        raise unusable or SamlError("the metadata has no signing certificate")
     return IdpMetadata(entity_id, services[0], tuple(certificates[:MAX_CERTIFICATES]))
 
 

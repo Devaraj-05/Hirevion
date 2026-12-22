@@ -106,7 +106,7 @@ describe("visionConfigFromPolicy", () => {
 });
 
 describe("accommodations", () => {
-  it("relaxed_gaze relaxes face distance and gaze (master plan §6.4, SP-15b)", () => {
+  it("relaxed_gaze relaxes face distance and doesn't measure gaze (master plan §6.4, C9)", () => {
     const relaxed = applyAccommodations(DEFAULT_VISION_CONFIG, ["relaxed_gaze"]);
     expect(relaxed.face.tooFarBelow).toBeLessThan(DEFAULT_VISION_CONFIG.face.tooFarBelow);
     expect(relaxed.face.tooCloseAbove).toBeGreaterThan(DEFAULT_VISION_CONFIG.face.tooCloseAbove);
@@ -117,9 +117,9 @@ describe("accommodations", () => {
     expect(relaxed.signals.CAMERA_OBSTRUCTED).toEqual(
       DEFAULT_VISION_CONFIG.signals.CAMERA_OBSTRUCTED,
     );
-    expect(relaxed.signals.GAZE_DEVIATION).toEqual({ warn_after_ms: 20_000 });
-    expect(relaxed.gaze.yaw).toBeGreaterThan(DEFAULT_VISION_CONFIG.gaze.yaw);
-    expect(relaxed.gaze.eye).toBeGreaterThan(DEFAULT_VISION_CONFIG.gaze.eye);
+    // Before, only later and further out: an agreed accommodation could still be crossed.
+    expect(DEFAULT_VISION_CONFIG.measureGaze).toBe(true);
+    expect(relaxed.measureGaze).toBe(false);
     expect(relaxed.signals.PHONE_DETECTED).toEqual(DEFAULT_VISION_CONFIG.signals.PHONE_DETECTED);
   });
 

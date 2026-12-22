@@ -64,11 +64,24 @@ Body:
   - camera: `FACE_ABSENT`, `MULTIPLE_FACES`, `FACE_TOO_FAR`, `FACE_TOO_CLOSE`, `GAZE_DEVIATION`, `CAMERA_OBSTRUCTED`, `PHONE_DETECTED`, `UNEXPECTED_PERSON_DETECTED`, `GAZE_CALIBRATED` and `GAZE_CALIBRATION_FAILED` (the eye check before Start, C8-16: `details` holds `reason` and the five readings as numbers; `reason` is `not_centred`, `corners_too_close`, `unavailable`, or since C8-42 `unclear` (a point not read after two tries; no readings sent) or `skipped` (the candidate skipped it; no readings sent));
   - devices: `CAMERA_DISCONNECTED`, `MIC_DISCONNECTED`, `SCREEN_CAPTURE_STOPPED`;
   - focus and processes: `APPLICATION_FOCUS_CHANGE`, `WINDOW_MINIMIZED`, `BLOCKED_PROCESS_DETECTED`, `PROCESS_INVENTORY`, `APPLICATION_OPENED`, `APPLICATION_CLOSED`, `EXTERNAL_DISPLAY_CHANGE`;
-  - environment: `CAPTURE_EXCLUDED_WINDOW`, `REMOTE_SESSION_DETECTED`, `VIRTUAL_DEVICE_DETECTED`, `VM_DETECTED`, `CLIENT_INTEGRITY_WARNING`;
+  - environment: `CAPTURE_EXCLUDED_WINDOW`, `UNEXPECTED_WINDOW`, `REMOTE_SESSION_DETECTED`, `VIRTUAL_DEVICE_DETECTED`, `VM_DETECTED`, `CLIENT_INTEGRITY_WARNING`;
   - audio: `ADDITIONAL_SPEAKER_DETECTED`;
   - lifecycle: `CAMERA_RECONNECTED`, `MIC_RECONNECTED`, `SESSION_INTERRUPTED`, `SESSION_RESUMED`;
   - editor: `EDITOR_PASTE`, `EDITOR_FOCUS_CHANGE` (§48's other editor events go through the coding contract).
   - raised only by the server's third-eye vision agent (C7-2, never accepted from a device): `SECONDARY_SCREEN_DETECTED`, `CANDIDATE_LEFT_VIEW`, `HANDS_OUT_OF_VIEW`, `UNUSUAL_MOVEMENT`, `THIRD_EYE_VIEW_CHANGED`. A camera or third-eye event the other camera also saw within the previous or next 10 s carries `details.server.corroborated_by` with the reason `both-cameras`; the later of the two events carries it (the earlier one is already recorded).
+- **The eye check and looking away** (Q122, ADR-0112). A look away counts against nobody unless the eye check behind it was good; the server decides that itself, whatever the device says.
+  - `GAZE_CALIBRATED`'s `details`: `corners` (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`), `centre` and `taken_at` (ISO 8601, with a time zone). Each point is `{ "yaw", "pitch", "eyeX", "eyeY", "samples", "spread" }`: the reading, how many looks it is the middle of (2 or more), and how far they lay apart.
+  - The server scores the check from 0 to 1 with the desktop's own formula; `gaze-calibration-cases.json` holds both to the same answers. It needs 0.5.
+  - A `GAZE_DEVIATION` is acknowledged and **not stored** when: there was no eye check, it failed or was skipped, it scored under 0.5, it is older than 4 hours, a point has no `samples` or `spread` (an older app), the camera or a display changed after it, the session's policy doesn't check gaze, or the candidate has the `relaxed_gaze` accommodation. The report then says that eye movement was not measured, and why.
+  - A stored one carries the check's score as `details.server.gaze_quality`.
+  - **Taking one back:** the device sends the same episode once more (`event` and `started_at` unchanged, `phase` `ended`) with `details.unmeasured: true` when the candidate never looked at the screen again and so must have moved. The event stays in the log as information and stops counting everywhere. An earlier phase that arrives later doesn't bring it back.
+  - `GAZE_CALIBRATION_FAILED` is information (INFO). It asks for no picture and raises no alert.
+- **Phones** (Q121, ADR-0112): `PHONE_DETECTED` means that something in the picture looks like a phone. The detector is as sure of a calculator as of a phone, so a person looks at the picture before it means anything.
+- **Windows that hide** (Q117, ADR-0111): `CAPTURE_EXCLUDED_WINDOW` is a window its program keeps out of screen recordings, also when the program has cloaked it. `UNEXPECTED_WINDOW` is one on top of all others that also lets clicks through or shows no taskbar button; the desktop doesn't send it for a window it has already reported as excluded from capture, or for one of Windows' own programs. It has no duration, so it is recorded as information.
+  - `details` of both: `{ "pid", "process_name", "publisher" (from a valid signature only, else null), "window_title", "display_affinity": "none | monitor | exclude_from_capture", "topmost", "click_through", "no_taskbar", "self_cloaked", "width", "height" }`.
+  - `no_taskbar` is what the window's own style says. A program that removes its button through the Windows shell instead shows no such style.
+- **Known tools:** the session's `app_rules.blocked` also carries the rules of the published interview-assistance tools (category `ai_assistant`), from `hirevion_core/proctoring/known_tools.json`; the pinned policy records its version as `known_tools_version`. The platform's and the organisation's own rules come first, and a platform rule that is switched off stays off.
+- **A match is a signal for a person to review, never proof.**
 - **No key logging:** no event ever carries what a key typed.
 
 ## Heartbeat — `POST /proctoring/heartbeat` (PRD §90)
@@ -92,6 +105,8 @@ Body:
 
 ## Changes
 
+- 2026-12-22 (audit Q121 and Q122; ADR-0112): the eye check's points carry `samples` and `spread`; a look away without a good, fresh eye check is acknowledged and not stored; `unmeasured` takes one back; a failed eye check is information. No route or field of the API's own schema changed.
+- 2026-12-22 (audit Q117; ADR-0111): the desktop now sends `UNEXPECTED_WINDOW`; both window events say who published the program and how the window hides; the blocked rules include the known tools.
 - 2026-10-09: drafted by lane B.
 - 2026-10-09: reviewed by lane C; no field changes. Clarified: events and heartbeats after the interview completes answer `409 proctor-session-closed`; an unknown `event` or `source` is `422 unknown-event` (the whole batch is refused, so nothing is half-stored); a batch holds at most `batch_max_events`.
 - 2026-10-11, SP-14 built (lane C), the desktop's proposals decided:

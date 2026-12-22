@@ -57,7 +57,7 @@ export function filePosition(
   if (start === null) return null;
   const position = moment - start;
   if (position < 0) return null;
-  if (timing.duration_ms !== null && position > timing.duration_ms) return null;
+  if (timing.duration_ms !== null && position >= timing.duration_ms) return null;
   return position;
 }
 
@@ -86,6 +86,62 @@ export function offsetFromFile(
   }
   const start = time(timing.started_at);
   return start === null ? null : start + position - origin;
+}
+
+/** A hole this short is only the change from one segment to the next, not a gap. */
+export const SEAM_MS = 400;
+
+export interface Step {
+  /** Where the interview's clock is now. */
+  at: number;
+  /** The track has nothing from `at` on (a gap, or its end): it rests and another one leads. */
+  rests: boolean;
+}
+
+/**
+ * Where the clock goes when a playing file has reached `position` and the clock was at
+ * `current`. A file is its segments back to back, so it runs straight on over a missing
+ * segment; the clock mustn't jump with it, because another track may have what was said
+ * meanwhile. It stops where the gap begins and the track rests.
+ */
+export function follow(
+  anchor: string | null,
+  current: number,
+  position: number,
+  timing: TrackTiming,
+  ended = false,
+): Step | null {
+  const origin = time(anchor);
+  if (origin === null) return null;
+  const at = offsetFromFile(anchor, position, timing);
+  const segments = segmentsOf(timing);
+  if (!segments) {
+    if (!ended) return at === null ? null : { at, rests: false };
+    // The file may be a little shorter or longer than its declared length.
+    const start = time(timing.started_at);
+    if (start === null) return null;
+    return { at: start + (timing.duration_ms ?? position) - origin, rests: true };
+  }
+  const ranges = segments.flatMap((segment) => {
+    const start = time(segment.started_at);
+    return start === null
+      ? []
+      : [{ from: start - origin, to: start - origin + segment.duration_ms }];
+  });
+  const last = ranges.at(-1);
+  if (!last) return null;
+  const past = at === null || ended;
+  const target = past ? last.to : at;
+  const here = ranges.findIndex((range) => current >= range.from && current < range.to);
+  if (here >= 0) {
+    let reached = ranges[here];
+    for (const next of ranges.slice(here + 1)) {
+      if (!reached || target < next.from) break;
+      if (next.from - reached.to > SEAM_MS) return { at: reached.to, rests: true };
+      reached = next;
+    }
+  }
+  return { at: target, rests: past };
 }
 
 /** Whether any of the tracks recorded something at `offsetMs`. Where none did, the player's

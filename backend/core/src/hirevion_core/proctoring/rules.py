@@ -10,7 +10,10 @@ note. Severity comes from, in order:
 3. special cases: a blocked process in a blocking category, a second display under a
    single-display policy;
 4. escalation: a warning that has recurred often enough inside the window becomes critical;
-5. gaze, which is never critical on its own.
+5. gaze, which is never critical on its own, and an eye check that failed, which is never more
+   than information (C9): it says the eyes couldn't be measured, not what the candidate did.
+
+Whether a look away counts at all is decided before these rules, by the eye check (`gaze.py`).
 """
 
 from __future__ import annotations
@@ -59,9 +62,10 @@ DEFAULT_FIXED: dict[str, str] = {
     "ADDITIONAL_SPEAKER_DETECTED": "WARNING",
     "TELEMETRY_GAP": "WARNING",
     "VM_DETECTED": "INFO",
-    # The eye check (C8-16): flagged for the recruiter when the centre wasn't looked at.
+    # The eye check (C8-16). A failed or skipped one was a warning until C9: glasses, a squint or
+    # a dim room is not something a candidate did.
     "GAZE_CALIBRATED": "INFO",
-    "GAZE_CALIBRATION_FAILED": "WARNING",
+    "GAZE_CALIBRATION_FAILED": "INFO",
     "CAMERA_RECONNECTED": "INFO",
     "MIC_RECONNECTED": "INFO",
     "THIRD_EYE_RECONNECTED": "INFO",
@@ -94,6 +98,7 @@ DEFAULT_ESCALATION: dict[str, Any] = {
 }
 DEFAULT_GAZE: dict[str, Any] = {"critical_when_corroborated": False, "corroboration_seconds": 30}
 GAZE = "GAZE_DEVIATION"
+EYE_CHECK_FAILED = "GAZE_CALIBRATION_FAILED"
 # What both cameras can see (master plan §6.12, "correlates the two cameras"): an episode the
 # other camera saw at about the same time backs this one. It records the backing, and changes no
 # weight: two detectors agreeing is stronger evidence, still not proof.
@@ -178,6 +183,11 @@ def evaluate(
     ):
         severity = "CRITICAL"
         reasons.append(f"repeated:{recent.repeats + 1} in {escalation.get('window_seconds')}s")
+
+    if event == EYE_CHECK_FAILED and severity != "INFO":
+        # Also for a policy pinned or edited before C9.
+        severity = "INFO"
+        reasons.append("capped:eye-check")
 
     corroborated: tuple[str, ...] = ()
     if recent.cross_camera:

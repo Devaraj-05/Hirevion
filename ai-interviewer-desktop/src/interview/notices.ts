@@ -5,6 +5,8 @@
  */
 export type NoticeKind =
   | "reconnecting"
+  /** The interviewer's voice went missing for a moment and is back (Q21). */
+  | "gap"
   | "sound"
   /** Joined, but the microphone didn't open: the interviewer can't hear them. */
   | "microphone"
@@ -46,5 +48,5 @@ export function shownNotices(
 
 /** A problem interrupts a screen reader; news that mends itself, or a reminder, waits its turn. */
 export function noticeRole(kind: NoticeKind): "status" | "alert" {
-  return kind === "reconnecting" || kind === "look" ? "status" : "alert";
+  return kind === "reconnecting" || kind === "gap" || kind === "look" ? "status" : "alert";
 }

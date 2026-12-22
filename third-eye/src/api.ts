@@ -47,11 +47,18 @@ const KNOWN = new Set([
   "pairing-revoked",
   "pairing-not-found",
   "interview-not-open",
+  "interview-over",
 ]);
 const message = (code: string): string =>
   KNOWN.has(code) ? t(`problem.${code}` as MessageKey) : t("problem.unavailable");
-/** Codes after which retrying can't help: the phone needs a new QR code. */
-const FINAL = new Set(["token-used", "token-expired", "pairing-revoked", "pairing-not-found"]);
+/** Codes after which retrying can't help: the phone needs a new QR code, or nothing at all. */
+const FINAL = new Set([
+  "token-used",
+  "token-expired",
+  "pairing-revoked",
+  "pairing-not-found",
+  "interview-over",
+]);
 
 export class PairingError extends Error {
   constructor(

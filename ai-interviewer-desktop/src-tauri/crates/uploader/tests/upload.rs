@@ -95,7 +95,7 @@ async fn uploads_a_segment_and_deletes_it_only_after_the_ack() {
 #[tokio::test]
 async fn an_already_acknowledged_segment_is_deleted_without_uploading() {
     let fake = Fake::start().await;
-    fake.with(|s| s.acknowledged.insert(("camera".into(), 3)));
+    fake.holds("camera", 3, b"camera");
     let dir = TempDir::new();
     let store = open_store(dir.path());
     let stored = store
@@ -247,11 +247,9 @@ async fn a_segment_that_is_too_large_is_rejected() {
 #[tokio::test]
 async fn recovery_skips_what_the_server_already_holds() {
     let fake = Fake::start().await;
-    fake.with(|s| {
-        // acknowledged_through 2, missing [1]
-        s.acknowledged.insert(("screen-1".into(), 0));
-        s.acknowledged.insert(("screen-1".into(), 2));
-    });
+    // acknowledged_through 2, missing [1]
+    fake.holds("screen-1", 0, &payload(0, 100));
+    fake.holds("screen-1", 2, &payload(2, 100));
     let dir = TempDir::new();
     let store = open_store(dir.path());
     let ids: Vec<i64> = (0..4)
@@ -274,19 +272,139 @@ async fn recovery_skips_what_the_server_already_holds() {
 
     drain(&uploader).await;
 
-    let requested: Vec<u64> = fake
-        .requests("POST", "/api/v1/recordings/segments")
+    // Only the two the server lacked were sent; it was asked about the others by their hash.
+    let sent: Vec<String> = fake
+        .requests("PUT", "/blob/")
         .await
         .into_iter()
-        .filter(|r| r.url.path() == "/api/v1/recordings/segments")
-        .map(|r| {
-            serde_json::from_slice::<serde_json::Value>(&r.body).expect("json")["seq"]
-                .as_u64()
-                .expect("seq")
-        })
+        .map(|r| r.url.path().to_owned())
         .collect();
-    assert_eq!(requested, [1, 3]);
+    assert_eq!(sent, ["/blob/screen-1-1", "/blob/screen-1-3"]);
     assert!(ids.iter().all(|&id| state(id) == SegmentState::Purged));
+}
+
+/// The footage of a second run that began again from number 0 (Q129): the server has the first
+/// run's bytes under those numbers.
+#[tokio::test]
+async fn footage_under_a_number_the_server_used_for_other_footage_is_uploaded_not_deleted() {
+    let fake = Fake::start().await;
+    for seq in 0..3 {
+        fake.holds("camera", seq, &payload(seq, 100));
+    }
+    let dir = TempDir::new();
+    let store = open_store(dir.path());
+    let second_run = payload(90, 120);
+    store
+        .put(segment(Track::Camera, 1), &second_run)
+        .expect("put");
+    let uploader = uploader(&fake.uri(), &store);
+    let mut events = uploader.subscribe();
+
+    drain(&uploader).await;
+
+    // It arrived, whole, under the next free number, and the first run's is untouched.
+    assert_eq!(
+        fake.with(|s| s.blobs.get("camera-3").cloned()),
+        Some(second_run)
+    );
+    assert_eq!(
+        fake.with(|s| s.blobs.get("camera-1").cloned()),
+        Some(payload(1, 100))
+    );
+    assert!(fake.with(|s| s.acknowledged.contains(&("camera".to_owned(), 3))));
+    assert!(store.pending(INTERVIEW).expect("pending").is_empty());
+    let seen = drain_events(&mut events);
+    let track = Track::Camera;
+    assert!(
+        seen.contains(&UploadEvent::Renumbered {
+            track,
+            from: 1,
+            to: 3
+        }),
+        "{seen:?}"
+    );
+    assert!(!seen.contains(&UploadEvent::Acknowledged { track, seq: 1 }));
+}
+
+/// The same while the interview runs, where no recovery comes first: the clash shows when the
+/// upload address is asked for.
+#[tokio::test]
+async fn a_clash_found_while_uploading_is_renumbered_too() {
+    let fake = Fake::start().await;
+    let dir = TempDir::new();
+    let store = open_store(dir.path());
+    let uploader = uploader(&fake.uri(), &store);
+    drain(&uploader).await;
+    fake.holds("mic", 0, b"first run");
+    let stored = store
+        .put(segment(Track::Mic, 0), b"second run")
+        .expect("put");
+    // The recovery at the start knew nothing of it.
+    fake.server
+        .register(
+            wiremock::Mock::given(wiremock::matchers::method("GET"))
+                .respond_with(
+                    wiremock::ResponseTemplate::new(200)
+                        .set_body_json(serde_json::json!({ "tracks": {} })),
+                )
+                .up_to_n_times(1)
+                .with_priority(1),
+        )
+        .await;
+
+    drain(&uploader).await;
+
+    assert_eq!(
+        fake.with(|s| s.blobs.get("mic-1").cloned()),
+        Some(b"second run".to_vec())
+    );
+    let old = store.get(stored.id).expect("get").expect("row");
+    assert_eq!(old.state, SegmentState::Purged);
+}
+
+#[tokio::test]
+async fn an_unreadable_segment_under_a_taken_number_is_reported_and_the_rest_goes_on() {
+    let fake = Fake::start().await;
+    fake.holds("camera", 0, b"first run");
+    let dir = TempDir::new();
+    let store = open_store(dir.path());
+    let broken = store
+        .put(segment(Track::Camera, 0), b"second run")
+        .expect("put");
+    store.put(segment(Track::Mic, 0), b"mic").expect("put");
+    std::fs::remove_file(store.segment_path(&broken)).expect("removed");
+    let uploader = uploader(&fake.uri(), &store);
+    let mut events = uploader.subscribe();
+
+    drain(&uploader).await;
+
+    assert!(drain_events(&mut events).iter().any(|event| matches!(
+        event,
+        UploadEvent::Lost {
+            track: Track::Camera,
+            seq: 0,
+            ..
+        }
+    )));
+    assert!(fake.with(|s| s.acknowledged.contains(&("mic".to_owned(), 0))));
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_when_the_server_cannot_say_what_it_holds() {
+    let fake = Fake::start().await;
+    fake.holds("camera", 0, b"unknown");
+    fake.with(|s| s.hide_segment_id = true);
+    let dir = TempDir::new();
+    let store = open_store(dir.path());
+    let stored = store
+        .put(segment(Track::Camera, 0), b"camera")
+        .expect("put");
+    let uploader = uploader(&fake.uri(), &store);
+
+    let drained = tokio::time::timeout(Duration::from_millis(200), uploader.drain(INTERVIEW)).await;
+
+    assert!(drained.is_err(), "it keeps asking");
+    assert!(store.segment_path(&stored).exists());
 }
 
 #[tokio::test]

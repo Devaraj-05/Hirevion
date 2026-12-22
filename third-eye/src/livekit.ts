@@ -3,35 +3,75 @@ import {
   Room,
   RoomEvent,
   Track,
+  TrackEvent,
   type TrackPublishOptions,
   VideoPresets,
 } from "livekit-client";
+import {
+  actualFacing,
+  cameraConstraints,
+  captureOptions,
+  type Facing,
+  sending,
+  watchMuted,
+} from "./camera";
 import type { CameraTrack, Credentials, EyeDeps, RoomLike } from "./session";
 
-/** The browser's side of `EyeDeps`: the rear camera at 720p/15 fps, LiveKit, Wake Lock. */
+/** The browser's side of `EyeDeps`: the phone's camera at 720p/15 fps, LiveKit, Wake Lock. */
 
-interface LiveCamera extends CameraTrack {
-  track: LocalVideoTrack;
-}
+export class LiveCamera implements CameraTrack {
+  private lost: () => void = () => undefined;
+  private unwatch: () => void = () => undefined;
 
-export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
-  audio: false,
-  video: {
-    facingMode: { ideal: "environment" },
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    frameRate: { ideal: 15, max: 15 },
-  },
-};
-
-async function openCamera(): Promise<LiveCamera> {
-  const stream = await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS);
-  const camera = stream.getVideoTracks()[0];
-  if (!camera) {
-    throw new Error("The camera returned no video.");
+  private constructor(
+    readonly track: LocalVideoTrack,
+    private asked: Facing,
+  ) {
+    // The phone ended the camera (iOS does for a call); `stop` doesn't raise this.
+    track.on(TrackEvent.Ended, () => this.lost());
+    this.watch();
   }
-  const track = new LocalVideoTrack(camera);
-  return { track, stop: () => track.stop() };
+
+  static async open(facing: Facing): Promise<LiveCamera> {
+    const stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(facing));
+    const captured = stream.getVideoTracks()[0];
+    if (!captured) {
+      throw new DOMException("The camera returned no video", "NotFoundError");
+    }
+    try {
+      await sending(captured);
+    } catch (error) {
+      captured.stop();
+      throw error;
+    }
+    return new LiveCamera(new LocalVideoTrack(captured), facing);
+  }
+
+  /** The camera that really films. */
+  get facing(): Facing {
+    return actualFacing(this.asked, this.track.mediaStreamTrack.getSettings());
+  }
+
+  onLost(handler: () => void): void {
+    this.lost = handler;
+  }
+
+  /** Films with `facing` (or restarts the same camera): the published track stays the same. */
+  async film(facing: Facing): Promise<void> {
+    this.unwatch();
+    await this.track.restartTrack(captureOptions(facing));
+    this.asked = facing;
+    this.watch();
+  }
+
+  stop(): void {
+    this.unwatch();
+    this.track.stop();
+  }
+
+  private watch() {
+    this.unwatch = watchMuted(this.track.mediaStreamTrack, () => this.lost());
+  }
 }
 
 /**
@@ -71,18 +111,30 @@ class LiveRoom implements RoomLike {
   onDisconnected(handler: () => void): void {
     this.room.on(RoomEvent.Disconnected, handler);
   }
+
+  onLink(handler: (up: boolean) => void): void {
+    this.room.on(RoomEvent.SignalReconnecting, () => handler(false));
+    this.room.on(RoomEvent.Reconnecting, () => handler(false));
+    this.room.on(RoomEvent.Reconnected, () => handler(true));
+  }
 }
 
 let wakeLock: WakeLockSentinel | null = null;
 
-export function browserDeps(
-  rejoin: () => Promise<Credentials>,
-  onCamera: (camera: LocalVideoTrack) => void,
-): EyeDeps {
+export interface BrowserHooks {
+  rejoin(): Promise<Credentials>;
+  /** Which camera the candidate wants; asked each time one is opened. */
+  facing(): Facing;
+  onCamera(camera: LiveCamera): void;
+  /** Whether the page keeps the screen on; false where the browser can't or won't. */
+  onScreen(held: boolean): void;
+}
+
+export function browserDeps(hooks: BrowserHooks): EyeDeps {
   return {
     openCamera: async () => {
-      const camera = await openCamera();
-      onCamera(camera.track);
+      const camera = await LiveCamera.open(hooks.facing());
+      hooks.onCamera(camera);
       return camera;
     },
     connect: async (url, token) => {
@@ -90,18 +142,23 @@ export function browserDeps(
       await room.connect(url, token, { autoSubscribe: false });
       return new LiveRoom(room);
     },
-    rejoin,
+    rejoin: hooks.rejoin,
     holdWakeLock: async () => {
-      // Safari 16.4+ and Chrome: keeps the screen on while the camera runs.
-      if (!("wakeLock" in navigator) || wakeLock) return;
-      wakeLock = await navigator.wakeLock.request("screen").catch(() => null);
-      wakeLock?.addEventListener("release", () => {
-        wakeLock = null;
-      });
+      // Safari 16.4+ and Chrome: keeps the screen on while the camera runs. The browser lets
+      // it go when the page is hidden, so it is asked for again each time the camera is live.
+      if (!wakeLock && "wakeLock" in navigator) {
+        const held = await navigator.wakeLock.request("screen").catch(() => null);
+        wakeLock = held;
+        held?.addEventListener("release", () => {
+          if (wakeLock === held) wakeLock = null;
+        });
+      }
+      hooks.onScreen(wakeLock !== null);
     },
     releaseWakeLock: async () => {
-      await wakeLock?.release().catch(() => undefined);
+      const held = wakeLock;
       wakeLock = null;
+      await held?.release().catch(() => undefined);
     },
     wait: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
   };

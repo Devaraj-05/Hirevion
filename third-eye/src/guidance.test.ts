@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraHelp, detectBrowser } from "./guidance";
+import { cameraHelp, cameraPermission, detectBrowser } from "./guidance";
 
 const IOS_SAFARI_17 =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
@@ -42,5 +42,25 @@ describe("cameraHelp", () => {
   it("asks before the prompt, and warns old iOS versions", () => {
     expect(cameraHelp(detectBrowser(ANDROID_CHROME), "prompt").join(" ")).toMatch(/Allow/);
     expect(cameraHelp(detectBrowser(IOS_SAFARI_16_2), "prompt").join(" ")).toMatch(/16\.4/);
+  });
+});
+
+describe("cameraPermission", () => {
+  const answering = (state: string) =>
+    ({ query: async () => ({ state }) }) as unknown as Pick<Permissions, "query">;
+
+  it("tells a question that was only closed from a refusal", async () => {
+    expect(await cameraPermission(answering("prompt"))).toBe("prompt");
+    expect(await cameraPermission(answering("denied"))).toBe("denied");
+  });
+
+  it("gives the settings' advice when the browser doesn't say", async () => {
+    const unknown = {
+      query: async () => {
+        throw new TypeError("camera isn't a permission name here");
+      },
+    } as unknown as Pick<Permissions, "query">;
+    expect(await cameraPermission(unknown)).toBe("denied");
+    expect(await cameraPermission(answering("granted"))).toBe("denied"); // the phone refused
   });
 });

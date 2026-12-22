@@ -13,7 +13,7 @@
 //! Nothing here holds a token for the webview: the session token comes from the app's cache
 //! and goes straight into the uploaders.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::sync::Weak;
@@ -44,6 +44,7 @@ use super::interview::{SessionTokens, check_interview_id, session_token};
 use super::proctoring::{FaceEvent, StatusSnapshot, device_label, heartbeat_status};
 use super::snapshots::{CameraFrames, LiveAnswers, LivePictures, LiveTime, Release, answer_all};
 use super::third_eye::{ThirdEyeWatch, watch_third_eye};
+use super::upload_limit::UploadLimit;
 
 /// Sent to the webview when the server won't take a camera or microphone track
 /// (`track-not-recorded`); the payload is the track name. The webview stops recording it.
@@ -57,6 +58,9 @@ pub type Notify = Arc<dyn Fn(&str, Value) + Send + Sync>;
 /// How long the last events get to reach the server when the interview ends.
 const FLUSH_ON_COMPLETE: Duration = Duration::from_secs(5);
 const FLUSH_ON_EXIT: Duration = Duration::from_secs(1);
+
+/// How long one segment of a recording lasts, in the webview and in the screen recorder.
+const RECORDING_WINDOW_MS: u32 = 10_000;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -359,7 +363,7 @@ impl RecordingIntake {
         let new = segment_from_headers(&self.interview_id, header).map_err(store_error)?;
         let store = self.store.clone();
         let plain = bytes.to_vec();
-        let stored = tauri::async_runtime::spawn_blocking(move || store.put(new, &plain))
+        let stored = tauri::async_runtime::spawn_blocking(move || store.put_as_new(new, &plain))
             .await
             .map_err(|error| CommandError::new("storage-failed", error.to_string()))?
             .map_err(store_error)?;
@@ -370,6 +374,49 @@ impl RecordingIntake {
             bytes: stored.bytes,
             state: stored.state.to_string(),
         })
+    }
+}
+
+impl RecordingIntake {
+    /// The number the camera and the microphone continue from when they start to record now: they
+    /// share their windows, so both begin after whatever either has used.
+    fn first_seq(&self, now_ms: i64) -> Result<u64, StoreError> {
+        let next = |track| {
+            self.store
+                .next_seq(&self.interview_id, track, now_ms, RECORDING_WINDOW_MS)
+        };
+        Ok(next(Track::Camera)?.max(next(Track::Mic)?))
+    }
+}
+
+/// The number each screen continues from. The native recorder counts from 0 whenever it starts,
+/// and an interview that starts again must not use a number twice: the server would take the new
+/// footage for the old (Q129).
+#[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct ScreenNumbers(Mutex<HashMap<Track, u64>>);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl ScreenNumbers {
+    /// The number for a segment the recorder gave its own count.
+    fn place(&self, store: &SegmentStore, segment: &NewSegment) -> Result<u64, StoreError> {
+        let mut first = lock(&self.0);
+        if let Some(first) = first.get(&segment.track) {
+            return Ok(first + segment.seq);
+        }
+        // When this recorder's window 0 began, by the segment's own time.
+        let before = i64::try_from(segment.seq)
+            .unwrap_or(0)
+            .saturating_mul(RECORDING_WINDOW_MS.into());
+        let began = segment.started_at_ms.saturating_sub(before);
+        let next = store.next_seq(
+            &segment.interview_id,
+            segment.track,
+            began,
+            RECORDING_WINDOW_MS,
+        )?;
+        first.insert(segment.track, next);
+        Ok(next + segment.seq)
     }
 }
 
@@ -430,6 +477,13 @@ pub(super) fn react_to(event: &UploadEvent) -> Reaction {
     }
 }
 
+/// Footage whose number was already taken is worth a line: it says a recorder counted wrong.
+fn log_renumbered(event: &UploadEvent) {
+    if let UploadEvent::Renumbered { track, from, to } = event {
+        eprintln!("recording: {track} segment {from} was taken; it uploads as {to}");
+    }
+}
+
 fn spawn_upload_watcher(
     mut events: broadcast::Receiver<UploadEvent>,
     tokens: Arc<SessionTokens>,
@@ -439,11 +493,14 @@ fn spawn_upload_watcher(
     tauri::async_runtime::spawn(async move {
         loop {
             match events.recv().await {
-                Ok(event) => match react_to(&event) {
-                    Reaction::StopTrack(track) => notify(TRACK_REFUSED_EVENT, json!(track)),
-                    Reaction::ForgetToken => tokens.forget(&interview_id),
-                    Reaction::Nothing => {}
-                },
+                Ok(event) => {
+                    log_renumbered(&event);
+                    match react_to(&event) {
+                        Reaction::StopTrack(track) => notify(TRACK_REFUSED_EVENT, json!(track)),
+                        Reaction::ForgetToken => tokens.forget(&interview_id),
+                        Reaction::Nothing => {}
+                    }
+                }
                 Err(broadcast::error::RecvError::Lagged(_)) => {}
                 Err(broadcast::error::RecvError::Closed) => break,
             }
@@ -459,6 +516,7 @@ struct ScreenSink {
     wake: Arc<dyn Fn() + Send + Sync>,
     proctoring: Weak<ProctoringShared>,
     clock: Clock,
+    numbers: ScreenNumbers,
 }
 
 #[cfg(windows)]
@@ -466,7 +524,7 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
     fn segment(&self, segment: hv_recorder::recorder::RecordedSegment) {
         // This runs on the recorder's finalizer thread, which `Recorder::stop` joins, so the
         // last segment is durable by the time the screen recorder has stopped.
-        let new = match screen_segment(
+        let mut new = match screen_segment(
             &self.interview_id,
             &segment.track,
             segment.seq,
@@ -479,7 +537,12 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
                 return;
             }
         };
-        match self.store.put(new, &segment.bytes) {
+        match self.numbers.place(&self.store, &new) {
+            Ok(seq) => new.seq = seq,
+            // The store finds a free number itself then.
+            Err(error) => eprintln!("recording: {} couldn't be numbered: {error}", segment.track),
+        }
+        match self.store.put_as_new(new, &segment.bytes) {
             Ok(_) => (self.wake)(),
             Err(error) => eprintln!(
                 "recording: {} segment {} couldn't be stored: {error}",
@@ -499,6 +562,12 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
             )]);
         }
     }
+}
+
+/// A background upload of what an interview left behind.
+struct Drain {
+    stop: watch::Sender<bool>,
+    task: tauri::async_runtime::JoinHandle<()>,
 }
 
 struct RecordingRun {
@@ -570,12 +639,14 @@ struct Inner {
     proctoring: Mutex<Option<Arc<ProctoringShared>>>,
     recording: Mutex<Option<Arc<RecordingIntake>>>,
     /// Interviews whose leftover segments are uploading.
-    draining: Mutex<HashSet<String>>,
+    draining: Mutex<HashMap<String, Drain>>,
     /// Ends every background upload (sign-out, exit). Replaced by a fresh channel when it fires,
     /// so uploads started afterwards aren't born stopped.
     background_stop: Mutex<watch::Sender<bool>>,
     /// Camera frames the webview owes the snapshot answerer.
     camera_frames: Arc<CameraFrames>,
+    /// The cap every recording upload shares (Q136).
+    uploads: UploadLimit,
 }
 
 /// The interview services. Cheap to clone.
@@ -592,11 +663,33 @@ impl Services {
                 active: tokio::sync::Mutex::new(None),
                 proctoring: Mutex::new(None),
                 recording: Mutex::new(None),
-                draining: Mutex::new(HashSet::new()),
+                draining: Mutex::new(HashMap::new()),
                 background_stop: Mutex::new(watch::channel(false).0),
                 camera_frames: Arc::new(CameraFrames::default()),
+                uploads: UploadLimit::default(),
             }),
         }
+    }
+
+    /// The cap on the recordings' uploads: the interview's while one runs.
+    pub fn uploads(&self) -> &UploadLimit {
+        &self.inner.uploads
+    }
+
+    /// An uploader under the shared cap: this interview's, or one finishing an earlier one's.
+    fn recording_uploader(
+        &self,
+        session: Arc<dyn RecordingSession>,
+        store: Arc<SegmentStore>,
+    ) -> Result<Arc<RecordingUploader>, String> {
+        RecordingUploader::with_bandwidth(
+            session,
+            store,
+            RecordingUploaderConfig::default(),
+            self.inner.uploads.bandwidth(),
+        )
+        .map(Arc::new)
+        .map_err(|error| error.to_string())
     }
 
     /// For the stub: every call succeeds and nothing starts.
@@ -918,10 +1011,13 @@ impl Services {
             tokens: live.tokens.clone(),
             interview_id: interview_id.to_owned(),
         });
-        let uploader = Arc::new(
-            RecordingUploader::new(session, store.clone(), RecordingUploaderConfig::default())
-                .map_err(|error| CommandError::new("recording-unavailable", error.to_string()))?,
-        );
+        let uploader = self
+            .recording_uploader(session, store.clone())
+            .map_err(|error| CommandError::new("recording-unavailable", error))?;
+        // Back in an interview whose earlier part still uploads: this run's uploader takes that
+        // over. Left alone, it would drop the interview's key once it is done.
+        self.end_drain(interview_id).await;
+        self.inner.uploads.begin();
         let wake: Arc<dyn Fn() + Send + Sync> = {
             let uploader = uploader.clone();
             Arc::new(move || uploader.wake())
@@ -994,6 +1090,7 @@ impl Services {
             wake,
             proctoring: proctoring.map_or_else(Weak::new, Arc::downgrade),
             clock: clock.clone(),
+            numbers: ScreenNumbers::default(),
         });
         let started = tauri::async_runtime::spawn_blocking(move || {
             hv_recorder::recorder::Recorder::start(
@@ -1071,6 +1168,8 @@ impl Services {
             // Joins the display threads: the last screen segments are stored when it returns.
             let _ = tauri::async_runtime::spawn_blocking(move || recorder.stop()).await;
         }
+        // The conversation is over: what is left uploads at full speed.
+        self.inner.uploads.end();
         let _ = stop.send(true);
         let _ = loop_handle.await;
         watcher.abort();
@@ -1087,7 +1186,9 @@ impl Services {
         let Some(live) = self.inner.live.as_ref() else {
             return;
         };
-        if !lock(&self.inner.draining).insert(interview_id.to_owned()) {
+        // Held until the entry is in, so a task that ends at once can't leave it behind.
+        let mut draining = lock(&self.inner.draining);
+        if draining.contains_key(interview_id) {
             return;
         }
         let inner = self.inner.clone();
@@ -1095,11 +1196,17 @@ impl Services {
         let tokens = live.tokens.clone();
         let interview_id = interview_id.to_owned();
         let mut stop = lock(&self.inner.background_stop).subscribe();
-        tauri::async_runtime::spawn(async move {
+        let (stop_this, mut stop_this_one) = watch::channel(false);
+        let mut events = uploader.subscribe();
+        let key = interview_id.clone();
+        let task = tauri::async_runtime::spawn(async move {
             tokio::select! {
                 result = uploader.drain(&interview_id) => match result {
                     Ok(()) => {
-                        if let Some(store) = store {
+                        let records_again = lock(&inner.recording)
+                            .as_ref()
+                            .is_some_and(|intake| intake.interview_id == interview_id);
+                        if let Some(store) = store.filter(|_| !records_again) {
                             match store.forget_interview(&interview_id) {
                                 Ok(_) => tokens.forget(&interview_id),
                                 Err(error) => eprintln!("recording: the key couldn't be dropped: {error}"),
@@ -1109,9 +1216,29 @@ impl Services {
                     Err(error) => eprintln!("recording: the upload stopped: {error}"),
                 },
                 _ = stop.wait_for(|stopped| *stopped) => {}
+                _ = stop_this_one.wait_for(|stopped| *stopped) => {}
+            }
+            while let Ok(event) = events.try_recv() {
+                log_renumbered(&event);
             }
             lock(&inner.draining).remove(&interview_id);
         });
+        draining.insert(
+            key,
+            Drain {
+                stop: stop_this,
+                task,
+            },
+        );
+    }
+
+    /// Ends the background upload of `interview_id`, if one runs. Its segments stay in the store.
+    async fn end_drain(&self, interview_id: &str) {
+        let running = lock(&self.inner.draining).remove(interview_id);
+        if let Some(drain) = running {
+            let _ = drain.stop.send(true);
+            let _ = drain.task.await;
+        }
     }
 
     /// After sign-in: uploads what an earlier run (a crash, a closed laptop) left behind.
@@ -1141,9 +1268,8 @@ impl Services {
                 tokens: live.tokens.clone(),
                 interview_id: interview_id.clone(),
             });
-            match RecordingUploader::new(session, store.clone(), RecordingUploaderConfig::default())
-            {
-                Ok(uploader) => self.spawn_drain(&interview_id, Arc::new(uploader)),
+            match self.recording_uploader(session, store.clone()) {
+                Ok(uploader) => self.spawn_drain(&interview_id, uploader),
                 Err(error) => eprintln!("recording: the uploader couldn't be built: {error}"),
             }
         }
@@ -1184,6 +1310,19 @@ impl Services {
             let _ = api.sync_clock().await;
         }
         api.clock().map_or(0, |sample| sample.offset_ms)
+    }
+
+    /// The number the webview's next recording starts with (0 while nothing records).
+    pub fn first_media_seq(&self) -> CommandResult<u64> {
+        let Some(live) = self.inner.live.as_ref() else {
+            return Ok(0);
+        };
+        let Some(intake) = lock(&self.inner.recording).clone() else {
+            return Ok(0);
+        };
+        intake
+            .first_seq(live.session.api().server_now_ms())
+            .map_err(store_error)
     }
 
     /// Stores a camera or microphone segment from the webview.
@@ -1412,6 +1551,40 @@ mod tests {
         );
     }
 
+    /// An uploader's session that never has a token: these tests only look at its cap.
+    struct NoSession;
+
+    impl RecordingSession for NoSession {
+        fn api(&self) -> &hv_api_client::ApiClient {
+            unreachable!("nothing is uploaded")
+        }
+
+        fn token(&self) -> TokenFuture<'_> {
+            unreachable!("nothing is uploaded")
+        }
+    }
+
+    #[test]
+    fn what_the_webview_says_reaches_every_uploader_while_the_interview_runs() {
+        let dir = TempDir::new();
+        let store = open_store(&dir);
+        let services = Services::disabled();
+        let uploader = || {
+            services
+                .recording_uploader(Arc::new(NoSession), store.clone())
+                .expect("uploader")
+        };
+        // One finishing yesterday's interview, and this interview's.
+        let (earlier, now) = (uploader(), uploader());
+        assert_eq!(earlier.bandwidth().limit(), None);
+        services.uploads().begin();
+        services.uploads().want(Some(1_600));
+        assert_eq!(earlier.bandwidth().limit(), Some(200_000));
+        assert_eq!(now.bandwidth().limit(), Some(200_000));
+        services.uploads().end();
+        assert_eq!(now.bandwidth().limit(), None);
+    }
+
     #[tokio::test]
     async fn a_camera_segment_is_stored_for_the_interview_rust_knows() {
         let dir = TempDir::new();
@@ -1466,18 +1639,115 @@ mod tests {
                 .code,
             "invalid-segment"
         );
-        intake
-            .store(camera_headers("0"), b"first")
-            .await
-            .expect("stored");
+    }
+
+    fn headers(
+        track: &'static str,
+        seq: u64,
+        started_at_ms: i64,
+    ) -> impl Fn(&str) -> Option<String> {
+        move |name| {
+            Some(match name {
+                "x-hv-track" => track.to_owned(),
+                "x-hv-seq" => seq.to_string(),
+                "x-hv-started-at-ms" => started_at_ms.to_string(),
+                "x-hv-codec" if track == "mic" => "opus".to_owned(),
+                "x-hv-container" if track == "mic" => "webm".to_owned(),
+                other => return camera_headers("0")(other),
+            })
+        }
+    }
+
+    /// The app closed and opened again in the middle of an interview (Q129).
+    #[tokio::test]
+    async fn a_recording_that_starts_again_uses_no_number_twice() {
+        const START: i64 = 1_760_245_400_000;
+        let dir = TempDir::new();
+        let intake = |store| RecordingIntake {
+            interview_id: INTERVIEW.to_owned(),
+            store,
+            wake: Arc::new(|| {}),
+        };
+        let screen = |seq: u64, at: i64| {
+            screen_segment(INTERVIEW, "screen-1", seq, at, 10_000).expect("screen")
+        };
+        {
+            let store = open_store(&dir);
+            let first = intake(store.clone());
+            assert_eq!(first.first_seq(START).expect("first"), 0);
+            let numbers = ScreenNumbers::default();
+            for seq in 0..3u64 {
+                let at = START + i64::try_from(seq).expect("seq") * 10_000;
+                for track in ["camera", "mic"] {
+                    let bytes = format!("{track} {seq}, first run");
+                    first
+                        .store(headers(track, seq, at), bytes.as_bytes())
+                        .await
+                        .expect("stored");
+                }
+                assert_eq!(numbers.place(&store, &screen(seq, at)).expect("n"), seq);
+                store
+                    .put(screen(seq, at), format!("screen {seq}").as_bytes())
+                    .expect("stored");
+            }
+        }
+        // Forty seconds after the last window began, a new run counts from 0 again.
+        let store = open_store(&dir);
+        let second = intake(store.clone());
+        let again = START + 60_000;
+        assert_eq!(second.first_seq(again).expect("first"), 6);
+        let numbers = ScreenNumbers::default();
+        assert_eq!(numbers.place(&store, &screen(0, again)).expect("n"), 6);
         assert_eq!(
-            intake
-                .store(camera_headers("0"), b"different")
-                .await
-                .unwrap_err()
-                .code,
-            "segment-conflict"
+            numbers
+                .place(&store, &screen(1, again + 10_000))
+                .expect("n"),
+            7
         );
+        // A screen that comes in with its second window is still placed by the first.
+        let late = ScreenNumbers::default();
+        assert_eq!(
+            late.place(&store, &screen(1, again + 10_000)).expect("n"),
+            7
+        );
+        // A webview that counts from 0 all the same loses nothing.
+        for track in ["camera", "mic"] {
+            let kept = second
+                .store(headers(track, 0, again), b"second run")
+                .await
+                .expect("kept");
+            assert_eq!(kept.seq, 3, "{track}");
+        }
+        assert_eq!(store.pending(INTERVIEW).expect("pending").len(), 11);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_screen_recorder_uses_the_windows_the_numbers_count_in() {
+        let config = hv_recorder::recorder::RecorderConfig::default();
+        assert_eq!(config.segment_seconds * 1_000, RECORDING_WINDOW_MS);
+    }
+
+    #[tokio::test]
+    async fn an_interview_that_records_again_ends_its_earlier_upload_first() {
+        let dir = TempDir::new();
+        let store = open_store(&dir);
+        let services = Services::disabled();
+        let (stop, mut stopped) = watch::channel(false);
+        let (told, tell) = tokio::sync::oneshot::channel();
+        let task = tauri::async_runtime::spawn(async move {
+            let _ = stopped.wait_for(|stopped| *stopped).await;
+            let _ = told.send(());
+        });
+        lock(&services.inner.draining).insert(INTERVIEW.to_owned(), Drain { stop, task });
+
+        services.end_drain(INTERVIEW).await;
+
+        tell.await.expect("the upload was told to stop");
+        assert!(lock(&services.inner.draining).is_empty());
+        // Nothing runs: nothing to end.
+        services.end_drain(INTERVIEW).await;
+        drop(store);
     }
 
     #[tokio::test]
@@ -1518,6 +1788,7 @@ mod tests {
             "proctoring-inactive"
         );
         assert_eq!(services.clock_offset_ms().await, 0);
+        assert_eq!(services.first_media_seq().expect("first"), 0);
     }
 
     #[tokio::test]

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "about": "What a candidate's computer needs for an interview. The invitation email and the portal print this file; the desktop app's checks repeat the numbers and their tests read this file, so a change here must be made there too (ADR-0110).",
+  "windows": {
+    "minimum_build": 19045,
+    "minimum_name": "Windows 10 version 22H2",
+    "recommended_build": 22000,
+    "recommended_name": "Windows 11",
+    "why": "The screen recorder needs Windows Graphics Capture with cursor control (build 19041). 22H2 is the last Windows 10 release, and the only one Microsoft still patches."
+  },
+  "processor": {
+    "recommended_logical": 4,
+    "why": "Recording alone takes 1% to 4% of a processor (ADR-0006), but the camera, the face check, the live video and the monitoring run beside it."
+  },
+  "memory": {
+    "minimum_free_gb": 2,
+    "recommended_free_gb": 4,
+    "why": "The recorder takes 200 MB with a hardware encoder or 470 MB without one (ADR-0006), and the app's window holds the camera, the live video and the face check beside it. 2 GB leaves room for all of them; 4 GB keeps Windows from swapping."
+  },
+  "disk": {
+    "minimum_free_gb": 2,
+    "recommended_free_gb": 5,
+    "why": "The recording is kept on the disk until it is uploaded: 1.5 Mbps of screen, 1 Mbps of camera and 32 kbps of sound are 1.2 GB for an hour that never uploads. 5 GB covers a long interview with two displays."
+  },
+  "camera": {
+    "minimum_width": 640,
+    "minimum_height": 480,
+    "minimum_fps": 15,
+    "why": "A person must be able to recognise the candidate in the recording."
+  },
+  "network": {
+    "minimum_upload_mbps": 5,
+    "recommended_upload_mbps": 10,
+    "warn": { "round_trip_ms": 300, "jitter_ms": 50, "loss_percent": 2 },
+    "voice_fails": { "upload_mbps": 0.2, "round_trip_ms": 1000, "loss_percent": 30 },
+    "why": "The screen and camera recordings are 2.5 Mbps together, 3.7 while the screen is busy, and voice and live video take up to 0.8 more. 5 Mbps just carries that; 10 leaves room for the phone camera and for others on the same connection. Voice alone needs about 0.1, so a slower line can still hold the conversation, and the recording uploads later."
+  }
+}

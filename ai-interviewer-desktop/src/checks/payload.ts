@@ -25,6 +25,11 @@ export interface PayloadInput {
   os?: string;
 }
 
+/** One result per check, the later one: a check that ran again replaces its first attempt. */
+export function latestResults(results: readonly CheckResult[]): CheckResult[] {
+  return [...new Map(results.map((result) => [result.check, result])).values()];
+}
+
 /**
  * Merges the native and webview results into the upload body.
  *
@@ -33,10 +38,13 @@ export interface PayloadInput {
  *   replaces its first attempt.
  * - The native `os` check isn't a contract check: its value becomes the body's `os`.
  * - `third_eye` is `skipped` until phone pairing exists (SP-13).
+ * - A network that is slower than recommended still holds a conversation (ADR-0110), and the
+ *   server lets an interview start only when every mandatory check is `pass`: its warning is
+ *   sent as `pass`, with the measured numbers in `value` and the warning's words in `detail`.
  */
 export function buildPayload(input: PayloadInput): SystemCheckPayload {
   const byName = new Map<string, CheckResult>();
-  for (const result of [...input.native, ...input.web]) {
+  for (const result of latestResults([...input.native, ...input.web])) {
     byName.set(result.check, { ...result });
   }
   const os = input.os ?? byName.get("os")?.value ?? "unknown";
@@ -44,6 +52,8 @@ export function buildPayload(input: PayloadInput): SystemCheckPayload {
   if (!byName.has("third_eye")) {
     byName.set("third_eye", { check: "third_eye", status: "skipped" });
   }
+  const network = byName.get("network");
+  if (network?.status === "warn") byName.set("network", { ...network, status: "pass" });
   const listed = CHECK_NAMES.flatMap((name) => {
     const result = byName.get(name);
     return result ? [result] : [];

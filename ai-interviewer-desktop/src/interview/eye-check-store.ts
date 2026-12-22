@@ -39,7 +39,7 @@ export function eyeCheckStore(storage: Storage | null) {
     try {
       storage?.setItem(KEY + interviewId, JSON.stringify(value));
     } catch {
-      // Without storage the check isn't kept: the interview judges gaze as before.
+      // Without storage the check is not kept: where the candidate looks is then not measured.
     }
   };
   return {
@@ -71,7 +71,7 @@ export function calibrationOf(check: EyeCheck | null): Calibration | null {
 }
 
 /** The eye check as a proctoring event, sent once the interview's proctoring session is open
- * (`startedAt`, server time); the server sets its severity (INFO or WARNING). */
+ * (`startedAt`, server time). Information only, passed or not (C9). */
 export function eyeCheckEvent(check: EyeCheck, startedAt: string): ProctoringEventDraft {
   return {
     event: check.verdict === "passed" ? "GAZE_CALIBRATED" : "GAZE_CALIBRATION_FAILED",

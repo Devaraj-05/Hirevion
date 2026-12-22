@@ -117,6 +117,8 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/candidate-auth/interviews/{interview_id}/session-token": "candidate",
     "GET /api/v1/interviews/{interview_id}/briefing": "interview",
     "POST /api/v1/interviews/{interview_id}/system-checks": "interview",
+    "POST /api/v1/interviews/{interview_id}/network-check/upload": "interview",
+    "POST /api/v1/interviews/{interview_id}/network-check/room": "interview",
     "POST /api/v1/interviews/{interview_id}/consents": "interview",
     "POST /api/v1/interviews/{interview_id}/accommodations": "interview",
     "POST /api/v1/interviews/{interview_id}/start": "interview",

@@ -13,7 +13,9 @@
   it) with the default role. `active: false` disables it: its sessions and emailed links end,
   and the organisation's last active admin is kept. `active: true` lets it back (active with a
   password or an SSO link, else invited). DELETE disables it, takes it out of its groups and
-  hides it from SCIM; a later POST with its email revives it with the default role.
+  hides it from SCIM; a later POST with its email revives it with the default role, and with
+  none of the ways in it had: the person may have a new account at the provider, and the address
+  may even be someone else's by then.
 """
 
 from __future__ import annotations
@@ -64,6 +66,8 @@ from hirevion_core.identity.scim.schema import (
 from hirevion_core.identity.sessions import revoke_all_sessions
 from hirevion_core.identity.tokens import revoke_tokens
 from hirevion_core.models import (
+    MfaRecoveryCode,
+    Passkey,
     Role,
     ScimGroup,
     ScimGroupMember,
@@ -484,6 +488,15 @@ async def _set_active(
         await record("user.enabled", "user", user.id, {"via": "scim"})
 
 
+async def _forget_ways_in(session: AsyncSession, user: User) -> None:
+    """An account that comes back starts as a new one does: no password, second step or passkey,
+    and no link to a provider account, which would refuse the one they have now."""
+    user.password_hash = user.password_changed_at = user.email_verified_at = None
+    user.totp_secret = user.totp_enabled_at = user.totp_last_step = None
+    for model in (SsoIdentity, Passkey, MfaRecoveryCode):
+        await session.execute(delete(model).where(model.user_id == user.id))
+
+
 async def create_user(session: AsyncSession, context: ScimContext, body: Any) -> dict[str, Any]:
     document = _document(body)
     email = _account_email(document)
@@ -505,6 +518,7 @@ async def create_user(session: AsyncSession, context: ScimContext, body: Any) ->
     if revived is not None:
         user, scim = revived
         scim.deleted_at = None
+        await _forget_ways_in(session, user)
         await session.execute(delete(UserRole).where(UserRole.user_id == user.id))
         user.access_scope = default_scope([role.key for role in roles])
     else:
@@ -612,7 +626,10 @@ async def patch_user(
     user, scim = await _load(session, user_id)
     current = render_user(user, scim, [], context.base)
     document = patch_document(
-        {key: value for key, value in current.items() if key in WRITABLE}, body, USER
+        {key: value for key, value in current.items() if key in WRITABLE},
+        body,
+        USER,
+        resource_id=str(user.id),
     )
     scim = await _store(session, context, user, scim, document)
     return await _rendered(session, context, user, scim)

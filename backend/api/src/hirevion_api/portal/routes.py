@@ -46,7 +46,7 @@ from hirevion_core.candidate_portal.interviews import portal_interviews
 from hirevion_core.candidate_portal.requests import NewRequest
 from hirevion_core.desktop import releases
 from hirevion_core.identity.service import LoginRefused, PasswordOutcome
-from hirevion_core.interviews.invitations import SYSTEM_REQUIREMENTS, THIRD_EYE_REQUIREMENT
+from hirevion_core.interviews.computer_requirements import portal_requirements
 from hirevion_core.interviews.lifecycle import reference
 from hirevion_core.models import CandidateAccount, CandidateRequest
 from hirevion_core.models.desktop_release import DESKTOP_ARCHES
@@ -432,5 +432,5 @@ async def get_portal_downloads(request: Request) -> DownloadsResponse:
             for release in latest
             if release is not None
         ],
-        system_requirements=[*SYSTEM_REQUIREMENTS, f"{THIRD_EYE_REQUIREMENT} (if asked)"],
+        system_requirements=portal_requirements(),
     )

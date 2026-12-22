@@ -1,7 +1,9 @@
 """SCIM filters, PATCH paths and attribute lists (RFC 7644 §3.4.2.2, §3.4.2.5, §3.5.2).
 
 - **Filters** parse into a small tree: comparisons (`eq ne co sw ew gt ge lt le pr`), `and`,
-  `or`, `not (…)`, parentheses and value paths (`emails[type eq "work"]`). `not` binds
+  `or`, `not (…)`, parentheses and value paths (`emails[type eq "work"]`). A value path may also
+  end in a compared sub-attribute, `emails[type eq "work"].value eq "…"`: RFC 7644's grammar
+  has it for PATCH paths only, but Entra ID asks for accounts that way. `not` binds
   tightest, then `and`, then `or`; both lean left. Attribute names, operators and the literals
   `true`, `false` and `null` ignore case; strings are JSON strings. Size and depth are capped.
 - **Names** are kept lower-cased, with their schema URN when one was given, so the callers match
@@ -224,7 +226,18 @@ class _Parser:
             self.at += 1
             inner = self.filter(depth + 1, True)
             self.expect("]")
-            return ValuePath(path, inner)
+            after = self.peek()
+            if after is None or after.kind != ".":
+                return ValuePath(path, inner)
+            self.at += 1
+            word = self.expect("word").text
+            if not _NAME.fullmatch(word):
+                raise self.fail(f"{word!r} isn't a sub-attribute")
+            # One value must pass both: the filter in the brackets and the comparison after it.
+            return ValuePath(path, And(inner, self.comparison(AttrPath(word.lower()))))
+        return self.comparison(path)
+
+    def comparison(self, path: AttrPath) -> Filter:
         op = self.take()
         if op.kind != "word" or op.text.lower() not in OPERATORS:
             raise self.fail(f"expected an operator, found {op.text!r}")

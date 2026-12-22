@@ -1,4 +1,4 @@
-import { type Calibration, calibratedDirection } from "./calibration";
+import type { Calibration } from "./calibration";
 import { DEFAULT_VISION_CONFIG, type VisionConfig } from "./config";
 import { type ServerClock, SignalEngine } from "./engine";
 import { FrameHealth, SILENT_MS } from "./frame-health";
@@ -9,7 +9,9 @@ import {
   initialFrameRate,
   nextFrameRate,
 } from "./frame-rate";
-import { GazeBaseline, type GazeDirection, type GazeReading, gazeDirection } from "./gaze";
+import type { GazeReading } from "./gaze";
+import { clearReading, GazeJudge } from "./gaze-judge";
+import { LookAwayCheck } from "./look-aways";
 import { FpsMeter, type Summary, summarize } from "./metrics";
 import { createObjectWorker, type ObjectWorkerLike, PhoneWatch } from "./phone-watch";
 import type { Delegate, FromWorker, ToWorker } from "./protocol";
@@ -88,8 +90,8 @@ export interface FaceModuleOptions {
   trackGaze?: boolean;
   /** Every gaze reading, with the faces in the frame (the eye check takes its clicks from it). */
   onGazeReading?: (t: number, reading: GazeReading | null, faces: number) => void;
-  /** A passed eye check: "looking at the screen" is inside its corners, not the first seconds'
-   * resting pose. */
+  /** A passed eye check: "looking at the screen" is inside its corners. Without one, where the
+   * candidate looks isn't measured: no event and no warning (C9, ADR-0112). */
   calibration?: Calibration | null;
   /** Monotonic time → server-time ISO for `started_at`; the local clock otherwise. */
   toServerIso?: ServerClock;
@@ -99,9 +101,6 @@ export interface FaceModuleOptions {
   /** Monotonic milliseconds; `performance.now()` otherwise. */
   now?: () => number;
 }
-
-/** A gaze direction older than this is stale (the landmarker didn't run): no claim. */
-const GAZE_FRESH_MS = 500;
 
 /** A frame the worker hasn't answered after this long is given up. */
 const BUSY_TIMEOUT_MS = 2_000;
@@ -143,8 +142,8 @@ export class FaceModule {
   private stopped = false;
   private readonly config: VisionConfig;
   private readonly phones: PhoneWatch | null;
-  private readonly baseline = new GazeBaseline();
-  private gaze: { direction: GazeDirection; at: number } | null = null;
+  private readonly gaze: GazeJudge;
+  private readonly lookAways: LookAwayCheck;
   private health: FrameHealth | null = null;
 
   constructor(private readonly options: FaceModuleOptions) {
@@ -152,10 +151,16 @@ export class FaceModule {
     this.frameRateConfig = options.frameRate ?? DEFAULT_FRAME_RATE;
     this.frameRate = initialFrameRate(this.frameRateConfig);
     const engineOptions: ConstructorParameters<typeof SignalEngine>[1] = {};
-    if (options.onEvent) engineOptions.onEvent = options.onEvent;
+    const emit = options.onEvent ?? (() => undefined);
+    this.lookAways = new LookAwayCheck(emit);
+    engineOptions.onEvent = (event) => {
+      emit(event);
+      if (event.event === "GAZE_DEVIATION") this.lookAways.reported(event, this.now());
+    };
     if (options.toServerIso) engineOptions.toServerIso = options.toServerIso;
     this.config = options.config ?? DEFAULT_VISION_CONFIG;
     this.engine = new SignalEngine(this.config, engineOptions);
+    this.gaze = new GazeJudge(options.calibration, this.config.measureGaze);
     this.phones = this.config.watch.phone
       ? new PhoneWatch(
           options.source,
@@ -237,6 +242,7 @@ export class FaceModule {
     this.worker.terminate();
     this.phones?.stop();
     this.engine.flush();
+    this.lookAways.stop();
   }
 
   private begin(): void {
@@ -300,39 +306,23 @@ export class FaceModule {
       t: message.t,
       faces: message.faces,
       frame: message.frame,
-      gaze: this.gazeOf(message, now),
+      gaze: this.gazeOf(message),
       phone: this.phones?.score() ?? null,
     };
     // Gaze tracked only for the candidate's warning stays out of the events (C8-16).
     this.engine.push(this.config.watch.gaze ? observation : { ...observation, gaze: null });
+    this.lookAways.look(now, this.gaze.fitting);
     this.options.onObservation?.(observation);
   }
 
-  /** The frame's gaze against the eye check (or, without one, the candidate's resting pose), or
-   * the latest fresh one. */
-  private gazeOf(message: Extract<FromWorker, { type: "result" }>, now: number) {
-    const reading = message.gaze;
+  /** The frame's gaze against the eye check, or the latest fresh one; null when it isn't
+   * measured. */
+  private gazeOf(message: Extract<FromWorker, { type: "result" }>) {
+    const reading = clearReading(message.gaze, message.frame);
     if (message.gaze !== undefined) {
-      this.options.onGazeReading?.(message.t, reading ?? null, message.faces.length);
+      this.options.onGazeReading?.(message.t, reading, message.faces.length);
     }
-    if (reading && message.faces.length === 1) {
-      const away = this.gaze !== null && this.gaze.direction !== "center";
-      const calibration = this.options.calibration;
-      if (calibration) {
-        this.gaze = { direction: calibratedDirection(reading, calibration, away), at: now };
-      } else {
-        this.baseline.add(reading);
-        const rest = this.baseline.value();
-        if (rest) {
-          this.gaze = {
-            direction: gazeDirection(reading, rest, this.config.gaze, away),
-            at: now,
-          };
-        }
-      }
-    }
-    if (!this.gaze || now - this.gaze.at > GAZE_FRESH_MS) return null;
-    return this.gaze.direction;
+    return this.gaze.look(message.t, reading, message.faces.length);
   }
 
   private post(message: ToWorker, transfer: Transferable[] = []): void {

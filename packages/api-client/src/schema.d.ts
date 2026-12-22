@@ -2145,6 +2145,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/network-check/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Network Room
+         * @description A short-lived room in which the desktop hears its own test tone through our media server.
+         */
+        post: operations["open_network_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/network-check/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure Upload
+         * @description Counts what the desktop sends, so it can tell its upload speed. The body is never kept.
+         */
+        post: operations["measure_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/notes": {
         parameters: {
             query?: never;
@@ -9294,6 +9334,26 @@ export interface components {
              */
             required: boolean;
         };
+        /**
+         * NetworkRoom
+         * @description A room of the desktop's own, joined twice: one side sends a test tone, the other hears it.
+         */
+        NetworkRoom: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Livekit Url
+             * @description Null when the server has no media server; the desktop skips the sound test.
+             */
+            livekit_url: string | null;
+            /** Receiver Token */
+            receiver_token: string | null;
+            /** Sender Token */
+            sender_token: string | null;
+        };
         /** NewIntegration */
         NewIntegration: {
             /** Config */
@@ -13605,6 +13665,19 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** UploadMeasured */
+        UploadMeasured: {
+            /**
+             * Duration Ms
+             * @description From the body's first byte to its last, at the server.
+             */
+            duration_ms: number;
+            /**
+             * Received Bytes
+             * @description The body's length as it arrived. Nothing is kept.
+             */
+            received_bytes: number;
+        };
         /** UploadResponse */
         UploadResponse: {
             /**
@@ -15348,6 +15421,7 @@ export interface operations {
                 code?: string | null;
                 state?: string | null;
                 error?: string | null;
+                iss?: string | null;
             };
             header?: never;
             path?: never;
@@ -18533,6 +18607,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    open_network_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRoom"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    measure_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Random bytes, 4 MiB at most. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadMeasured"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

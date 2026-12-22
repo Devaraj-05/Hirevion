@@ -20,7 +20,7 @@ from hirevion_core.db.session import Database
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.conductor import hot_key
 from hirevion_core.models import ProctorEvent, ProctorEvidence, ProctorSession
-from hirevion_core.proctoring import nudges
+from hirevion_core.proctoring import gaze, nudges
 from hirevion_core.proctoring.normaliser import Incoming
 from hirevion_core.proctoring.service import ProctorEngine, Snapshot
 
@@ -63,6 +63,48 @@ def item(seq: int, event: str = "FACE_ABSENT", *, at: float = 0, **fields: Any) 
         source=fields.pop("source", source.get(event, "native")),
         started_at=T0 + timedelta(seconds=at),
         **fields,
+    )
+
+
+def eye_check(seq: int, *, at: float = 0, good: bool = True, **details: Any) -> Incoming:
+    """The eye check before Start: five still looks at the corners and the middle of the screen,
+    or (`good=False`) eyes that never held still."""
+
+    def point(across: float, down: float) -> dict[str, float]:
+        spread = 0.05 if good else 0.8
+        numbers = {"yaw": across * 0.12, "pitch": 0.5 + down * 0.1, "eyeX": 0, "eyeY": 0}
+        return {**numbers, "samples": 3, "spread": spread}
+
+    corners = {
+        "topLeft": point(1, -1),
+        "topRight": point(-1, -1),
+        "bottomRight": point(-1, 1),
+        "bottomLeft": point(1, 1),
+    }
+    taken = (T0 + timedelta(seconds=at)).isoformat()
+    return item(
+        seq,
+        "GAZE_CALIBRATED",
+        at=at,
+        source="camera",
+        details={"corners": corners, "centre": point(0, 0), "taken_at": taken, **details},
+    )
+
+
+def look_away(
+    seq: int, *, at: float, phase: str = "started", ms: int = 12_000, taken_back: bool = False
+) -> Incoming:
+    details: dict[str, Any] = {"phase": phase, "direction": "down"}
+    if taken_back:
+        details["unmeasured"] = True
+    return item(
+        seq,
+        "GAZE_DEVIATION",
+        at=at,
+        source="camera",
+        duration_ms=ms,
+        confidence=0.9,
+        details=details,
     )
 
 
@@ -847,3 +889,92 @@ async def test_another_voice_is_an_audio_event_without_a_picture(
     assert event.details["audio"] == {"speakers": 2, "words": 6}
     assert event.details["reason"] == "speaker_diarization"
     assert await evidence_of(app_db, world, event_id) == []
+
+
+async def test_a_look_away_counts_against_a_good_eye_check(world: World, app_db: Database) -> None:
+    await world.open()
+    ack = await world.send(
+        eye_check(1), look_away(2, at=60), look_away(3, at=60, phase="ended", ms=15_000)
+    )
+    assert ack.acked_through == 3
+    [row] = await rows(app_db, world, ProctorEvent.event == "GAZE_DEVIATION")
+    assert row.severity == "WARNING" and row.duration_ms == 15_000
+    assert row.details["server"]["gaze_quality"] == pytest.approx(0.917)
+
+
+@pytest.mark.parametrize(
+    ("before", "reason"),
+    [
+        ([], "no_check"),
+        (
+            [item(1, "GAZE_CALIBRATION_FAILED", source="camera", details={"reason": "skipped"})],
+            "failed",
+        ),
+        ([eye_check(1, good=False)], "weak"),
+        ([eye_check(1, taken_at=(T0 - timedelta(days=1)).isoformat())], "stale"),
+        ([eye_check(1), item(2, "EXTERNAL_DISPLAY_CHANGE", at=30)], "changed"),
+    ],
+    ids=["none", "failed", "weak", "stale", "display changed"],
+)
+async def test_a_look_away_without_a_good_eye_check_leaves_no_trace_against_the_candidate(
+    world: World, app_db: Database, before: list[Incoming], reason: str
+) -> None:
+    # C9, ADR-0112: whatever the device claims, the server takes the report and keeps nothing:
+    # no event, no picture, no reminder, and nothing for another event to lean on.
+    session_id = await world.open()
+    seq = len(before) + 1
+    ack = await world.send(
+        *before, look_away(seq, at=60), look_away(seq + 1, at=60, phase="ended", ms=40_000)
+    )
+    assert ack.acked_through == seq + 1 and ack.missing == []
+    assert await rows(app_db, world, ProctorEvent.event == "GAZE_DEVIATION") == []
+    async with app_db.tenant(world.org) as session:
+        proctor = await session.get_one(ProctorSession, session_id)
+        assert proctor.observed["gaze"] == {"dropped": 1, "reason": reason}
+        asked = await session.scalars(select(ProctorEvidence.ref))
+        # (A display that was connected asks for its own picture.)
+        assert all(ref["capture"] != "camera" for ref in asked if "capture" in ref)
+    # Sending the batch again is still a duplicate, not a second report.
+    await world.send(look_away(seq, at=60))
+    async with app_db.tenant(world.org) as session:
+        proctor = await session.get_one(ProctorSession, session_id)
+        assert proctor.observed["gaze"]["dropped"] == 1
+
+
+async def test_a_look_away_the_desktop_takes_back_stops_counting(
+    world: World, app_db: Database
+) -> None:
+    # The candidate had moved their chair: they never came back to where the eye check says their
+    # screen is. The event stays in the log, as information nobody is shown as a look away.
+    session_id = await world.open()
+    world.clock.advance(800)  # events ahead of the server's clock would all count as now
+    await world.send(eye_check(1), look_away(2, at=60), look_away(3, at=400))
+    await world.send(look_away(4, at=60, phase="ended", ms=30_000, taken_back=True))
+    async with app_db.tenant(world.org) as session:
+        events = select(ProctorEvent).where(ProctorEvent.event == "GAZE_DEVIATION")
+        [moved, looked] = (await session.scalars(events.order_by(ProctorEvent.started_at))).all()
+        assert (moved.severity, looked.severity) == ("INFO", "WARNING")
+        counted = (await session.scalars(events.where(gaze.counts()))).all()
+        assert [row.id for row in counted] == [looked.id]
+        proctor = await session.get_one(ProctorSession, session_id)
+        assert proctor.observed["gaze"] == {"dropped": 1, "reason": "moved"}
+    # An earlier phase that arrives late doesn't bring it back.
+    await world.send(look_away(5, at=60, phase="escalated", ms=20_000))
+    [late, _] = await rows(app_db, world, ProctorEvent.event == "GAZE_DEVIATION")
+    assert late.severity == "INFO" and late.details["server"]["gaze_quality"] is None
+    # One that was never reported before is only counted as dropped.
+    await world.send(look_away(6, at=700, phase="ended", ms=30_000, taken_back=True))
+    assert len(await rows(app_db, world, ProctorEvent.event == "GAZE_DEVIATION")) == 2
+
+
+async def test_a_failed_eye_check_is_information_and_asks_for_nothing(
+    world: World, app_db: Database
+) -> None:
+    await world.open()
+    await world.send(
+        item(1, "GAZE_CALIBRATION_FAILED", source="camera", details={"reason": "unclear"})
+    )
+    [row] = await rows(app_db, world, ProctorEvent.event == "GAZE_CALIBRATION_FAILED")
+    assert row.severity == "INFO"
+    async with app_db.tenant(world.org) as session:
+        assert (await session.scalars(select(ProctorEvidence))).all() == []

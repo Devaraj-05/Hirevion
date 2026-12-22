@@ -119,6 +119,8 @@ pub struct ServerState {
     /// Blob path → uploaded bytes.
     pub blobs: HashMap<String, Vec<u8>>,
     pub acknowledged: BTreeSet<(String, u64)>,
+    /// Acknowledged segments answer without their id, as no server of ours does.
+    pub hide_segment_id: bool,
     /// Tracks the interview doesn't record.
     pub not_recorded: BTreeSet<String>,
     /// Corrupt the next N uploads (flip a byte), to force a hash mismatch.
@@ -185,6 +187,18 @@ impl Fake {
         change(&mut self.state.lock().expect("state"))
     }
 
+    /// The server already holds these bytes as `track`'s `seq`, from an earlier run.
+    pub fn holds(&self, track: &str, seq: u64, bytes: &[u8]) {
+        self.with(|s| {
+            s.declared.insert(
+                format!("{track}-{seq}"),
+                (sha256_hex(bytes), bytes.len() as u64),
+            );
+            s.blobs.insert(format!("{track}-{seq}"), bytes.to_vec());
+            s.acknowledged.insert((track.to_owned(), seq));
+        });
+    }
+
     pub async fn requests(&self, verb: &str, prefix: &str) -> Vec<Request> {
         self.server
             .received_requests()
@@ -197,12 +211,20 @@ impl Fake {
 }
 
 pub fn problem(status: u16, code: &str) -> ResponseTemplate {
-    ResponseTemplate::new(status).set_body_json(serde_json::json!({
+    problem_with(status, code, serde_json::json!({}))
+}
+
+/// A problem with members of its own, as `Refused(..., segment_id=...)` makes on the server.
+pub fn problem_with(status: u16, code: &str, extra: serde_json::Value) -> ResponseTemplate {
+    let mut body = serde_json::json!({
         "type": format!("https://hirevion.example.test/problems/{code}"),
         "title": "Problem",
         "status": status,
         "code": code,
-    }))
+    });
+    let extra = extra.as_object().expect("members").clone();
+    body.as_object_mut().expect("problem").extend(extra);
+    ResponseTemplate::new(status).set_body_json(body)
 }
 
 struct UrlRespond {
@@ -227,10 +249,17 @@ impl Respond for UrlRespond {
         if state.max_bytes.is_some_and(|max| bytes > max) {
             return problem(413, "segment-too-large");
         }
-        if state.acknowledged.contains(&(track.clone(), seq)) {
-            return problem(409, "segment-acknowledged");
-        }
         let segment_id = format!("{track}-{seq}");
+        if state.acknowledged.contains(&(track.clone(), seq)) {
+            if state.hide_segment_id {
+                return problem(409, "segment-acknowledged");
+            }
+            return problem_with(
+                409,
+                "segment-acknowledged",
+                serde_json::json!({ "segment_id": segment_id }),
+            );
+        }
         state.declared.insert(
             segment_id.clone(),
             (body["sha256"].as_str().expect("sha").to_owned(), bytes),
@@ -299,6 +328,18 @@ impl Respond for AckRespond {
         let Some((declared_sha, declared_bytes)) = state.declared.get(&segment_id).cloned() else {
             return problem(404, "not-found");
         };
+        // As the server does: the hash is compared before anything else, so an acknowledged
+        // segment answers 200 again only for its own bytes.
+        let (track, seq) = segment_id.rsplit_once('-').expect("track-seq");
+        let named = (track.to_owned(), seq.parse::<u64>().expect("seq"));
+        if state.acknowledged.contains(&named) {
+            return if body["sha256"].as_str() == Some(declared_sha.as_str()) {
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "status": "acknowledged" }))
+            } else {
+                problem(422, "hash-mismatch")
+            };
+        }
         let Some(blob) = state.blobs.get(&segment_id).cloned() else {
             return problem(404, "blob-missing");
         };
@@ -309,10 +350,7 @@ impl Respond for AckRespond {
             state.blobs.remove(&segment_id);
             return problem(422, "hash-mismatch");
         }
-        let (track, seq) = segment_id.rsplit_once('-').expect("track-seq");
-        state
-            .acknowledged
-            .insert((track.to_owned(), seq.parse().expect("seq")));
+        state.acknowledged.insert(named);
         ResponseTemplate::new(200).set_body_json(serde_json::json!({ "status": "acknowledged" }))
     }
 }

@@ -431,6 +431,43 @@ async def test_a_phone_rejoins_with_its_device_secret(desk: Desk) -> None:
     assert again.json()["device_token"] is None
 
 
+async def test_a_phone_hears_that_the_interview_is_over_not_that_its_code_was_cancelled(
+    desk: Desk, admin_engine: AsyncEngine
+) -> None:
+    issued = await desk.pair()
+    joined = (await desk.redeem(token_of(issued["qr_url"]))).json()
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE interviews SET status = 'completed' WHERE id = :id"),
+            {"id": desk.seed.interview_id},
+        )
+    again = await desk.client.post(
+        "/api/v1/third-eye/rejoin", json={"device_token": joined["device_token"]}
+    )
+    assert again.status_code == 410, again.text
+    assert again.json()["code"] == "interview-over"
+
+
+async def test_a_late_goodbye_to_the_old_track_leaves_the_new_one_connected(
+    desk: Desk, valkey: Redis
+) -> None:
+    """The phone reconnects within the second: LiveKit's times are equal, and the old track's
+    `unpublished` may arrive last."""
+    pairing = await connected_phone(desk)
+    who = f"third-eye-{pairing}"
+    at = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
+    await desk.webhook("third_eye_published", at, identity=who, track_sid="TR_2", width=1280)
+    await desk.webhook("third_eye_unpublished", at, identity=who, track_sid="TR_1")
+    assert (await desk.status(pairing))["status"] == "connected"
+    # The track that is live going away still counts.
+    await desk.webhook("third_eye_unpublished", at, identity=who, track_sid="TR_2")
+    assert (await desk.status(pairing))["status"] == "disconnected"
+    events = [
+        e for e in await stream_types(valkey, desk.interview) if e["type"] == "THIRD_EYE_STATUS"
+    ]
+    assert [e["data"]["status"] for e in events] == ["redeemed", "connected", "disconnected"]
+
+
 async def test_another_interviews_token_cannot_see_or_revoke_a_pairing(
     desk: Desk,
     client: AsyncClient,
@@ -633,3 +670,8 @@ async def test_a_phone_paired_before_the_start_is_recorded_once_the_interview_ru
     await desk.webhook("candidate_joined", identity="candidate-x")
     await desk.webhook("candidate_joined", identity="candidate-x")
     assert [e[1] for e in media.egresses] == ["audio", "TR_5"]
+    # A reconnection whose old track hasn't said goodbye yet: the new track is recorded too.
+    await desk.webhook(
+        "third_eye_published", identity=joined["participant_identity"], track_sid="TR_6"
+    )
+    assert [e[1] for e in media.egresses] == ["audio", "TR_5", "TR_6"]

@@ -35,6 +35,20 @@ export function detectBrowser(userAgent: string): Browser {
 
 export type PermissionState = "prompt" | "denied";
 
+/** After a refusal: `prompt` when the question was only closed (the browser asks again on the
+ * next try), `denied` when it has to be allowed in the settings. A browser that doesn't say
+ * counts as `denied`, whose advice helps in both cases. */
+export async function cameraPermission(
+  permissions: Pick<Permissions, "query"> | undefined = navigator.permissions,
+): Promise<PermissionState> {
+  try {
+    const answer = await permissions?.query({ name: "camera" as PermissionName });
+    return answer?.state === "prompt" ? "prompt" : "denied";
+  } catch {
+    return "denied";
+  }
+}
+
 /** What to tell the candidate, before the browser asks or after they refused. */
 export function cameraHelp(browser: Browser, state: PermissionState): string[] {
   const lines: string[] = [];

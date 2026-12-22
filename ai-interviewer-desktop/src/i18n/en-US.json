@@ -282,6 +282,7 @@
       "end": "End interview",
       "ending": "Ending…"
     },
+    "gap": "The sound dropped for a moment and is back. If you missed something, the interviewer will say it again.",
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
     "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it.",
     "question": {
@@ -444,10 +445,12 @@
       "summary": "Passed",
       "running": "Checking your computer…",
       "speak": "Now say a few words so we can test your microphone…",
+      "connection": "Measuring your connection. This takes about ten seconds…",
       "speakerQuestion": "Play the test sound. Did you hear it?",
       "speakerNo": "I didn't hear it",
       "saving": "Saving the results…",
       "mustFix": "These need attention: {items}. Fix them, then check again.",
+      "stillStuck": "If it still doesn't work, we can help.",
       "appsChecking": "Checking the apps running on your computer…"
     },
     "terms": {

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use hv_monitor::{
     AppRef, DeviceChangeKind, DeviceKind, DisplayChangeKind, Observation, ProcessInfo,
-    SignatureStatus,
+    SignatureStatus, WindowSighting,
 };
 use serde_json::{Value, json};
 
@@ -283,17 +283,10 @@ impl DeviceRules {
                 })),
             ],
             Observation::CaptureExcludedWindow(window) => vec![
-                native(EventName::CaptureExcludedWindow, window.at_ms).details(json!({
-                    "pid": window.pid,
-                    "process_name": window.process_name,
-                    "window_title": window.window_title,
-                    "display_affinity": affinity(window.display_affinity),
-                    "width": window.width,
-                    "height": window.height,
-                })),
+                native(EventName::CaptureExcludedWindow, window.at_ms)
+                    .details(self.window_details(window)),
             ],
-            // §62 "unexpected window": no contract event yet (proposed UNEXPECTED_WINDOW).
-            Observation::OverlayWindow(_) => Vec::new(),
+            Observation::OverlayWindow(window) => self.overlay(window).into_iter().collect(),
             Observation::RemoteSession(remote) => vec![
                 native(EventName::RemoteSessionDetected, remote.at_ms).details(json!({
                     "remote_session": remote.remote_session,
@@ -350,6 +343,47 @@ impl DeviceRules {
         drafts.extend(self.background_tick(now_ms, true));
         self.background.clear();
         drafts
+    }
+
+    /// An overlay is worth a person's look only when it also hides: volume displays, chat
+    /// heads and toasts lie on top too. It has no duration, so the server records it as
+    /// information and says nothing to the candidate.
+    fn overlay(&self, window: &WindowSighting) -> Option<EventDraft> {
+        let hides = window.traits.click_through || window.traits.no_taskbar;
+        // Hidden from capture as well: CAPTURE_EXCLUDED_WINDOW already tells of it.
+        let told = window.display_affinity != 0;
+        // The taskbar itself, the volume display and the touch keyboard are such windows.
+        let windows_own = self
+            .processes
+            .get(&window.pid)
+            .and_then(|(process, _)| process.path.as_deref())
+            .is_some_and(in_windows_directory);
+        (hides && !told && !windows_own).then(|| {
+            native(EventName::UnexpectedWindow, window.at_ms).details(self.window_details(window))
+        })
+    }
+
+    /// Who owns the window and how it hides. The publisher is null for a program that isn't
+    /// signed, or whose process the monitor hasn't read yet.
+    fn window_details(&self, window: &WindowSighting) -> Value {
+        let publisher = self
+            .processes
+            .get(&window.pid)
+            .filter(|(process, _)| process.signature.is_valid())
+            .and_then(|(process, _)| process.signature.signer.as_deref());
+        json!({
+            "pid": window.pid,
+            "process_name": window.process_name,
+            "publisher": publisher,
+            "window_title": window.window_title,
+            "display_affinity": affinity(window.display_affinity),
+            "topmost": window.traits.topmost,
+            "click_through": window.traits.click_through,
+            "no_taskbar": window.traits.no_taskbar,
+            "self_cloaked": window.traits.self_cloaked,
+            "width": window.width,
+            "height": window.height,
+        })
     }
 
     /// A process that may be a background app: outside the interview, with a path outside the
@@ -673,6 +707,7 @@ fn affinity(value: u32) -> Value {
     match value {
         0x11 => json!("exclude_from_capture"),
         0x1 => json!("monitor"),
+        0 => json!("none"),
         other => json!(other),
     }
 }

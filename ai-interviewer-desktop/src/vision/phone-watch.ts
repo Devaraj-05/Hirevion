@@ -14,7 +14,11 @@ export interface ObjectWorkerLike {
   terminate(): void;
 }
 
-export const PHONE_LABELS = ["cell phone"];
+/** What the detector may call an object: the vision agent's labels, which `hv eval-vision`
+ * measures. Only the phone is reported. The others are there because the detector gives an object
+ * its likeliest label of these: with `cell phone` alone, a remote control could only be a phone
+ * (C9, ADR-0112). */
+export const PHONE_LABELS = ["person", "cell phone", "laptop", "tv", "remote"];
 const LOOK_EVERY_MS = 1_000;
 /** An answer older than this is stale: no claim either way. */
 const FRESH_FOR_MS = 1_500;

@@ -10,6 +10,8 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid
@@ -159,6 +161,32 @@ async def test_the_interview_report_leaves_out_what_its_reader_may_not_see(
     assert "Evaluation completed" in limited  # the interview's own history stays
 
 
+async def test_eye_movement_nobody_could_measure_is_said_and_not_shown(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_completed_interview: Any,
+    add_telemetry: Any,
+) -> None:
+    # A look away stored before C9, with no eye check behind it: it is nowhere in the report,
+    # and the section says so instead of "no looking away was recorded".
+    scene = await make_completed_interview(await make_organization("Acme"))
+    telemetry = await add_telemetry(scene)
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE proctor_events SET details = '{}'::jsonb WHERE id = :id"),
+            {"id": telemetry.events["GAZE_DEVIATION"]},
+        )
+    doc = proctoring_report.proctoring_report(await load(app_db, scene))
+    section = next(s for s in doc["sections"] if s["key"] == "gaze_events")
+    assert section["status"] == "empty"
+    assert section["note"] == (
+        "Eye movement was not measured: there was no eye check before the interview. "
+        "This says nothing about the candidate."
+    )
+    assert "Looked away" not in str(doc["sections"])
+
+
 async def test_a_score_that_was_zero_is_not_shown_as_missing(
     app_db: Database,
     make_organization: MakeOrganization,
@@ -213,6 +241,9 @@ async def test_the_proctoring_report_has_fourteen_populated_sections_and_no_sing
         "Marked a false positive"
     )
     assert "second monitor" in gaze[7]
+    assert sections["gaze_events"]["note"] is None
+    # What the camera calls a phone may be a calculator: the reviewer is told to look (C9).
+    assert "Look at the picture before you decide" in sections["object_events"]["note"]
     # Every event of the interview is in the timeline, in order.
     rows = sections["timeline"]["blocks"][0]["rows"]
     assert len(rows) == len(telemetry.events)

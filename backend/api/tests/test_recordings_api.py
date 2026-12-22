@@ -505,9 +505,21 @@ class JoinFfmpeg:
         return True
 
     async def concat(
-        self, workdir: Path, names: Sequence[str], output: str, container: str
-    ) -> None:
+        self,
+        workdir: Path,
+        names: Sequence[str],
+        durations_ms: Sequence[int],
+        output: str,
+        container: str,
+    ) -> bool:
         (workdir / output).write_bytes(b"".join((workdir / n).read_bytes() for n in names))
+        return True
+
+    async def convert(self, workdir: Path, name: str, output: str) -> None:
+        raise AssertionError("every segment here has the same format")
+
+    async def readable(self, workdir: Path, name: str) -> bool:
+        return True
 
 
 async def test_a_recording_goes_from_the_desktop_to_a_reviewer_s_playback(

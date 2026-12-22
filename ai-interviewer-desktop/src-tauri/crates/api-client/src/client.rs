@@ -15,6 +15,7 @@ const DPOP: &str = "DPoP";
 const DPOP_NONCE: &str = "DPoP-Nonce";
 const USE_DPOP_NONCE: &str = "use-dpop-nonce";
 const JSON: &str = "application/json";
+const BYTES: &str = "application/octet-stream";
 
 /// The `User-Agent` every request sends: `HirevionInterview/<version> (Windows <build>; <arch>)`.
 pub fn user_agent(app_version: &str, windows_build: &str, arch: &str) -> String {
@@ -193,6 +194,34 @@ impl ApiClient {
         self.execute(method, path, body, token).await.map(drop)
     }
 
+    /// Uploads `body` as plain bytes and returns how long that took with the JSON answer. The
+    /// time counts whether it worked or not, so a caller can tell a slow line from a refusal.
+    /// It covers the body going out and the answer coming back.
+    pub async fn send_bytes(
+        &self,
+        path: &str,
+        body: Vec<u8>,
+        token: Option<&str>,
+        timeout: Duration,
+    ) -> (Duration, Result<serde_json::Value, ApiError>) {
+        let started = Instant::now();
+        let answer = async {
+            let response = self
+                .request(
+                    Method::POST,
+                    path,
+                    Some((BYTES, body)),
+                    token,
+                    Some(timeout),
+                )
+                .await?;
+            let bytes = response.bytes().await.map_err(network)?;
+            serde_json::from_slice(&bytes).map_err(|e| ApiError::Decode(format!("{path}: {e}")))
+        }
+        .await;
+        (started.elapsed(), answer)
+    }
+
     /// An organisation's logo, given the path the API names it by
     /// (`/api/v1/branding/logos/{sha256}`, ADR-0060): its type and bytes, or None when the path
     /// isn't one, the logo is gone, or the answer isn't a PNG, JPEG or WebP of at most 256 KiB.
@@ -257,11 +286,25 @@ impl ApiClient {
         body: Option<&B>,
         token: Option<&str>,
     ) -> Result<Response, ApiError> {
-        let url = self.url(path)?;
         let body = body
             .map(serde_json::to_vec)
             .transpose()
-            .map_err(|e| ApiError::Decode(format!("request body for {path}: {e}")))?;
+            .map_err(|e| ApiError::Decode(format!("request body for {path}: {e}")))?
+            .map(|body| (JSON, body));
+        self.request(method, path, body, token, None).await
+    }
+
+    /// Sends `body` (its content type and bytes) with a fresh proof; `timeout` replaces the
+    /// client's own for this request.
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<(&'static str, Vec<u8>)>,
+        token: Option<&str>,
+        timeout: Option<Duration>,
+    ) -> Result<Response, ApiError> {
+        let url = self.url(path)?;
         let authorization = token
             .map(|token| {
                 let mut value = HeaderValue::from_str(&format!("DPoP {token}"))
@@ -294,8 +337,11 @@ impl ApiClient {
             if let Some(authorization) = &authorization {
                 request = request.header(AUTHORIZATION, authorization.clone());
             }
-            if let Some(body) = &body {
-                request = request.header(CONTENT_TYPE, JSON).body(body.clone());
+            if let Some((kind, body)) = &body {
+                request = request.header(CONTENT_TYPE, *kind).body(body.clone());
+            }
+            if let Some(timeout) = timeout {
+                request = request.timeout(timeout);
             }
             let response = request.send().await.map_err(network)?;
 

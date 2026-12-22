@@ -88,19 +88,27 @@ export class TrackClock {
   }
 }
 
-/** Numbers fixed windows from the recording's start, shared by every track. */
+/**
+ * Numbers fixed windows from the recording's start, shared by every track.
+ *
+ * An interview that is started again (the app was closed, or the page reloaded) continues after
+ * the numbers it used before: the server keeps one file per number, and would take the new
+ * footage for the old. Rust knows them and gives the first free one (`recording_clock`).
+ */
 export class SegmentPlanner {
   constructor(
     readonly originServerMs: number,
     readonly segmentMs: number = SEGMENT_MS,
+    readonly firstSeq: number = 0,
   ) {}
 
   seqFor(serverMs: number): number {
-    return Math.max(0, Math.floor((serverMs - this.originServerMs) / this.segmentMs));
+    const window = Math.floor((serverMs - this.originServerMs) / this.segmentMs);
+    return this.firstSeq + Math.max(0, window);
   }
 
   windowStartMs(seq: number): number {
-    return this.originServerMs + seq * this.segmentMs;
+    return this.originServerMs + (seq - this.firstSeq) * this.segmentMs;
   }
 }
 
@@ -217,15 +225,14 @@ const MIN_SLICE_MS = 500;
  */
 export function planRotation(
   nowServerMs: number,
-  originServerMs: number,
-  segmentMs: number,
+  planner: SegmentPlanner,
   lastSeq: number,
 ): { seq: number; stopInMs: number } {
-  let seq = Math.max(0, Math.floor((nowServerMs - originServerMs) / segmentMs));
-  let stopInMs = originServerMs + (seq + 1) * segmentMs - nowServerMs;
+  let seq = planner.seqFor(nowServerMs);
+  let stopInMs = planner.windowStartMs(seq + 1) - nowServerMs;
   if (stopInMs < MIN_SLICE_MS) {
     seq += 1;
-    stopInMs += segmentMs;
+    stopInMs += planner.segmentMs;
   }
   return { seq: Math.max(seq, lastSeq + 1), stopInMs };
 }

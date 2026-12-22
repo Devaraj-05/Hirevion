@@ -29,6 +29,6 @@ pub use observation::{
     AppRef, CaptureDevice, DeviceChange, DeviceChangeKind, DeviceKind, DisplayChange,
     DisplayChangeKind, DisplayInfo, FocusChange, IntegrityFinding, MinimizeChange, Observation,
     ProcessInfo, RemoteSession, SignatureInfo, SignatureKind, SignatureStatus, VirtualDeviceFound,
-    VirtualMachine, WindowSighting,
+    VirtualMachine, WindowSighting, WindowTraits,
 };
 pub use virtual_devices::{DEFAULT_VIRTUAL_DEVICE_NAMES, VirtualDeviceCatalogue};

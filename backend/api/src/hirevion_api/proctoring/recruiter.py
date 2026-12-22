@@ -51,7 +51,7 @@ from hirevion_core.models import (
     ProctorEvidence,
     ProctorSession,
 )
-from hirevion_core.proctoring import live
+from hirevion_core.proctoring import gaze, live
 from hirevion_core.proctoring.applications import interview_applications
 from hirevion_core.proctoring.review import publish_review, review_event
 from hirevion_core.proctoring.store import event_json, status_json
@@ -161,7 +161,9 @@ async def get_proctoring_report(
         proctor = await session.scalar(
             select(ProctorSession).where(ProctorSession.interview_id == interview.id)
         )
-        statement = select(ProctorEvent).where(ProctorEvent.interview_id == interview.id)
+        statement = select(ProctorEvent).where(
+            ProctorEvent.interview_id == interview.id, gaze.counts()
+        )
         if severity is not None:
             statement = statement.where(ProctorEvent.severity == severity)
         if review_status is not None:

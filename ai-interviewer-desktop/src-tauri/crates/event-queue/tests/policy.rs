@@ -216,3 +216,48 @@ fn the_session_policy_parses_the_contract_example_and_feeds_thresholds() {
     let watch = minimal.monitor_watch();
     assert!(!watch.processes && !watch.focus && !watch.displays);
 }
+
+/// The server's list of known hidden helpers (Q117), as `build_policy` sends it.
+const KNOWN_TOOLS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../../backend/core/src/hirevion_core/proctoring/known_tools.json"
+));
+
+#[test]
+fn every_rule_of_the_known_tools_recognises_its_tool_and_not_a_browser() {
+    let list: serde_json::Value = serde_json::from_str(KNOWN_TOOLS).expect("json");
+    let tools = list["tools"].as_array().expect("tools");
+    let mut checked = 0;
+    for tool in tools {
+        for rule in tool["rules"].as_array().expect("rules") {
+            let mut rule = rule.clone();
+            rule["category"] = json!("ai_assistant");
+            let matcher = PolicyMatcher::new(&rules(json!({ "blocked": [rule.clone()] })));
+            let text = |kind: &str| {
+                let own = (rule["match"] == kind).then(|| rule["value"].as_str());
+                let with = rule["with"].as_array().and_then(|conditions| {
+                    let condition = conditions.iter().find(|c| c["match"] == kind)?;
+                    condition["value"].as_str()
+                });
+                own.flatten().or(with).map(str::to_owned)
+            };
+            let mut program = anydesk();
+            program.signature = SignatureInfo::default();
+            program.path = None;
+            program.name = text("name").map_or("renamed.exe".to_owned(), |n| format!("{n}.exe"));
+            program.window_titles = text("window_title").into_iter().collect();
+            assert!(
+                matcher.evaluate(&program).is_some(),
+                "{rule} finds its tool"
+            );
+            program.name = "chrome.exe".to_owned();
+            program.window_titles = vec!["Frontend interview questions - Google Chrome".to_owned()];
+            assert!(
+                matcher.evaluate(&program).is_none(),
+                "{rule} leaves a browser alone"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 12, "only {checked} rules");
+}

@@ -364,12 +364,14 @@ figure {
 
 .status[data-state="paused"],
 .status[data-state="reconnecting"],
+.status[data-state="interrupted"],
 .status[data-state="starting"] {
   color: var(--warning);
 }
 
 .status[data-state="paused"]::before,
 .status[data-state="reconnecting"]::before,
+.status[data-state="interrupted"]::before,
 .status[data-state="starting"]::before {
   background: var(--warning);
 }

@@ -1,0 +1,1141 @@
+{
+  "version": 1,
+  "about": "Starting set for `uv run hv eval-vision` (ADR-0112): openly licensed photos from Wikimedia Commons, labelled by hand. The photos are not in this repository: `--fetch` downloads them. `phones` are boxes as [left, top, width, height], shares of the picture. How to add your own recordings: recording-guide.md.",
+  "checked_on": "2026-12-22",
+  "items": [
+    {
+      "id": "A001",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.373, 0.183, 0.286, 0.631]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Apple-iphone-smartphone-desk-1_%2824217686692%29.jpg/960px-Apple-iphone-smartphone-desk-1_%2824217686692%29.jpg",
+      "pixels_sha256": "5140652cb245356edb71aefe30ea5d4387245e35d989e870b080020eb954506f",
+      "source": "https://commons.wikimedia.org/wiki/File:Apple-iphone-smartphone-desk-1_(24217686692).jpg",
+      "author": "www.Pixel.la Free Stock Photos",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A002",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.217, 0.585, 0.115, 0.06]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Apple-iphone-smartphone-desk-3_%2824031206970%29.jpg/960px-Apple-iphone-smartphone-desk-3_%2824031206970%29.jpg",
+      "pixels_sha256": "e81c5ef64950a636ebe78ed11e29c650d087210ab60634c1def2bca9dfd76d89",
+      "source": "https://commons.wikimedia.org/wiki/File:Apple-iphone-smartphone-desk-3_(24031206970).jpg",
+      "author": "www.Pixel.la Free Stock Photos",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A003",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.183, 0.515, 0.387, 0.264]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Apple-iphone-smartphone-desk_%2824243796611%29.jpg/960px-Apple-iphone-smartphone-desk_%2824243796611%29.jpg",
+      "pixels_sha256": "36397f11f899c13eb6a16e31646851cc18e2d2cfdb9f4cef072104686a463429",
+      "source": "https://commons.wikimedia.org/wiki/File:Apple-iphone-smartphone-desk_(24243796611).jpg",
+      "author": "www.Pixel.la Free Stock Photos",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A007",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.36, 0.238, 0.325, 0.06]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Coffee_and_workspace_setup_on_a_desk_during_a_productive_morning_session.jpg/960px-Coffee_and_workspace_setup_on_a_desk_during_a_productive_morning_session.jpg",
+      "pixels_sha256": "3b9cb64253d2bef16c39cc893494f2e8dc62d85967e520496cf71f1c6ece6223",
+      "source": "https://commons.wikimedia.org/wiki/File:Coffee_and_workspace_setup_on_a_desk_during_a_productive_morning_session.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A009",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.275, 0.055, 0.176, 0.297]
+      ],
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Educaci%C3%B3n_y_TIC.jpg",
+      "pixels_sha256": "979a123a7e74c39495b0a9a39b81ce33ae996e13b6549ad8d2bdb20f3c8eb1db",
+      "source": "https://commons.wikimedia.org/wiki/File:Educaci%C3%B3n_y_TIC.jpg",
+      "author": "FirmBee",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A010",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.354, 0.574, 0.29, 0.136]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Focused_individual_working_on_a_laptop_at_a_desk_with_a_planner_and_smartphone_in_a_cozy_indoor_setting.jpg/960px-Focused_individual_working_on_a_laptop_at_a_desk_with_a_planner_and_smartphone_in_a_cozy_indoor_setting.jpg",
+      "pixels_sha256": "035ef7f541d01df83bcc4956fb173723a7292587ef284f8d5ee90829ccd46fd0",
+      "source": "https://commons.wikimedia.org/wiki/File:Focused_individual_working_on_a_laptop_at_a_desk_with_a_planner_and_smartphone_in_a_cozy_indoor_setting.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A011",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.58, 0.13, 0.25, 0.09]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Gadgets_on_a_desk_%28Unsplash%29.jpg/960px-Gadgets_on_a_desk_%28Unsplash%29.jpg",
+      "pixels_sha256": "63ddea790fdb5e6cdf0d00359dfcb9a6a35efd3f72b5facf05d8d0d6d1864ebe",
+      "source": "https://commons.wikimedia.org/wiki/File:Gadgets_on_a_desk_(Unsplash).jpg",
+      "author": "Niklas Veenhuis niklasveenhuis",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A012",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.154, 0.08, 0.712, 0.73]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/HP_Elite_x3_%2826600260562%29.jpg/960px-HP_Elite_x3_%2826600260562%29.jpg",
+      "pixels_sha256": "7fad3407c9ac2ffc56d813123c00290c45d100b82a730f8cfb5e8832c2e5cbf7",
+      "source": "https://commons.wikimedia.org/wiki/File:HP_Elite_x3_(26600260562).jpg",
+      "author": "Maurizio Pesce from Milan, Italia",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A013",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk",
+        "partly_hidden"
+      ],
+      "phones": [
+        [0, 0, 0.597, 1]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/HP_Elite_x3_%2826627196101%29.jpg/960px-HP_Elite_x3_%2826627196101%29.jpg",
+      "pixels_sha256": "42baa66565cf6c96650a6dfaf0d2bcd06519e8a987a12912727208b26fc2c15f",
+      "source": "https://commons.wikimedia.org/wiki/File:HP_Elite_x3_(26627196101).jpg",
+      "author": "Maurizio Pesce from Milan, Italia",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A015",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.298, 0.322, 0.174, 0.328]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Man_with_smartphone_and_laptop_%28Unsplash%29.jpg/960px-Man_with_smartphone_and_laptop_%28Unsplash%29.jpg",
+      "pixels_sha256": "11569d75fff2b208888737c4af0e2f6c8c01b6220c1681c109d9dc603adf9252",
+      "source": "https://commons.wikimedia.org/wiki/File:Man_with_smartphone_and_laptop_(Unsplash).jpg",
+      "author": "Alejandro Escamilla alejandroescamilla",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A021",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.024, 0.468, 0.183, 0.373]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dc/White_work_table_with_notes%2C_smartphone_and_laptop_%28Unsplash%29.jpg/960px-White_work_table_with_notes%2C_smartphone_and_laptop_%28Unsplash%29.jpg",
+      "pixels_sha256": "0585db45bedd000fa1a43e1941f4d2a5c26ed597121acec0cd17ef604a09f951",
+      "source": "https://commons.wikimedia.org/wiki/File:White_work_table_with_notes,_smartphone_and_laptop_(Unsplash).jpg",
+      "author": "JESHOOTS.COM jeshoots",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A025",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand",
+        "partly_hidden"
+      ],
+      "phones": [
+        [0.614, 0.333, 0.175, 0.462]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Business_and_technology_concept_hand_holding_smartphone_and_search_bar_%2852917310335%29.jpg/960px-Business_and_technology_concept_hand_holding_smartphone_and_search_bar_%2852917310335%29.jpg",
+      "pixels_sha256": "418746b68e3afbd8cb5b0571f173a06a613c7efb8712612071be05fe359cabde",
+      "source": "https://commons.wikimedia.org/wiki/File:Business_and_technology_concept_hand_holding_smartphone_and_search_bar_(52917310335).jpg",
+      "author": "Jernej Furman from Slovenia",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A026",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.627, 0.415, 0.198, 0.253]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Businessman_holds_smartphone_while_sitting_with_a_laptop_closeup.jpg/960px-Businessman_holds_smartphone_while_sitting_with_a_laptop_closeup.jpg",
+      "pixels_sha256": "56c2673eba141a5e727f8f9680bbba742dbe56501d69ccba2c1e62992af4751e",
+      "source": "https://commons.wikimedia.org/wiki/File:Businessman_holds_smartphone_while_sitting_with_a_laptop_closeup.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A027",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.399, 0.362, 0.392, 0.058]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Businesswoman_making_a_payment_with_cash_while_using_a_smartphone_in_a_modern_office_setting.jpg/960px-Businesswoman_making_a_payment_with_cash_while_using_a_smartphone_in_a_modern_office_setting.jpg",
+      "pixels_sha256": "6e76e49975d2ae3d3b56c7729b3722a22559482c25d52d5bc7adee70a7b60a16",
+      "source": "https://commons.wikimedia.org/wiki/File:Businesswoman_making_a_payment_with_cash_while_using_a_smartphone_in_a_modern_office_setting.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A029",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.348, 0.108, 0.388, 0.526]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Close-up_of_a_woman_taking_a_photo_of_a_coin_in_her_hand_with_her_phone._Laptop_in_a_blurry_background.jpg/960px-Close-up_of_a_woman_taking_a_photo_of_a_coin_in_her_hand_with_her_phone._Laptop_in_a_blurry_background.jpg",
+      "pixels_sha256": "2d168089614c20d1d1e997d6610ce7ee45b944f56888a8c6d0f18be9bac7a0b0",
+      "source": "https://commons.wikimedia.org/wiki/File:Close-up_of_a_woman_taking_a_photo_of_a_coin_in_her_hand_with_her_phone._Laptop_in_a_blurry_background.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A030",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.205, 0.105, 0.638, 0.694]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Hand-smartphone-technology-calling.jpg/960px-Hand-smartphone-technology-calling.jpg",
+      "pixels_sha256": "3fcda963f25bafe952e5d8a5f967b68ae80104516f176ac73050078510917cd7",
+      "source": "https://commons.wikimedia.org/wiki/File:Hand-smartphone-technology-calling.jpg",
+      "author": "Unknown authorUnknown author",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A039",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.245, 0.028, 0.663, 0.515]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Person_holding_smartphone_with_camera_app_open_while_sitting_outdoors_on_a_sunny_day%2C_focused_on_taking_a_picture_of_the_scene.jpg/960px-Person_holding_smartphone_with_camera_app_open_while_sitting_outdoors_on_a_sunny_day%2C_focused_on_taking_a_picture_of_the_scene.jpg",
+      "pixels_sha256": "4b28997b686c1fc30c29b7efd9b4712dcd27661d5298186f919fbb10db5f35d8",
+      "source": "https://commons.wikimedia.org/wiki/File:Person_holding_smartphone_with_camera_app_open_while_sitting_outdoors_on_a_sunny_day,_focused_on_taking_a_picture_of_the_scene.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A041",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand",
+        "dim"
+      ],
+      "phones": [
+        [0.306, 0.187, 0.449, 0.7]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Smartphone_Use.jpg/960px-Smartphone_Use.jpg",
+      "pixels_sha256": "32ac0514131d53004fde5d94af0890a7a038560fcda36eb0258594b4c7c1d3d2",
+      "source": "https://commons.wikimedia.org/wiki/File:Smartphone_Use.jpg",
+      "author": "Océanos y dados",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A043",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.392, 0.178, 0.1, 0.1]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Woman_sitting_in_cafe_enjoying_coffee_and_using_smartphone_while_laptop_rests_on_table.jpg/960px-Woman_sitting_in_cafe_enjoying_coffee_and_using_smartphone_while_laptop_rests_on_table.jpg",
+      "pixels_sha256": "e858137d3dd303da7649adf2e2466c99b9804a10b82f84459a82153c3a15b804",
+      "source": "https://commons.wikimedia.org/wiki/File:Woman_sitting_in_cafe_enjoying_coffee_and_using_smartphone_while_laptop_rests_on_table.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A051",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Eyeglasses_and_case_%28AM_71510-1%29.jpg/960px-Eyeglasses_and_case_%28AM_71510-1%29.jpg",
+      "pixels_sha256": "e1e3bd661b874a9300ba242fccb1457c6a581bfc190b318592ede0c2a2329fb7",
+      "source": "https://commons.wikimedia.org/wiki/File:Eyeglasses_and_case_(AM_71510-1).jpg",
+      "author": "Unknown",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A085",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Brown_and_beige%2C_Computer_desk%2C_Rostov-on-Don%2C_Russia.jpg/960px-Brown_and_beige%2C_Computer_desk%2C_Rostov-on-Don%2C_Russia.jpg",
+      "pixels_sha256": "4cf3930e26cd00fe064cc2104cfc288256b7b15cec112456ff160cb1ccd4f346",
+      "source": "https://commons.wikimedia.org/wiki/File:Brown_and_beige,_Computer_desk,_Rostov-on-Don,_Russia.jpg",
+      "author": "Vyacheslav Argenberg",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A086",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Computer_keyboard%2C_smart_card_reader%2C_and_mouse_on_a_wooden_desk.jpg/960px-Computer_keyboard%2C_smart_card_reader%2C_and_mouse_on_a_wooden_desk.jpg",
+      "pixels_sha256": "b32e75b1a1c1623de50e55140dd45de77c2228a82afe450750522124b419d8ed",
+      "source": "https://commons.wikimedia.org/wiki/File:Computer_keyboard,_smart_card_reader,_and_mouse_on_a_wooden_desk.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A087",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Computer_keyboard_placed_on_a_black_desk_in_a_modern_workspace.jpg/960px-Computer_keyboard_placed_on_a_black_desk_in_a_modern_workspace.jpg",
+      "pixels_sha256": "d7bc20e00717943a9f203e9fa372e7d01749454a1fa04805581c1a2f8a47b8c5",
+      "source": "https://commons.wikimedia.org/wiki/File:Computer_keyboard_placed_on_a_black_desk_in_a_modern_workspace.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A088",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Desk_Setup_%28Unsplash%29.jpg/960px-Desk_Setup_%28Unsplash%29.jpg",
+      "pixels_sha256": "987d54df3b8d8374de5a0465fd1b26cb3acf67b96af8aa6693c5e760f75b067a",
+      "source": "https://commons.wikimedia.org/wiki/File:Desk_Setup_(Unsplash).jpg",
+      "author": "Luke Chesser lukechesser",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A097",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Hands-woman-apple-desk.jpg/960px-Hands-woman-apple-desk.jpg",
+      "pixels_sha256": "2458d1d2663d5e4912dbcac4a3db7ea35fed6239d010ecf32bb1d9d5e13d57ff",
+      "source": "https://commons.wikimedia.org/wiki/File:Hands-woman-apple-desk.jpg",
+      "author": "Ed Gregory",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A100",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/My_keyboard.jpg/960px-My_keyboard.jpg",
+      "pixels_sha256": "28b66986fc77b240d44f1c4c430de4dabc85ee2ec6b530694f2285e3b5f1d678",
+      "source": "https://commons.wikimedia.org/wiki/File:My_keyboard.jpg",
+      "author": "ryaninc",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A101",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "tablet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Paperless_work_desk_with_an_iPad%2C_iMac_and_a_MacBook.jpg/960px-Paperless_work_desk_with_an_iPad%2C_iMac_and_a_MacBook.jpg",
+      "pixels_sha256": "be9cfe8339ad01b33929d92c074390a2afdb4806dca042eda76cb4b5cf3fa0d8",
+      "source": "https://commons.wikimedia.org/wiki/File:Paperless_work_desk_with_an_iPad,_iMac_and_a_MacBook.jpg",
+      "author": "FirmBee",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "A105",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object",
+        "backdrop"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/White_keyboard_on_a_modern_desk_closeup.jpg/960px-White_keyboard_on_a_modern_desk_closeup.jpg",
+      "pixels_sha256": "ebe43f6fdf0586cc1b4b6e7150140ded76e64bc4eaa4bea8478431ffe4636307",
+      "source": "https://commons.wikimedia.org/wiki/File:White_keyboard_on_a_modern_desk_closeup.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B006",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/A_man%60s_hand_holding_a_remote_control_adjusting_air_conditioner_temperature_at_home.jpg/960px-A_man%60s_hand_holding_a_remote_control_adjusting_air_conditioner_temperature_at_home.jpg",
+      "pixels_sha256": "4489cb4ccff75b697a444995172ab8ebcc43b0d512468d0bb408f9e1d12c58e6",
+      "source": "https://commons.wikimedia.org/wiki/File:A_man%60s_hand_holding_a_remote_control_adjusting_air_conditioner_temperature_at_home.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B007",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Air_conditioner_remote_-_Japan_-_2024_sept_8.jpeg/960px-Air_conditioner_remote_-_Japan_-_2024_sept_8.jpeg",
+      "pixels_sha256": "7ee7d3d10700ebea5ebc7a58761fef2b99b82a96bc53250089600694bdbd706a",
+      "source": "https://commons.wikimedia.org/wiki/File:Air_conditioner_remote_-_Japan_-_2024_sept_8.jpeg",
+      "author": "Nesnad",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B009",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Daikin_ARC480A48_remote_control.jpg/960px-Daikin_ARC480A48_remote_control.jpg",
+      "pixels_sha256": "44c0fa30be6d1cbbd9a8b4dbaf4586b8cab692d32d8c124d65eb703a058cf4e1",
+      "source": "https://commons.wikimedia.org/wiki/File:Daikin_ARC480A48_remote_control.jpg",
+      "author": "Nameless245",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B011",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Heatpump_remote_control_%284048086567%29.jpg/960px-Heatpump_remote_control_%284048086567%29.jpg",
+      "pixels_sha256": "0b5ffad7a973d1d76ca9feac6af821ef205881c0c7de2951fd95cca904ff272a",
+      "source": "https://commons.wikimedia.org/wiki/File:Heatpump_remote_control_(4048086567).jpg",
+      "author": "Mr Thinktank",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B014",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Mitsubishi_Heavy_Industries_air_conditioner_remote.jpg/960px-Mitsubishi_Heavy_Industries_air_conditioner_remote.jpg",
+      "pixels_sha256": "4a7123f2b34b8ff9a14748f70bcf9bb4f852594478cdfe1590c0d47e842338ff",
+      "source": "https://commons.wikimedia.org/wiki/File:Mitsubishi_Heavy_Industries_air_conditioner_remote.jpg",
+      "author": "Retired electrician",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B015",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Mitsubishi_Mini-Split_Remote.jpg/960px-Mitsubishi_Mini-Split_Remote.jpg",
+      "pixels_sha256": "c0985ffd71b90bb326d99a47c74d8a783085bf6c5eae249a2fbce671aa8ba58a",
+      "source": "https://commons.wikimedia.org/wiki/File:Mitsubishi_Mini-Split_Remote.jpg",
+      "author": "Devious surfer",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B033",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/A_truly_terrible_calculator_-_LeWORLD_750_scientific_calculator_%2820831565273%29.jpg/960px-A_truly_terrible_calculator_-_LeWORLD_750_scientific_calculator_%2820831565273%29.jpg",
+      "pixels_sha256": "8c44577bb7703433cb2a7e7ee27a450c148360cf34d47922ac4726a1462d41bd",
+      "source": "https://commons.wikimedia.org/wiki/File:A_truly_terrible_calculator_-_LeWORLD_750_scientific_calculator_(20831565273).jpg",
+      "author": "striegel",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B034",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Calculator-scientific_%2824218253912%29.jpg/960px-Calculator-scientific_%2824218253912%29.jpg",
+      "pixels_sha256": "42b409350cb0e2ddbcf810f6786582bdd0a590b47ffc7af5bb35e4f5674b6603",
+      "source": "https://commons.wikimedia.org/wiki/File:Calculator-scientific_(24218253912).jpg",
+      "author": "www.Pixel.la Free Stock Photos",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B035",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Canon_F-502G.jpg/960px-Canon_F-502G.jpg",
+      "pixels_sha256": "5fa9ad34409db33d25af0021a805e71e0b243dc2de652db8da86825506680b63",
+      "source": "https://commons.wikimedia.org/wiki/File:Canon_F-502G.jpg",
+      "author": "ADecentPlayer",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B037",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Ohio_Graduation_Test_Senario_SC-121_scientific_calculator_%2853917379468%29.jpg/960px-Ohio_Graduation_Test_Senario_SC-121_scientific_calculator_%2853917379468%29.jpg",
+      "pixels_sha256": "b2d892b1e11f2160a5025904d6875da0ec0695e38c39fc4d604dafe4ae32bd11",
+      "source": "https://commons.wikimedia.org/wiki/File:Ohio_Graduation_Test_Senario_SC-121_scientific_calculator_(53917379468).jpg",
+      "author": "Dan Keck",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B059",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "on_desk",
+        "partly_hidden"
+      ],
+      "phones": [
+        [0.7, 0.57, 0.145, 0.162]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Home-office-336377.jpg/960px-Home-office-336377.jpg",
+      "pixels_sha256": "708e4a17389c14996e4aef5bab31886e5a872c81edd102d445a2b3176234eaa8",
+      "source": "https://commons.wikimedia.org/wiki/File:Home-office-336377.jpg",
+      "author": "By Free-Photos from Pixabay",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B063",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "on_desk"
+      ],
+      "phones": [
+        [0.035, 0.494, 0.077, 0.09],
+        [0.094, 0.498, 0.07, 0.09]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Workspace_%40_Nottingham_Flat.jpg/960px-Workspace_%40_Nottingham_Flat.jpg",
+      "pixels_sha256": "bcbe30a5352fb0ab6ecc63337b7778bfe329db2cdaca8b1ba13747f0f97536ca",
+      "source": "https://commons.wikimedia.org/wiki/File:Workspace_@_Nottingham_Flat.jpg",
+      "author": "David Wellbeloved",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B064",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.39, 0.16, 0.273, 0.667]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Black_smartphone_in_hand_%28Unsplash%29.jpg/960px-Black_smartphone_in_hand_%28Unsplash%29.jpg",
+      "pixels_sha256": "0642cdd9194ecf092f610bf61b99ad843c34186e896f100a9b3d23bc558320bc",
+      "source": "https://commons.wikimedia.org/wiki/File:Black_smartphone_in_hand_(Unsplash).jpg",
+      "author": "Dennis Cortés cortes",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B065",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.386, 0.101, 0.234, 0.697]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Bridge-gadget-hand-iPhone-macro-1845364_1280.jpg/960px-Bridge-gadget-hand-iPhone-macro-1845364_1280.jpg",
+      "pixels_sha256": "db4500e85565659b101cfb7188820e102db02e978d7702c1f31105b22c5cf340",
+      "source": "https://commons.wikimedia.org/wiki/File:Bridge-gadget-hand-iPhone-macro-1845364_1280.jpg",
+      "author": "Jeremy Levin",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B067",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.403, 0.214, 0.165, 0.098]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Businesswoman_in_uniform_sitting_on_a_chair_and_typing_messages_on_mobile_phone_closeup._%2851528514453%29.jpg/960px-Businesswoman_in_uniform_sitting_on_a_chair_and_typing_messages_on_mobile_phone_closeup._%2851528514453%29.jpg",
+      "pixels_sha256": "7cd5de769e4be261644580d7108bfb68133833ef6b6b76011621f70243303032",
+      "source": "https://commons.wikimedia.org/wiki/File:Businesswoman_in_uniform_sitting_on_a_chair_and_typing_messages_on_mobile_phone_closeup._(51528514453).jpg",
+      "author": "Nenad Stojkovic",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B070",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.458, 0.212, 0.172, 0.225]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Close-up_of_a_woman_holding_a_mobile_phone._%2851634339530%29.jpg/960px-Close-up_of_a_woman_holding_a_mobile_phone._%2851634339530%29.jpg",
+      "pixels_sha256": "367c7ff95e96fc1e22b821011d0deaa22c8bbba2139abbaa0d6feb767cacda7a",
+      "source": "https://commons.wikimedia.org/wiki/File:Close-up_of_a_woman_holding_a_mobile_phone._(51634339530).jpg",
+      "author": "Nenad Stojkovic",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B071",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.162, 0.066, 0.342, 0.75]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Hand_Holding_Mobile_Phone_Snap_Taking_Photo_%2840640200125%29.jpg/960px-Hand_Holding_Mobile_Phone_Snap_Taking_Photo_%2840640200125%29.jpg",
+      "pixels_sha256": "3af1392535addf81176efedec73eb31293e57ff50f4021f606ab33599e83dee3",
+      "source": "https://commons.wikimedia.org/wiki/File:Hand_Holding_Mobile_Phone_Snap_Taking_Photo_(40640200125).jpg",
+      "author": "Rawpixel Ltd",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B073",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.38, 0.154, 0.236, 0.732]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Hand_holding_%28Unsplash%29.jpg/960px-Hand_holding_%28Unsplash%29.jpg",
+      "pixels_sha256": "00a7a718bfebf5a61904677f127f14ac57a47e431ae840004bdea0f6e85e2518",
+      "source": "https://commons.wikimedia.org/wiki/File:Hand_holding_(Unsplash).jpg",
+      "author": "Samson Vowles [1]",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B085",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.275, 0.11, 0.512, 0.792]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Wiki_Med_App_on_an_offline_android_in_a_clinical_setting_1.jpg/960px-Wiki_Med_App_on_an_offline_android_in_a_clinical_setting_1.jpg",
+      "pixels_sha256": "8ec04d60f1a9436cb11de377765586ca5dc4567fe868cae566d03d50592e0e54",
+      "source": "https://commons.wikimedia.org/wiki/File:Wiki_Med_App_on_an_offline_android_in_a_clinical_setting_1.jpg",
+      "author": "EricBearLudwig",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "B088",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "in_hand"
+      ],
+      "phones": [
+        [0.378, 0.538, 0.108, 0.232]
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Woman_holding_mobile_phone_with_laptop_and_colorful_pencils_on_table.jpg/960px-Woman_holding_mobile_phone_with_laptop_and_colorful_pencils_on_table.jpg",
+      "pixels_sha256": "8ae16569a9463b01881458c129d3ae5c496e6f850f9941a5a9ee536eccb61dd9",
+      "source": "https://commons.wikimedia.org/wiki/File:Woman_holding_mobile_phone_with_laptop_and_colorful_pencils_on_table.jpg",
+      "author": "Chris Adamus",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C003",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/DirecTV_Custom_Remote_USB_Drive_%284349325591%29.jpg/960px-DirecTV_Custom_Remote_USB_Drive_%284349325591%29.jpg",
+      "pixels_sha256": "6eda3ac3f5512fa9907ec202e331ca7ba05f45c76311df222972753e88fb62d8",
+      "source": "https://commons.wikimedia.org/wiki/File:DirecTV_Custom_Remote_USB_Drive_(4349325591).jpg",
+      "author": "Custom USB",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C005",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/ELECOM---ERC-TV02BK-PA_02.jpg/960px-ELECOM---ERC-TV02BK-PA_02.jpg",
+      "pixels_sha256": "84a388474ca327ec26a516dda6cb7c4fa98c8ccfdf82f428859e8d51830f2d46",
+      "source": "https://commons.wikimedia.org/wiki/File:ELECOM---ERC-TV02BK-PA_02.jpg",
+      "author": "RuinDig/Yuki Uchida",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C006",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/ELION_SMART_TV_remote_control.JPG/960px-ELION_SMART_TV_remote_control.JPG",
+      "pixels_sha256": "26ef3b6a4c12c5dcbba3c97718d7381a267658c650924bd46a8791317e005a61",
+      "source": "https://commons.wikimedia.org/wiki/File:ELION_SMART_TV_remote_control.JPG",
+      "author": "Dmitry G",
+      "licence": "Public domain",
+      "licence_url": "",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C008",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_02.jpg/960px-GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_02.jpg",
+      "pixels_sha256": "90f1df4988adba27eff75cf7be6bff60b4c7fcf48b4225ddd6dd6c7fa6ecbd09",
+      "source": "https://commons.wikimedia.org/wiki/File:GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_02.jpg",
+      "author": "MeiOLA 2290 WMENSZ",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C009",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "remote"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_03.jpg/960px-GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_03.jpg",
+      "pixels_sha256": "49084ac70ca6ec354f97d000343bf8de284e77b50c5ac98632090180b54bbfdd",
+      "source": "https://commons.wikimedia.org/wiki/File:GD_%E5%BB%A3%E6%9D%B1_Guangdong_%E5%BB%A3%E5%B7%9E_Guangzhou_Huangpu_MUSTEL_Hotel_Knowledge_City_livingroom_TV_remote_control_June_2025_R12S_03.jpg",
+      "author": "MeiOLA 2290 WMENSZ",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C021",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Calculator_%282198497019%29.jpg/960px-Calculator_%282198497019%29.jpg",
+      "pixels_sha256": "063c3386065e387fe04009fe02049bc6b5908695cbeb100801fd1fa77a80b0ae",
+      "source": "https://commons.wikimedia.org/wiki/File:Calculator_(2198497019).jpg",
+      "author": "flamingo331",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C022",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Calculator_%285639214967%29.jpg/960px-Calculator_%285639214967%29.jpg",
+      "pixels_sha256": "573fd0ba48749fabdecf39a33728597853a1bd255428794f8a2eee3dfccdb22f",
+      "source": "https://commons.wikimedia.org/wiki/File:Calculator_(5639214967).jpg",
+      "author": "jakeandlindsay",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C023",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Casio_fx-82_solar.jpg/960px-Casio_fx-82_solar.jpg",
+      "pixels_sha256": "2c1af5cfed32e6957b0be596c0308d2aebc9bbe7287d149694576459ca8e8d21",
+      "source": "https://commons.wikimedia.org/wiki/File:Casio_fx-82_solar.jpg",
+      "author": "Hannes Grobe",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C025",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Deli_calculator.jpg/960px-Deli_calculator.jpg",
+      "pixels_sha256": "13b3752fa6ea5657b7c1019be7ed005a946c53efb3a3991011d2be2d1014ff47",
+      "source": "https://commons.wikimedia.org/wiki/File:Deli_calculator.jpg",
+      "author": "KneeHallHawk",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C039",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "calculator"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Calculator_%284423336964%29.jpg/960px-Calculator_%284423336964%29.jpg",
+      "pixels_sha256": "77d3e1763abda7100da3979b882e11c18edabf2d65e55000ee04627494327570",
+      "source": "https://commons.wikimedia.org/wiki/File:Calculator_(4423336964).jpg",
+      "author": "Susan Riggs",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C044",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/6._Wallet_-_Flickr_-_Saad.Akhtar.jpg/960px-6._Wallet_-_Flickr_-_Saad.Akhtar.jpg",
+      "pixels_sha256": "f5b7348828d5f4cf95c5784146458c3aac1d163f4b976102cdfa80a76feafaf2",
+      "source": "https://commons.wikimedia.org/wiki/File:6._Wallet_-_Flickr_-_Saad.Akhtar.jpg",
+      "author": "Saad Akhtar from New Delhi, India",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C047",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Australian_banknotes_in_wallet.jpg/960px-Australian_banknotes_in_wallet.jpg",
+      "pixels_sha256": "4b50ee3f595f3532dfbc64e41a3193f19bdb0af99fd1d28f0996bc448664e1ba",
+      "source": "https://commons.wikimedia.org/wiki/File:Australian_banknotes_in_wallet.jpg",
+      "author": "Martin Kingsley from Melbourne, Australia",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C048",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Bank_cards_in_a_leather_wallet_beside_a_wristwatch_on_a_brown_surface.jpg/960px-Bank_cards_in_a_leather_wallet_beside_a_wristwatch_on_a_brown_surface.jpg",
+      "pixels_sha256": "4f50aa93972e818cc987cbb03035e4d62648734ea2f29d34dba353f1e1dcfcfb",
+      "source": "https://commons.wikimedia.org/wiki/File:Bank_cards_in_a_leather_wallet_beside_a_wristwatch_on_a_brown_surface.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C053",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Brown_wallet.jpg/960px-Brown_wallet.jpg",
+      "pixels_sha256": "afdf22ed7df51559acc5c644ed49f206fdc83c451a9a08154be7a9e2096ac207",
+      "source": "https://commons.wikimedia.org/wiki/File:Brown_wallet.jpg",
+      "author": "Corn cheese",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C073",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Carteira-zipper-louis-vuitton-6_%2824821129472%29.jpg/960px-Carteira-zipper-louis-vuitton-6_%2824821129472%29.jpg",
+      "pixels_sha256": "2756e566387cee14f4866dd47903de189503cfff3f3e2aa6b225a7427b3164cc",
+      "source": "https://commons.wikimedia.org/wiki/File:Carteira-zipper-louis-vuitton-6_(24821129472).jpg",
+      "author": "Shoichi Iwashita",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C077",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "wallet"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/New_Lens_Test_Shot_-_Day_31_of_100_Project_%288153619587%29.jpg/960px-New_Lens_Test_Shot_-_Day_31_of_100_Project_%288153619587%29.jpg",
+      "pixels_sha256": "c19f3644931e03c5d63ea28b4dcc5965ffa2cf3720cd17ea4c61f584a81f7c51",
+      "source": "https://commons.wikimedia.org/wiki/File:New_Lens_Test_Shot_-_Day_31_of_100_Project_(8153619587).jpg",
+      "author": "Austin Kirk",
+      "licence": "CC BY 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by/2.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C088",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Baron_Fig_2017_%28Unsplash%29.jpg/960px-Baron_Fig_2017_%28Unsplash%29.jpg",
+      "pixels_sha256": "e597eabbbcf476ee096b08c9eac7d13105eb21a87d915363fa6a1db1c2c5138f",
+      "source": "https://commons.wikimedia.org/wiki/File:Baron_Fig_2017_(Unsplash).jpg",
+      "author": "Baron Fig baronfig",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C089",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Baron_Fig_2017-01-12_%28Unsplash%29.jpg/960px-Baron_Fig_2017-01-12_%28Unsplash%29.jpg",
+      "pixels_sha256": "f5966a0e3d5839a3748e1a198f8a9bff468186100431ae06bad57af544249929",
+      "source": "https://commons.wikimedia.org/wiki/File:Baron_Fig_2017-01-12_(Unsplash).jpg",
+      "author": "Baron Fig baronfig",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C118",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Hoco-gm29-wireless-1.jpg/960px-Hoco-gm29-wireless-1.jpg",
+      "pixels_sha256": "b86c7682ae8273dd6964250bfaaad0460787256a944e07cb31be2d632b1e6343",
+      "source": "https://commons.wikimedia.org/wiki/File:Hoco-gm29-wireless-1.jpg",
+      "author": "I13Robin",
+      "licence": "CC0",
+      "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C129",
+      "kind": "photo",
+      "split": "check",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/American_Coffe_with_milk.JPG/960px-American_Coffe_with_milk.JPG",
+      "pixels_sha256": "a324e429d96c40fc342215a33204eb53d4080bef8b2471f41366e6f6ad812d43",
+      "source": "https://commons.wikimedia.org/wiki/File:American_Coffe_with_milk.JPG",
+      "author": "Tamorlan",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    },
+    {
+      "id": "C138",
+      "kind": "photo",
+      "split": "tune",
+      "tags": [
+        "other_object"
+      ],
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Coffee_cup_%281%29.jpg/960px-Coffee_cup_%281%29.jpg",
+      "pixels_sha256": "271da135c8a59ba87147e20d63283aff83b8d9ea52f80a8238804cabf1098946",
+      "source": "https://commons.wikimedia.org/wiki/File:Coffee_cup_(1).jpg",
+      "author": "Jon Sullivan",
+      "licence": "Public domain",
+      "licence_url": "",
+      "consent": "Published by its author under this licence; nobody can be recognised in it (looked at one by one)."
+    }
+  ]
+}

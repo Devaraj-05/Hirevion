@@ -33,3 +33,32 @@ export function recallDevice(storage: Storage | undefined): string | null {
     return null;
   }
 }
+
+const FILMING_KEY = "hv-third-eye-filming";
+
+/** Notes that this tab's camera was on, so a reload turns it on again without another tap. */
+export function rememberFilming(storage: Storage | undefined): void {
+  try {
+    storage?.setItem(FILMING_KEY, "1");
+  } catch {
+    // Without storage, a reload asks for a tap (and a new QR code) again.
+  }
+}
+
+/** The interview or the pairing is over: the next visit starts from the beginning. */
+export function forgetFilming(storage: Storage | undefined): void {
+  try {
+    storage?.removeItem(FILMING_KEY);
+    storage?.removeItem(DEVICE_KEY);
+  } catch {
+    // Nothing was kept, then.
+  }
+}
+
+export function wasFilming(storage: Storage | undefined): boolean {
+  try {
+    return storage?.getItem(FILMING_KEY) === "1" && storage.getItem(DEVICE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}

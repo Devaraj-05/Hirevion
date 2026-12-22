@@ -561,4 +561,110 @@ describe("MediaPlayer", () => {
       vi.useRealTimers();
     }
   });
+
+  describe("where the leading recording has a gap or ends", () => {
+    const at = (seconds: number) => new Date(Date.parse(ANCHOR) + seconds * 1000).toISOString();
+    const segment = (seq: number, start: number, offset: number) => ({
+      seq,
+      started_at: at(start),
+      duration_ms: 10_000,
+      file_offset_ms: offset,
+    });
+
+    /** The player with its clock, as the review page holds it. */
+    function setUp(from: number, media: api.ReviewMedia) {
+      const seen: number[] = [];
+      const playingChange = vi.fn();
+      function Harness() {
+        const [offset, setOffset] = useState(from);
+        return (
+          <MediaPlayer
+            media={media}
+            linksIssuedAt={Date.now()}
+            offset={offset}
+            playing
+            seekRevision={1}
+            end={60_000}
+            onOffset={(next) => {
+              seen.push(next);
+              setOffset(next);
+            }}
+            onSeek={vi.fn()}
+            onPlayingChange={playingChange}
+            onExpired={vi.fn()}
+          />
+        );
+      }
+      renderWithIntl(<Harness />);
+      const element = (label: string) => screen.getByLabelText(label) as HTMLMediaElement;
+      const plays = (label: string, seconds: number) => {
+        element(label).currentTime = seconds;
+        fireEvent.timeUpdate(element(label));
+      };
+      return { seen, playingChange, element, plays };
+    }
+
+    function withGap(): api.ReviewMedia {
+      const media = TRACKS("https://files.test/x");
+      const [camera, screenTrack] = media.tracks as [api.MediaTrack, api.MediaTrack];
+      media.tracks = [
+        {
+          ...camera,
+          duration_ms: 20_000,
+          // The segment from 10 s to 20 s never arrived.
+          timeline: { segments: [segment(0, 0, 0), segment(2, 20, 10_000)] },
+        },
+        { ...screenTrack, duration_ms: 60_000 },
+      ];
+      return media;
+    }
+
+    it("lets another recording lead through the gap, so nothing is skipped", () => {
+      const { seen, plays, element } = setUp(9_900, withGap());
+      plays("Camera", 10.2); // its file has run on into what was filmed at 20 s
+      expect(seen.at(-1)).toBe(10_000);
+      plays("Screen 1", 12); // the screen has the seconds the camera missed
+      expect(seen.at(-1)).toBe(12_000);
+      plays("Camera", 10.2); // resting: it moves nothing
+      expect(seen.at(-1)).toBe(12_000);
+      plays("Screen 1", 20.5);
+      expect(element("Camera").currentTime).toBeCloseTo(10.2); // within the drift: left alone
+      plays("Camera", 10.6); // and it leads again
+      expect(seen.at(-1)).toBe(20_600);
+    });
+
+    it("goes on with the other recordings when the leading one ends first", () => {
+      const media = withGap();
+      const { seen, plays, element } = setUp(29_800, media);
+      const camera = element("Camera");
+      Object.defineProperty(camera, "ended", { value: true, configurable: true });
+      camera.currentTime = 19.96; // the file is a little shorter than declared
+      fireEvent.ended(camera);
+      expect(seen.at(-1)).toBe(30_000);
+      plays("Screen 1", 31);
+      expect(seen.at(-1)).toBe(31_000);
+    });
+
+    it("plays on when a start was cut short by a pause, and stops when the browser refuses", async () => {
+      const refuse = (name: string) =>
+        vi.fn().mockRejectedValue(new DOMException("no", name)) as HTMLMediaElement["play"];
+      Object.defineProperty(HTMLMediaElement.prototype, "paused", {
+        value: true,
+        configurable: true,
+      });
+      try {
+        HTMLMediaElement.prototype.play = refuse("AbortError");
+        const first = setUp(0, withGap());
+        await act(async () => undefined);
+        expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+        expect(first.playingChange).not.toHaveBeenCalled();
+        HTMLMediaElement.prototype.play = refuse("NotAllowedError");
+        document.body.replaceChildren();
+        const second = setUp(0, withGap());
+        await waitFor(() => expect(second.playingChange).toHaveBeenCalledWith(false));
+      } finally {
+        Reflect.deleteProperty(HTMLMediaElement.prototype, "paused");
+      }
+    });
+  });
 });

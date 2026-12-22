@@ -1,4 +1,3 @@
-import { DEFAULT_GAZE_RULES, type GazeRules } from "./gaze";
 import { CAMERA_SIGNALS, type CameraSignal, type Level } from "./types";
 
 /**
@@ -42,7 +41,11 @@ export interface VisionConfig {
    * landmarker for gaze, the object detector for a phone. Off for the system check.
    */
   watch: { gaze: boolean; phone: boolean };
-  gaze: GazeRules;
+  /**
+   * Whether where the candidate looks may be judged at all. Off for `relaxed_gaze`: an agreed
+   * accommodation means "not measured", not a wider bound that could still be crossed (C9).
+   */
+  measureGaze: boolean;
   /** A phone counts from this score. */
   phoneMinScore: number;
   /** A condition must be gone this long to end an episode, so a missed frame doesn't. */
@@ -79,7 +82,7 @@ export const DEFAULT_VISION_CONFIG: VisionConfig = {
     PHONE_DETECTED: { critical_after_ms: MIN_PHONE_HOLD_MS },
   },
   watch: { gaze: false, phone: false },
-  gaze: DEFAULT_GAZE_RULES,
+  measureGaze: true,
   phoneMinScore: 0.5,
   face: {
     minFaceHeight: 0.05,
@@ -110,9 +113,6 @@ export function firstThreshold(rule: SignalRule): { ms: number; level: Level } |
   return critical === undefined ? null : { ms: critical, level: "critical" };
 }
 
-/** How much wider the relaxed-gaze accommodation makes "looking away". */
-const RELAXED_GAZE_WIDER = 1.5;
-
 /** A transform of the config for one accommodation kind. */
 export type Accommodation = (config: VisionConfig) => VisionConfig;
 
@@ -129,26 +129,19 @@ function scaled(rule: SignalRule): SignalRule {
  * Accommodation kinds (interview-session.md's accommodation request) that change the camera's
  * rules. `relaxed_gaze` covers face distance too (master plan §6.4: "relaxed gaze/face-distance
  * rules"); nothing relaxes absence, multiple faces or obstruction. Kinds not listed here don't
- * concern the camera; SP-15b adds its gaze rules to this registry.
+ * concern the camera.
  */
 export const ACCOMMODATIONS: Readonly<Record<string, Accommodation>> = {
-  // SP-15b: relaxed gaze also doubles gaze's time and widens how far counts as looking away.
+  // Where the candidate looks isn't judged at all (C9); before, only later and further out.
   relaxed_gaze: (config) => ({
     ...config,
     signals: {
       ...config.signals,
       FACE_TOO_FAR: scaled(config.signals.FACE_TOO_FAR),
       FACE_TOO_CLOSE: scaled(config.signals.FACE_TOO_CLOSE),
-      GAZE_DEVIATION: scaled(config.signals.GAZE_DEVIATION),
     },
     face: { ...config.face, tooFarBelow: 0.1, tooCloseAbove: 0.75 },
-    gaze: {
-      ...config.gaze,
-      yaw: config.gaze.yaw * RELAXED_GAZE_WIDER,
-      pitchDown: config.gaze.pitchDown * RELAXED_GAZE_WIDER,
-      pitchUp: config.gaze.pitchUp * RELAXED_GAZE_WIDER,
-      eye: config.gaze.eye * RELAXED_GAZE_WIDER,
-    },
+    measureGaze: false,
   }),
 };
 

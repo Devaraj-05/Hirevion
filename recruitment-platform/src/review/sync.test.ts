@@ -3,8 +3,10 @@ import {
   clock,
   eventOffset,
   filePosition,
+  follow,
   hasRecording,
   offsetFromFile,
+  SEAM_MS,
   type TrackTiming,
   timelineEnd,
 } from "./sync";
@@ -55,6 +57,47 @@ describe("the review player's clock", () => {
     expect(hasRecording(ANCHOR, 15_000, [MAPPED])).toBe(false);
     expect(hasRecording(ANCHOR, 15_000, [MAPPED, WHOLE])).toBe(true);
     expect(hasRecording(ANCHOR, 15_000, [])).toBe(false);
+  });
+
+  it("stops where a gap begins instead of jumping over it with the file", () => {
+    // The file runs on from 10 s into the segment after the gap: the clock stays at 10 s, so
+    // the audio that was recorded meanwhile is heard.
+    expect(follow(ANCHOR, 9_900, 10_150, MAPPED)).toEqual({ at: 10_000, rests: true });
+    // Inside a segment, and after the gap was crossed, the file leads as usual.
+    expect(follow(ANCHOR, 4_000, 4_250, MAPPED)).toEqual({ at: 4_250, rests: false });
+    expect(follow(ANCHOR, 20_000, 10_200, MAPPED)).toEqual({ at: 20_200, rests: false });
+    // A jump back is a jump, not a gap.
+    expect(follow(ANCHOR, 25_000, 3_000, MAPPED)).toEqual({ at: 3_000, rests: false });
+  });
+
+  it("plays on over the seam between two segments", () => {
+    const seam: TrackTiming = {
+      started_at: at(0),
+      duration_ms: 20_000,
+      timeline: {
+        segments: [
+          { seq: 0, started_at: at(0), duration_ms: 10_000, file_offset_ms: 0 },
+          {
+            seq: 1,
+            started_at: at(10 + SEAM_MS / 1000),
+            duration_ms: 10_000,
+            file_offset_ms: 10_000,
+          },
+        ],
+      },
+    };
+    expect(follow(ANCHOR, 9_900, 10_100, seam)).toEqual({ at: 10_500, rests: false });
+  });
+
+  it("hands over at a track's end, however long its file really is", () => {
+    // Ended a little early, or a little late: nothing is left either way.
+    expect(follow(ANCHOR, 29_800, 19_960, MAPPED, true)).toEqual({ at: 30_000, rests: true });
+    expect(follow(ANCHOR, 29_800, 20_040, MAPPED, true)).toEqual({ at: 30_000, rests: true });
+    expect(follow(ANCHOR, 29_800, 20_040, MAPPED)).toEqual({ at: 30_000, rests: true });
+    expect(follow(ANCHOR, 64_800, 59_950, WHOLE, true)).toEqual({ at: 65_000, rests: true });
+    // At its end the track has nothing more, so the next one leads.
+    expect(filePosition(ANCHOR, 30_000, MAPPED)).toBeNull();
+    expect(filePosition(ANCHOR, 65_000, WHOLE)).toBeNull();
   });
 
   it("measures an event from the interview's start", () => {

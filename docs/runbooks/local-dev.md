@@ -154,7 +154,8 @@ The contract is [recordings.md](../api/contracts/recordings.md); the plan is `do
   - The media worker (assembly and the continuity monitor) runs inside `hv api` (`HV_API_RUN_WORKERS=true`) or alone with `uv run hv worker`.
   - Reviewers play recordings back at `GET /interviews/{id}/recordings` (`reports.interview.view`; each viewing is audited as `recording.viewed`).
 - **ffmpeg.** The worker runs ffmpeg as a separate process to join a track's segments (concat demuxer, no re-encoding).
-  - Install it: `winget install Gyan.FFmpeg` on Windows, `sudo apt-get install ffmpeg` on Linux and in CI. `HV_FFMPEG_PATH` names a binary that isn't on `PATH`.
+  - `uv run hv ffmpeg` puts a portable one in `.ci-local/ffmpeg/` (no admin rights; the download is checked against its published checksum), where the worker finds it. An ffmpeg on `PATH` works too, and `HV_FFMPEG_PATH` names one anywhere else (`sudo apt-get install ffmpeg` on Linux and in CI). The API image brings its own.
+  - `uv run hv doctor` says when it is missing.
   - Without it nothing crashes: the worker logs one warning and the tracks stay `assembly-pending` with the note `ffmpeg-missing`, retried every 10 minutes. Install it and they are built.
   - `uv run pytest backend/core/tests/test_ffmpeg_integration.py` runs the real thing when ffmpeg is found, and skips otherwise.
 - **Settings** (`HV_` prefix, all optional): `FFMPEG_PATH`, `FFMPEG_TIMEOUT_SECONDS` (900), `RECORDING_SETTLE_SECONDS` (120: how long a track waits for segments whose URL was asked for but that aren't acknowledged), `RECORDING_ASSEMBLY_ATTEMPTS` (5), `RECORDING_POLL_SECONDS` (15) and `RECORDING_MONITOR_SECONDS` (10).
@@ -638,6 +639,8 @@ How it works is in [ADR-0032](../architecture/adr/0032-proctoring-engine.md); th
 - **What a level turns on:** `off` stores nothing; `basic` face and focus; `standard` adds gaze, phone, processes and displays; `strict` adds audio and the third eye, and treats a second display as CRITICAL. A template's level is copied into each interview, and the session pins the full policy when it opens, so changing a template never changes a running interview.
 - **Severities** are the master plan's §6.12 table (`hirevion_core.proctoring.rules`). To see why an event got its severity, read `details.server.reasons` on the event (for example `duration:31000ms`, `category:remote_access`, `repeated:5 in 600s`). A device's `severity_hint` is only a note.
 - **Application rules:** the platform catalogue is in `app_categories` and `app_rules` (organisation_id empty). A blocking `name` rule needs a `with` condition; the database refuses one without. Publisher names are the signer's certificate subject and are matched exactly: check them on a Windows machine with `Get-AuthenticodeSignature`. The catalogue is read-only to the API; SP-22 adds its editor.
+- **Known interview-assistance tools** (ADR-0111): `hirevion_core/proctoring/known_tools.json`, from the makers' own public pages, each entry with its source. To add one, add the entry with where it was read, raise `version` and `checked_on`, and run `pytest backend/core/tests/test_known_tools.py` and `cargo test -p hv-event-queue`. Leave out what no public page says (`null`), and give `no_rule_because` when the name is an everyday word. A new list reaches the interviews whose proctor session opens after it is deployed.
+- **Try the hidden-window detection:** `cargo test -p hv-monitor --test live` (Windows) opens tiny windows that hide from screen recording, from a program of their own, and closes them after a few seconds.
 - **Watching live:**
   - The interview page shows the monitoring panel to anyone with `reports.proctoring.view` and `interviews.view`; the panel starts from `GET /api/v1/proctoring/{id}/live` and follows `/api/v1/ws/proctoring/{id}?after=<last id>`.
   - To see the raw events, run `XRANGE hv:rt:interview:<id> - +` in `valkey-cli`: `PROCTOR_EVENT`, `PROCTOR_STATUS` and `PROCTOR_REVIEW` are there next to the interview's own events.
@@ -659,10 +662,13 @@ How it works is in [ADR-0023](../architecture/adr/0023-reports-review-and-hiring
   - Candidate 360 is `/candidates/<id>`, thirteen tabs; a tab the reader's role may not see is left out.
 - **What the candidate sees:** an organisation admin picks which of the five items may ever be shown (Administration, Organisation, "Candidate report"; completion and next step are on by default). A recruiter edits the draft, then "Approve and release"; the portal's `/report` shows only that frozen release and a PDF of it. "Withdraw" hides it again. Nothing internal (scores, flags, proctoring, notes, hiring-manager input) can be put in a release.
 - **The hiring status** is on the review workspace and, per application, on Candidate 360 and the pipeline board's card menu. `interview_invited`, `interview_started` and `interview_completed` follow the interview and cannot be chosen. `selected`, and a rejection after an interview, are the final decision: they need `hiring.decide` (organisation admins and recruiters) and a reason. Hiring managers recommend with `hiring.input`; that never moves a status.
-- **Playing recordings:** the workspace asks for five-minute read links to each assembled track and audits every play (`recording.viewed`). Assembly needs `ffmpeg`; without it (a plain Windows dev machine) the tiles say "Not ready yet (assembly-pending)" and the transcript, events, scores and notes still work.
-- **Feed it without the desktop:** `uv run hv interview-sim --persona partial` now also opens a proctor session, sends one scripted event for each event section of the proctoring report, a heartbeat and camera, microphone and screen segments (`--no-telemetry` for the old behaviour). `--password <text>` sets the candidate's portal password, and the run prints `candidate_email=` beside `interview_id=`.
+- **Playing recordings:** the workspace asks for five-minute read links to each assembled track and audits every play (`recording.viewed`). Assembly needs `ffmpeg` (`uv run hv ffmpeg`); without it the player says that the recording is being put together, and the transcript, events, scores and notes still work.
+- **Feed it without the desktop:** `uv run hv interview-sim --persona partial` now also opens a proctor session, sends one scripted event for each event section of the proctoring report, a heartbeat and camera, microphone and screen segments (`--no-telemetry` for the old behaviour). With ffmpeg they are real recordings, one colour and one tone for each six seconds, so the review shows whether they play in step. `--hard-recordings` adds a gap, a lost segment, a file nothing can play, a phone that joined late, and a camera segment that is sent when you press Enter. `--password <text>` sets the candidate's portal password, and the run prints `candidate_email=` beside `interview_id=`.
 - **Reading the audit log:** `uv run hv audit-tail [--action report.viewed] [--resource <id>] [--limit 50] [--json]`. Report, recording, score, note, hiring and release actions are listed in ADR-0023; a reviewed proctoring event is recorded against the event, with the interview in its details.
 - **The golden path (Playwright, needs the stack and the real API):** create a database (`CREATE DATABASE hirevion_e2e_<you>`), then with `POSTGRES_DB=hirevion_e2e_<you>`, `HV_AI_PROFILE=mock`, `HV_AI_MOCK_SCRIPTS=recruitment-platform/e2e/auth/ai-scripts.json`, `HV_WEB_ORIGIN=http://app.hirevion.localhost:3100`, `HV_MEDIA_BACKEND=fake` and `HV_HIBP_ENABLED=false` start `uv run hv api --no-reload`, and run `pnpm --filter @hirevion/recruitment-platform exec playwright test e2e/auth/golden-path.spec.ts --workers=1` with `HV_E2E_API=1`. It takes about a minute and a half.
+- **Recordings end to end (Playwright, C9):** `e2e/auth/recordings.spec.ts` runs `hv interview-sim --hard-recordings` against the same API, waits for the worker's files and plays them in the review: in step, after a jump, over a gap, without the lost file, and again once the late segment arrives. It checks what is on the picture, not only that something plays, and is skipped where there is no ffmpeg.
+  - The API needs these as well: `HV_RECORDING_ASSEMBLY_ATTEMPTS=1` and `HV_RECORDING_POLL_SECONDS=2` (so the broken file fails at once), and `STORAGE_PUBLIC_ENDPOINT=http://127.0.0.1:10000/<account>`. The web app needs `HV_STORAGE_PUBLIC_ORIGIN=http://127.0.0.1:10000`.
+  - Playwright's own Chromium has no H.264, so there the screen's picture isn't checked, and the report says so. `HV_E2E_CHANNEL=msedge` (or `chrome`) checks it too.
 - **Tests on a busy PC:** the same as for proctoring: your own `HV_TEST_DATABASE` and `HV_TEST_VALKEY_DB`.
 
 ## Desktop app (`ai-interviewer-desktop`)
@@ -699,6 +705,24 @@ How it works is in [ADR-0018](../architecture/adr/0018-desktop-device-keys-and-t
 ### Installers, updates and crash reports (SP-08c)
 
 How it works is in [ADR-0019](../architecture/adr/0019-desktop-packaging-and-updates.md); the manifest's wire format is `docs/api/contracts/candidate-auth.md`, "Desktop releases".
+
+**Build one on your own computer (no keys, no certificate)**
+
+- `pnpm --filter @hirevion/ai-interviewer-desktop bundle:local` makes the x64 installer. It needs the Visual Studio C++ Build Tools with a Windows SDK, and Rust; the build fetches NSIS itself.
+- It reads no `.env`, signs nothing and makes no update files, whatever keys the computer has. The app points at the default API address unless `HV_API_URL` is set in the environment.
+- It prints the installer's path, size, SHA-256, product name, version and signature status (`NotSigned`), and fails if the name or the version isn't the app's.
+- The first build takes long and several GB, in `src-tauri/target` or in `CARGO_TARGET_DIR` when that is set (another drive is fine). `CARGO_BUILD_JOBS=2` keeps a small computer usable meanwhile.
+- **It is for testing only.** Windows warns about an unknown publisher, and the app can't take updates.
+
+**What a release needs from the owner**
+
+| What | Where it goes | Without it |
+|---|---|---|
+| A code-signing certificate (OV) in the owner's name, from a public certificate authority | the Windows certificate store of the build computer; its thumbprint in `HV_SIGN_THUMBPRINT`, the authority's timestamp address in `HV_SIGN_TIMESTAMP_URL` | SmartScreen warns every candidate about an unknown publisher |
+| A production updater key pair, made once by the owner (`tauri signer generate`, as under "Sign") and kept with a backup outside the repository | the private key in `TAURI_SIGNING_PRIVATE_KEY`, its password in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the public key in `plugins.updater.pubkey` in `tauri.conf.json` | no installed app can be updated. If the private key is lost after a release, those installs can never update again |
+| The production API address | `HV_API_URL` | the app talks to the development server |
+
+Then `bundle` instead of `bundle:local`. Neither key may ever be committed or sent to anyone.
 
 **Build the installers**
 
@@ -841,15 +865,46 @@ as `SCREEN_CAPTURE_STOPPED`, and every part waits on disk (the owner's run of 20
 To see the evidence pictures in the recruiter app's Analytics tab, start `next dev` with
 `HV_STORAGE_PUBLIC_ORIGIN=http://127.0.0.1:10000` too, so its CSP allows that origin.
 
-**Measuring pairing without a phone:** from `third-eye`, `pnpm e2e` runs headless Chromium with a
-fake 720p camera against the local LiveKit and prints "Paired in N s" (about 1.6 s on this PC;
-the budget is 60 s). Real phones (iOS Safari 16.4+, Android Chrome) remain a hands-on check.
+**The phone page's browser tests** (C9). They cover the candidate's whole journey on the phone in
+the engines phones use. Run them from `third-eye`:
+
+```bash
+pnpm exec playwright install webkit chromium firefox   # once
+pnpm e2e --project=iphone --project=pixel --project=firefox-android
+```
+
+These use the real page with stand-ins for the phone's cameras, the pairing service and the room.
+Playwright's WebKit on Windows has no camera and no WebRTC, so an init script gives it a camera
+without a picture: what is tested there is what the page asks for, says and tells the interview,
+not the video. Video over real WebRTC runs in Chromium and Firefox against a LiveKit of its own,
+which the tests freeze to play a lost network. Never point them at the stack's own LiveKit:
+
+```bash
+export HV_E2E_LIVEKIT_KEY=e2ekey HV_E2E_LIVEKIT_SECRET=$(openssl rand -hex 32)
+docker run -d --name hv-e2e-livekit \
+  -p 127.0.0.1:7980:7980 -p 127.0.0.1:7981:7981 -p 127.0.0.1:7982:7982/udp \
+  -e LIVEKIT_KEYS="$HV_E2E_LIVEKIT_KEY: $HV_E2E_LIVEKIT_SECRET" \
+  -e LIVEKIT_CONFIG="{port: 7980, rtc: {tcp_port: 7981, udp_port: 7982, node_ip: 127.0.0.1}}" \
+  livekit/livekit-server:latest@sha256:6fd3b7088874c4d119160dd688798dfec852bc014786d392caad15f6f63912a3
+export HV_E2E_LIVEKIT_URL=ws://127.0.0.1:7980 HV_E2E_LIVEKIT_CONTAINER=hv-e2e-livekit
+pnpm e2e --project=pixel-streaming --project=firefox-streaming
+docker rm -f hv-e2e-livekit
+```
+
+The first streaming test prints "Paired in N s" (the budget is 60 s). A real iPhone and a real
+Android phone remain a hands-on check: `docs/acceptance/third-eye-phones.md`.
 
 **Egress:** `uv run hv up` starts `egress` with the `media` profile (the first pull is about
 1 GB). It writes into `infrastructure/local/egress/` (gitignored), and the media worker moves
 each file into blob storage under `{org}/interviews/{id}/audio/` or `third-eye/`; playback then
 lists `conversation-audio-N` and `third-eye-N`. `HV_EGRESS_OUTPUT=off` turns it off;
 `HV_EGRESS_LOCAL_DIR` moves the shared directory.
+
+**Measuring the cameras' checks** (C9, ADR-0112):
+
+- `uv run hv eval-vision --fetch` downloads the labelled photos once (about 10 MB, checked one by one) and measures phone detection: precision, recall, false alarms an hour, and each kind of picture. Later runs leave `--fetch` out. The first run takes about 40 minutes; the detector's answers are kept in `.ci-local/vision-set/`, so trying other settings takes seconds. `--report docs/evals/2026-12-vision.md` writes the results.
+- `uv run hv eval-gaze` measures the eye check and the gaze rules with the desktop's own code (about 3 minutes); `--report docs/evals/2026-12-gaze.md` writes the results.
+- Both take your own recordings: `docs/evals/recording-guide.md`.
 
 Press Ctrl+C in the `eye-tunnel` terminal as soon as you're done: while it runs, the page and
 LiveKit signalling are reachable at a public (random) address. Docker Desktop's installer already

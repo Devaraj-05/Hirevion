@@ -41,7 +41,7 @@ Body:
     { "check": "microphone", "status": "pass", "value": "-18 dBFS peak" },
     { "check": "speaker", "status": "pass" },
     { "check": "screen_capture", "status": "pass", "value": "2 displays" },
-    { "check": "network", "status": "warn", "value": "4.2 Mbps up, 38 ms RTT, LiveKit ok" },
+    { "check": "network", "status": "pass", "value": "24 Mbps up, 35 ms round trip, 3 ms jitter, 0% lost, sound ok" },
     { "check": "cpu", "status": "pass", "value": "8 logical, 23% busy" },
     { "check": "memory", "status": "pass", "value": "6.1 GB free" },
     { "check": "disk", "status": "pass", "value": "41 GB free" },
@@ -57,6 +57,25 @@ Body:
 - **Check names:** §29's eleven, plus `media_foundation` and `webview2`.
 - **`status`:** one of `pass`, `warn`, `fail` or `skipped`.
 - **`201`:** `{ "id": "uuid", "passed": true, "failed_mandatory": [] }`. Which checks are mandatory comes from the interview's policy, and `passed` is false when a mandatory one isn't `pass`.
+
+- **`network`** is measured (below). A connection slower than recommended is a warning for the candidate, but the desktop sends `pass` with the measurement in `value` and the reason in `detail`: a warning on a mandatory check would refuse `start`, and only a connection the voice can't use may do that.
+
+### The measured network check (Q19, ADR-0110)
+
+Both calls take the interview-session token, work only while the interview may still start (`409` or `410` as for the other calls here), and store nothing.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /interviews/{id}/network-check/upload` | random bytes, `application/octet-stream`, 4 MiB at most | `200 { "received_bytes": 1048576, "duration_ms": 412 }` |
+| `POST /interviews/{id}/network-check/room` | — | `200 { "livekit_url", "sender_token", "receiver_token", "expires_at" }` |
+
+- **Upload:** the server counts the bytes as they arrive and drops them. `duration_ms` is from the body's first byte to its last at the server; the desktop works out the speed from it. `413` over 4 MiB, `408 upload-too-slow` when it takes too long.
+- **Room:** a room of its own that the desktop joins twice: one side sends a test tone, the other must hear it, so sound has crossed the network and the media server both ways. The tokens allow that and nothing else, last minutes, and the room closes by itself. The interviewer never joins it.
+  - `livekit_url` and the tokens are `null` where the server has no real media server (development with the fake one): the desktop then skips the sound test and says so in `value`.
+  - `503 media-unavailable` is a fault on our side, so the desktop warns and doesn't hold the candidate for it.
+- **Limits** (`429` with `Retry-After`): 24 uploads and 8 rooms a minute for an interview; 240 and 120 for an address.
+- **Round trip, jitter and loss** need no call of their own: the desktop times `GET /time` and reads WebRTC's figures in the test room.
+- **What the numbers mean** is in one file, `hirevion_core/interviews/computer_requirements.json`, which the invitation email and the portal print too.
 
 ### Consents — `POST /interviews/{id}/consents`
 
@@ -145,7 +164,9 @@ Body:
 - **Captions** use LiveKit's transcription stream; there's no separate topic.
 - **`notice`** carries proctoring nudges, for example `{ "kind": "camera_covered" }`.
 
-**`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" }`.
+**`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" }`, or:
+
+- `{ "action": "audio_gap", "seconds": 4.2 }`: the interviewer's voice didn't reach the candidate for that long while the interviewer was speaking (1.5 s or more without a packet), or the connection was made again in the same room (0.5 s or more). It is sent once per gap, when the gap is over. The interviewer says again what may have been missed. An agent that doesn't know the action ignores it.
 
 ### The other interview endpoints
 
@@ -161,6 +182,7 @@ Body:
 
 ## Changes
 
+- 2026-12-22 (audit Q19, Q21; ADR-0110): added `POST /network-check/upload` and `POST /network-check/room`, and `hv.control`'s `audio_gap`. The `network` check's `value` has the measured figures, and a slow connection is sent as `pass`.
 - 2026-12-22 (C8-43, ADR-0104): **every answer is spoken; code is the only thing typed.** Removed: `POST /answer`, `GET /workspace/{question_id}`, the `whiteboard` workspace, `answer_mode` in the briefing and the state, and the `text_answers` accommodation. Added: `kept_days` in the briefing. The entries below about them are history.
 - 2026-10-09: drafted by lane B.
 - 2026-10-09: reviewed by lane C.

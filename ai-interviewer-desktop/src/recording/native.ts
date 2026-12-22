@@ -5,8 +5,8 @@ import { MAX_SEGMENT_MS } from "./timing";
 /**
  * The Rust side of camera and microphone recording (wired in SP-08b):
  *
- * - `recording_clock` → `{ server_offset_ms }`: server time minus this PC's time, from the
- *   API client's `GET /time` sync.
+ * - `recording_clock` → `{ server_offset_ms, first_seq }`: server time minus this PC's time,
+ *   from the API client's `GET /time` sync, and the number the next recording starts with.
  * - `recording_store_segment` takes one finished segment as raw bytes, described by the
  *   headers below. Rust encrypts it into the segment store for the interview being recorded
  *   (the webview never names the interview) and wakes the uploader.
@@ -14,7 +14,7 @@ import { MAX_SEGMENT_MS } from "./timing";
 
 export interface SegmentMeta {
   track: WebviewTrack;
-  /** From 0 per track, always increasing. */
+  /** From the recording's first number, always increasing. */
   seq: number;
   /** The first sample, in server milliseconds since the Unix epoch. */
   startedAtMs: number;
@@ -25,6 +25,8 @@ export interface SegmentMeta {
 
 export interface RecordingClock {
   server_offset_ms: number;
+  /** After the numbers an earlier run of this interview used; 0 the first time. */
+  first_seq: number;
 }
 
 export interface StoredSegment {

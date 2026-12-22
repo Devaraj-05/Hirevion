@@ -20,11 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.db.session import Database
 from hirevion_core.interview_session import realtime
-from hirevion_core.models import OutboxEvent, Recording
+from hirevion_core.models import OutboxEvent, Recording, RecordingSegment
 from hirevion_core.recordings import segments as segment_service
 from hirevion_core.recordings import tracks
 from hirevion_core.recordings.assembly import Assembler
 from hirevion_core.recordings.ffmpeg import FfmpegError
+from hirevion_core.recordings.playback import playable_tracks
 from hirevion_core.recordings.settings import RecordingSettings
 from hirevion_core.recordings.worker import handle_interview_ended
 from hirevion_core.storage.paths import BlobPath
@@ -76,22 +77,59 @@ class FakeFfmpeg:
 
     path = "fake-ffmpeg"
 
-    def __init__(self, *, installed: bool = True, failures: int = 0) -> None:
+    def __init__(
+        self, *, installed: bool = True, failures: int = 0, unreadable: bytes | None = None
+    ) -> None:
         self.installed = installed
         self.failures = failures
+        self.unreadable = unreadable  # a segment with this in it can't be read
         self.calls: list[tuple[list[str], str, str]] = []
+        self.durations: list[list[int]] = []
 
     def available(self) -> bool:
         return self.installed
 
     async def concat(
-        self, workdir: Path, names: Sequence[str], output: str, container: str
-    ) -> None:
+        self,
+        workdir: Path,
+        names: Sequence[str],
+        durations_ms: Sequence[int],
+        output: str,
+        container: str,
+    ) -> bool:
         self.calls.append((list(names), output, container))
+        self.durations.append(list(durations_ms))
         if self.failures:
             self.failures -= 1
             raise FfmpegError("ffmpeg exited with 1: Invalid data found")
-        (workdir / output).write_bytes(b"".join((workdir / n).read_bytes() for n in names))
+        # As ffmpeg does: at a segment it can't read it keeps what came before, complains and
+        # still says it succeeded.
+        joined = []
+        for name in names:
+            if not await self.readable(workdir, name):
+                break
+            joined.append((workdir / name).read_bytes())
+        (workdir / output).write_bytes(b"".join(joined))
+        return len(joined) == len(names)
+
+    async def convert(self, workdir: Path, name: str, output: str) -> None:
+        (workdir / output).write_bytes(b"webm:" + (workdir / name).read_bytes())
+
+    async def readable(self, workdir: Path, name: str) -> bool:
+        return self.unreadable is None or self.unreadable not in (workdir / name).read_bytes()
+
+
+class PathSigner:
+    """A "URL" that is the blob's path."""
+
+    def download_url(
+        self,
+        organization_id: UUID,
+        path: BlobPath,
+        expires: timedelta = timedelta(minutes=5),
+        filename: str | None = None,
+    ) -> str:
+        return str(path)
 
 
 def payload(track: str, seq: int) -> bytes:
@@ -265,6 +303,55 @@ async def test_assembling_twice_changes_nothing(
     assert await worker.assemble_interview(org, interview, NOW) == 1
     assert await worker.assemble_interview(org, interview, NOW) == 0
     assert len(ffmpeg.calls) == 1
+    assert ffmpeg.durations == [[10_000, 10_000]]  # the file's times are the timeline map's
+
+
+async def test_a_track_whose_format_changed_on_the_way_still_becomes_one_file(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_hiring: Any,
+) -> None:
+    """The desktop's H.264 encoder was gone after a restart: MP4 segments, then WebM ones."""
+    org = await make_organization("Acme")
+    interview = await completed_interview(admin_engine, org, make_hiring)
+    store = FakeStore()
+    await add_segments(app_db, store, org, interview, "camera", [0, 1])
+    async with app_db.tenant(org) as session:
+        for row in await session.scalars(
+            select(RecordingSegment).where(
+                RecordingSegment.interview_id == interview, RecordingSegment.seq == 1
+            )
+        ):
+            row.container, row.codec = "webm", "vp8"
+    worker, ffmpeg = assembler(app_db, store)
+    assert await worker.assemble_interview(org, interview, NOW) == 1
+    row = await load(app_db, org, interview, "camera")
+    assert (row.status, row.container, row.gaps) == ("assembled", "webm", [])
+    assert ffmpeg.calls == [
+        (["seg-000000-converted.webm", "seg-000001.webm"], "assembled.webm", "webm")
+    ]
+    assert store.blobs[row.blob_path] == b"webm:" + payload("camera", 0) + payload("camera", 1)
+    assert store.types[row.blob_path] == "video/webm"
+
+
+async def test_a_segment_ffmpeg_cannot_read_costs_itself_not_the_whole_track(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_hiring: Any,
+) -> None:
+    org = await make_organization("Acme")
+    interview = await completed_interview(admin_engine, org, make_hiring)
+    store = FakeStore()
+    await add_segments(app_db, store, org, interview, "screen-1", [0, 1, 2])
+    worker, _ = assembler(app_db, store, FakeFfmpeg(unreadable=payload("screen-1", 1)))
+    assert await worker.assemble_interview(org, interview, NOW) == 1
+    row = await load(app_db, org, interview, "screen-1")
+    assert row.status == "assembled"
+    assert store.blobs[row.blob_path] == payload("screen-1", 0) + payload("screen-1", 2)
+    assert [(g["from_seq"], g["to_seq"], g["reason"]) for g in row.gaps] == [(1, 1, "corrupt")]
+    assert row.duration_ms == 20_000
 
 
 async def test_a_segment_that_changed_after_its_acknowledgement_is_left_out(
@@ -329,12 +416,17 @@ class AckDuringConcat(FakeFfmpeg):
         self.during: Callable[[], Awaitable[None]] | None = during
 
     async def concat(
-        self, workdir: Path, names: Sequence[str], output: str, container: str
-    ) -> None:
+        self,
+        workdir: Path,
+        names: Sequence[str],
+        durations_ms: Sequence[int],
+        output: str,
+        container: str,
+    ) -> bool:
         if self.during is not None:
             during, self.during = self.during, None
             await during()
-        await super().concat(workdir, names, output, container)
+        return await super().concat(workdir, names, durations_ms, output, container)
 
 
 async def test_a_segment_acknowledged_during_a_build_queues_the_track_again_without_a_rival(
@@ -609,9 +701,19 @@ async def test_a_segment_acknowledged_after_assembly_has_the_track_built_again(
     reopened = await load(app_db, org, interview, "screen-1")
     assert (reopened.status, reopened.attempts) == ("assembly-pending", 0)
 
+    async def playing() -> str:
+        async with app_db.tenant(org) as session:
+            (track,) = await playable_tracks(session, PathSigner(), org, interview)
+        assert track.file is not None and track.timeline_url is not None
+        return track.file.url
+
+    # A reviewer keeps the file there is until the longer one replaces it.
+    assert await playing() == first.blob_path
+
     assert await worker.assemble_interview(org, interview, NOW) == 1
     again = await load(app_db, org, interview, "screen-1")
     assert again.status == "assembled" and again.duration_ms == 30_000
+    assert again.blob_path != first.blob_path and await playing() == again.blob_path
     assert len(ffmpeg.calls) == 2
 
 

@@ -23,6 +23,8 @@ from hirevion_core.db.session import Database
 from hirevion_core.identity.fake_idp import FakeIdp
 from hirevion_core.identity.oidc import OidcClient
 from hirevion_core.identity.permissions import permissions_for
+from hirevion_core.identity.scim import users as scim_users
+from hirevion_core.identity.scim.context import ScimContext
 from hirevion_core.identity.sessions import SessionContext, resolve_session
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.sso import (
@@ -76,7 +78,7 @@ async def _role_ids(db: Database, organization_id: UUID) -> dict[str, UUID]:
 def make_sso(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_user
 ) -> Callable[..., Awaitable[Sso]]:
-    async def make(*, jit: bool = True, name: str = "Acme") -> Sso:
+    async def make(*, jit: bool = True, name: str = "Acme", idp: FakeIdp | None = None) -> Sso:
         organization_id = await make_organization(name)
         actor = Actor(
             await make_user(organization_id, roles=["org_admin"]),
@@ -84,7 +86,7 @@ def make_sso(
             frozenset(permissions_for(["org_admin"])),
         )
         domain = f"sso-{uuid7().hex[-10:]}.example.test"
-        idp = FakeIdp()
+        idp = idp or FakeIdp()
         oidc = OidcClient(allow_private=False, transport=idp.transport())
         roles = await _role_ids(app_db, organization_id)
         async with app_db.tenant(organization_id) as session:
@@ -118,14 +120,15 @@ def make_sso(
 
 async def sign_in(
     sso: Sso,
-    email: str,
+    email: str | None,
     *,
     binding: str | None = None,
     error: str | None = None,
+    issuer: str | None = None,
     **claims: Any,
 ) -> SsoOutcome:
     started = await sso.service.start(
-        email, origin="https://app.hirevion.localhost", next_path="/jobs"
+        email or sso.email("someone"), origin="https://app.hirevion.localhost", next_path="/jobs"
     )
     assert started is not None
     code, state = sso.idp.authorize(started.redirect_url, sso.idp.claims(email=email, **claims))
@@ -133,6 +136,7 @@ async def sign_in(
         state=state,
         code=None if error else code,
         error=error,
+        issuer=issuer,
         binding=started.binding if binding is None else binding,
         current=None,
         **WHERE,
@@ -159,6 +163,31 @@ async def actions(engine: AsyncEngine, organization_id: UUID) -> list[str]:
             {"org": organization_id},
         )
         return [row.action for row in rows]
+
+
+async def test_someone_hired_again_signs_in_with_their_new_provider_account(
+    app_db: Database, make_sso: Callable[..., Awaitable[Sso]]
+) -> None:
+    sso = await make_sso()
+    email = sso.email("back.again")
+    assert isinstance(await sign_in(sso, email, sub="first-account"), SsoSignedIn)
+    first, _ = await account(app_db, sso.organization_id, email)
+
+    # They leave: the provider deletes them. Later it creates them anew, with another `sub`.
+    scim = ScimContext(sso.organization_id, uuid7(), "https://app.example.test/scim")
+    async with app_db.tenant(sso.organization_id) as session:
+        await scim_users.delete_user(session, scim, str(first.id))
+    refused = await sign_in(sso, email, sub="first-account")
+    assert isinstance(refused, SsoRefused) and refused.reason == "disabled"
+    async with app_db.tenant(sso.organization_id) as session:
+        await scim_users.create_user(session, scim, {"userName": email})
+
+    assert isinstance(await sign_in(sso, email, sub="second-account"), SsoSignedIn)
+    again, _ = await account(app_db, sso.organization_id, email)
+    assert (again.id, again.status) == (first.id, "active")
+    # The old provider account is no way in any more.
+    refused = await sign_in(sso, email, sub="first-account")
+    assert isinstance(refused, SsoRefused) and refused.reason == "failed"
 
 
 def test_next_paths_stay_on_this_site() -> None:
@@ -324,6 +353,69 @@ async def test_a_second_provider_account_cant_take_a_linked_account(make_sso) ->
     email = sso.email("ada")
     assert isinstance(await sign_in(sso, email, sub="real-ada"), SsoSignedIn)
     assert await sign_in(sso, email, sub="impostor") == SsoRefused("failed", "/jobs")
+
+
+async def test_a_provider_that_keeps_the_email_and_groups_for_userinfo(
+    make_sso, app_db: Database
+) -> None:
+    """Okta's ID token leaves out what its UserInfo endpoint has (OIDC Core 5.4)."""
+    idp = FakeIdp(userinfo={"email": "", "email_verified": True, "groups": ["hv-admins"]})
+    sso = await make_sso(idp=idp)
+    assert idp.userinfo is not None
+    email = idp.userinfo["email"] = sso.email("thin")
+    thin = {"email_verified": None, "name": "Thin Token", "sub": "thin-sub"}
+    outcome = await sign_in(sso, None, **thin)
+    assert isinstance(outcome, SsoSignedIn)
+    user, keys = await account(app_db, sso.organization_id, email)
+    assert (user.name, keys) == ("Thin Token", ["org_admin"])
+
+    # An address UserInfo doesn't call verified makes no account.
+    idp.userinfo = {"email": sso.email("unsure"), "email_verified": False}
+    assert await sign_in(sso, None, **{**thin, "sub": "unsure-sub"}) == SsoRefused(
+        "failed", "/jobs"
+    )
+    # Someone already linked needs nothing from it, so its failing doesn't keep them out.
+    idp.userinfo = {"sub": "someone-else", "email": sso.email("eve"), "email_verified": True}
+    again = await sign_in(sso, None, **thin)
+    assert isinstance(again, SsoSignedIn) and again.login.context.user_id == user.id
+    # An answer about someone else makes no account either.
+    assert await sign_in(sso, None, **{**thin, "sub": "new-sub"}) == SsoRefused("failed", "/jobs")
+
+
+async def test_an_id_token_with_every_claim_needs_no_userinfo(make_sso) -> None:
+    idp = FakeIdp(userinfo={})
+    sso = await make_sso(idp=idp)
+    assert isinstance(await sign_in(sso, sso.email("ada"), groups=["x"]), SsoSignedIn)
+    assert idp.userinfo_requests == []
+
+
+async def test_an_answer_from_another_provider_is_refused(
+    make_sso, admin_engine: AsyncEngine
+) -> None:
+    """The mix-up attack: each organisation brings its provider, and one of them could pass on
+    another's answer. RFC 9207 has the provider name itself beside the code."""
+    sso = await make_sso()
+    email = sso.email("ada")
+    assert await sign_in(sso, email, issuer="https://elsewhere.example.test") == SsoRefused(
+        "failed", "/jobs"
+    )
+    assert sso.idp.token_requests == []  # the code never left Hirevion
+    assert isinstance(await sign_in(sso, email, issuer=sso.idp.issuer), SsoSignedIn)
+    assert isinstance(await sign_in(sso, email), SsoSignedIn)
+
+    # A provider that says it always names itself has to.
+    named = await make_sso(
+        name="Named",
+        idp=FakeIdp(announces={"authorization_response_iss_parameter_supported": True}),
+    )
+    assert await sign_in(named, named.email("ada")) == SsoRefused("failed", "/jobs")
+    assert isinstance(
+        await sign_in(named, named.email("ada"), issuer=named.idp.issuer), SsoSignedIn
+    )
+    # An error is an answer too.
+    assert await sign_in(
+        named, named.email("ada"), error="access_denied", issuer=named.idp.issuer
+    ) == SsoRefused("cancelled", "/jobs")
 
 
 async def test_step_up_signs_the_person_in_again(make_sso, make_user, app_db: Database) -> None:

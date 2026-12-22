@@ -42,10 +42,12 @@ pub enum Observation {
     DeviceChanged(DeviceChange),
     /// A capture device whose name says it is virtual (OBS Virtual Camera, VB-Cable…).
     VirtualDevice(VirtualDeviceFound),
-    /// A visible window of another process is hidden from screen capture.
+    /// A window of another process is hidden from screen capture. One that also cloaks itself
+    /// counts, although nobody can see it at that moment (Q117).
     CaptureExcludedWindow(WindowSighting),
-    /// A visible topmost, layered window of another process: an overlay (§62 "unexpected
-    /// window"). The contract has no event for it yet, so it isn't sent.
+    /// A visible topmost window of another process that lies over the others: an overlay (§62
+    /// "unexpected window"). Many honest programs draw one, so the event rules send it only
+    /// when it also hides (`UNEXPECTED_WINDOW`).
     OverlayWindow(WindowSighting),
     /// The session is remote (RDP) or remotely controlled.
     RemoteSession(RemoteSession),
@@ -58,8 +60,8 @@ pub enum Observation {
 impl Observation {
     /// The contract event this observation is reported as, when it maps to one directly.
     ///
-    /// `None` for process changes (the policy matcher decides), overlays (no contract event
-    /// yet) and devices (the event depends on which device the interview uses).
+    /// `None` for process changes (the policy matcher decides), overlays (the event rules
+    /// decide) and devices (the event depends on which device the interview uses).
     pub fn contract_event(&self) -> Option<&'static str> {
         match self {
             Self::FocusChanged(_) => Some("APPLICATION_FOCUS_CHANGE"),
@@ -271,8 +273,25 @@ pub struct WindowSighting {
     pub window_title: String,
     /// `GetWindowDisplayAffinity`: `0x11` excluded from capture, `0x1` monitor-only.
     pub display_affinity: u32,
+    pub traits: WindowTraits,
     pub width: u32,
     pub height: u32,
+}
+
+/// How a window behaves: together these tell a hidden helper from an ordinary window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct WindowTraits {
+    /// Always above other windows.
+    pub topmost: bool,
+    /// Drawn by blending over what is under it.
+    pub layered: bool,
+    /// Clicks fall through to the window under it (`WS_EX_TRANSPARENT`).
+    pub click_through: bool,
+    /// Its styles keep it out of the taskbar and Alt+Tab. A program can also take its button
+    /// away through the shell, which no style shows.
+    pub no_taskbar: bool,
+    /// Its own process cloaked it: it exists, says it is visible, and isn't drawn.
+    pub self_cloaked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

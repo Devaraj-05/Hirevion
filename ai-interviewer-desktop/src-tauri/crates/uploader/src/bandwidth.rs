@@ -4,8 +4,12 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// The smallest burst, so tiny caps still move whole chunks without stalling.
-const MIN_BURST: u64 = 16 * 1024;
+/// The smallest burst, so tiny caps still move whole pieces without stalling. Small, because
+/// what is sent at once queues in front of the voice: 4 KiB is 65 ms on a 500 kbps line.
+const MIN_BURST: u64 = 4 * 1024;
+/// Under a cap the body goes out in this many pieces a second, never smaller than `MIN_PIECE`.
+const PIECES_PER_SECOND: u64 = 20;
+const MIN_PIECE: u64 = 2 * 1024;
 
 /// Bytes per second with a quarter-second burst. Sending more than the bucket holds goes
 /// into debt: the caller waits until the debt is paid, so the average never exceeds the rate.
@@ -113,6 +117,18 @@ impl Bandwidth {
         self.bucket().rate()
     }
 
+    /// How much to hand over at once: `most` without a cap, a twentieth of a second's worth
+    /// under one, so a call beside the upload never waits behind a big piece.
+    #[must_use]
+    pub fn piece(&self, most: usize) -> usize {
+        let Some(rate) = self.limit() else {
+            return most.max(1);
+        };
+        usize::try_from((rate / PIECES_PER_SECOND).max(MIN_PIECE))
+            .unwrap_or(usize::MAX)
+            .clamp(1, most.max(1))
+    }
+
     /// Waits until `bytes` may be sent.
     pub async fn acquire(&self, bytes: usize) {
         let wait = self.bucket().reserve(bytes, Instant::now());
@@ -192,7 +208,18 @@ mod tests {
     #[test]
     fn small_caps_still_allow_a_chunk_of_burst() {
         let mut bucket = TokenBucket::new(Some(1_000));
-        assert_eq!(bucket.reserve(16 * 1024, Instant::now()), Duration::ZERO);
+        assert_eq!(bucket.reserve(4 * 1024, Instant::now()), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_capped_upload_goes_out_in_small_pieces() {
+        let most = 64 * 1024;
+        assert_eq!(Bandwidth::unlimited().piece(most), most);
+        // 2 Mbps: 12.5 kB, twenty times a second.
+        assert_eq!(Bandwidth::limited(250_000).piece(most), 12_500);
+        assert_eq!(Bandwidth::limited(8_000).piece(most), 2 * 1024);
+        assert_eq!(Bandwidth::limited(100_000_000).piece(most), most);
+        assert_eq!(Bandwidth::limited(8_000).piece(0), 1);
     }
 
     #[test]

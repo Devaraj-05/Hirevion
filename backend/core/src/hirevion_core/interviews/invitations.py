@@ -30,6 +30,10 @@ from hirevion_core.candidate_access.accounts import (
     issue_password,
 )
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.interviews.computer_requirements import (
+    THIRD_EYE_REQUIREMENT,
+    system_requirements,
+)
 from hirevion_core.mail.render import MailTemplate
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.models import Candidate, Interview, Invitation, Job, Organization
@@ -42,14 +46,6 @@ _TEMPLATES: dict[Kind, MailTemplate] = {
     "reschedule": "interview_rescheduled",
     "cancellation": "interview_cancelled",
 }
-SYSTEM_REQUIREMENTS = (
-    "Windows 10 (22H2) or Windows 11, 64-bit or ARM",
-    "A webcam, a microphone and speakers or a headset",
-    "At least 4 GB of free memory and 2 GB of free disk space",
-    "An internet connection of at least 5 Mbps upload",
-    "A quiet, well-lit room where you can be alone",
-)
-THIRD_EYE_REQUIREMENT = "A smartphone with a camera, on the same Wi-Fi, as a second camera"
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -100,7 +96,7 @@ def recorded(policy: dict[str, Any]) -> str:
 
 
 def requirements(policy: dict[str, Any]) -> list[str]:
-    items = list(SYSTEM_REQUIREMENTS)
+    items = list(system_requirements())
     if policy.get("third_eye") in ("optional", "required"):
         items.append(
             THIRD_EYE_REQUIREMENT

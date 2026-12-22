@@ -1,22 +1,29 @@
 //! The thresholds of the SP-08a plan as pure functions, so every boundary is unit-tested
 //! on any platform. The Windows code only measures and hands the numbers to these.
+//!
+//! What a computer needs is defined once, in
+//! `backend/core/src/hirevion_core/interviews/computer_requirements.json`, which the invitation
+//! email and the portal print. The numbers here repeat it; a test below fails when they differ.
 
 use crate::result::{CheckResult, Status, names};
 use std::time::Duration;
 
 pub const GIB: u64 = 1 << 30;
 
-pub const CPU_MIN_LOGICAL: u32 = 4;
+pub const CPU_RECOMMENDED_LOGICAL: u32 = 4;
 /// Busy percentages from here up warn.
 pub const CPU_BUSY_WARN_PERCENT: u32 = 80;
-pub const MEMORY_PASS_BYTES: u64 = 2 * GIB;
-pub const MEMORY_WARN_BYTES: u64 = GIB;
-pub const DISK_PASS_BYTES: u64 = 5 * GIB;
-pub const DISK_WARN_BYTES: u64 = 2 * GIB;
+/// Free memory below this fails: the recorder and the app's window don't fit.
+pub const MEMORY_MIN_GB: u64 = 2;
+pub const MEMORY_RECOMMENDED_GB: u64 = 4;
+/// Free disk below this fails: a recording that can't upload yet has nowhere to wait.
+pub const DISK_MIN_GB: u64 = 2;
+pub const DISK_RECOMMENDED_GB: u64 = 5;
 /// Windows 11's first build.
 pub const OS_RECOMMENDED_BUILD: u32 = 22_000;
-/// Windows 10 2004, the first with cursor control in Windows Graphics Capture.
-pub const OS_MIN_BUILD: u32 = 19_041;
+/// Windows 10's last release, the only one still patched. Capture itself needs 19041.
+pub const OS_MIN_BUILD: u32 = 19_045;
+pub const OS_MIN_NAME: &str = "Windows 10 version 22H2";
 
 pub const PRIVACY_CAMERA_SETTINGS: &str = "ms-settings:privacy-webcam";
 pub const PRIVACY_MICROPHONE_SETTINGS: &str = "ms-settings:privacy-microphone";
@@ -50,9 +57,9 @@ pub fn busy_percent(before: CpuTimes, after: CpuTimes) -> u32 {
 pub fn classify_cpu(logical: u32, busy_percent: u32) -> CheckResult {
     let value = format!("{logical} logical, {busy_percent}% busy");
     let mut problems = Vec::new();
-    if logical < CPU_MIN_LOGICAL {
+    if logical < CPU_RECOMMENDED_LOGICAL {
         problems.push(format!(
-            "This computer has fewer than {CPU_MIN_LOGICAL} logical processors, so the interview may run slowly."
+            "This computer has fewer than {CPU_RECOMMENDED_LOGICAL} logical processors, so the interview may run slowly."
         ));
     }
     if busy_percent >= CPU_BUSY_WARN_PERCENT {
@@ -71,49 +78,50 @@ pub fn classify_cpu(logical: u32, busy_percent: u32) -> CheckResult {
     }
 }
 
-/// At least 2 GB free passes, at least 1 GB warns, less fails.
+/// The recommended free memory passes, the minimum warns, less fails.
 #[must_use]
 pub fn classify_memory(free_bytes: u64) -> CheckResult {
     let result = CheckResult::new(names::MEMORY, Status::Pass)
         .with_value(format!("{} free", format_gb(free_bytes)));
-    if free_bytes >= MEMORY_PASS_BYTES {
+    if free_bytes >= MEMORY_RECOMMENDED_GB * GIB {
         result
-    } else if free_bytes >= MEMORY_WARN_BYTES {
+    } else if free_bytes >= MEMORY_MIN_GB * GIB {
         CheckResult {
             status: Status::Warn,
-            ..result
-                .with_detail("Less than 2 GB of memory is free. Close other apps before you start.")
+            ..result.with_detail(format!(
+                "Less than {MEMORY_RECOMMENDED_GB} GB of memory is free. Close other apps before you start."
+            ))
         }
     } else {
         CheckResult {
             status: Status::Fail,
-            ..result.with_detail(
-                "Less than 1 GB of memory is free. Close other apps, then check again.",
-            )
+            ..result.with_detail(format!(
+                "Less than {MEMORY_MIN_GB} GB of memory is free. Close other apps, then check again."
+            ))
         }
     }
 }
 
-/// At least 5 GB free passes, at least 2 GB warns, less fails.
+/// The recommended free disk passes, the minimum warns, less fails.
 #[must_use]
 pub fn classify_disk(free_bytes: u64) -> CheckResult {
     let result = CheckResult::new(names::DISK, Status::Pass)
         .with_value(format!("{} free", format_gb(free_bytes)));
-    if free_bytes >= DISK_PASS_BYTES {
+    if free_bytes >= DISK_RECOMMENDED_GB * GIB {
         result
-    } else if free_bytes >= DISK_WARN_BYTES {
+    } else if free_bytes >= DISK_MIN_GB * GIB {
         CheckResult {
             status: Status::Warn,
-            ..result.with_detail(
-                "Less than 5 GB of disk space is free. The interview recording may run out of room.",
-            )
+            ..result.with_detail(format!(
+                "Less than {DISK_RECOMMENDED_GB} GB of disk space is free. The interview recording may run out of room."
+            ))
         }
     } else {
         CheckResult {
             status: Status::Fail,
-            ..result.with_detail(
-                "Less than 2 GB of disk space is free. Free up space for the interview recording, then check again.",
-            )
+            ..result.with_detail(format!(
+                "Less than {DISK_MIN_GB} GB of disk space is free. Free up space for the interview recording, then check again."
+            ))
         }
     }
 }
@@ -246,7 +254,7 @@ pub fn os_label(build: u32, ubr: Option<u32>) -> String {
     }
 }
 
-/// Windows 11 passes, Windows 10 2004 or later warns, anything older fails.
+/// Windows 11 passes, Windows 10 22H2 warns, anything older fails.
 #[must_use]
 pub fn classify_os(build: u32, ubr: Option<u32>) -> CheckResult {
     let result = CheckResult::new(names::OS, Status::Pass).with_value(os_label(build, ubr));
@@ -263,7 +271,7 @@ pub fn classify_os(build: u32, ubr: Option<u32>) -> CheckResult {
         CheckResult {
             status: Status::Fail,
             ..result.with_detail(format!(
-                "Windows 10 version 2004 (build {OS_MIN_BUILD}) or later is needed. Update Windows, then check again."
+                "{OS_MIN_NAME} or later is needed. Update Windows, then check again."
             ))
         }
     }
@@ -348,6 +356,34 @@ mod tests {
         result.status
     }
 
+    /// The one definition of what a computer needs (ADR-0110).
+    const REQUIREMENTS: &str = include_str!(
+        "../../../../../backend/core/src/hirevion_core/interviews/computer_requirements.json"
+    );
+
+    #[test]
+    fn the_numbers_are_those_the_invitation_and_the_portal_publish() {
+        let needs: serde_json::Value = serde_json::from_str(REQUIREMENTS).unwrap();
+        let number = |section: &str, key: &str| needs[section][key].as_u64().unwrap();
+        assert_eq!(number("memory", "minimum_free_gb"), MEMORY_MIN_GB);
+        assert_eq!(
+            number("memory", "recommended_free_gb"),
+            MEMORY_RECOMMENDED_GB
+        );
+        assert_eq!(number("disk", "minimum_free_gb"), DISK_MIN_GB);
+        assert_eq!(number("disk", "recommended_free_gb"), DISK_RECOMMENDED_GB);
+        assert_eq!(
+            number("processor", "recommended_logical"),
+            u64::from(CPU_RECOMMENDED_LOGICAL)
+        );
+        assert_eq!(number("windows", "minimum_build"), u64::from(OS_MIN_BUILD));
+        assert_eq!(
+            number("windows", "recommended_build"),
+            u64::from(OS_RECOMMENDED_BUILD)
+        );
+        assert_eq!(needs["windows"]["minimum_name"], OS_MIN_NAME);
+    }
+
     #[test]
     fn busy_percent_is_the_non_idle_share_of_the_interval() {
         let before = CpuTimes {
@@ -416,16 +452,15 @@ mod tests {
 
     #[test]
     fn memory_thresholds() {
-        assert_eq!(status(&classify_memory(MEMORY_PASS_BYTES)), Status::Pass);
-        assert_eq!(
-            status(&classify_memory(MEMORY_PASS_BYTES - 1)),
-            Status::Warn
-        );
-        assert_eq!(status(&classify_memory(MEMORY_WARN_BYTES)), Status::Warn);
-        assert_eq!(
-            status(&classify_memory(MEMORY_WARN_BYTES - 1)),
-            Status::Fail
-        );
+        let (minimum, recommended) = (MEMORY_MIN_GB * GIB, MEMORY_RECOMMENDED_GB * GIB);
+        assert_eq!(status(&classify_memory(recommended)), Status::Pass);
+        let tight = classify_memory(recommended - 1);
+        assert_eq!(status(&tight), Status::Warn);
+        assert!(tight.detail.unwrap().contains("Less than 4 GB"));
+        assert_eq!(status(&classify_memory(minimum)), Status::Warn);
+        let short = classify_memory(minimum - 1);
+        assert_eq!(status(&short), Status::Fail);
+        assert!(short.detail.unwrap().contains("Less than 2 GB"));
         assert_eq!(status(&classify_memory(0)), Status::Fail);
     }
 
@@ -435,16 +470,19 @@ mod tests {
         assert_eq!(result.check, names::MEMORY);
         assert_eq!(result.value.as_deref(), Some("6.1 GB free"));
         assert_eq!(result.detail, None);
-        assert!(classify_memory(GIB).detail.is_some());
-        assert!(classify_memory(0).detail.is_some());
     }
 
     #[test]
     fn disk_thresholds() {
-        assert_eq!(status(&classify_disk(DISK_PASS_BYTES)), Status::Pass);
-        assert_eq!(status(&classify_disk(DISK_PASS_BYTES - 1)), Status::Warn);
-        assert_eq!(status(&classify_disk(DISK_WARN_BYTES)), Status::Warn);
-        assert_eq!(status(&classify_disk(DISK_WARN_BYTES - 1)), Status::Fail);
+        let (minimum, recommended) = (DISK_MIN_GB * GIB, DISK_RECOMMENDED_GB * GIB);
+        assert_eq!(status(&classify_disk(recommended)), Status::Pass);
+        let tight = classify_disk(recommended - 1);
+        assert_eq!(status(&tight), Status::Warn);
+        assert!(tight.detail.unwrap().contains("Less than 5 GB"));
+        assert_eq!(status(&classify_disk(minimum)), Status::Warn);
+        let short = classify_disk(minimum - 1);
+        assert_eq!(status(&short), Status::Fail);
+        assert!(short.detail.unwrap().contains("Less than 2 GB"));
     }
 
     #[test]
@@ -452,7 +490,6 @@ mod tests {
         let result = classify_disk(41 * GIB + GIB / 2);
         assert_eq!(result.check, names::DISK);
         assert_eq!(result.value.as_deref(), Some("41 GB free"));
-        assert!(classify_disk(DISK_WARN_BYTES).detail.is_some());
     }
 
     #[test]
@@ -608,7 +645,7 @@ mod tests {
         assert_eq!(status(&classify_os(OS_MIN_BUILD, None)), Status::Warn);
         let old = classify_os(OS_MIN_BUILD - 1, None);
         assert_eq!(status(&old), Status::Fail);
-        assert!(old.detail.unwrap().contains("19041"));
+        assert!(old.detail.unwrap().contains("22H2"));
     }
 
     fn probe(name: &str, outcome: FrameOutcome) -> MonitorProbe {

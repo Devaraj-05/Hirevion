@@ -2,11 +2,13 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{ProofNonce, USER_AGENT, problem, proof_of, server_and_client};
 use hv_api_client::{ApiError, ClockSample, Method};
 use hv_security::dpop;
 use serde_json::json;
-use wiremock::matchers::{body_json, header, method, path, query_param};
+use wiremock::matchers::{body_bytes, body_json, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 #[tokio::test]
@@ -393,4 +395,49 @@ async fn send_value_returns_the_body_or_null_when_there_is_none() {
         .await
         .expect("a JSON answer");
     assert_eq!(answered["state"]["voice"], "thinking");
+}
+
+#[tokio::test]
+async fn send_bytes_uploads_them_as_they_are_and_says_how_long_it_took() {
+    let (server, api) = server_and_client().await;
+    let body = vec![7_u8; 70_000];
+    Mock::given(method("POST"))
+        .and(path("/api/v1/interviews/1/network-check/upload"))
+        .and(header("Authorization", "DPoP session-token"))
+        .and(header("Content-Type", "application/octet-stream"))
+        .and(body_bytes(body.clone()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "received_bytes": 70_000 }))
+                .set_delay(Duration::from_millis(120)),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (elapsed, answer) = api
+        .send_bytes(
+            "interviews/1/network-check/upload",
+            body,
+            Some("session-token"),
+            Duration::from_secs(5),
+        )
+        .await;
+    assert_eq!(answer.expect("sent")["received_bytes"], 70_000);
+    assert!(elapsed >= Duration::from_millis(120), "{elapsed:?}");
+    let requests = server.received_requests().await.expect("recorded");
+    assert_eq!(proof_of(&requests[0]).claims.htm, "POST");
+}
+
+#[tokio::test]
+async fn an_upload_that_takes_too_long_is_cut_off_and_timed() {
+    let (server, api) = server_and_client().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(5)))
+        .mount(&server)
+        .await;
+    let (elapsed, answer) = api
+        .send_bytes("upload", vec![0; 10], None, Duration::from_millis(200))
+        .await;
+    assert!(matches!(answer, Err(ApiError::Network(_))), "{answer:?}");
+    assert!(elapsed >= Duration::from_millis(200) && elapsed < Duration::from_secs(4));
 }

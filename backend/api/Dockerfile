@@ -18,20 +18,33 @@ COPY tools/devcli/pyproject.toml tools/devcli/
 COPY tools/voice_bench/pyproject.toml tools/voice_bench/
 COPY tools/interview-simulator/pyproject.toml tools/interview-simulator/
 COPY backend/interview_agent/pyproject.toml backend/interview_agent/
+COPY backend/vision_agent/pyproject.toml backend/vision_agent/
 COPY backend/core backend/core
 COPY backend/api backend/api
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --package hirevion-api
 
+# The media worker joins an interview's recordings with ffmpeg, as a separate process (SP-12). The
+# static LGPL build, pinned by checksum; `hv ffmpeg` puts the same one on a development PC.
+FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS ffmpeg
+ADD --checksum=sha256:254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e \
+    https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz \
+    /tmp/ffmpeg.tar.xz
+RUN mkdir /ffmpeg \
+    && python -c "import tarfile; tarfile.open('/tmp/ffmpeg.tar.xz').extractall('/tmp/build', filter='data')" \
+    && cp /tmp/build/*/bin/ffmpeg /tmp/build/*/LICENSE.txt /ffmpeg/
+
 FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin hirevion
 COPY --from=build /app/.venv /app/.venv
+COPY --from=ffmpeg /ffmpeg /app/ffmpeg
 COPY backend/migrations /app/migrations
 # The candidate portal's notices (PRD §83) are the policy documents (SP-07b).
 COPY docs/policies /app/policies
 ENV PATH="/app/.venv/bin:$PATH" \
     HV_MIGRATIONS_DIR=/app/migrations \
     HV_POLICIES_DIR=/app/policies \
+    HV_FFMPEG_PATH=/app/ffmpeg/ffmpeg \
     PYTHONUNBUFFERED=1
 USER 10001
 EXPOSE 8000

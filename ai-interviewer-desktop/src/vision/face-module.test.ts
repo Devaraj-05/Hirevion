@@ -249,6 +249,19 @@ describe("SP-15b's gaze and phone checks", () => {
     }
   }
 
+  // An eye check whose screen spans pitch 0.3 to 0.5: DOWN (0.6 with the eyes down) is well below
+  // it; AHEAD (0.4) is inside.
+  const at = (yaw: number, pitch: number) => ({ yaw, pitch, eyeX: 0, eyeY: 0 });
+  const PASSED = {
+    corners: {
+      topLeft: at(0.1, 0.3),
+      topRight: at(-0.1, 0.3),
+      bottomRight: at(-0.1, 0.5),
+      bottomLeft: at(0.1, 0.5),
+    },
+    centre: at(0, 0.4),
+  };
+
   const config = (watch: { gaze: boolean; phone: boolean }) => ({
     ...DEFAULT_VISION_CONFIG,
     watch,
@@ -262,19 +275,40 @@ describe("SP-15b's gaze and phone checks", () => {
     expect(worker.sent[0]).toMatchObject({ type: "init", gaze: false });
   });
 
-  it("judges gaze against the candidate's resting pose, then reports a long look down", async () => {
+  it("reports a long look down, against a passed eye check", async () => {
     const events: CameraEvent[] = [];
     const seen: Array<string | null | undefined> = [];
     module = await start({
       config: config({ gaze: true, phone: false }),
+      calibration: PASSED,
       onEvent: (event) => events.push(event),
       onObservation: (observation) => seen.push(observation.gaze),
     });
-    await runGaze(5_000, AHEAD); // the resting pose fills in
+    await runGaze(5_000, AHEAD); // the screen has been looked at
     expect(seen.at(-1)).toBe("center");
     await runGaze(11_000, DOWN);
     const started = events.find((event) => event.event === "GAZE_DEVIATION");
     expect(started?.details).toMatchObject({ phase: "started", direction: "down" });
+  });
+
+  it("takes a look away back when the candidate never looks at that screen again (C9)", async () => {
+    const events: CameraEvent[] = [];
+    module = await start({
+      config: config({ gaze: true, phone: false }),
+      calibration: PASSED,
+      onEvent: (event) => events.push(event),
+    });
+    await runGaze(5_000, AHEAD);
+    await runGaze(60_000, DOWN); // they moved: "down" is where their screen is now
+    expect(events.map((event) => event.details.phase)).toEqual(["started", "ended"]);
+    module.stop();
+    module = null;
+    expect(events).toHaveLength(3);
+    expect(events[2]).toMatchObject({
+      event: "GAZE_DEVIATION",
+      started_at: events[0]?.started_at,
+      details: { phase: "ended", unmeasured: true },
+    });
   });
 
   it("hands out every gaze reading, with the faces in view (the eye check, C8-16)", async () => {
@@ -294,6 +328,7 @@ describe("SP-15b's gaze and phone checks", () => {
     const seen: Array<string | null | undefined> = [];
     module = await start({
       trackGaze: true,
+      calibration: PASSED,
       onEvent: (event) => events.push(event),
       onObservation: (observation) => seen.push(observation.gaze),
     });
@@ -303,29 +338,31 @@ describe("SP-15b's gaze and phone checks", () => {
     expect(events.some((event) => event.event === "GAZE_DEVIATION")).toBe(false);
   });
 
-  it("judges gaze against a passed eye check rather than the first seconds", async () => {
-    const seen: Array<string | null | undefined> = [];
-    // An eye check whose screen spans pitch 0.3 to 0.5: DOWN (0.6 with the eyes down) is
-    // well below it; AHEAD (0.4) is inside.
-    const at = (yaw: number, pitch: number) => ({ yaw, pitch, eyeX: 0, eyeY: 0 });
-    module = await start({
-      config: config({ gaze: true, phone: false }),
-      calibration: {
-        corners: {
-          topLeft: at(0.1, 0.3),
-          topRight: at(-0.1, 0.3),
-          bottomRight: at(-0.1, 0.5),
-          bottomLeft: at(0.1, 0.5),
-        },
-        centre: at(0, 0.4),
-      },
-      onObservation: (observation) => seen.push(observation.gaze),
-    });
-    await runGaze(300, AHEAD);
-    expect(seen.at(-1)).toBe("center");
-    await runGaze(300, DOWN);
-    expect(seen.at(-1)).toBe("down");
-  });
+  it.each([
+    ["no eye check", null, DEFAULT_VISION_CONFIG.measureGaze],
+    [
+      "an eye check too rough to trust",
+      { ...PASSED, centre: { ...PASSED.centre, samples: 3, spread: 1.4 } },
+      true,
+    ],
+    ["the relaxed-gaze accommodation", PASSED, false],
+  ])(
+    "claims nothing about a long look down with %s (C9)",
+    async (_why, calibration, measureGaze) => {
+      const events: CameraEvent[] = [];
+      const seen: Array<string | null | undefined> = [];
+      module = await start({
+        config: { ...config({ gaze: true, phone: false }), measureGaze },
+        calibration,
+        onEvent: (event) => events.push(event),
+        onObservation: (observation) => seen.push(observation.gaze),
+      });
+      await runGaze(5_000, AHEAD);
+      await runGaze(15_000, DOWN);
+      expect(new Set(seen)).toEqual(new Set([null]));
+      expect(events).toEqual([]);
+    },
+  );
 
   it("starts the phone check beside the face module when the policy checks phones", async () => {
     const objectWorker = {

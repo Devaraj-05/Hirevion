@@ -1,0 +1,475 @@
+{
+  "about": "Eye checks and what they're worth (C9, ADR-0112). The desktop app (src/vision/calibration.ts) and the server (hirevion_core/proctoring/gaze.py) must agree on every one: `quality` is the score, `verdict` the desktop's answer, `measured` whether the server may use a look away judged against it.",
+  "cases": [
+    {
+      "name": "a steady look at every point",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.917,
+      "verdict": "passed",
+      "measured": true
+    },
+    {
+      "name": "a centre a little off the middle",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.024,
+        "pitch": 0.47,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.7,
+      "verdict": "passed",
+      "measured": true
+    },
+    {
+      "name": "a centre outside the middle half",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.108,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.1,
+      "verdict": "not_centred",
+      "measured": false
+    },
+    {
+      "name": "a centre just inside the middle half",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0588,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.51,
+      "verdict": "passed",
+      "measured": true
+    },
+    {
+      "name": "corners all looked at the same way",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.006,
+          "pitch": 0.5,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": 0.0,
+          "pitch": 0.5,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": 0.0,
+          "pitch": 0.505,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.006,
+          "pitch": 0.505,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0,
+      "verdict": "corners_too_close",
+      "measured": false
+    },
+    {
+      "name": "corners just far enough apart to be noise",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.042,
+          "pitch": 0.465,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.042,
+          "pitch": 0.465,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.042,
+          "pitch": 0.535,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.042,
+          "pitch": 0.535,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.375,
+      "verdict": "unclear",
+      "measured": false
+    },
+    {
+      "name": "opposite corners that disagree",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.192,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.048,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.25,
+      "verdict": "unclear",
+      "measured": false
+    },
+    {
+      "name": "eyes that didn't hold still at one point",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.4
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0.333,
+      "verdict": "unclear",
+      "measured": false
+    },
+    {
+      "name": "a point read from one picture only",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 3,
+          "spread": 0.05
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0,
+          "samples": 1,
+          "spread": 0
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0,
+        "samples": 3,
+        "spread": 0.05
+      },
+      "quality": 0,
+      "verdict": "unclear",
+      "measured": false
+    },
+    {
+      "name": "an older app that didn't say how still the eyes were",
+      "corners": {
+        "topLeft": {
+          "yaw": 0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0
+        },
+        "topRight": {
+          "yaw": -0.12,
+          "pitch": 0.4,
+          "eyeX": 0.0,
+          "eyeY": 0.0
+        },
+        "bottomRight": {
+          "yaw": -0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0
+        },
+        "bottomLeft": {
+          "yaw": 0.12,
+          "pitch": 0.6,
+          "eyeX": 0.0,
+          "eyeY": 0.0
+        }
+      },
+      "centre": {
+        "yaw": 0.0,
+        "pitch": 0.5,
+        "eyeX": 0.0,
+        "eyeY": 0.0
+      },
+      "quality": 1.0,
+      "verdict": "passed",
+      "measured": false
+    }
+  ]
+}

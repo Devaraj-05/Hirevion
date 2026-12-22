@@ -40,7 +40,7 @@ pub struct UploaderConfig {
     pub backoff_base: Duration,
     /// No retry waits longer (except for a server's `Retry-After`).
     pub backoff_cap: Duration,
-    /// The PUT body is paced in pieces of this size.
+    /// The PUT body goes out in pieces of at most this size.
     pub chunk_bytes: usize,
     /// Allow `http://` upload URLs to the loopback address (a local blob emulator). Only
     /// debug builds allow it by default.
@@ -81,6 +81,9 @@ pub enum UploadEvent {
     },
     /// `track-not-recorded`: the interview doesn't record this track. Stop recording it.
     TrackRefused { track: Track },
+    /// The server holds other footage under this segment's number, so the segment was given
+    /// another one and uploads under that. A recorder used a number twice (Q129).
+    Renumbered { track: Track, from: u64, to: u64 },
     /// The local file is gone or unreadable; the server will see a gap.
     Lost {
         track: Track,
@@ -181,13 +184,23 @@ impl Uploader {
         store: Arc<SegmentStore>,
         config: UploaderConfig,
     ) -> Result<Self, UploadError> {
+        Self::with_bandwidth(session, store, config, Bandwidth::unlimited())
+    }
+
+    /// An uploader under a cap shared with others: they pace themselves together.
+    pub fn with_bandwidth(
+        session: Arc<dyn RecordingSession>,
+        store: Arc<SegmentStore>,
+        config: UploaderConfig,
+        bandwidth: Bandwidth,
+    ) -> Result<Self, UploadError> {
         let http = put::http_client().map_err(UploadError::Setup)?;
         Ok(Self {
             session,
             store,
             config,
             http,
-            bandwidth: Bandwidth::unlimited(),
+            bandwidth,
             wake: Notify::new(),
             events: broadcast::channel(256).0,
             refused: Mutex::new(HashSet::new()),
@@ -211,8 +224,8 @@ impl Uploader {
         self.events.subscribe()
     }
 
-    /// Asks the server what it already holds (`GET …/segments`): those local segments are
-    /// settled and deleted, everything else is queued.
+    /// Asks the server what it already holds (`GET …/segments`): the local segments whose bytes
+    /// it has are settled and deleted, everything else is queued.
     pub async fn recover(&self, interview_id: &str) -> Result<RecoverySummary, UploadError> {
         let token = self.session.token().await?;
         let listing = api::listing(self.session.api(), &token, interview_id).await?;
@@ -222,11 +235,12 @@ impl Uploader {
                 .tracks
                 .get(&segment.track.to_string())
                 .is_some_and(|progress| progress.has(segment.seq));
-            if held {
-                self.settle(&segment)?;
+            // The listing knows numbers, not bytes: ask with the hash before deleting anything.
+            if held && self.settle_if_held(&segment, &token).await? {
                 summary.already_acknowledged += 1;
             } else {
-                if segment.state == SegmentState::Captured {
+                let segment = self.store.get(segment.id)?;
+                if let Some(segment) = segment.filter(|s| s.state == SegmentState::Captured) {
                     self.store.enqueue(segment.id)?;
                 }
                 summary.to_upload += 1;
@@ -358,8 +372,7 @@ impl Uploader {
         let ticket = match api::request_upload(api, &token, &segment).await {
             Ok(ticket) => ticket,
             Err(error) if error.is_problem("segment-acknowledged") => {
-                self.settle(&segment)?;
-                return Ok(Outcome::Done);
+                return self.number_taken(&segment, &token, &error).await;
             }
             Err(error) if error.is_problem("track-not-recorded") => {
                 self.refuse_track(&segment)?;
@@ -388,21 +401,10 @@ impl Uploader {
         let segment = self.store.start_upload(segment.id, &ticket.segment_id)?;
         let plain = match self.store.read(segment.id) {
             Ok(plain) => plain,
-            Err(
-                error @ (StoreError::Corrupt(_)
-                | StoreError::FileMissing(_)
-                | StoreError::KeyMissing(_)),
-            ) => {
-                let reason = error.to_string();
-                self.store.mark_lost(segment.id, &reason)?;
-                self.emit(UploadEvent::Lost {
-                    track: segment.track,
-                    seq: segment.seq,
-                    reason,
-                });
+            Err(error) => {
+                self.lost(&segment, error)?;
                 return Ok(Outcome::Done);
             }
-            Err(error) => return Err(error.into()),
         };
         if let Err(error) = put::put(
             &self.http,
@@ -430,16 +432,80 @@ impl Uploader {
                 self.settle(segment)?;
                 Ok(Outcome::Done)
             }
-            Err(error) if error.is_problem("segment-acknowledged") => {
-                self.settle(segment)?;
-                Ok(Outcome::Done)
-            }
-            Err(error) if error.is_problem("hash-mismatch") || error.is_problem("blob-missing") => {
-                // Upload again, with a new URL.
+            Err(error)
+                if error.is_problem("hash-mismatch")
+                    || error.is_problem("blob-missing")
+                    || error.is_problem("segment-acknowledged") =>
+            {
+                // Upload again, with a new URL. When the server holds other footage under this
+                // number, that request says so.
                 let requeued = self.store.retry(segment.id, error.code())?;
                 Ok(self.retrying(&requeued, error.code(), None))
             }
             Err(error) => self.failed(segment, error.code(), error.retry_after()),
+        }
+    }
+
+    /// The server already has this segment's number. The segment is done only when the server
+    /// has its bytes too, which acknowledging it again with its own hash tells
+    /// (`hash-mismatch` otherwise). Other bytes mean the number was used twice: this footage
+    /// goes up under a new one instead of being taken for the other.
+    async fn number_taken(
+        &self,
+        segment: &Segment,
+        token: &str,
+        refusal: &ApiError,
+    ) -> Result<Outcome, UploadError> {
+        let api = self.session.api();
+        let Some(held) = refusal.extension("segment_id") else {
+            // Without it nothing can be compared, and nothing is deleted on a guess.
+            return self.failed(segment, "segment-unconfirmed", None);
+        };
+        match api::acknowledge(api, token, held, &segment.sha256).await {
+            Ok(()) => {
+                self.settle(segment)?;
+                Ok(Outcome::Done)
+            }
+            Err(error) if error.is_problem("hash-mismatch") => {
+                let listing = match api::listing(api, token, &segment.interview_id).await {
+                    Ok(listing) => listing,
+                    Err(error) => return self.failed(segment, error.code(), error.retry_after()),
+                };
+                let through = listing
+                    .tracks
+                    .get(&segment.track.to_string())
+                    .and_then(|progress| progress.acknowledged_through)
+                    .and_then(|through| u64::try_from(through).ok());
+                let moved = match self.store.renumber(segment.id, through) {
+                    Ok(moved) => moved,
+                    Err(error) => {
+                        self.lost(segment, error)?;
+                        return Ok(Outcome::Done);
+                    }
+                };
+                self.emit(UploadEvent::Renumbered {
+                    track: segment.track,
+                    from: segment.seq,
+                    to: moved.seq,
+                });
+                Ok(Outcome::Done)
+            }
+            Err(error) => self.failed(segment, error.code(), error.retry_after()),
+        }
+    }
+
+    /// Settles a segment whose number the recovery listing names, once the server confirms its
+    /// bytes. False when it still has to be uploaded, under this number or another.
+    async fn settle_if_held(&self, segment: &Segment, token: &str) -> Result<bool, UploadError> {
+        match api::request_upload(self.session.api(), token, segment).await {
+            Err(error) if error.is_problem("segment-acknowledged") => {
+                self.number_taken(segment, token, &error).await?;
+                let row = self.store.get(segment.id)?;
+                let moved = self.store.copy_of(segment)?.is_some();
+                Ok(!moved && row.is_some_and(|row| row.state == SegmentState::Purged))
+            }
+            // Anything else is the upload loop's to deal with.
+            _ => Ok(false),
         }
     }
 
@@ -533,6 +599,25 @@ impl Uploader {
             delay,
         });
         Outcome::Retry(delay)
+    }
+
+    /// The local file can't be read any more: the server will see a gap. Any other error of the
+    /// store is the caller's.
+    fn lost(&self, segment: &Segment, error: StoreError) -> Result<(), UploadError> {
+        if !matches!(
+            error,
+            StoreError::Corrupt(_) | StoreError::FileMissing(_) | StoreError::KeyMissing(_)
+        ) {
+            return Err(error.into());
+        }
+        let reason = error.to_string();
+        self.store.mark_lost(segment.id, &reason)?;
+        self.emit(UploadEvent::Lost {
+            track: segment.track,
+            seq: segment.seq,
+            reason,
+        });
+        Ok(())
     }
 
     /// Acknowledged by the server: mark it, delete the local copy.

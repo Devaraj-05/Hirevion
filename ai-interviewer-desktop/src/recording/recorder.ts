@@ -10,6 +10,8 @@ export interface RecordingOptions {
   sink?: SegmentSink;
   /** Server time minus local time; asked from Rust (`recording_clock`) when absent. */
   serverOffsetMs?: number;
+  /** The first segment's number; asked from Rust with the clock when absent. */
+  firstSeq?: number;
   frameRate?: number;
   videoBitrate?: number;
   audioBitrate?: number;
@@ -45,12 +47,14 @@ export async function startMediaRecording(
   stream: MediaStream,
   options: RecordingOptions = {},
 ): Promise<MediaRecording> {
-  const serverOffsetMs =
-    options.serverOffsetMs ?? (await recordingCommands.clock()).server_offset_ms;
-  const time = ServerTime.fromPerformance(serverOffsetMs);
+  const clock =
+    options.serverOffsetMs === undefined
+      ? await recordingCommands.clock()
+      : { server_offset_ms: options.serverOffsetMs, first_seq: 0 };
+  const time = ServerTime.fromPerformance(clock.server_offset_ms);
   const ctx: RecordingContext = {
     time,
-    planner: new SegmentPlanner(time.nowMs(), SEGMENT_MS),
+    planner: new SegmentPlanner(time.nowMs(), SEGMENT_MS, options.firstSeq ?? clock.first_seq),
     sink: options.sink ?? storeInRust,
     frameRate: options.frameRate ?? DEFAULTS.frameRate,
     videoBitrate: options.videoBitrate ?? DEFAULTS.videoBitrate,

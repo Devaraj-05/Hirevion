@@ -1,5 +1,7 @@
-// Builds the Windows installer(s): `pnpm --filter @hirevion/ai-interviewer-desktop bundle`.
+// Builds the Windows installer(s): `pnpm --filter @hirevion/ai-interviewer-desktop bundle`, or
+// `bundle:local` to try the installer out on a computer without any signing key.
 //
+//   --local                  reads no .env, signs nothing, makes no update artifacts
 //   --target x64|arm64|all   default x64 (arm64 needs the VS "ARM64 build tools" component)
 //   --no-updater             skip the signed update artifacts (no updater key needed)
 //
@@ -24,27 +26,30 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDotEnv } from "./dotenv.mjs";
-import { authenticodeStatus } from "./powershell.mjs";
+import {
+  installerFolder,
+  mismatch,
+  overrideFor,
+  parseArgs,
+  TRIPLES,
+} from "./installer-options.mjs";
+import { authenticodeStatus, versionInfo } from "./powershell.mjs";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const tauriDir = join(appRoot, "src-tauri");
-const TRIPLES = { x64: "x86_64-pc-windows-msvc", arm64: "aarch64-pc-windows-msvc" };
+const config = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
 
 function fail(message) {
   console.error(`\nbuild-installer: ${message}`);
   process.exit(1);
 }
 
-function parseArgs(argv) {
-  const options = { target: "x64", updater: true };
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--") continue; // pnpm passes the separator through
-    if (argv[i] === "--target") options.target = argv[++i];
-    else if (argv[i] === "--no-updater") options.updater = false;
-    else fail(`unknown option ${argv[i]}`);
+function readOptions() {
+  try {
+    return parseArgs(process.argv.slice(2));
+  } catch (wrong) {
+    return fail(wrong.message);
   }
-  if (options.target !== "all" && !TRIPLES[options.target]) fail("--target is x64, arm64 or all");
-  return options;
 }
 
 function run(command, args, options = {}) {
@@ -74,7 +79,9 @@ function devCertificateThumbprint() {
 function describeInstaller(file) {
   const bytes = readFileSync(file);
   const mib = (statSync(file).size / 1024 / 1024).toFixed(1);
+  const described = versionInfo(file);
   console.log(`\n  ${file}`);
+  console.log(`    product ${described.product} ${described.version}`);
   console.log(`    size    ${mib} MiB`);
   console.log(`    sha256  ${createHash("sha256").update(bytes).digest("hex")}`);
   console.log(`    signed  ${authenticodeStatus(file)}`);
@@ -85,13 +92,15 @@ function describeInstaller(file) {
     console.log(`    updater ${signature}`);
     console.log(`            ${trusted ?? "(no trusted comment)"}`);
   }
+  const wrong = mismatch(described, config);
+  if (wrong) fail(`${file}: ${wrong}`);
 }
 
-const options = parseArgs(process.argv.slice(2));
-const loaded = loadDotEnv(appRoot);
-if (loaded.length) console.log(`Read ${loaded.join(", ")}`);
-
-const override = { bundle: { windows: {} } };
+const options = readOptions();
+if (!options.local) {
+  const loaded = loadDotEnv(appRoot);
+  if (loaded.length) console.log(`Read ${loaded.join(", ")}`);
+}
 
 if (options.updater) {
   const defaultKey = join(homedir(), ".hirevion", "updater-dev.key");
@@ -106,21 +115,21 @@ if (options.updater) {
   if (process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD === undefined) {
     fail("TAURI_SIGNING_PRIVATE_KEY_PASSWORD isn't set (it belongs in the root .env).");
   }
-} else {
-  override.bundle.createUpdaterArtifacts = false;
 }
 
-if (process.env.HV_SIGN === "0") {
+let thumbprint = null;
+if (options.local) {
+  console.log("Local build: not signed, and not for candidates.");
+} else if (process.env.HV_SIGN === "0") {
   console.log("HV_SIGN=0: not signing with Authenticode.");
 } else {
-  const thumbprint = process.env.HV_SIGN_THUMBPRINT || devCertificateThumbprint();
+  thumbprint = process.env.HV_SIGN_THUMBPRINT || devCertificateThumbprint();
   console.log(`Signing with certificate ${thumbprint}`);
-  override.bundle.windows.certificateThumbprint = thumbprint;
-  override.bundle.windows.digestAlgorithm = "sha256";
-  if (process.env.HV_SIGN_TIMESTAMP_URL) {
-    override.bundle.windows.timestampUrl = process.env.HV_SIGN_TIMESTAMP_URL;
-  }
 }
+const override = overrideFor(options, {
+  thumbprint,
+  timestampUrl: process.env.HV_SIGN_TIMESTAMP_URL,
+});
 
 mkdirSync(join(tmpdir(), "hirevion-build"), { recursive: true });
 const overrideFile = join(tmpdir(), "hirevion-build", `tauri-override-${process.pid}.json`);
@@ -143,7 +152,7 @@ for (const name of targets) {
     "--config",
     overrideFile,
   ]);
-  const folder = join(tauriDir, "target", triple, "release", "bundle", "nsis");
+  const folder = installerFolder(tauriDir, triple, process.env);
   const installers = existsSync(folder)
     ? readdirSync(folder).filter((file) => file.endsWith("-setup.exe"))
     : [];

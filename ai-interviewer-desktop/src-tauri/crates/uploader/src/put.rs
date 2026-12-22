@@ -82,8 +82,8 @@ pub(crate) fn http_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("HTTP client: {e}"))
 }
 
-/// PUTs `body` to `url` with the server's `headers`, paced by `bandwidth` in `chunk`-byte
-/// pieces. `Content-Length` is always sent: blob storage refuses chunked uploads.
+/// PUTs `body` to `url` with the server's `headers`, paced by `bandwidth` in pieces of at most
+/// `chunk` bytes (smaller under a cap). `Content-Length` is always sent: blob storage refuses chunked uploads.
 pub(crate) async fn put(
     client: &reqwest::Client,
     url: Url,
@@ -104,14 +104,13 @@ pub(crate) async fn put(
             HeaderValue::from_str(value).map_err(|_| PutError::BadHeader(name.to_string()))?;
         request = request.header(name, value);
     }
-    let chunk = chunk.max(1);
     let stream = futures_util::stream::unfold(
         (Bytes::from(body), bandwidth.clone()),
         move |(mut rest, bandwidth)| async move {
             if rest.is_empty() {
                 return None;
             }
-            let piece = rest.split_to(chunk.min(rest.len()));
+            let piece = rest.split_to(bandwidth.piece(chunk).min(rest.len()));
             bandwidth.acquire(piece.len()).await;
             Some((Ok::<_, std::io::Error>(piece), (rest, bandwidth)))
         },

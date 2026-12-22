@@ -44,6 +44,7 @@ from hirevion_core.models import (
     User,
     WorkspaceSnapshot,
 )
+from hirevion_core.proctoring import gaze
 
 
 @dataclass(slots=True)
@@ -164,7 +165,7 @@ async def load_interview_data(
         (
             await session.scalars(
                 select(ProctorEvent)
-                .where(ProctorEvent.interview_id == interview.id)
+                .where(ProctorEvent.interview_id == interview.id, gaze.counts())
                 .order_by(ProctorEvent.started_at, ProctorEvent.id)
             )
         ).all()

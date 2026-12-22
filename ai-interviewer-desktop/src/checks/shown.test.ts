@@ -31,6 +31,12 @@ describe("shownToCandidate", () => {
     ]);
   });
 
+  it("says when Windows is too old, which the upload only names", () => {
+    const old: CheckResult = { check: "os", status: "fail", detail: "Update Windows" };
+    expect(shownToCandidate([pass("camera"), old])).toEqual([pass("camera"), old]);
+    expect(shownToCandidate([{ check: "os", status: "warn" }])).toEqual([]);
+  });
+
   it("never shows a skipped check or the phone, which has its own step", () => {
     const all: CheckResult[] = [
       { check: "network", status: "skipped" },

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
+import contract from "../../../docs/api/contracts/gaze-calibration-cases.json";
 import {
   type Calibration,
   calibratedDirection,
   judge,
+  onScreen,
+  quality,
   ReadingWindow,
+  ScreenFit,
+  SEEN_READINGS,
   type Targets,
 } from "./calibration";
 import type { GazeReading } from "./gaze";
@@ -45,8 +50,55 @@ describe("the eye check's verdict (C8-16)", () => {
   });
 });
 
+describe("the eye check's quality (C9): the server judges the same cases", () => {
+  it.each(contract.cases)("$name", ({ corners, centre, quality: expected, verdict }) => {
+    expect(quality(corners, centre)).toBeCloseTo(expected, 2);
+    const said = judge(corners, centre);
+    expect(said.verdict === "failed" ? said.reason : said.verdict).toBe(verdict);
+  });
+});
+
+describe("whether the eye check still fits", () => {
+  const calibration: Calibration = { corners: CORNERS, centre: look(0, 0) };
+  const SECOND = 1_000;
+
+  it("claims nothing until the screen has been looked at", () => {
+    const fit = new ScreenFit();
+    const away = look(3, 0);
+    for (let n = 0; n < 50; n += 1) expect(fit.fits(n * 150, away, calibration)).toBe(false);
+    for (let n = 0; n < SEEN_READINGS - 1; n += 1)
+      fit.fits(8_000 + n * 150, look(0, 0), calibration);
+    expect(fit.fits(10_000, look(0, 0), calibration)).toBe(true);
+  });
+
+  it("stops fitting when most of the last minute was off the screen", () => {
+    const fit = new ScreenFit();
+    let t = 0;
+    const run = (seconds: number, reading: GazeReading) => {
+      let fits = false;
+      for (let n = 0; n < seconds; n += 1) {
+        t += SECOND;
+        fits = fit.fits(t, reading, calibration);
+      }
+      return fits;
+    };
+    expect(run(120, look(0.2, 0.1))).toBe(true);
+    // Twenty seconds away is a look away, and may be said; more than half of a minute means the
+    // candidate sits differently now.
+    expect(run(20, look(2, 0))).toBe(true);
+    expect(run(20, look(2, 0))).toBe(false);
+    // Back in front of the screen as at the check: it fits again.
+    expect(run(60, look(0, 0))).toBe(true);
+  });
+});
+
 describe("where the candidate looks, against their eye check", () => {
   const calibration: Calibration = { corners: CORNERS, centre: look(0, 0) };
+
+  it("has a place on the screen: from the candidate's right to their left, and down", () => {
+    expect(onScreen(look(-1, -1), calibration)).toEqual({ x: 0, y: 0 });
+    expect(onScreen(look(1, 1), calibration)).toEqual({ x: 1, y: 1 });
+  });
 
   it("inside the screen is the centre", () => {
     expect(calibratedDirection(look(0.8, 0.8), calibration, false)).toBe("center");
@@ -77,6 +129,27 @@ describe("a click's reading", () => {
     window.add(1_250, look(0.2, 0), 1);
     window.add(1_410, look(5, 5), 1); // too late
     expect(window.median(1_100)?.yaw).toBeCloseTo(0.2 * 0.12);
+  });
+
+  it("says how many readings it is from, and how still the eyes held", () => {
+    const window = new ReadingWindow();
+    for (const [t, h] of [
+      [600, 0.1],
+      [750, 0.5],
+      [900, 0.1],
+      [1_050, 0.2],
+      [1_200, 0.1],
+    ] as const) {
+      window.add(t, look(h, 0), 1);
+    }
+    const point = window.median(1_000);
+    expect(point?.samples).toBe(3);
+    // The distances from the median 0.1 are 0, 0.4, 0, 0.1 and 0: their median is 0.
+    expect(point?.spread).toBeCloseTo(0, 3);
+
+    const moving = new ReadingWindow();
+    for (let n = 0; n < 6; n += 1) moving.add(600 + n * 150, look(n * 0.3, 0), 1);
+    expect(moving.median(1_000)?.spread).toBeGreaterThanOrEqual(0.3);
   });
 
   it("has nothing when no face was seen", () => {

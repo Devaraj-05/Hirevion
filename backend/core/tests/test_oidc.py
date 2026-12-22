@@ -22,8 +22,10 @@ from hirevion_core.identity.oidc import (
     Expected,
     OidcClient,
     OidcError,
+    Tokens,
     entra_issuer,
     pkce_pair,
+    with_userinfo,
 )
 
 
@@ -278,7 +280,7 @@ async def test_the_authorization_url_and_the_code_exchange() -> None:
 
     code, state = idp.authorize(url, idp.claims())
     assert state == "state-1"
-    token = await client.exchange_code(
+    tokens = await client.exchange_code(
         provider,
         client_id=idp.client_id,
         client_secret=idp.client_secret,
@@ -286,7 +288,7 @@ async def test_the_authorization_url_and_the_code_exchange() -> None:
         redirect_uri=query["redirect_uri"],
         code_verifier=verifier,
     )
-    claims = await client.verify_id_token(provider, token, _expected(idp))
+    claims = await client.verify_id_token(provider, tokens.id_token, _expected(idp))
     assert claims["nonce"] == "nonce-1"
     assert idp.token_requests[-1]["code_verifier"] == verifier
 
@@ -316,3 +318,107 @@ async def test_the_exchange_refuses_a_wrong_verifier_or_secret() -> None:
                 redirect_uri=redirect,
                 code_verifier=verifier if verifier_ok else pkce_pair()[0],
             )
+
+
+async def _exchange(idp: FakeIdp, client: OidcClient, **claims: Any) -> Tokens:
+    """A whole authorization at `idp`: the tokens its code buys."""
+    provider = await client.provider(idp.issuer)
+    redirect = "https://app.hirevion.localhost/api/v1/auth/sso/callback"
+    verifier, challenge = pkce_pair()
+    url = client.authorization_url(
+        provider,
+        client_id=idp.client_id,
+        redirect_uri=redirect,
+        state="s",
+        nonce="n",
+        code_challenge=challenge,
+    )
+    code, _ = idp.authorize(url, idp.claims(**claims))
+    return await client.exchange_code(
+        provider,
+        client_id=idp.client_id,
+        client_secret=idp.client_secret,
+        code=code,
+        redirect_uri=redirect,
+        code_verifier=verifier,
+    )
+
+
+@pytest.mark.parametrize(
+    ("methods", "basic"),
+    [
+        (["client_secret_basic", "client_secret_post"], False),
+        (["client_secret_post"], False),
+        (["client_secret_basic"], True),
+        # Left out, the list means Basic alone (OIDC Discovery 3).
+        (None, True),
+    ],
+)
+async def test_the_client_proves_itself_the_way_the_provider_takes(
+    methods: list[str] | None, basic: bool
+) -> None:
+    idp = FakeIdp(
+        # Both are form-encoded inside Basic (RFC 6749 2.3.1), so these characters survive.
+        client_id="hirevion:web",
+        client_secret="s3cret+/=:% ok",
+        announces={"token_endpoint_auth_methods_supported": methods},
+    )
+    assert (await _exchange(idp, _client(idp))).id_token
+    assert ("client_secret" in idp.token_requests[-1]) is not basic
+
+
+async def test_a_provider_that_takes_no_client_secret_is_refused_at_set_up() -> None:
+    idp = FakeIdp(announces={"token_endpoint_auth_methods_supported": ["private_key_jwt"]})
+    with pytest.raises(OidcError, match="client secret"):
+        await _client(idp).provider(idp.issuer)
+
+
+async def test_a_scope_named_after_the_role_claim_is_asked_for() -> None:
+    """Okta gives the groups only to a request with its `groups` scope; a provider without that
+    scope could refuse the whole request for it."""
+
+    async def scopes(idp: FakeIdp, claim: str | None) -> list[str]:
+        client = _client(idp)
+        url = client.authorization_url(
+            await client.provider(idp.issuer),
+            client_id=idp.client_id,
+            redirect_uri="https://app.hirevion.localhost/api/v1/auth/sso/callback",
+            state="s",
+            nonce="n",
+            code_challenge="c",
+            role_claim=claim,
+        )
+        return parse_qs(urlsplit(url).query)["scope"][0].split()
+
+    okta = FakeIdp(announces={"scopes_supported": ["openid", "email", "profile", "groups"]})
+    assert await scopes(okta, "groups") == ["openid", "email", "profile", "groups"]
+    assert await scopes(okta, None) == ["openid", "email", "profile"]
+    assert await scopes(okta, "email") == ["openid", "email", "profile"]
+    assert await scopes(FakeIdp(), "groups") == ["openid", "email", "profile"]
+
+
+async def test_userinfo_must_be_about_the_same_person() -> None:
+    idp = FakeIdp(userinfo={"groups": ["hv-admins"]})
+    client = _client(idp)
+    provider = await client.provider(idp.issuer)
+    access = (await _exchange(idp, client)).access_token
+    assert access is not None
+    found = await client.userinfo(provider, access, subject="subject-1")
+    assert found == {"sub": "subject-1", "groups": ["hv-admins"]}
+    with pytest.raises(OidcError, match="someone else"):
+        await client.userinfo(provider, access, subject="subject-2")
+    with pytest.raises(OidcError):
+        await client.userinfo(provider, "another-token", subject="subject-1")
+
+
+def test_userinfo_completes_the_id_token_and_never_overrides_it() -> None:
+    token = {"sub": "s", "name": "Ada"}
+    merged = with_userinfo(
+        token, {"sub": "s", "name": "Eve", "email": "a@x", "email_verified": True}
+    )
+    assert merged == {"sub": "s", "name": "Ada", "email": "a@x", "email_verified": True}
+    # "Verified" said of one address says nothing about another.
+    other = with_userinfo(
+        {"sub": "s", "email": "a@x"}, {"sub": "s", "email": "b@x", "email_verified": True}
+    )
+    assert other["email"] == "a@x" and other["email_verified"] is None

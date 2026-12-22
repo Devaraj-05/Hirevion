@@ -377,3 +377,99 @@ fn the_key_is_forgotten_only_when_every_segment_is_done() {
     assert!(store.forget_interview(INTERVIEW).expect("all done"));
     assert!(vault.get(&key_name).expect("vault").is_none());
 }
+
+/// The server time `screen(0)` starts at.
+const START: i64 = 1_760_245_400_000;
+const WINDOW: u32 = 10_000;
+
+#[test]
+fn a_recording_that_starts_again_continues_after_the_numbers_already_used() {
+    let dir = TempDir::new();
+    let (store, _) = open(dir.path());
+    let next = |now| {
+        store
+            .next_seq(INTERVIEW, Track::Screen(1), now, WINDOW)
+            .expect("next")
+    };
+    assert_eq!(next(START), 0, "the first recording of a track");
+    for seq in 0..3 {
+        store.put(screen(seq), &payload(seq, 100)).expect("put");
+    }
+    // Number 2 began at 20 s. Straight back: the next number.
+    assert_eq!(next(START + 24_000), 3);
+    // After 45 s away: 3, 4 and 5 are left out, as nothing was recorded then.
+    assert_eq!(next(START + 65_000), 6);
+    // A clock that jumped doesn't run away with the numbers, or turn back.
+    assert_eq!(next(START + 400_000_000_000), 722);
+    assert_eq!(next(START - 1_000_000), 3);
+    // Another track and another interview have their own.
+    let other = "0192f3a4-5b6c-7d8e-9fa0-b1c2d3e4f5a7";
+    for (interview, track) in [(INTERVIEW, Track::Camera), (other, Track::Screen(1))] {
+        let first = store.next_seq(interview, track, START, WINDOW);
+        assert_eq!(first.expect("next"), 0);
+    }
+}
+
+#[test]
+fn the_numbers_of_uploaded_and_deleted_segments_stay_used_after_a_restart() {
+    let dir = TempDir::new();
+    {
+        let (store, _) = open(dir.path());
+        let sent = store.put(screen(0), b"first run").expect("put");
+        store.acknowledge(sent.id).expect("ack");
+        store.purge(sent.id).expect("purge");
+    }
+    let (store, _) = open(dir.path());
+    let next = store.next_seq(INTERVIEW, Track::Screen(1), START + 1_000, WINDOW);
+    assert_eq!(next.expect("next"), 1);
+    // Even a recorder that didn't ask keeps its footage.
+    let kept = store.put_as_new(screen(0), b"second run").expect("kept");
+    assert_eq!(kept.seq, 1);
+    assert_eq!(store.read(kept.id).expect("read"), b"second run");
+    // The same bytes again are the same segment, not a third one.
+    let again = store.put_as_new(screen(1), b"second run").expect("again");
+    assert_eq!(again.id, kept.id);
+}
+
+#[test]
+fn a_renumbered_segment_keeps_its_bytes_and_its_time() {
+    let dir = TempDir::new();
+    let (store, _) = open(dir.path());
+    let stored = store.put(screen(3), b"another run").expect("put");
+    let old_file = store.segment_path(&stored);
+
+    let moved = store.renumber(stored.id, Some(16)).expect("renumbered");
+
+    assert_eq!(moved.seq, 17, "above everything the server has");
+    assert_eq!(moved.started_at_ms, stored.started_at_ms);
+    assert_eq!(moved.state, SegmentState::Captured);
+    assert_eq!(store.read(moved.id).expect("read"), b"another run");
+    let old = store.get(stored.id).expect("get").expect("row");
+    assert_eq!(old.state, SegmentState::Purged);
+    assert!(!old_file.exists());
+    assert_eq!(store.pending(INTERVIEW).expect("pending"), [moved]);
+    // What the server took can't be given another number.
+    assert!(store.renumber(stored.id, None).is_err());
+}
+
+#[test]
+fn a_renumbering_that_was_cut_off_does_not_store_the_footage_twice() {
+    let dir = TempDir::new();
+    let (store, _) = open(dir.path());
+    let stored = store.put(screen(3), b"another run").expect("put");
+    // The copy was written; the app ended before the old one was dropped.
+    let copy = store
+        .put(
+            NewSegment {
+                seq: 17,
+                ..screen(3)
+            },
+            b"another run",
+        )
+        .expect("copy");
+
+    let moved = store.renumber(stored.id, Some(20)).expect("renumbered");
+
+    assert_eq!(moved.id, copy.id);
+    assert_eq!(store.all(INTERVIEW).expect("all").len(), 2);
+}

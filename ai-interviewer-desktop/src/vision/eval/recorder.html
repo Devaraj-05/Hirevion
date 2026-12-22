@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Record eye movement for the measurement</title>
+    <style>
+      :root { font: 16px/1.5 system-ui, sans-serif; color: #1b1f24; background: #fff; }
+      main { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+      label { display: grid; gap: 0.25rem; margin: 0.75rem 0; }
+      input { font: inherit; padding: 0.4rem; border: 1px solid #8a9099; border-radius: 6px; }
+      .cm { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
+      button { font: inherit; padding: 0.5rem 1rem; border: 0; border-radius: 6px; background: #1f4b99; color: #fff; }
+      #stage { position: fixed; inset: 0; background: #fff; display: none; }
+      #stage.on { display: block; }
+      #dot { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; }
+      #say { position: absolute; inset: 28% 0 auto; text-align: center; font-size: 1.4rem; }
+      video { width: 1px; height: 1px; opacity: 0; position: fixed; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Record eye movement for the measurement</h1>
+      <p>
+        For developers and the owner, on this computer only. It saves six points of the face and how
+        far the eyes turn, never a picture. Read <code>docs/evals/recording-guide.md</code> first.
+      </p>
+      <form id="about">
+        <label>Name of the recording (not the person's name)
+          <input name="id" required pattern="[A-Za-z0-9 _.\-]+" value="volunteer-1" /></label>
+        <label>Who agreed, how and when
+          <input name="consent" required placeholder="Agreed on paper on 22 December 2026, form 1" /></label>
+        <label>What is special, separated by commas (glasses, dim room, one eye)
+          <input name="tags" /></label>
+        <div class="cm">
+          <label>Screen width, cm <input name="width" type="number" step="0.1" min="10" required /></label>
+          <label>Screen height, cm <input name="height" type="number" step="0.1" min="6" required /></label>
+          <label>Eyes to screen, cm <input name="distance" type="number" step="1" min="20" required /></label>
+          <label>Camera above the picture, cm <input name="camera" type="number" step="0.1" min="0" value="1" required /></label>
+        </div>
+        <p>
+          Put a small paper mark 20 cm to the left of the picture, one 20 cm to the right (both
+          half-way up), and one 20 cm below its middle.
+        </p>
+        <button type="submit">Start (about 3 minutes, full screen)</button>
+      </form>
+      <p id="status" role="status"></p>
+    </main>
+    <div id="stage"><p id="say"></p><button id="dot" type="button"></button></div>
+    <video id="camera" muted playsinline></video>
+    <script type="module" src="./recorder.ts"></script>
+  </body>
+</html>

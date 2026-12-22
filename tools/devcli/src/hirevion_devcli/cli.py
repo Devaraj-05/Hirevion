@@ -17,6 +17,7 @@ from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
 import aiosmtplib
 import httpx
@@ -75,6 +76,9 @@ from .identity import (
     seed,
     work,
 )
+from .identity_e2e import SUITES as IDENTITY_SUITES
+from .identity_e2e import IdentityE2EError
+from .identity_e2e import run as run_identity_e2e
 from .livekit import (
     Grants,
     build_token,
@@ -131,6 +135,9 @@ def _run_stream(command: list[str]) -> int:
 def _require_env(root: Path) -> dict[str, str]:
     env_path = root / ".env"
     if not env_path.exists():
+        # A pipeline or a throwaway stack that names its environment sets the rest there too.
+        if os.environ.get("HV_ENVIRONMENT"):
+            return {}
         console.print(".env is missing; run `uv run hv init-env` first.")
         raise typer.Exit(code=1)
     return parse_env(env_path.read_text(encoding="utf-8"))
@@ -209,6 +216,26 @@ def doctor() -> None:
             console.print(f"{provider} models usable by Hirevion: " + ", ".join(useful))
     if any(result.status == "fail" for result in results):
         raise typer.Exit(code=1)
+
+
+@app.command("ffmpeg")
+def ffmpeg_command() -> None:
+    """Put a portable ffmpeg in .ci-local/ffmpeg, so recordings can be assembled and played."""
+    from .ffmpeg_setup import SetupError, install
+
+    folder = repo_root() / ".ci-local" / "ffmpeg"
+
+    def download(url: str) -> bytes:
+        console.print(f"Downloading {url}")
+        with httpx.Client(follow_redirects=True, timeout=300) as client:
+            return client.get(url).raise_for_status().content
+
+    try:
+        path = install(folder, download)
+    except (SetupError, httpx.HTTPError) as error:
+        console.print(f"[red]ffmpeg wasn't installed:[/red] {escape(str(error))}")
+        raise typer.Exit(code=1) from error
+    console.print(f"ffmpeg is at {path}. The media worker finds it there; no setting is needed.")
 
 
 @app.command()
@@ -499,6 +526,29 @@ def scim_dev_command() -> None:
     console.print("It is shown only now. Give both to the identity provider's provisioning.")
 
 
+@app.command("identity-e2e")
+def identity_e2e_command(
+    only: Annotated[
+        str | None, typer.Option(help="One half: sign-in (Keycloak) or provisioning (authentik).")
+    ] = None,
+    grep: Annotated[str | None, typer.Option(help="Only the tests whose title matches.")] = None,
+    build: Annotated[
+        bool, typer.Option(help="Build the web app first; --no-build serves its last build.")
+    ] = True,
+) -> None:
+    """Test single sign-on and provisioning against real identity servers, in throwaway containers
+    (ADR-0135). It needs Docker, but no .env and no running stack."""
+    if only is not None and only not in IDENTITY_SUITES:
+        console.print(f"--only takes {' or '.join(IDENTITY_SUITES)}.")
+        raise typer.Exit(code=2)
+    try:
+        code = run_identity_e2e(repo_root(), only=only, grep=grep, build=build)
+    except IdentityE2EError as error:
+        console.print(escape(str(error)))
+        raise typer.Exit(code=1) from None
+    raise typer.Exit(code=code)
+
+
 RESUMES_DIR = Path("tools/devcli/.cache/resumes")
 SCENARIOS_DIR = Path("tools/devcli/.cache/scenarios")
 RESUME_REPORT = Path("docs/evals/2026-10-resume-parse.md")
@@ -653,6 +703,14 @@ def test_interview_command(
     console.print(f"Interview: {interview_id}")
 
 
+async def _wait_for_enter(interview_id: UUID) -> None:
+    """Holds the late segment back, for a person or a script that wants to see the recordings
+    without it first."""
+    typer.echo(f"interview_id={interview_id}")
+    typer.echo("late_segment=waiting (press Enter to send it)")
+    await asyncio.to_thread(sys.stdin.readline)
+
+
 @app.command("interview-sim")
 def interview_sim_command(
     persona_name: Annotated[
@@ -680,9 +738,17 @@ def interview_sim_command(
             "--coding", help="Include a coding question; the persona types and submits code."
         ),
     ] = False,
+    hard_recordings: Annotated[
+        bool,
+        typer.Option(
+            "--hard-recordings",
+            help="Record half a minute with a gap, an unplayable file, a phone that joined late "
+            "and a segment that waits for Enter once the interview is over (needs ffmpeg).",
+        ),
+    ] = False,
 ) -> None:
     """Run one simulated candidate through a text-mode interview on the running API."""
-    from .interview_sim import NotSeeded, run_simulation
+    from .interview_sim import NoFfmpeg, NotSeeded, run_simulation
 
     values = _require_env(repo_root())
     if (os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT")) == "production":
@@ -690,8 +756,19 @@ def interview_sim_command(
         raise typer.Exit(code=1)
     try:
         run = asyncio.run(
-            run_simulation(persona_name, api, telemetry=telemetry, password=password, coding=coding)
+            run_simulation(
+                persona_name,
+                api,
+                telemetry=telemetry or hard_recordings,
+                password=password,
+                coding=coding,
+                hard_recordings=hard_recordings,
+                before_late_segment=_wait_for_enter,
+            )
         )
+    except NoFfmpeg:
+        console.print("Hard recordings need ffmpeg: run `uv run hv ffmpeg`.")
+        raise typer.Exit(code=1) from None
     except NotSeeded:
         console.print("Run `uv run hv seed-identity` first: the simulator uses its recruiter.")
         raise typer.Exit(code=1) from None
@@ -782,6 +859,103 @@ def eval_resumes_command(
 
 
 SCREENING_REPORT = Path("docs/evals/2026-12-screening-v2.md")
+
+
+VISION_SET = Path("docs/evals/vision-set.json")
+VISION_MEDIA = Path(".ci-local/vision-set")
+GAZE_FOLDER = Path(".ci-local/gaze")
+FETCH_AGENT = "vision-set-fetch/1.0 (research script)"
+
+
+@app.command("eval-vision")
+def eval_vision_command(
+    fetch: Annotated[
+        bool, typer.Option("--fetch", help="Download the set's photos first (about 10 MB).")
+    ] = False,
+    manifest: Annotated[
+        Path, typer.Option(help="The labelled set; your own is made with recording-guide.md.")
+    ] = VISION_SET,
+    media: Annotated[
+        Path, typer.Option(help="Where the photos and videos are (git-ignored).")
+    ] = VISION_MEDIA,
+    report: Annotated[
+        Path | None, typer.Option(help="Also write the results here, as Markdown.")
+    ] = None,
+) -> None:
+    """Measure phone detection on a labelled set (C9): the product's own detector and rules, with
+    precision, recall and false alarms an hour, for each kind of picture."""
+    from . import vision_eval, vision_report
+    from .desktop_measure import NotMeasured
+
+    root = repo_root()
+    source, folder = root / manifest, root / media
+    try:
+        items = vision_eval.parse_manifest(source.read_text(encoding="utf-8"))
+        if fetch:
+            with httpx.Client(
+                headers={"User-Agent": FETCH_AGENT}, follow_redirects=True, timeout=60
+            ) as client:
+                for problem in vision_eval.fetch(items, folder, lambda url: _download(client, url)):
+                    console.print(f"[yellow]left out[/yellow] {problem}")
+        if not any((folder / item.filename).exists() for item in items):
+            console.print(f"There are no photos in {folder}: run `uv run hv eval-vision --fetch`.")
+            raise typer.Exit(code=1)
+        results = vision_report.measure(
+            root, items, folder, ffmpeg=_recording_ffmpeg(), say=console.print
+        )
+    except (vision_eval.ManifestError, NotMeasured, OSError) as error:
+        console.print(escape(str(error)))
+        raise typer.Exit(code=1) from None
+    text = vision_report.render(results, name=source.name)
+    if report is not None:
+        (root / report).write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(text)
+
+
+def _download(client: httpx.Client, url: str) -> bytes:
+    try:
+        response = client.get(url)
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise OSError(str(error)) from error
+    return response.content
+
+
+def _recording_ffmpeg() -> str | None:
+    from hirevion_core.recordings.ffmpeg import Ffmpeg
+    from hirevion_core.recordings.settings import load_recording_settings
+
+    return Ffmpeg(load_recording_settings().ffmpeg_path).resolve()
+
+
+@app.command("eval-gaze")
+def eval_gaze_command(
+    people: Annotated[
+        int, typer.Option(min=1, max=50, help="Generated people of each kind, 45 minutes each.")
+    ] = 6,
+    recordings: Annotated[
+        Path | None,
+        typer.Option(help="Recorded landmarks with a known gaze (recording-guide.md) instead."),
+    ] = None,
+    report: Annotated[
+        Path | None, typer.Option(help="Also write the results here, as Markdown.")
+    ] = None,
+) -> None:
+    """Measure the eye check and the gaze rules (C9) with the desktop's own code: the error in
+    degrees, false look-aways, and how often the answer is "not measured"."""
+    from . import gaze_eval
+    from .desktop_measure import NotMeasured
+
+    root = repo_root()
+    try:
+        results = gaze_eval.measure(root, root / GAZE_FOLDER, people=people, recordings=recordings)
+    except NotMeasured as error:
+        console.print(escape(str(error)))
+        raise typer.Exit(code=1) from None
+    text = gaze_eval.render(results, generated=recordings is None)
+    if report is not None:
+        (root / report).write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(text)
 
 
 @app.command("eval-screening")

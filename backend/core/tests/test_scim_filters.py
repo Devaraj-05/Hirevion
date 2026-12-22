@@ -72,6 +72,27 @@ def test_value_paths() -> None:
     )
 
 
+def test_a_value_path_with_a_compared_sub_attribute() -> None:
+    """How Entra ID finds an account by its work address. One value must pass both parts."""
+    found = parse_filter('emails[type eq "work"].value eq "a@x.test" and active eq true')
+    assert found == And(
+        ValuePath(
+            AttrPath("emails"), And(cmp("type", "eq", "work"), cmp("value", "eq", "a@x.test"))
+        ),
+        cmp("active", "eq", True),
+    )
+    home = {"emails": [{"type": "home", "value": "a@x.test"}, {"type": "work", "value": "b@x"}]}
+    assert not matches(parse_filter('emails[type eq "work"].value eq "a@x.test"'), home)
+    assert matches(parse_filter('emails[type eq "work"].value pr'), home)
+    for text in (
+        'emails[type eq "work"].',
+        'emails[type eq "work"].value',
+        "emails[type pr].a.b pr",
+    ):
+        with pytest.raises(ScimError):
+            parse_filter(text)
+
+
 def test_strings_are_json_strings() -> None:
     assert parse_filter(r'displayName eq "say \"hi\" é\\"') == cmp(
         "displayname", "eq", 'say "hi" é\\'
@@ -96,7 +117,7 @@ def test_numbers() -> None:
         'userName eq "x")',
         'emails[type eq "work"',
         'emails[type[value eq "1"] eq "1"]',
-        'emails[type eq "work"].value eq "x"',
+        'emails[type eq "work"].value',
         "userName eq bjensen",
         'not userName eq "x"',
         '"x" eq userName',

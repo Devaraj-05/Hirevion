@@ -4,6 +4,11 @@ import type { InterviewState, VoiceState } from "../native/commands";
 export const STATE_TOPIC = "hv.state";
 export const CONTROL_TOPIC = "hv.control";
 export type ControlAction = "done_answering" | "repeat" | "need_a_moment";
+/** The interviewer's voice didn't reach the candidate for this long (Q21, ADR-0110). */
+export interface AudioGap {
+  action: "audio_gap";
+  seconds: number;
+}
 
 const VOICE_STATES: readonly VoiceState[] = [
   "listening",
@@ -51,6 +56,11 @@ export function mergeState(state: InterviewState, patch: Partial<InterviewState>
 
 export function controlMessage(action: ControlAction): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(JSON.stringify({ action }));
+}
+
+export function audioGapMessage(seconds: number): Uint8Array<ArrayBuffer> {
+  const message: AudioGap = { action: "audio_gap", seconds };
+  return new TextEncoder().encode(JSON.stringify(message));
 }
 
 export function formatClock(seconds: number): string {

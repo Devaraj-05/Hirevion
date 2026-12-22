@@ -84,6 +84,13 @@ describe("SegmentPlanner", () => {
   it("knows where each window starts", () => {
     expect(planner.windowStartMs(3)).toBe(TIME_ORIGIN_MS + 30_000);
   });
+
+  it("continues after the numbers an earlier run used", () => {
+    const again = new SegmentPlanner(TIME_ORIGIN_MS, SEGMENT_MS, 6);
+    expect(again.seqFor(TIME_ORIGIN_MS - 50)).toBe(6);
+    expect(again.seqFor(TIME_ORIGIN_MS + 25_000)).toBe(8);
+    expect(again.windowStartMs(8)).toBe(TIME_ORIGIN_MS + 20_000);
+  });
 });
 
 describe("TrackTimeline", () => {
@@ -111,6 +118,15 @@ describe("TrackTimeline", () => {
     expect(finished[1]?.startedAtMs).toBeCloseTo(TIME_ORIGIN_MS + 10_003, 0);
     expect(last?.seq).toBe(2);
     expect(timeline.finish()).toBeNull();
+  });
+
+  it("continues after an earlier run's numbers", () => {
+    const timeline = new TrackTimeline(
+      new ServerTime(TIME_ORIGIN_MS, 0),
+      new SegmentPlanner(TIME_ORIGIN_MS, SEGMENT_MS, 6),
+    );
+    expect(timeline.place(0, 20_000, 1)).toMatchObject({ seq: 6, starts: true });
+    expect(timeline.place(10_001_000, 20_000, 10_002)).toMatchObject({ seq: 7, starts: true });
   });
 
   it("keeps the sequence increasing across a pause longer than a window", () => {
@@ -142,22 +158,24 @@ describe("BoundaryIndex", () => {
 });
 
 describe("planRotation", () => {
+  const planner = new SegmentPlanner(TIME_ORIGIN_MS, SEGMENT_MS);
+
   it("stops each MediaRecorder at the next window boundary", () => {
-    expect(planRotation(TIME_ORIGIN_MS + 2_500, TIME_ORIGIN_MS, SEGMENT_MS, -1)).toEqual({
+    expect(planRotation(TIME_ORIGIN_MS + 2_500, planner, -1)).toEqual({
       seq: 0,
       stopInMs: 7_500,
     });
   });
 
   it("folds a sliver before a boundary into the next window", () => {
-    expect(planRotation(TIME_ORIGIN_MS + 9_800, TIME_ORIGIN_MS, SEGMENT_MS, -1)).toEqual({
+    expect(planRotation(TIME_ORIGIN_MS + 9_800, planner, -1)).toEqual({
       seq: 1,
       stopInMs: 10_200,
     });
   });
 
   it("never repeats a seq", () => {
-    expect(planRotation(TIME_ORIGIN_MS + 10_050, TIME_ORIGIN_MS, SEGMENT_MS, 1)).toEqual({
+    expect(planRotation(TIME_ORIGIN_MS + 10_050, planner, 1)).toEqual({
       seq: 2,
       stopInMs: 9_950,
     });

@@ -31,7 +31,7 @@ export interface FaceObservation {
   faces: FaceBox[];
   /** Null when the frame couldn't be measured. */
   frame: FrameStats | null;
-  /** SP-15b: where the one face looks, against the candidate's resting pose; null unknown. */
+  /** SP-15b: where the one face looks, against the candidate's eye check; null not measured. */
   gaze?: GazeDirection | null;
   /** SP-15b: the best phone score in the picture (0 to 1); null when not looked for. */
   phone?: number | null;
@@ -102,6 +102,8 @@ export interface EpisodeDetails {
   mean_luma?: number;
   /** GAZE_DEVIATION: the way the candidate looked most during the episode. */
   direction?: Exclude<GazeDirection, "center">;
+  /** GAZE_DEVIATION: taken back, the candidate sat differently from the eye check (C9). */
+  unmeasured?: true;
   /** PHONE_DETECTED: the best phone score seen. */
   best_phone?: number;
 }
