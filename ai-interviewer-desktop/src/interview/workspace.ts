@@ -1,4 +1,3 @@
-
 /**
  * The interview screen's left column (C8-12): empty until a question needs somewhere to work. A
  * coding question opens its console (ADR-0033), a design question its notes pad (ADR-0041).

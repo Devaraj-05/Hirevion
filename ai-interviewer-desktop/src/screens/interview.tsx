@@ -527,7 +527,7 @@ export function CompletedScreen() {
           lead={t("body")}
           className="justify-items-center"
         />
-        <PillButton onClick={() => void getCurrentWindow().destroy()}>{t("close")}</PillButton>
+        <PillButton onClick={() => void getCurrentWindow().close()}>{t("close")}</PillButton>
       </Panel>
     </section>
   );

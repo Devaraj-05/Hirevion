@@ -20120,7 +20120,11 @@
             "enum": [
               "invited",
               "in_progress",
-              "interrupted"
+              "interrupted",
+              "completed",
+              "evaluating",
+              "evaluated",
+              "abandoned"
             ],
             "title": "Status",
             "type": "string"

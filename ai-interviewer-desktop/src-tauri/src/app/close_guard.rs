@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{Emitter, Manager, Runtime};
 
+use super::AppState;
+
 /// How long a page has to answer a close request before the next request closes the window.
 pub const UNANSWERED: Duration = Duration::from_secs(3);
 
@@ -96,7 +98,11 @@ pub fn close_guard_answered(guard: tauri::State<'_, CloseGuard>) {
     guard.answered();
 }
 
-/// The window's close button, Alt+F4 or the taskbar: asks the page while an interview is live.
+/// How long a closed app may stay, out of sight, to finish uploading an interview.
+pub const FINISH_UPLOADS: Duration = Duration::from_secs(15 * 60);
+
+/// The window's close button, Alt+F4, the taskbar or the page's Close app: asks the page while
+/// an interview is live; after one, the window goes at once and the app once all is uploaded.
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     let tauri::WindowEvent::CloseRequested { api, .. } = event else {
         return;
@@ -109,6 +115,18 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
         if let Err(error) = window.emit(CLOSE_REQUESTED_EVENT, ()) {
             eprintln!("close guard: couldn't ask the page: {error}");
         }
+        return;
+    }
+    if let Some(state) = window.try_state::<AppState>()
+        && let Some(finished) = state.services.finish_uploads(FINISH_UPLOADS)
+        && window.hide().is_ok()
+    {
+        api.prevent_close();
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn(async move {
+            finished.await;
+            app.exit(0);
+        });
     }
 }
 

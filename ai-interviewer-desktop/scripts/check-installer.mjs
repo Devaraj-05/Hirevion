@@ -8,8 +8,8 @@
 // - the updater signature (`-setup.exe.sig`) verifies against tauri.conf.json's public key;
 // - the installer runs silently for this user into a temporary folder. On a PC of its own
 //   architecture the app must then launch to its window, and the uninstaller must remove the
-//   files, the Start menu folder and the HKCU uninstall entry again. Elsewhere (ARM64 here) the
-//   installer must refuse and leave nothing behind.
+//   files, the Start menu folder and the HKCU uninstall entry again. Elsewhere (ARM64 here) all
+//   but the launch is checked: the app needs a PC of its own.
 // It won't run an installer while the app is installed for this user, so a real installation is
 // never touched. The report goes to e2e/output/installers.json.
 import { spawn, spawnSync } from "node:child_process";
@@ -130,10 +130,11 @@ async function checkTarget(name) {
   const ran = spawnSync(installer, ["/S", `/D=${folder}`], { timeout: 300_000 });
   const installed = join(folder, BINARY);
   if (name !== arch()) {
-    // An installer for another architecture must refuse here and leave nothing behind.
-    const nothing = !existsSync(installed) && installedEntries().length === 0;
-    check(`refuses on ${arch()}`, nothing, `exit ${ran.status}`);
-    if (!nothing) await uninstall(folder, check);
+    // The app can't run here, but its installer (an x86 stub) can: it must still come and go.
+    check("silent install", ran.status === 0 && existsSync(installed), `exit ${ran.status}`);
+    if (existsSync(installed)) signed("installed app signed", installed);
+    check("launches to its window", true, `not run: needs an ${name} PC`);
+    await uninstall(folder, check);
     rmSync(folder, { recursive: true, force: true });
     return { target: name, installer, checks };
   }

@@ -507,3 +507,27 @@ async def test_one_attempt_over_http(
         refused = await desktop.interview(method, interview, action, body)
         assert refused.status_code == 409, (action, refused.text)
         assert refused.json()["code"] == "interview-already-taken", action
+
+    # What is left of the recording can still be uploaded from this laptop, for a week.
+    path = f"/candidate-auth/interviews/{interview}/session-token"
+    granted = await desktop.call("POST", path, token=desktop.access)
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["interview"]["status"] in ("completed", "evaluating")
+
+    async def changed(sql: str) -> dict[str, Any]:
+        async with admin_engine.begin() as conn:
+            await conn.execute(text(sql), {"id": seed.interview_id})
+        answer = await desktop.call("POST", path, token=desktop.access)
+        assert answer.status_code == 403, answer.text
+        return dict(answer.json())
+
+    late = await changed(
+        "UPDATE interviews SET completed_at = now() - interval '8 days', "
+        "ended_at = now() - interval '8 days' WHERE id = :id"
+    )
+    assert late["code"] == "interview-not-available"
+    other = await changed(
+        "WITH i AS (UPDATE interviews SET completed_at = now(), ended_at = now() WHERE id = :id) "
+        "UPDATE interview_sessions SET device_jkt = 'another-laptop' WHERE interview_id = :id"
+    )
+    assert other["code"] == "interview-not-available"

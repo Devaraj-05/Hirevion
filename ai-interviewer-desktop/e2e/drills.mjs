@@ -147,7 +147,8 @@ function killApp() {
 const DRILLS = {
   kill: {
     events: ["SESSION_INTERRUPTED", "SESSION_RESUMED"],
-    allowed: ["TELEMETRY_GAP"], // when the heartbeats' silence is noticed before LiveKit's word
+    // The silence between the kill and LiveKit's word that the candidate left.
+    allowed: ["TELEMETRY_GAP", "SCREEN_CAPTURE_STOPPED"],
     async run(drill) {
       await drill.candidate.answer(ANSWERS[0]);
       await pause(15_000); // a few segments uploaded, the next one part-recorded

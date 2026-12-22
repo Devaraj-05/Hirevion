@@ -636,6 +636,10 @@ impl Drains {
         })
     }
 
+    fn any(&self) -> bool {
+        !lock(&self.running).is_empty()
+    }
+
     /// Stops the interview's upload, if one runs, and returns once it has ended.
     async fn end(&self, interview_id: &str) {
         let done = lock(&self.running).get(interview_id).map(|(stop, done)| {
@@ -1138,6 +1142,19 @@ impl Services {
         notify(STOP_MEDIA_EVENT, Value::Null);
         *lock(&self.inner.proctoring) = None;
 
+        // The screen stops being recorded at once: ending the monitoring can take a minute on a
+        // slow connection, and nothing after the interview is ours to record.
+        #[cfg(windows)]
+        let recording = match recording {
+            Some(mut run) => {
+                if let Some(recorder) = run.screen.take() {
+                    // Joins the display threads: the last segments are stored when it returns.
+                    let _ = tauri::async_runtime::spawn_blocking(move || recorder.stop()).await;
+                }
+                Some(run)
+            }
+            None => None,
+        };
         let mut remains = None;
         if let Some(run) = proctoring {
             remains = Some(run.shutdown(mode, false).await);
@@ -1173,6 +1190,30 @@ impl Services {
         if mode == StopMode::Complete {
             self.spawn_drain(interview_id, uploader);
         }
+    }
+
+    /// Whether an ended interview is still being stopped or uploaded.
+    fn finishing(&self) -> bool {
+        // The lock is held while the services stop; the upload starts at the end of that.
+        self.inner.active.try_lock().is_err() || self.inner.draining.any()
+    }
+
+    /// Keeps the app running, out of sight, until what is left has been uploaded, for at most
+    /// `limit`: a candidate who closes the app after the interview rarely opens it again.
+    /// `None` when there is nothing to wait for.
+    pub fn finish_uploads(&self, limit: Duration) -> Option<impl Future<Output = ()> + use<>> {
+        if !self.finishing() {
+            return None;
+        }
+        let services = self.clone();
+        Some(async move {
+            let _ = tokio::time::timeout(limit, async {
+                while services.finishing() {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+            })
+            .await;
+        })
     }
 
     /// Uploads everything of `interview_id` that's still pending, then forgets its key.
@@ -1435,7 +1476,9 @@ mod tests {
                 drop(drain);
             })
         };
+        assert!(drains.any());
         drains.end(INTERVIEW).await;
+        assert!(!drains.any());
         assert_eq!(ended.load(Ordering::SeqCst), 1, "waited for it");
         drains.end(INTERVIEW).await; // nothing runs: returns at once
         assert!(drains.begin(INTERVIEW).is_some());
