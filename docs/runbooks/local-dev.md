@@ -704,7 +704,8 @@ How it works is in [ADR-0019](../architecture/adr/0019-desktop-packaging-and-upd
 
 - `pnpm --filter @hirevion/ai-interviewer-desktop bundle` makes the x64 installer; add `-- --target arm64` or `-- --target all` for ARM64. It prints each installer's size, SHA-256, Authenticode status and updater signature.
 - The output is `ai-interviewer-desktop/src-tauri/target/<triple>/release/bundle/nsis/*-setup.exe`, with a `.sig` beside it.
-- **ARM64** needs the Visual Studio Installer component "MSVC v143 – VS 2022 C++ ARM64 build tools"; the script adds the Rust target itself.
+- **ARM64** needs the Visual Studio Installer component "MSVC v143 – VS 2022 C++ ARM64 build tools"; the script adds the Rust target itself. It also needs "C++ Clang Compiler for Windows"; put its `VC\Tools\Llvm\x64\bin` folder on `PATH`.
+- **Check them:** `pnpm --filter @hirevion/ai-interviewer-desktop check-installer` checks the architecture and signatures, installs silently for this user into a temporary folder, launches the x64 app and uninstalls it. It won't run while the app is installed for you.
 - **Build-time settings** (real environment, or the root `.env`):
   - `HV_API_URL`: the API root compiled into the app (`https://…/api/v1`).
   - `HV_GLITCHTIP_DSN`: crash reporting; leave it out and reporting is off.
@@ -750,6 +751,17 @@ How it works is in [ADR-0019](../architecture/adr/0019-desktop-packaging-and-upd
 - `pnpm --filter @hirevion/ai-interviewer-desktop e2e` builds the debug app (`-- --skip-build` reuses it), starts `tauri-driver` and walks launch → sign in → interviews → briefing → system check → consent → ready on the stub backend with fake camera and microphone. It opens the app window for a minute.
 - One-time setup: `cargo install tauri-driver --version 2.1.0 --locked`. The matching `msedgedriver` is downloaded to `%USERPROFILE%\.hirevion\msedgedriver\<version>` on first use (or set `MSEDGEDRIVER`).
 - If it fails, `ai-interviewer-desktop/e2e/output/failure.png` shows where it stopped. CI runs the same thing as the `desktop-e2e` job.
+
+**Chaos drills** (B5, ADR-0103)
+
+- `pnpm --filter @hirevion/ai-interviewer-desktop drills` runs the real debug app through six faults against the local stack: the app killed, the network gone for 5 minutes, a stalled server, refused uploads, and the camera and the microphone unplugged. It takes about 40 minutes.
+  - `-- --only kill,drop` runs some of them; `--skip-build` reuses the app; `--drop-seconds 60` shortens the outage.
+- **Before it:** `hv up`, port 8000 free, and `UV`, `POSTGRES_PORT` and `VALKEY_PORT` set as for `hv` if they differ.
+- **Leave the app's window alone:** pressing End interview or Close app ends the drill.
+- **Devices:** WebView2's fake camera and microphone, checked before any access. The screen is really recorded, into the local stack's storage.
+- **Results:** `ai-interviewer-desktop/e2e/output/drills.json`, `drill-api.log`, and a picture of each drill that stopped.
+
+**Voice check:** see "Interviewer" above: `hv-voice-bench` holds a real spoken interview and measures the wait for the AI's first sound.
 
 ### Unattended spike runs
 
