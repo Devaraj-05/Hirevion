@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, cn, Dialog, DialogContent, Skeleton } from "@hirevion/ui";
+import { Badge, type BadgeTone, Button, cn, Dialog, DialogContent, Skeleton } from "@hirevion/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { CirclePlay, ImageOff } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -11,7 +11,7 @@ import {
   type ProctorEvent,
   proctoringKeys,
 } from "@/interviews/proctoring-api";
-import { getProctoringEvents, reviewKeys } from "@/review/api";
+import { type AppCheckOutcome, getProctoringEvents, reviewKeys } from "@/review/api";
 import { EventsPanel } from "@/review/panels";
 import { kindOf } from "@/review/review-model";
 import { clock, eventOffset } from "@/review/sync";
@@ -54,6 +54,7 @@ export function ProctoringTab({
 }) {
   return (
     <div className="grid gap-6">
+      <AppCheck id={id} />
       <Applications id={id} anchor={anchor} onJump={onJump} />
       <Footage id={id} anchor={anchor} onJump={onJump} />
       <EventsPanel
@@ -64,6 +65,68 @@ export function ProctoringTab({
         hidden={APP_RECORDS}
       />
     </div>
+  );
+}
+
+const APP_TONES: Record<AppCheckOutcome, BadgeTone> = {
+  verified: "success",
+  outdated: "warning",
+  unknown_build: "neutral",
+  altered: "danger",
+  unanswered: "warning",
+};
+const APP_NOTES = ["debugger", "webview_overrides", "signature_broken"] as const;
+/** A PC's clock this far from ours is worth a word. */
+const CLOCK_NOTE_SECONDS = 120;
+
+/** Whether the interview app was the one we released, as far as a server can tell (ADR-0115). */
+function AppCheck({ id }: { id: string }) {
+  const t = useTranslations("evaluation.appCheck");
+  const heading = useId();
+  const report = useAllEvents(id).data?.pages[0];
+  if (!report) return null;
+  const check = report.app_check;
+  const notes = check
+    ? [
+        ...APP_NOTES.filter((note) => check.reasons.includes(note)).map((note) =>
+          t(`notes.${note}`),
+        ),
+        ...(check.changed ? [t("notes.changed")] : []),
+        ...(Math.abs(check.clock_offset_seconds ?? 0) > CLOCK_NOTE_SECONDS
+          ? [
+              t((check.clock_offset_seconds ?? 0) > 0 ? "notes.clockAhead" : "notes.clockBehind", {
+                minutes: Math.round(Math.abs(check.clock_offset_seconds ?? 0) / 60),
+              }),
+            ]
+          : []),
+      ]
+    : [];
+  return (
+    <section aria-labelledby={heading}>
+      <SectionHeading id={heading} title={t("title")}>
+        <p className="text-muted-foreground text-sm">{t("lead")}</p>
+      </SectionHeading>
+      <div className="surface-card grid gap-2 p-4 text-sm">
+        <p className="flex flex-wrap items-center gap-2">
+          {check ? (
+            <>
+              <Badge tone={APP_TONES[check.outcome]}>{t(`short.${check.outcome}`)}</Badge>
+              <span>{t(`outcomes.${check.outcome}`, { version: check.app_version ?? DASH })}</span>
+              <span className="text-muted-foreground">{t("asked", { count: check.checks })}</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{t("never")}</span>
+          )}
+        </p>
+        {notes.length > 0 ? (
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

@@ -269,7 +269,8 @@ class FakeSamlIdp:
         now: datetime | None = None,
         **changes: Any,
     ) -> str:
-        """The SAMLResponse form field: a signed answer to `request`."""
+        """The SAMLResponse form field: a signed answer to `request`. One that turns the person
+        down holds no assertion, as with real providers."""
         response_changes: dict[str, Any] = {
             name: changes.pop(name)
             for name in ("status", "second_status", "destination", "in_response_to_response")
@@ -277,9 +278,13 @@ class FakeSamlIdp:
         }
         if "in_response_to_response" in response_changes:
             response_changes["in_response_to"] = response_changes.pop("in_response_to_response")
-        assertion = self.assertion(request, audience=audience, name_id=name_id, now=now, **changes)
-        if sign in ("assertion", "both"):
-            assertion = self.sign(assertion)
+        assertion = None
+        if response_changes.get("status", SUCCESS) == SUCCESS:
+            assertion = self.assertion(
+                request, audience=audience, name_id=name_id, now=now, **changes
+            )
+            if sign in ("assertion", "both"):
+                assertion = self.sign(assertion)
         response = self.response(request, assertion, now=now, **response_changes)
         if sign in ("response", "both"):
             response = self.sign(response)

@@ -12,7 +12,7 @@ import {
   type StartResult,
 } from "./native/commands";
 import { CompletedScreen } from "./screens/completed";
-import { isSessionLost } from "./screens/errors";
+import { appRefused, isSessionLost } from "./screens/errors";
 import { InterviewScreen } from "./screens/interview";
 import { InterviewsScreen } from "./screens/interviews";
 import { LaunchScreen, UpdateRequiredScreen } from "./screens/launch";
@@ -117,6 +117,8 @@ function CandidateApp() {
   }, []);
   const lost = useCallback((error: unknown) => {
     if (isSessionLost(error)) dispatch({ type: "session-expired" });
+    const refused = appRefused(error);
+    if (refused) dispatch(refused);
   }, []);
 
   const profile = "profile" in state ? state.profile : undefined;
@@ -137,6 +139,8 @@ function CandidateApp() {
         {state.screen === "launch" ? <LaunchScreen onChecked={onRelease} /> : null}
         {state.screen === "update-required" ? (
           <UpdateRequiredScreen
+            reason={state.reason}
+            support={support}
             minimumVersion={state.minimumVersion}
             downloadUrl={state.downloadUrl}
           />

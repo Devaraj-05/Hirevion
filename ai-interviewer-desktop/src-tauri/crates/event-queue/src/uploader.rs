@@ -148,6 +148,7 @@ struct Shared {
     config: UploaderConfig,
     snapshots: Mutex<SnapshotTracker>,
     snapshot_tx: mpsc::Sender<SnapshotRequest>,
+    app_check_tx: mpsc::Sender<String>,
 }
 
 impl Shared {
@@ -241,6 +242,8 @@ impl Uploader {
         let (state, _) = watch::channel(UploadState::Idle);
         let (stop, _) = watch::channel(false);
         let (snapshot_tx, snapshot_rx) = mpsc::channel(SNAPSHOT_BACKLOG);
+        // The server asks every ten minutes, and a question is good for three.
+        let (app_check_tx, app_check_rx) = mpsc::channel(1);
         let shared = Arc::new(Shared {
             api,
             queue,
@@ -253,6 +256,7 @@ impl Uploader {
             config,
             snapshots: Mutex::new(SnapshotTracker::default()),
             snapshot_tx,
+            app_check_tx,
         });
         let tasks = vec![
             tokio::spawn(events_loop(shared.clone())),
@@ -262,6 +266,7 @@ impl Uploader {
             shared,
             tasks,
             snapshot_rx: Mutex::new(Some(snapshot_rx)),
+            app_check_rx: Mutex::new(Some(app_check_rx)),
         }
     }
 }
@@ -272,6 +277,7 @@ pub struct UploaderHandle {
     shared: Arc<Shared>,
     tasks: Vec<JoinHandle<()>>,
     snapshot_rx: Mutex<Option<mpsc::Receiver<SnapshotRequest>>>,
+    app_check_rx: Mutex<Option<mpsc::Receiver<String>>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -312,6 +318,15 @@ impl UploaderHandle {
     /// There is one receiver: the first call takes it, later calls get `None`.
     pub fn snapshot_requests(&self) -> Option<mpsc::Receiver<SnapshotRequest>> {
         self.snapshot_rx
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
+    /// The numbers the server asks the app to sign (ADR-0115), from heartbeat answers. One
+    /// receiver, as for [`Self::snapshot_requests`].
+    pub fn app_checks(&self) -> Option<mpsc::Receiver<String>> {
+        self.app_check_rx
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
@@ -383,6 +398,9 @@ struct HeartbeatAck {
     missing: Vec<u64>,
     #[serde(default, deserialize_with = "lenient_requests")]
     snapshot_requests: Vec<SnapshotRequest>,
+    /// Now and then: a number to sign with what the app is.
+    #[serde(default)]
+    app_check: Option<String>,
 }
 
 /// Waits for `period`; `true` when stopped meanwhile.
@@ -509,6 +527,10 @@ async fn heartbeat_loop(shared: Arc<Shared>) {
             Ok(ack) => {
                 shared.want_resend(&ack.missing);
                 shared.want_snapshots(ack.snapshot_requests);
+                if let Some(nonce) = ack.app_check {
+                    // Full: an earlier question is still being answered.
+                    let _ = shared.app_check_tx.try_send(nonce);
+                }
             }
             Err(error) if error.is_problem(SESSION_CLOSED) => {
                 shared.close();

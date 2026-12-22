@@ -23,6 +23,7 @@ from hirevion_core.reports.labels import (
     REVIEW_LABELS,
     SEVERITY_LABELS,
     SOURCE_LABELS,
+    app_check_words,
     event_name,
 )
 from hirevion_core.reports.timeline import track_label
@@ -206,6 +207,7 @@ def session_summary(data: InterviewData) -> Section:
                 ("Checks switched on", ", ".join(policy.get("checks", [])) or "None"),
                 ("Accommodations", ", ".join(policy.get("accommodations", [])) or "None"),
                 ("Interview app version", proctor.app_version),
+                ("Is it the app we released?", app_check_words(data.app_check)),
                 ("Times monitoring data was missing", str(gaps)),
                 ("Times the session was interrupted", str(interruptions)),
                 ("Events recorded", str(len(data.events))),

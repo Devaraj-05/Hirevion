@@ -17,7 +17,14 @@ type Step = "prepare" | "reconnect" | "interview" | "completed";
 
 export type FlowState =
   | { screen: "launch" }
-  | { screen: "update-required"; minimumVersion: string | null; downloadUrl: string | null }
+  | {
+      screen: "update-required";
+      /** Older than the server allows, or a copy it can't tell is ours (ADR-0115). */
+      reason: "outdated" | "not-verified";
+      minimumVersion: string | null;
+      downloadUrl: string | null;
+      profile?: Profile;
+    }
   | { screen: "sign-in"; updateAvailable: boolean; notice?: "session-expired" }
   | { screen: "code"; challengeId: string; sentTo: string }
   | { screen: "interviews"; profile: Profile }
@@ -27,6 +34,12 @@ export type FlowEvent =
   | {
       type: "release-checked";
       release: Pick<ReleaseState, "status"> & Partial<ReleaseState>;
+    }
+  | {
+      type: "app-refused";
+      reason: "outdated" | "not-verified";
+      minimumVersion: string | null;
+      downloadUrl: string | null;
     }
   | { type: "code-required"; challengeId: string; sentTo: string }
   | { type: "signed-in"; profile: Profile }
@@ -61,10 +74,17 @@ export function transition(state: FlowState, event: FlowEvent): FlowState {
       return event.release.status === "update-required"
         ? {
             screen: "update-required",
+            reason: "outdated",
             minimumVersion: event.release.minimum_version ?? null,
             downloadUrl: event.release.download_url ?? null,
           }
         : { screen: "sign-in", updateAvailable: event.release.status === "update-available" };
+    case "app-refused": {
+      // Before the interview only: a running one is never ended over it.
+      if (state.screen !== "prepare" && state.screen !== "reconnect") return state;
+      const { type: _, ...refused } = event;
+      return { screen: "update-required", ...refused, profile: state.profile };
+    }
     case "code-required":
       if (state.screen !== "sign-in") return state;
       return { screen: "code", challengeId: event.challengeId, sentTo: event.sentTo };

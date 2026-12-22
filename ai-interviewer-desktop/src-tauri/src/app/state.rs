@@ -7,6 +7,7 @@ use std::sync::Arc;
 use hv_api_client::{ApiClient, SessionManager, Url, user_agent};
 use hv_security::{Signer, Vault};
 
+use super::app_identity::AboutApp;
 use super::interview::SessionTokens;
 use super::services::Services;
 use super::stub::Stub;
@@ -33,10 +34,8 @@ pub struct AppState {
     pub session_tokens: Arc<SessionTokens>,
     /// Monitoring, proctoring events and recordings during an interview.
     pub services: Services,
-    /// `WEBVIEW2_*` variables that were set at launch, and whether a debugger was attached;
-    /// the monitor reports them as `CLIENT_INTEGRITY_WARNING` events.
-    pub integrity_variables: Vec<String>,
-    pub debugger_present: bool,
+    /// What the app tells the server it is, when it asks.
+    pub about: Arc<AboutApp>,
     /// Each interview's third-eye pairing (its id only), kept across restarts.
     pub third_eye: Pairings,
     /// Each interview's apps check, from its briefing: Start looks at the running apps again
@@ -105,10 +104,14 @@ impl AppState {
     ) -> Result<Self, String> {
         let stub = cfg!(debug_assertions)
             && std::env::var("HV_DESKTOP_STUB").is_ok_and(|value| value == "1");
+        let about = Arc::new(AboutApp {
+            environment: integrity_variables,
+            debugger: debugger_present,
+            ..this_app(version)
+        });
         if stub {
             return Ok(Self {
-                integrity_variables,
-                debugger_present,
+                about,
                 ..Self::stubbed(version)
             });
         }
@@ -125,15 +128,19 @@ impl AppState {
         let session_tokens = Arc::new(SessionTokens::default());
         // The recording store opens at launch; a crash's leftovers are repaired here and
         // uploaded after sign-in.
-        let services = Services::live(version, data_dir, session.clone(), session_tokens.clone());
+        let services = Services::live(
+            about.clone(),
+            data_dir,
+            session.clone(),
+            session_tokens.clone(),
+        );
         Ok(Self {
             info,
             device_name: device_name(),
             backend: Backend::Live(session),
             session_tokens,
             services,
-            integrity_variables,
-            debugger_present,
+            about,
             third_eye: Pairings::load(data_dir.join("third-eye.json")),
             app_rules: std::sync::Mutex::default(),
         })
@@ -148,11 +155,19 @@ impl AppState {
             backend: Backend::Stub(Stub::from_env()),
             session_tokens: Arc::new(SessionTokens::default()),
             services: Services::disabled(),
-            integrity_variables: Vec::new(),
-            debugger_present: false,
+            about: Arc::new(this_app(version)),
             third_eye: Pairings::default(),
             app_rules: std::sync::Mutex::default(),
         }
+    }
+}
+
+fn this_app(version: &str) -> AboutApp {
+    AboutApp {
+        version: version.to_owned(),
+        channel: CHANNEL.to_owned(),
+        arch: arch().to_owned(),
+        ..AboutApp::default()
     }
 }
 

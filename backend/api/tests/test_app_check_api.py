@@ -253,6 +253,11 @@ async def test_a_production_server_starts_only_with_a_released_app(
     assert (await desk.check())["may_start"] is True
     await desk.start()
 
+    # Once it has begun nothing keeps the candidate out: what the app is now is only kept.
+    changed = await desk.check(executable_sha256="0" * 64)
+    assert (changed["outcome"], changed["may_start"]) == ("altered", True)
+    await desk.start()
+
 
 async def test_it_is_asked_again_during_the_interview(
     desk: Desk, release: Any, admin_engine: AsyncEngine

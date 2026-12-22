@@ -1444,6 +1444,192 @@
         "title": "AppBody",
         "type": "object"
       },
+      "AppChallenge": {
+        "properties": {
+          "nonce": {
+            "description": "To be signed by the app within three minutes, once.",
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce"
+        ],
+        "title": "AppChallenge",
+        "type": "object"
+      },
+      "AppCheckBody": {
+        "properties": {
+          "statement": {
+            "description": "A compact JWS of type `hv-app-check+jwt`, signed with the device's DPoP key.",
+            "maxLength": 4000,
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "title": "AppCheckBody",
+        "type": "object"
+      },
+      "AppCheckResponse": {
+        "properties": {
+          "download_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to get the app; not with `verified`.",
+            "title": "Download Url"
+          },
+          "may_start": {
+            "description": "Whether this server lets this copy of the app begin.",
+            "title": "May Start",
+            "type": "boolean"
+          },
+          "minimum_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set with `outdated`.",
+            "title": "Minimum Version"
+          },
+          "outcome": {
+            "enum": [
+              "verified",
+              "outdated",
+              "unknown_build",
+              "altered"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "reasons",
+          "may_start"
+        ],
+        "title": "AppCheckResponse",
+        "type": "object"
+      },
+      "AppCheckSummary": {
+        "description": "Whether the interview app was the one we released, as far as a server can tell\n(ADR-0115): the worst answer and what stood behind it.",
+        "properties": {
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version"
+          },
+          "changed": {
+            "description": "The program file wasn't the same in every answer.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "checks": {
+            "description": "How often the app was asked.",
+            "title": "Checks",
+            "type": "integer"
+          },
+          "clock_offset_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PC's clock minus ours, at most.",
+            "title": "Clock Offset Seconds"
+          },
+          "last_at": {
+            "format": "date-time",
+            "title": "Last At",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "verified",
+              "outdated",
+              "unknown_build",
+              "altered",
+              "unanswered"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "enum": [
+                  "valid",
+                  "none",
+                  "invalid",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature"
+          },
+          "unanswered": {
+            "title": "Unanswered",
+            "type": "integer"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "outcome",
+          "reasons",
+          "checks",
+          "verified",
+          "unanswered",
+          "app_version",
+          "signature",
+          "clock_offset_seconds",
+          "changed",
+          "last_at"
+        ],
+        "title": "AppCheckSummary",
+        "type": "object"
+      },
       "AppRule": {
         "description": "One application rule. A blocking `name` rule always carries `with`; a name alone never\nblocks (PRD §61).",
         "properties": {
@@ -7955,6 +8141,18 @@
       },
       "HeartbeatAck": {
         "properties": {
+          "app_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A number to sign now: answer it with `POST /interviews/{id}/app-check`.",
+            "title": "App Check"
+          },
           "missing": {
             "items": {
               "type": "integer"
@@ -16108,6 +16306,17 @@
       "ProctoringReport": {
         "description": "What PRD §68's proctoring report is built from: every event, dismissed ones included.",
         "properties": {
+          "app_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppCheckSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: never asked."
+          },
           "counts": {
             "$ref": "#/components/schemas/Counts"
           },
@@ -18767,6 +18976,19 @@
             "title": "Channel",
             "type": "string"
           },
+          "executable_sha256": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The installed program file's SHA-256, after signing. Without it the server can't tell this release from a changed copy.",
+            "title": "Executable Sha256"
+          },
           "notes": {
             "default": "",
             "maxLength": 5000,
@@ -18882,6 +19104,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "executable_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executable Sha256"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -18942,6 +19175,7 @@
           "notes",
           "url",
           "signature",
+          "executable_sha256",
           "status",
           "rollout_percent",
           "published_at",
@@ -18954,6 +19188,18 @@
       "ReleaseUpdate": {
         "additionalProperties": false,
         "properties": {
+          "executable_sha256": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executable Sha256"
+          },
           "notes": {
             "anyOf": [
               {
@@ -32547,6 +32793,124 @@
         "summary": "Get Interview Analytics",
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/app-check": {
+      "post": {
+        "description": "What the app says it is, compared with the releases this server knows. Before the start\nand, answering a heartbeat, during the interview.",
+        "operationId": "check_the_app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Check The App",
+        "tags": [
+          "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/app-check/challenge": {
+      "post": {
+        "description": "A number for the app to sign, so that its answer can't be an old one (ADR-0115). During\nthe interview the number comes with the proctoring heartbeat instead.",
+        "operationId": "ask_the_app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppChallenge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Ask The App",
+        "tags": [
+          "interview-session"
         ]
       }
     },

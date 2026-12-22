@@ -1855,6 +1855,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/app-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check The App
+         * @description What the app says it is, compared with the releases this server knows. Before the start
+         *     and, answering a heartbeat, during the interview.
+         */
+        post: operations["check_the_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/app-check/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask The App
+         * @description A number for the app to sign, so that its answer can't be an old one (ADR-0115). During
+         *     the interview the number comes with the proctoring heartbeat instead.
+         */
+        post: operations["ask_the_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/briefing": {
         parameters: {
             query?: never;
@@ -6016,6 +6058,89 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** AppChallenge */
+        AppChallenge: {
+            /**
+             * Nonce
+             * @description To be signed by the app within three minutes, once.
+             */
+            nonce: string;
+        };
+        /** AppCheckBody */
+        AppCheckBody: {
+            /**
+             * Statement
+             * @description A compact JWS of type `hv-app-check+jwt`, signed with the device's DPoP key.
+             */
+            statement: string;
+        };
+        /** AppCheckResponse */
+        AppCheckResponse: {
+            /**
+             * Download Url
+             * @description Where to get the app; not with `verified`.
+             */
+            download_url?: string | null;
+            /**
+             * May Start
+             * @description Whether this server lets this copy of the app begin.
+             */
+            may_start: boolean;
+            /**
+             * Minimum Version
+             * @description Set with `outdated`.
+             */
+            minimum_version?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "verified" | "outdated" | "unknown_build" | "altered";
+            /** Reasons */
+            reasons: string[];
+        };
+        /**
+         * AppCheckSummary
+         * @description Whether the interview app was the one we released, as far as a server can tell
+         *     (ADR-0115): the worst answer and what stood behind it.
+         */
+        AppCheckSummary: {
+            /** App Version */
+            app_version: string | null;
+            /**
+             * Changed
+             * @description The program file wasn't the same in every answer.
+             */
+            changed: boolean;
+            /**
+             * Checks
+             * @description How often the app was asked.
+             */
+            checks: number;
+            /**
+             * Clock Offset Seconds
+             * @description The PC's clock minus ours, at most.
+             */
+            clock_offset_seconds: number | null;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "verified" | "outdated" | "unknown_build" | "altered" | "unanswered";
+            /** Reasons */
+            reasons: string[];
+            /** Signature */
+            signature: ("valid" | "none" | "invalid" | "unknown") | null;
+            /** Unanswered */
+            unanswered: number;
+            /** Verified */
+            verified: number;
+        };
         /**
          * AppRule
          * @description One application rule. A blocking `name` rule always carries `with`; a name alone never
@@ -8400,6 +8525,11 @@ export interface components {
         };
         /** HeartbeatAck */
         HeartbeatAck: {
+            /**
+             * App Check
+             * @description A number to sign now: answer it with `POST /interviews/{id}/app-check`.
+             */
+            app_check?: string | null;
             /** Missing */
             missing: number[];
             /**
@@ -11201,6 +11331,8 @@ export interface components {
          * @description What PRD §68's proctoring report is built from: every event, dismissed ones included.
          */
         ProctoringReport: {
+            /** @description None: never asked. */
+            app_check?: components["schemas"]["AppCheckSummary"] | null;
             counts: components["schemas"]["Counts"];
             /** Events */
             events: components["schemas"]["ProctorEventItem"][];
@@ -12176,6 +12308,11 @@ export interface components {
              */
             channel: "stable" | "beta";
             /**
+             * Executable Sha256
+             * @description The installed program file's SHA-256, after signing. Without it the server can't tell this release from a changed copy.
+             */
+            executable_sha256?: string | null;
+            /**
              * Notes
              * @default
              */
@@ -12225,6 +12362,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Executable Sha256 */
+            executable_sha256: string | null;
             /**
              * Id
              * Format: uuid
@@ -12255,6 +12394,8 @@ export interface components {
         };
         /** ReleaseUpdate */
         ReleaseUpdate: {
+            /** Executable Sha256 */
+            executable_sha256?: string | null;
             /** Notes */
             notes?: string | null;
             /** Rollout Percent */
@@ -18976,6 +19117,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterviewAnalytics"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_the_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppCheckResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_the_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppChallenge"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

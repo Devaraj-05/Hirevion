@@ -21,6 +21,18 @@ mod observation;
 pub mod track;
 mod virtual_devices;
 
+/// What Windows says of a file's Authenticode signature (nothing off Windows).
+#[cfg(windows)]
+pub fn file_signature(path: &std::path::Path) -> SignatureInfo {
+    native::signature::verify(path)
+}
+
+/// What Windows says of a file's Authenticode signature (nothing off Windows).
+#[cfg(not(windows))]
+pub fn file_signature(_path: &std::path::Path) -> SignatureInfo {
+    SignatureInfo::default()
+}
+
 pub use monitor::{
     Clock, Monitor, MonitorConfig, MonitorHandle, Watch, in_protected_windows_folder,
     running_processes, system_clock,

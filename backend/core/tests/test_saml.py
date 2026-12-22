@@ -409,6 +409,14 @@ def test_a_refusal_at_the_provider_says_so() -> None:
     )
     assert error.reason == "cancelled"
     assert refused(answer(status="urn:oasis:names:tc:SAML:2.0:status:Requester")).reason == "failed"
+    # The provider's own signature on it, and a refusal of somebody else's request.
+    denied = {
+        "status": "urn:oasis:names:tc:SAML:2.0:status:Responder",
+        "second_status": "urn:oasis:names:tc:SAML:2.0:status:RequestDenied",
+    }
+    assert refused(answer(sign="response", **denied)).reason == "cancelled"
+    other = refused(answer(in_response_to_response="_another", **denied))
+    assert "another request" in str(other) and other.reason == "failed"
 
 
 def test_a_step_up_needs_a_fresh_sign_in() -> None:

@@ -94,7 +94,7 @@ class AppCheckResponse(BaseModel):
     reasons: list[str]
     may_start: bool = Field(description="Whether this server lets this copy of the app begin.")
     minimum_version: str | None = Field(None, description="Set with `outdated`.")
-    download_url: str | None = Field(None, description="Where to get it, when it can't update.")
+    download_url: str | None = Field(None, description="Where to get the app; not with `verified`.")
 
 
 class ConsentItem(BaseModel):

@@ -77,6 +77,25 @@ Both calls take the interview-session token, work only while the interview may s
 - **Round trip, jitter and loss** need no call of their own: the desktop times `GET /time` and reads WebRTC's figures in the test room.
 - **What the numbers mean** is in one file, `hirevion_core/interviews/computer_requirements.json`, which the invitation email and the portal print too.
 
+### The app check — `POST /interviews/{id}/app-check` (Q127, ADR-0115)
+
+The server asks the app what it is: while the candidate prepares, at Start, and every ten minutes during the interview.
+
+- **The number:** `POST /interviews/{id}/app-check/challenge` answers `{ "nonce": "…" }`, good once, for three minutes, for this interview and this device key. During the interview it comes in the heartbeat's answer instead (`app_check`, [proctoring.md](proctoring.md)).
+- **Body:** `{ "statement": "<compact JWS>" }`, header `{ "typ": "hv-app-check+jwt", "alg": "ES256", "jwk": … }`, signed with the device's DPoP key, with the claims:
+
+```json
+{ "nonce": "…", "interview_id": "uuid", "version": "1.4.0", "channel": "stable", "arch": "x64",
+  "executable_sha256": "<64 hex>", "signature": "valid | none | invalid | unknown", "debugger": false,
+  "environment": ["WEBVIEW2_USER_DATA_FOLDER"], "iat": 1797000000.2, "clock": 1797000031.7 }
+```
+
+- **`iat`** is the server's time as the app knows it (within 120 s); **`clock`** is the computer's own clock, uncorrected. **`environment`** holds names only, never values.
+- **`200`:** `{ "outcome": "verified | outdated | unknown_build | altered", "reasons": ["…"], "may_start": true, "minimum_version": null, "download_url": null }`. `minimum_version` comes with `outdated`; `download_url` with everything but `verified`, when the channel has one.
+- **`may_start: false`:** the desktop stops there: the update page for `outdated`, "install the app again" for the others. A production server begins only with `verified`. Once the interview has begun it is always `true`: nothing keeps a candidate from rejoining.
+- **Errors:** `422 app-check-invalid` (not a statement, another key, another interview); `422 app-check-stale` (too old, or its number was used or ran out: ask for a new one).
+- **Limit:** 20 of each a minute per interview.
+
 ### Consents — `POST /interviews/{id}/consents`
 
 - **Body:** `{ "notice_version": "2026-10-09", "items": [ { "purpose": "camera", "accepted": true }, … ] }`
@@ -138,6 +157,7 @@ Both calls take the interview-session token, work only while the interview may s
   - `409 checks-incomplete`;
   - `409 consents-missing`;
   - `409 third-eye-required` (the policy needs a paired phone);
+  - `409 app-check-needed`, `409 app-outdated`, `409 app-not-verified` (the app check, only before the first start and where the server requires it);
   - `409 interview-not-open`;
   - `410 interview-expired`;
   - `409 resume-limit-reached` (the one reconnect is used or its window passed);
@@ -184,6 +204,7 @@ Both calls take the interview-session token, work only while the interview may s
 
 ## Changes
 
+- 2026-12-23 (audit Q127; ADR-0115): added `POST /app-check/challenge` and `POST /app-check`; `start` can refuse with `app-check-needed`, `app-outdated` or `app-not-verified`.
 - 2026-12-22 (audit Q19, Q21; ADR-0110): added `POST /network-check/upload` and `POST /network-check/room`, and `hv.control`'s `audio_gap`. The `network` check's `value` has the measured figures, and a slow connection is sent as `pass`.
 - 2026-12-22 (C8-43, ADR-0104): **every answer is spoken; code is the only thing typed.** Removed: `POST /answer`, `GET /workspace/{question_id}`, the `whiteboard` workspace, `answer_mode` in the briefing and the state, and the `text_answers` accommodation. Added: `kept_days` in the briefing. The entries below about them are history.
 - 2026-10-09: drafted by lane B.

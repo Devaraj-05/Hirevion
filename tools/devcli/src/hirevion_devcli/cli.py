@@ -792,6 +792,28 @@ def interview_sim_command(
         raise typer.Exit(code=1)
 
 
+@app.command("release-fingerprint")
+def release_fingerprint_command(
+    program: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, dir_okay=False, help="The installed AI-Interview.exe, not the installer."
+        ),
+    ],
+) -> None:
+    """Print the SHA-256 the release registry needs, so the server can tell the app we released
+    from a changed copy (ADR-0115)."""
+    from .backup import sha256_of
+
+    if program.stem.lower().endswith("-setup"):
+        console.print(
+            "That is the installer. Install it, then give the program file it installed "
+            "(by default in %LOCALAPPDATA%\\Hirevion AI Interview)."
+        )
+        raise typer.Exit(code=1)
+    typer.echo(sha256_of(program))
+
+
 @app.command("audit-tail")
 def audit_tail_command(
     action: Annotated[

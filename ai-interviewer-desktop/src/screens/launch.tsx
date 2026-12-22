@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../checks/app-list";
 import { commands, type ReleaseState } from "../native/commands";
+import { SupportLine } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { Button, Notice, Panel, ScreenTitle, Spinner } from "../ui/kit";
 import {
@@ -56,18 +58,24 @@ export function LaunchScreen({ onChecked }: { onChecked: (release: ReleaseState)
 /**
  * The update gate (PRD §26, master plan §6.4 step 2): "Update now" checks for the signed
  * release, downloads and installs it, and Windows restarts the app on the new version. The
- * download link stays as a fallback for a computer that can't update in place.
+ * download link stays as a fallback for a computer that can't update in place. A copy of the app
+ * the server can't tell is ours (ADR-0115) isn't told to update but to install the app again.
  */
 export function UpdateRequiredScreen({
+  reason,
+  support,
   minimumVersion,
   downloadUrl,
 }: {
+  reason: "outdated" | "not-verified";
+  support: SupportContact | null;
   minimumVersion: string | null;
   downloadUrl: string | null;
 }) {
   const t = useTranslations("update");
   const [state, setState] = useState<UpdateState>({ step: "idle" });
   const busy = isBusy(state);
+  const foreign = reason === "not-verified";
   // Each attempt has a number, so progress from an earlier attempt can't touch a later one.
   const attempt = useRef(0);
 
@@ -92,8 +100,14 @@ export function UpdateRequiredScreen({
       <Panel className="grid gap-6 p-8">
         <ScreenTitle
           id="update-title"
-          title={t("title")}
-          lead={minimumVersion ? t("body", { version: minimumVersion }) : t("bodyNoVersion")}
+          title={t(foreign ? "foreignTitle" : "title")}
+          lead={
+            foreign
+              ? t("foreignBody")
+              : minimumVersion
+                ? t("body", { version: minimumVersion })
+                : t("bodyNoVersion")
+          }
         />
         {busy ? (
           <div className="grid gap-2" role="status" aria-live="polite">
@@ -128,9 +142,11 @@ export function UpdateRequiredScreen({
           </Notice>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={busy || state.step === "restart"} onClick={() => void update()}>
-            {t(state.step === "failed" ? "retry" : "now")}
-          </Button>
+          {foreign ? null : (
+            <Button disabled={busy || state.step === "restart"} onClick={() => void update()}>
+              {t(state.step === "failed" ? "retry" : "now")}
+            </Button>
+          )}
           {downloadUrl ? (
             <a
               className="text-[0.95rem] text-accent underline decoration-accent/40 underline-offset-[3px] hover:decoration-accent"
@@ -142,6 +158,11 @@ export function UpdateRequiredScreen({
             </a>
           ) : null}
         </div>
+        {foreign ? (
+          <p className="text-[0.95rem] text-muted-foreground">
+            <SupportLine support={support} />
+          </p>
+        ) : null}
       </Panel>
     </section>
   );

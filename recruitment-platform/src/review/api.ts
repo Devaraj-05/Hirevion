@@ -82,6 +82,8 @@ export type ProctoringEvents = Schemas["ProctoringReport"];
 
 /** A hundred proctoring events with their review outcomes, from the page `cursor` names (the
  * previous page's `next_cursor`; the first page without one). */
+export type AppCheckOutcome = NonNullable<ProctoringEvents["app_check"]>["outcome"];
+
 export async function getProctoringEvents(id: string, cursor?: string): Promise<ProctoringEvents> {
   return required(
     (

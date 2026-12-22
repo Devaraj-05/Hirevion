@@ -23,7 +23,7 @@ pub async fn services_start(
     let notify: Notify = std::sync::Arc::new(move |event, payload| {
         let _ = app.emit(event, payload);
     });
-    let integrity = startup_integrity(&state.integrity_variables, state.debugger_present);
+    let integrity = startup_integrity(&state.about.environment, state.about.debugger);
     let third_eye = state.third_eye.watch(&interview_id);
     state
         .services

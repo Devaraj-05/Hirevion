@@ -28,9 +28,32 @@ describe("the launch flow (PRD §26)", () => {
     });
     expect(state).toEqual({
       screen: "update-required",
+      reason: "outdated",
       minimumVersion: "2.0.0",
       downloadUrl: "https://x",
     });
+  });
+
+  it("stops before the interview when the server won't begin with this copy of the app", () => {
+    const refused: FlowEvent = {
+      type: "app-refused",
+      reason: "not-verified",
+      minimumVersion: null,
+      downloadUrl: null,
+    };
+    const chosen: FlowEvent = { type: "interview-chosen", interviewId: "iv-1" };
+    expect(run(...SIGNED_IN, chosen, refused)).toEqual({
+      screen: "update-required",
+      reason: "not-verified",
+      minimumVersion: null,
+      downloadUrl: null,
+      profile: PROFILE,
+    });
+    // A running interview is never ended over it, and there is nothing to refuse elsewhere.
+    const running = run(...SIGNED_IN, chosen, { type: "started" });
+    expect(transition(running, refused)).toBe(running);
+    const list = run(...SIGNED_IN);
+    expect(transition(list, refused)).toBe(list);
   });
 
   it("goes to sign-in when the version is fine, even with an optional update", () => {

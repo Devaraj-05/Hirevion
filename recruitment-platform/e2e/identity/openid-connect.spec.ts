@@ -80,8 +80,9 @@ test("an answer counts once, and its code can't be used in another sign-in", asy
   await expect(page).toHaveURL("/interviews");
   // The same answer again, as from the browser's history: refused, and they stay signed in.
   await answer.deliver(page);
-  await expect(page).toHaveURL(/\/login\?sso=expired|\/jobs|\/interviews/);
+  await expect(page).toHaveURL("/login?sso=expired");
   expect(await sessionOf(page)).not.toBeNull();
+  await page.goto("/interviews");
   await signOut(page);
   await page.close();
 

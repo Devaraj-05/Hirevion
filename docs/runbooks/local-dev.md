@@ -724,6 +724,7 @@ How it works is in [ADR-0018](../architecture/adr/0018-desktop-device-keys-and-t
 - **The device key** lives in the TPM when there's one (`Hirevion Device Key v1`). `cargo test -p hv-security -- --ignored` checks it on real hardware.
 - **The refresh token** is DPAPI-encrypted in `%LOCALAPPDATA%\com.hirevion.interview\vault`. Signing out deletes it.
 - **Integrity in release builds:** the app removes the `WEBVIEW2_*` variables that change the browser before it starts, and reports them.
+- **The app check** (ADR-0115): the server asks the app what it is and compares the program file's SHA-256 with the release registry. A development server records the answer (`unknown_build` for your own builds) and goes on; `HV_APP_CHECK=require` in `.env` makes it as strict as production.
 - **Integrity in debug builds:** the app keeps them, so the fake-device spike runs below still work, and only reports them.
 
 ### Installers, updates and crash reports (SP-08c)
@@ -785,6 +786,7 @@ Then `bundle` instead of `bundle:local`. Neither key may ever be committed or se
 3. As a super admin (with a recent password, because registry changes need step-up), call the registry:
    - `POST /api/v1/platform/desktop-releases` with `{"version": "0.2.0", "channel": "stable", "arch": "x64", "url": "https://…/…-setup.exe", "signature": "<the whole text of the .sig file>", "notes": "…", "rollout_percent": 100}` registers a draft;
    - `PATCH /api/v1/platform/desktop-releases/{id}` with `{"status": "published"}` offers it. A lower `rollout_percent` offers it to that share of devices.
+   - **Register its fingerprint before you publish it** (ADR-0115): install the build on one computer, run `uv run hv release-fingerprint "%LOCALAPPDATA%\Hirevion AI Interview\AI-Interview.exe"`, and give what it prints as `executable_sha256` (in the POST, in a PATCH, or on the release page under "Fingerprint"). Take it from the installed file: the installer's own SHA-256 is another number. A production server begins no interview with a release that has none, and a published release's fingerprint can't be changed.
    - `backend/api/tests/test_candidate_auth_api.py` shows complete requests.
 4. To force the update gate, raise the channel's `minimum_version` above the installed version (`PUT /api/v1/platform/desktop-channels/stable`). The installed app then stops at "Update required"; **Update now** downloads, verifies and installs the published release, and the new version starts by itself.
 5. A downgrade is refused by the app even if the server offers one (`cargo test -p hirevion-desktop --test updater`).

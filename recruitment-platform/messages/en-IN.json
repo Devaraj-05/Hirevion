@@ -1614,6 +1614,12 @@
       "channelTitle": "The {channel} channel",
       "minimum": "Oldest version that may sign in",
       "minimumHint": "Older apps are asked to update before they sign in.",
+      "fingerprint": "Program file's SHA-256",
+      "fingerprintHint": "After signing the build, run “hv release-fingerprint” with the path of the installed program file and paste what it prints. The server compares it with the app on each candidate's computer.",
+      "noFingerprint": "No fingerprint: this app can't be verified",
+      "setFingerprint": "Fingerprint of {version}",
+      "fingerprintTitle": "Fingerprint of version {version}",
+      "saveFingerprint": "Save the fingerprint",
       "download": "Where to download the app",
       "saveChannel": "Save the channel",
       "saved": "Saved",
@@ -2327,6 +2333,14 @@
         "CAMERA_OBSTRUCTED": "Camera covered",
         "PHONE_DETECTED": "Phone detected",
         "POSSIBLE_PHONE": "Something that may be a phone",
+        "CANDIDATE_NEVER_IN_VIEW": "Candidate never seen by the phone camera",
+        "APP_ALTERED": "The interview app isn't the one we released",
+        "APP_REPLACED": "The interview app changed during the interview",
+        "APP_UNANSWERED": "The interview app didn't say what it is when asked",
+        "EVENTS_WITHHELD": "The interview app reported events it never sent",
+        "RECORDING_REPEATS": "The camera recording repeats itself",
+        "NO_PROCESS_LIST": "The interview app never listed the open programs",
+        "DISPLAY_NOT_RECORDED": "A connected display isn't in the recording",
         "UNEXPECTED_PERSON_DETECTED": "Another person detected",
         "CAMERA_DISCONNECTED": "Camera disconnected",
         "MIC_DISCONNECTED": "Microphone disconnected",
@@ -2900,6 +2914,34 @@
         "jumpStarted": "Play from {time}: {name} started",
         "jumpStopped": "Play from {time}: {name} stopped",
         "empty": "No app ran in the background during the interview."
+      }
+    },
+    "appCheck": {
+      "title": "Interview app",
+      "lead": "Whether the app on the candidate's computer was the one we released. The server asks before the interview and every ten minutes. Someone very skilled could still fool this check, so it is a signal, not proof.",
+      "never": "Not checked: the app was never asked, or is too old to answer.",
+      "asked": "{count, plural, one {Asked once} other {Asked # times}}",
+      "short": {
+        "verified": "Verified",
+        "outdated": "Outdated",
+        "unknown_build": "Not known",
+        "altered": "Not our app",
+        "unanswered": "No answer"
+      },
+      "outcomes": {
+        "verified": "The version we released ({version}).",
+        "outdated": "Version {version}, older than the ones allowed.",
+        "unknown_build": "Version {version} isn't a published release with a fingerprint, so it can't be compared.",
+        "altered": "The program file differs from version {version} as we released it.",
+        "unanswered": "The app didn't answer when it was asked."
+      },
+      "notes": {
+        "debugger": "A debugger was attached to the app.",
+        "webview_overrides": "The app was started with changed browser settings.",
+        "signature_broken": "Windows found the app's signature broken.",
+        "changed": "The program file wasn't the same in every answer.",
+        "clockAhead": "The computer's clock was {minutes, plural, one {# minute} other {# minutes}} ahead of ours.",
+        "clockBehind": "The computer's clock was {minutes, plural, one {# minute} other {# minutes}} behind ours."
       }
     },
     "footage": {

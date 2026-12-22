@@ -201,6 +201,14 @@ class TestTheOtherSignals:
         assert run(watch, every(30.5, 40, {"left_view": True})) == []
         assert run(watch, [(40.5, {"left_view": True})]) == [Started("left_view", 30.5)]
 
+    def test_a_candidate_not_seen_in_the_first_minute_is_out_of_view(self) -> None:
+        watch = Watch()
+        assert run(watch, every(0, 69.5, {"left_view": True})) == []
+        assert run(watch, [(70, {"left_view": True})]) == [
+            Started("left_view", 60.0, never_seen=True)
+        ]
+        assert run(watch, every(70.5, 76, {"left_view": False})) == [Ended("left_view", 70, 60.0)]
+
     def test_hands_movement_and_a_moved_phone_have_their_own_holds(self) -> None:
         assert run(Watch(), every(0, 14.5, {"hands_out_of_view": True})) == []
         assert run(Watch(), every(0, 15, {"hands_out_of_view": True})) == [

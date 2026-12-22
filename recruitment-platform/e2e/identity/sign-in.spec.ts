@@ -1,4 +1,5 @@
 import {
+  askedAt,
   askedBy,
   connect,
   disableAtProvider,
@@ -230,7 +231,7 @@ for (const { protocol, title } of PROTOCOLS) {
       await withOtherProvider("another-organisation", async (issuer) => {
         const person = await newPerson({ realm: "another-organisation" });
         const started = await startedAt(page, person.email);
-        await page.goto(started.href.replace(`${KEYCLOAK}/realms/${REALM}`, issuer));
+        await page.goto(askedAt(started, `${KEYCLOAK}/realms/${REALM}`, issuer));
         await signInAtKeycloak(page, person);
         await expectRefused(
           page,
@@ -252,7 +253,7 @@ for (const { protocol, title } of PROTOCOLS) {
       await withRealm({ attributes: { frontendUrl: renamed } }, async () => {
         const person = await newPerson();
         const started = await startedAt(page, person.email);
-        await page.goto(started.href.replace(KEYCLOAK, renamed));
+        await page.goto(askedAt(started, KEYCLOAK, renamed));
         const answer = await heldAnswer(page, person);
         // OpenID Connect names the issuer twice: next to the code, and inside the signed token.
         await answer.deliver(page, protocol === "oidc" ? { iss: ISSUER } : {});

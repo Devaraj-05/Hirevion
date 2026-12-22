@@ -197,6 +197,8 @@ class ThirdEyeWatcher:
                 details = {**summary(found, width, height), **self._measures(change.kind, hands)}
                 if change.kind == "phone":
                     details["sure"] = change.sure
+                if change.never_seen:
+                    details["never_seen"] = True
                 await self._started(change, now, pixels, details)
             elif isinstance(change, Surer):
                 await self._tell(change.kind, now, sure=True)

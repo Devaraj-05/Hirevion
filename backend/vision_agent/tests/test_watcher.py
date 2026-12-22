@@ -276,6 +276,14 @@ async def test_the_candidate_leaving_the_desk_is_recorded_after_being_seen() -> 
     assert call["started_at"] == T0 + timedelta(seconds=2)
 
 
+async def test_a_phone_that_never_shows_the_candidate_is_recorded() -> None:
+    watch, clock, recorder = posed([[]], Pose(True))
+    await looks(watch, clock, 142, ROOM)  # 70 s of an empty room
+    (call,) = recorder.detected_calls
+    assert call["event"] == "CANDIDATE_LEFT_VIEW"
+    assert call["details"]["never_seen"] is True
+
+
 async def test_a_covered_lens_is_not_the_candidate_leaving() -> None:
     watch, clock, recorder = posed([[PERSON]] * 4 + [[]] * 40, Pose(True))
     await looks(watch, clock, 4, ROOM)

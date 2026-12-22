@@ -428,3 +428,43 @@ async fn snapshot_requests_in_heartbeat_answers_are_handed_on_once() {
         ]
     );
 }
+
+#[tokio::test]
+async fn the_servers_question_what_the_app_is_is_handed_on() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/proctoring/heartbeat"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "missing": [], "app_check": "number-1" })),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/proctoring/heartbeat"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "missing": [], "app_check": null })),
+        )
+        .mount(&server)
+        .await;
+    let dir = TempDir::new();
+    let queue = Arc::new(EventQueue::open(&dir.0, SESSION).expect("queue"));
+    let uploader = Uploader::spawn(
+        client(&server),
+        queue,
+        SESSION.into(),
+        TOKEN.into(),
+        status(),
+        UploaderConfig {
+            heartbeat_interval: Duration::from_millis(30),
+            ..fast(10)
+        },
+    );
+    let mut questions = uploader.app_checks().expect("the receiver, once");
+    assert!(uploader.app_checks().is_none());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    uploader.stop().await;
+    assert_eq!(questions.try_recv().ok().as_deref(), Some("number-1"));
+    assert!(questions.try_recv().is_err());
+}

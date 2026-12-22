@@ -105,6 +105,8 @@ export function PrepareScreen({
         onError(failure);
         setLoadError(errorKey(failure));
       });
+    // A copy of the app the server won't begin with is told so before the steps, not after them.
+    commands.appCheck(interviewId).catch(onError);
   }, [interviewId, onError]);
 
   const finished = useCallback((step: StepId) => setDone((now) => ({ ...now, [step]: true })), []);

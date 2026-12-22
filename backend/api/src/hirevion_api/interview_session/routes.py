@@ -311,8 +311,9 @@ async def start_interview(
         raise ProblemError(503, "media-unavailable", "The interview service isn't available")
     if _app_policy() == "require":
         async with get_db(request).tenant(principal.organization_id) as session:
+            interview = await _load(session, interview_id)
             await app_check.require_verified(
-                session, interview_id, principal.claims.jkt, now=interview_clock(request)()
+                session, interview, principal.claims.jkt, now=interview_clock(request)()
             )
     try:
         result = await conductor(request).start(

@@ -47,6 +47,7 @@ export function ReleasesPanel() {
   const withStepUp = useStepUp();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [fingerprintOf, setFingerprintOf] = useState<Release | null>(null);
   const registry = useQuery({ queryKey: releaseKeys.registry, queryFn: getReleaseRegistry });
 
   const change = useMutation({
@@ -108,7 +109,14 @@ export function ReleasesPanel() {
             <tbody>
               {registry.data.releases.map((release) => (
                 <tr key={release.id} className="border-border border-t">
-                  <td className="px-3 py-2 font-medium">{release.version}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {release.version}
+                    {release.executable_sha256 ? null : (
+                      <p className="font-normal text-muted-foreground text-xs">
+                        {t("noFingerprint")}
+                      </p>
+                    )}
+                  </td>
                   <td className="px-3 py-2">{release.channel}</td>
                   <td className="px-3 py-2">{release.arch}</td>
                   <td className="px-3 py-2">
@@ -141,6 +149,12 @@ export function ReleasesPanel() {
                         {t("withdraw", { version: release.version })}
                       </Button>
                     )}
+                    {/* A published build's fingerprint is final: the server refuses another. */}
+                    {release.executable_sha256 && release.status === "published" ? null : (
+                      <Button size="sm" variant="ghost" onClick={() => setFingerprintOf(release)}>
+                        {t("setFingerprint", { version: release.version })}
+                      </Button>
+                    )}
                     {release.rollout_percent < 100 ? (
                       <Button
                         size="sm"
@@ -159,6 +173,86 @@ export function ReleasesPanel() {
         </div>
       )}
       {adding ? <AddReleaseDialog onClose={() => setAdding(false)} /> : null}
+      {fingerprintOf ? (
+        <FingerprintDialog release={fingerprintOf} onClose={() => setFingerprintOf(null)} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The program file's SHA-256: with it the server can tell this release from a changed copy. */
+function FingerprintDialog({ release, onClose }: { release: Release; onClose: () => void }) {
+  const t = useTranslations("platform.releases");
+  const problems = useAdminProblem();
+  const withStepUp = useStepUp();
+  const queryClient = useQueryClient();
+  const id = useId();
+  const [value, setValue] = useState(release.executable_sha256 ?? "");
+  const save = useMutation({
+    mutationFn: () => withStepUp(() => updateRelease(release.id, { executable_sha256: value })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: releaseKeys.registry });
+      toast.success(t("saved"), {});
+      onClose();
+    },
+    onError: problems.show,
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate();
+  }
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent
+        title={t("fingerprintTitle", { version: release.version })}
+        description={t("fingerprintHint")}
+        closeLabel={t("cancel")}
+      >
+        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
+          <FingerprintField id={`${id}-fingerprint`} value={value} onChange={setValue} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit" disabled={save.isPending || value.trim() === ""}>
+              {t("saveFingerprint")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FingerprintField({
+  id,
+  value,
+  onChange,
+  hint,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) {
+  const t = useTranslations("platform.releases");
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{t("fingerprint")}</Label>
+      <Input
+        id={id}
+        className="font-mono"
+        spellCheck={false}
+        autoComplete="off"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+      />
+      {hint ? (
+        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -238,6 +332,7 @@ function AddReleaseDialog({ onClose }: { onClose: () => void }) {
     arch: "x64" as Release["arch"],
     url: "",
     signature: "",
+    executable_sha256: "",
     notes: "",
     rollout_percent: 100,
   });
@@ -247,7 +342,10 @@ function AddReleaseDialog({ onClose }: { onClose: () => void }) {
       [name]: name === "rollout_percent" ? Number(value) : value,
     }));
   const save = useMutation({
-    mutationFn: () => withStepUp(() => createRelease(values)),
+    mutationFn: () =>
+      withStepUp(() =>
+        createRelease({ ...values, executable_sha256: values.executable_sha256.trim() || null }),
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: releaseKeys.registry });
       toast.success(t("added"), {});
@@ -322,6 +420,12 @@ function AddReleaseDialog({ onClose }: { onClose: () => void }) {
               onChange={(event) => set("signature")(event.target.value)}
             />
           </div>
+          <FingerprintField
+            id={`${id}-fingerprint`}
+            value={values.executable_sha256}
+            onChange={set("executable_sha256")}
+            hint={t("fingerprintHint")}
+          />
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-notes`}>{t("notes")}</Label>
             <Textarea

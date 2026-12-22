@@ -413,14 +413,27 @@ async function post(page: Page, action: string, fields: URLSearchParams): Promis
 
 /** The same sign-in, asked for in another application's name. */
 export function askedBy(url: URL, clientId: string): string {
+  if (url.searchParams.has("SAMLRequest")) {
+    return changedRequest(url, (xml) =>
+      xml.replace(/(<(?:\w+:)?Issuer[^>]*>)[^<]*/, `$1${clientId}`),
+    ).href;
+  }
+  const asked = new URL(url);
+  asked.searchParams.set("client_id", clientId);
+  return asked.href;
+}
+
+/** The same sign-in, asked for at another address: a SAML request names it once more inside. */
+export function askedAt(url: URL, before: string, after: string): string {
+  const asked = changedRequest(url, (xml) => xml.replaceAll(before, after));
+  return asked.href.replace(before, after);
+}
+
+function changedRequest(url: URL, change: (xml: string) => string): URL {
   const asked = new URL(url);
   const request = asked.searchParams.get("SAMLRequest");
-  if (request === null) {
-    asked.searchParams.set("client_id", clientId);
-    return asked.href;
-  }
+  if (request === null) return asked;
   const xml = inflateRawSync(Buffer.from(request, "base64")).toString("utf8");
-  const renamed = xml.replace(/(<(?:\w+:)?Issuer[^>]*>)[^<]*/, `$1${clientId}`);
-  asked.searchParams.set("SAMLRequest", deflateRawSync(renamed).toString("base64"));
-  return asked.href;
+  asked.searchParams.set("SAMLRequest", deflateRawSync(change(xml)).toString("base64"));
+  return asked;
 }

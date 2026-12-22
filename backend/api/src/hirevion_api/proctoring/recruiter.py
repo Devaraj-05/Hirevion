@@ -24,6 +24,7 @@ from hirevion_api.interview_session.routes import media
 from hirevion_api.pagination import PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.proctoring.schemas import (
+    AppCheckSummary,
     ApplicationRow,
     ApplicationsResponse,
     Counts,
@@ -43,6 +44,7 @@ from hirevion_api.proctoring.schemas import (
 from hirevion_api.routing import api_router
 from hirevion_core.access import audit
 from hirevion_core.access.scope import resource_scope
+from hirevion_core.desktop import app_check
 from hirevion_core.interviews import assignment
 from hirevion_core.models import (
     Interview,
@@ -173,6 +175,7 @@ async def get_proctoring_report(
         )
         reviews, evidence = await _reviews(session, [row.id for row in rows])
         counts = await live.counts(session, interview.id)
+        about_app = app_check.summary(await app_check.checks(session, interview.id))
         await _record(request, session, principal, "proctoring.viewed", interview.id)
     summary = None
     if proctor is not None:
@@ -193,6 +196,7 @@ async def get_proctoring_report(
     return ProctoringReport(
         interview_id=interview_id,
         session=summary,
+        app_check=AppCheckSummary.model_validate(about_app) if about_app else None,
         status=ProctoringStatus.model_validate(status_json(proctor, interview.status))
         if proctor is not None
         else None,

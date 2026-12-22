@@ -518,6 +518,8 @@ def validate(saml_response: str, expected: Expected) -> Assertion:
     response = root
     if _signature(root):
         response = _verified(root, expected.certificates)
+    # First what the provider says: an answer that turns the person down holds no assertion.
+    _check_response(response, expected)
     assertions = response.findall(f"{{{SAML}}}Assertion")
     if len(assertions) != 1:
         raise SamlError("the answer must hold exactly one assertion")
@@ -526,7 +528,6 @@ def validate(saml_response: str, expected: Expected) -> Assertion:
         assertion = _verified(assertion, expected.certificates)
     elif response is root:
         raise SamlError("the answer isn't signed")
-    _check_response(response, expected)
     return _check_assertion(assertion, expected)
 
 

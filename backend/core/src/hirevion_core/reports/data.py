@@ -9,11 +9,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.desktop import app_check
 from hirevion_core.hiring import inputs, scores
 from hirevion_core.hiring.scores import ScoreView
 from hirevion_core.interview_session.transcripts import segments as load_segments
@@ -82,6 +84,8 @@ class InterviewData:
     """Every coding submission, oldest first (SP-16)."""
     console_events: list[CodingTelemetry] = field(default_factory=list)
     """The coding console's integrity events, in time order (SP-16)."""
+    app_check: dict[str, Any] | None = None
+    """Whether the interview app was the one we released (`desktop.app_check.summary`)."""
     scores_hidden: bool = False
     """The reader is scoring this interview blind (ADR-0107), so the evaluation was left out."""
 
@@ -237,6 +241,7 @@ async def load_interview_data(
             .limit(1)
         ),
         proctor=proctor,
+        app_check=app_check.summary(await app_check.checks(session, interview.id)),
         events=events,
         reviews=latest_review,
         all_reviews=reviews_all,

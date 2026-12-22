@@ -4,6 +4,9 @@ a new event can't silently vanish from the proctoring report."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from hirevion_core.models import ProctorEvent
 from hirevion_core.proctoring.rules import PHONE, phone_sure
 
@@ -162,11 +165,55 @@ def event_label(event: str) -> str:
     return EVENT_LABELS.get(event, event.replace("_", " ").capitalize())
 
 
+# What the server found by comparing what the app says with what it sees (ADR-0115), by the
+# finding's reason.
+FINDING_LABELS = {
+    "app_altered": "The interview app isn't the one we released",
+    "app_replaced": "The interview app changed during the interview",
+    "app_unanswered": "The interview app didn't say what it is when asked",
+    "events_withheld": "The interview app reported events it never sent",
+    "recording_repeats": "The camera recording repeats itself",
+    "no_process_list": "The interview app never listed the open programs",
+    "display_not_recorded": "A connected display isn't in the recording",
+}
+
+
 def event_name(event: ProctorEvent) -> str:
-    """A stored event's name: what may be a phone isn't called one (C9, ADR-0112)."""
-    if event.event == PHONE and phone_sure(event.details or {}) is False:
+    """A stored event's name: what may be a phone isn't called one (C9, ADR-0112), and a finding
+    says what was found."""
+    details = event.details or {}
+    if event.event == PHONE and phone_sure(details) is False:
         return "Something that may be a phone"
-    return event_label(event.event)
+    if event.event == "CANDIDATE_LEFT_VIEW" and details.get("never_seen") is True:
+        return "Candidate never seen by the phone camera"
+    found = FINDING_LABELS.get(str(details.get("reason")))
+    return found or event_label(event.event)
+
+
+APP_CHECK_LABELS = {
+    "verified": "Yes: the version we released",
+    "outdated": "An older version than the ones allowed",
+    "unknown_build": "Not known: this version isn't a published release with a fingerprint",
+    "altered": "No: its program file differs from the one we released",
+    "unanswered": "Not known: the app didn't answer when it was asked",
+}
+APP_CHECK_REASONS = {
+    "debugger": "a debugger was attached to it",
+    "webview_overrides": "its browser was started with changed settings",
+    "signature_broken": "Windows found its signature broken",
+}
+
+
+def app_check_words(summary: Mapping[str, Any] | None) -> str:
+    """The app check in one line (`desktop.app_check.summary`)."""
+    if summary is None:
+        return "Not checked"
+    words = [APP_CHECK_LABELS[summary["outcome"]]]
+    words += [APP_CHECK_REASONS[code] for code in summary["reasons"] if code in APP_CHECK_REASONS]
+    if summary["changed"]:
+        words.append("its program file changed between two answers")
+    asked = summary["checks"]
+    return f"{'; '.join(words)} (asked {asked} time{'' if asked == 1 else 's'})"
 
 
 # The evaluation's words (ADR-0107).

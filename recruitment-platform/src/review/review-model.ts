@@ -13,11 +13,28 @@ export interface KindGroup<T extends { severity: string }> {
   events: T[];
 }
 
+/** What the server found by comparing what the interview app says with what it sees (ADR-0115). */
+const FINDINGS = [
+  "app_altered",
+  "app_replaced",
+  "app_unanswered",
+  "events_withheld",
+  "recording_repeats",
+  "no_process_list",
+  "display_not_recorded",
+];
+
 /**
  * What a list calls an event. A phone no camera was sure of is a possible phone (C9, ADR-0112): the
- * camera's own report says so at the top of its details, the phone camera's under `third_eye`.
+ * camera's own report says so at the top of its details, the phone camera's under `third_eye`. The
+ * server's findings about the app are each called by what was found.
  */
 export function kindOf(event: { event: string; details?: Record<string, unknown> }): string {
+  const reason = event.details?.reason;
+  if (typeof reason === "string" && FINDINGS.includes(reason)) return reason.toUpperCase();
+  if (event.event === "CANDIDATE_LEFT_VIEW" && event.details?.never_seen === true) {
+    return "CANDIDATE_NEVER_IN_VIEW";
+  }
   if (event.event !== "PHONE_DETECTED") return event.event;
   const thirdEye = event.details?.third_eye as { sure?: unknown } | null | undefined;
   const sure = event.details?.sure ?? thirdEye?.sure;

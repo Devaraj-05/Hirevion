@@ -87,6 +87,9 @@ def gap_seconds(kind: Kind) -> float:
 # held one (C7-2's evaluation: they were most of the phone's false positives).
 HOLD_SHARE = 0.7
 CLEAR_AFTER_SECONDS = 5.0
+# The candidate not in the picture once for this long, from the first one anything can be made out
+# in: the phone doesn't show their place, whatever was said when it was set up.
+NEVER_SEEN_SECONDS = 60.0
 COOLDOWN_SECONDS = 60.0
 
 
@@ -107,6 +110,8 @@ class Started:
     """When the thing was first seen in this run (seconds)."""
     sure: bool = False
     """A phone seen clearly enough and long enough to be one."""
+    never_seen: bool = False
+    """Out of view, and not seen once since the watch began."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,8 +248,9 @@ class Watch:
         self._tracks: dict[Kind, _Track] = {kind: _Track() for kind in KINDS}
         # The same phone, by the stricter score and time.
         self._sure = _Track()
-        # Out of view means something only once the candidate has been in it.
+        # Out of view means something once the candidate has been in it, or should have been.
         self._candidate_seen = False
+        self._looked_since: float | None = None
 
     def last_seen(self, kind: Kind) -> float | None:
         """When the kind was last seen (its open episode's latest sighting)."""
@@ -257,16 +263,20 @@ class Watch:
         about where the candidate is): its track stays as it was (review, 2026-11-26).
         `sure_phone`: the frame's phone reaches the stricter score; None when nobody looked."""
         happened: list[Started | Surer | Ended] = []
-        if flags.get("left_view") is False:
-            self._candidate_seen = True
+        if "left_view" in flags:
+            if self._looked_since is None:
+                self._looked_since = now
+            self._candidate_seen = self._candidate_seen or not flags["left_view"]
+        missed = self._looked_since is not None and now - self._looked_since >= NEVER_SEEN_SECONDS
         for kind in KINDS:
             if kind not in flags:
                 continue
             track = self._tracks[kind]
-            active = flags[kind] and (kind != "left_view" or self._candidate_seen)
+            active = flags[kind] and (kind != "left_view" or self._candidate_seen or missed)
             since = track.step(now, active, hold=self._holds[kind], gap=gap_seconds(kind))
             if since is not None:
-                happened.append(Started(kind, since))
+                never = kind == "left_view" and not self._candidate_seen
+                happened.append(Started(kind, since, never_seen=never))
             elif not active and track.gone(now):
                 happened += track.finish(kind)
         if sure_phone is not None:

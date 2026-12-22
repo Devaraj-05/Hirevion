@@ -475,6 +475,34 @@ describe("EvaluationOverview: proctoring", () => {
     expect(screen.queryByText("APPLICATION_OPENED")).toBeNull();
   });
 
+  it("says whether the interview app was the one we released (ADR-0115)", async () => {
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
+    const first = await review.getProctoringEvents("iv-2");
+    vi.mocked(review.getProctoringEvents).mockResolvedValue({
+      ...first,
+      app_check: {
+        outcome: "altered",
+        reasons: ["debugger", "fingerprint_differs"],
+        checks: 4,
+        verified: 1,
+        unanswered: 0,
+        app_version: "1.4.0",
+        signature: "none",
+        clock_offset_seconds: -300,
+        changed: true,
+        last_at: at(1_200),
+      },
+    });
+    show();
+    const about = await screen.findByRole("region", { name: "Interview app" });
+    expect(about).toHaveTextContent("Not our app");
+    expect(about).toHaveTextContent("differs from version 1.4.0 as we released it");
+    expect(about).toHaveTextContent("Asked 4 times");
+    expect(about).toHaveTextContent("A debugger was attached to the app.");
+    expect(about).toHaveTextContent("The program file wasn't the same in every answer.");
+    expect(about).toHaveTextContent("5 minutes behind ours");
+  });
+
   it("lists the apps that ran without a window apart: when each started and stopped (C8-29)", async () => {
     resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
     show();

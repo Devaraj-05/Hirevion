@@ -14,6 +14,8 @@
     "title": "Update required",
     "body": "This version of the app can no longer be used. Install version {version} or later to take your interview.",
     "bodyNoVersion": "This version of the app can no longer be used. Install the latest version to take your interview.",
+    "foreignTitle": "Install the interview app again",
+    "foreignBody": "We can't confirm that this copy of the app is the one we released, so the interview can't begin with it. Remove it, then install the app from the link in your interview invitation email. Nothing you've done so far is lost.",
     "download": "Download the latest version",
     "now": "Update now",
     "retry": "Try the update again",

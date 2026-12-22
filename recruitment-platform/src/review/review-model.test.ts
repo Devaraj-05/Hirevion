@@ -36,6 +36,16 @@ describe("the review workspace's events, grouped by kind (C8-21)", () => {
     expect(kindOf({ event: "FACE_ABSENT", details: { sure: false } })).toBe("FACE_ABSENT");
   });
 
+  it("calls the server's findings about the app by what was found (ADR-0115)", () => {
+    const gap = (reason: string) => kindOf({ event: "TELEMETRY_GAP", details: { reason } });
+    expect(gap("events_withheld")).toBe("EVENTS_WITHHELD");
+    expect(gap("heartbeat")).toBe("TELEMETRY_GAP");
+    const left = (details: Record<string, unknown>) =>
+      kindOf({ event: "CANDIDATE_LEFT_VIEW", details });
+    expect(left({ never_seen: true })).toBe("CANDIDATE_NEVER_IN_VIEW");
+    expect(left({ people: 0 })).toBe("CANDIDATE_LEFT_VIEW");
+  });
+
   it("has nothing to group when nothing happened", () => {
     expect(groupByKind([])).toEqual([]);
   });

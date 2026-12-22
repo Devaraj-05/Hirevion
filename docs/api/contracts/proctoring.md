@@ -98,7 +98,8 @@ Body:
 ```
 
 - **`camera`, `mic`, `screen`:** `on` (`capturing` for the screen), `off` (`stopped`), or `starting` for up to 20 s while they open at the start (the server takes it as unknown, not as a disconnection).
-- **`200`:** `{ "server_time": "…", "missing": [] }`.
+- **`200`:** `{ "server_time": "…", "missing": [], "app_check": null }`.
+- **`app_check`:** `null`, or about every ten minutes a number the app must sign and send to `POST /interviews/{id}/app-check` within two minutes ([interview-session.md](interview-session.md), "The app check"). An unanswered one is recorded; it never closes the session.
 - **Missed heartbeats:** the server raises `TELEMETRY_GAP` and the related disconnection events itself, so a client that stops sending heartbeats can't hide.
 
 ## Evidence snapshots — `POST /proctoring/evidence-uploads`
@@ -109,6 +110,7 @@ Body:
 
 ## Changes
 
+- 2026-12-23 (audit Q127; ADR-0115): the heartbeat's answer carries `app_check`. `CLIENT_INTEGRITY_WARNING` and `TELEMETRY_GAP` raised by the server carry `details.reason` when it compared the app's word with what arrived: `app_altered`, `app_replaced`; `app_unanswered`, `events_withheld`, `recording_repeats`, `no_process_list`, `display_not_recorded`. `CANDIDATE_LEFT_VIEW` carries `never_seen: true` when the phone camera never showed anybody. The recruiter's `GET /proctoring/{interview_id}` gains `app_check`.
 - 2026-12-22 (audit Q121 and Q122; ADR-0112): the eye check's points carry `samples` and `spread`; a look away without a good, fresh eye check is acknowledged and not stored; `unmeasured` takes one back; a failed eye check is information. No route or field of the API's own schema changed.
 - 2026-12-22 (audit Q117; ADR-0111): the desktop now sends `UNEXPECTED_WINDOW`; both window events say who published the program and how the window hides; the blocked rules include the known tools.
 - 2026-10-09: drafted by lane B.

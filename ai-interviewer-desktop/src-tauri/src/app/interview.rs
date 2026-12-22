@@ -12,6 +12,7 @@ use tauri::State;
 
 use hv_event_queue::{AppRules, holds_start};
 
+use super::app_identity::checked;
 use super::commands::scan_apps;
 use super::error::{CommandError, CommandResult};
 use super::state::{AppCheck, AppState, Backend};
@@ -161,6 +162,9 @@ pub async fn interview_request(
 ) -> CommandResult<serde_json::Value> {
     if matches!(action, InterviewAction::Start) {
         apps_closed(&state, &interview_id).await?;
+        if let Backend::Live(session) = &state.backend {
+            checked(session, &state.session_tokens, &state.about, &interview_id).await?;
+        }
     }
     let answer = match &state.backend {
         Backend::Stub(stub) => stub.interview(&interview_id, action, body.as_ref()),

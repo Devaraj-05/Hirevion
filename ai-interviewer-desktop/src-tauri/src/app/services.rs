@@ -39,6 +39,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
 
+use super::app_identity::{AboutApp, answer_questions};
 use super::error::{CommandError, CommandResult};
 use super::interview::{SessionTokens, check_interview_id, session_token};
 use super::proctoring::{FaceEvent, StatusSnapshot, device_label, heartbeat_status};
@@ -261,6 +262,8 @@ struct ProctoringRun {
     watcher: tauri::async_runtime::JoinHandle<()>,
     /// Answers the server's snapshot requests while the session runs.
     snapshots: Option<tauri::async_runtime::JoinHandle<()>>,
+    /// Answers the server's questions what the app is (ADR-0115).
+    app_checks: Option<tauri::async_runtime::JoinHandle<()>>,
     /// Keeps the heartbeat's third eye current while the session runs.
     third_eye: tauri::async_runtime::JoinHandle<()>,
     monitor: Option<(MonitorHandle, ThreadHandle<()>)>,
@@ -280,6 +283,7 @@ impl ProctoringRun {
             uploader,
             watcher,
             snapshots,
+            app_checks,
             third_eye,
             monitor,
             clock,
@@ -290,8 +294,8 @@ impl ProctoringRun {
         // Awaited, so its hold on the queue is gone before the queue is purged.
         third_eye.abort();
         let _ = third_eye.await;
-        if let Some(snapshots) = snapshots {
-            snapshots.abort();
+        for answering in [snapshots, app_checks].into_iter().flatten() {
+            answering.abort();
         }
         if let Some((handle, pump)) = monitor {
             // Stopping joins the watcher threads; the pump ends when its channel closes.
@@ -570,7 +574,7 @@ impl RecordingRun {
 // The service
 
 struct Live {
-    version: String,
+    about: Arc<AboutApp>,
     session: Arc<SessionManager>,
     tokens: Arc<SessionTokens>,
     /// `None` when the store couldn't be opened: recording is then unavailable.
@@ -733,7 +737,7 @@ impl Services {
 
     /// Opens the segment store (and logs what a crash left behind to repair).
     pub fn live(
-        version: &str,
+        about: Arc<AboutApp>,
         data_dir: &Path,
         session: Arc<SessionManager>,
         tokens: Arc<SessionTokens>,
@@ -754,7 +758,7 @@ impl Services {
             }
         };
         Self::with(Some(Live {
-            version: version.to_owned(),
+            about,
             session,
             tokens,
             store,
@@ -836,7 +840,7 @@ impl Services {
         third_eye: ThirdEyeWatch,
     ) -> CommandResult<ProctoringRun> {
         let policy: SessionPolicy =
-            open_session(live.session.api(), token, interview_id, &live.version).await?;
+            open_session(live.session.api(), token, interview_id, &live.about.version).await?;
         let queue = EventQueue::open(&live.proctoring_root, &policy.proctor_session_id)
             .map_err(|error| CommandError::new("proctoring-storage", error.to_string()))?;
         if let Some(acked_through) = policy.acked_through
@@ -896,6 +900,15 @@ impl Services {
             &uploader,
             notify,
         );
+        let app_checks = uploader.app_checks().map(|questions| {
+            tauri::async_runtime::spawn(answer_questions(
+                questions,
+                live.session.clone(),
+                live.tokens.clone(),
+                live.about.clone(),
+                interview_id.to_owned(),
+            ))
+        });
         let third_eye = {
             let shared = shared.clone();
             tauri::async_runtime::spawn(watch_third_eye(
@@ -930,6 +943,7 @@ impl Services {
             uploader,
             watcher,
             snapshots,
+            app_checks,
             third_eye,
             monitor,
             clock,

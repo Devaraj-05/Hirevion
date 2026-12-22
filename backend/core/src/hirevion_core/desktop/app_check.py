@@ -213,6 +213,7 @@ async def answer(
     offset = said.clock - now.timestamp()
     if abs(offset) > CLOCK_NOTE.total_seconds():
         reasons = [*reasons, "clock_differs"]
+    begun = has_begun(interview)
     row = AppCheck(
         organization_id=interview.organization_id,
         interview_id=interview.id,
@@ -227,16 +228,23 @@ async def answer(
         clock_offset_seconds=max(-(2**31), min(2**31 - 1, round(offset))),
         release_id=release.id if release else None,
         device_jkt=jkt,
-        during_interview=interview.status in ("in_progress", "interrupted"),
+        during_interview=begun,
     )
     session.add(row)
     await session.flush()
     minimum = download = None
-    if outcome == "outdated":
+    if outcome != "verified":
         channel = await get_channel(session, said.channel)
-        minimum, download = channel.minimum_version, channel.download_url or None
-    may_start = outcome == "verified" or (policy == "record" and outcome != "outdated")
+        minimum = channel.minimum_version if outcome == "outdated" else None
+        download = channel.download_url or None
+    may_start = begun or outcome == "verified" or (policy == "record" and outcome != "outdated")
     return Checked(outcome, tuple(reasons), may_start, minimum, download), row
+
+
+def has_begun(interview: Interview) -> bool:
+    """A begun interview is never ended or kept from being rejoined over its app: the finding is
+    kept for a person."""
+    return interview.status in ("in_progress", "interrupted")
 
 
 async def unanswered(session: AsyncSession, interview: Interview, now: datetime) -> AppCheck:
@@ -264,13 +272,15 @@ async def checks(session: AsyncSession, interview_id: UUID) -> list[AppCheck]:
 
 
 async def require_verified(
-    session: AsyncSession, interview_id: UUID, jkt: str, *, now: datetime | None = None
+    session: AsyncSession, interview: Interview, jkt: str, *, now: datetime | None = None
 ) -> None:
-    """Refuses a start unless this device's app was verified in the last half hour."""
+    """Refuses to begin unless this device's app was verified in the last half hour."""
+    if has_begun(interview):
+        return
     now = now or datetime.now(UTC)
     last = await session.scalar(
         select(AppCheck)
-        .where(AppCheck.interview_id == interview_id, AppCheck.device_jkt == jkt)
+        .where(AppCheck.interview_id == interview.id, AppCheck.device_jkt == jkt)
         .order_by(AppCheck.checked_at.desc(), AppCheck.id.desc())
         .limit(1)
     )

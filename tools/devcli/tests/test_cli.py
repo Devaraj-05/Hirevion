@@ -311,3 +311,19 @@ def test_test_interview_refuses_production(tmp_path: Path, monkeypatch: pytest.M
     result = runner.invoke(app, ["test-interview"])
     assert result.exit_code == 1
     assert "production" in result.output
+
+
+def test_a_releases_fingerprint_is_the_installed_programs(tmp_path: Path) -> None:
+    program = tmp_path / "AI-Interview.exe"
+    program.write_bytes(b"abc")
+    told = runner.invoke(app, ["release-fingerprint", str(program)])
+    assert told.exit_code == 0
+    # The SHA-256 of "abc", FIPS 180-2's own example.
+    assert told.output.strip() == (
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    )
+    installer = tmp_path / "Hirevion_1.0.0_x64-setup.exe"
+    installer.write_bytes(b"abc")
+    refused = runner.invoke(app, ["release-fingerprint", str(installer)])
+    assert refused.exit_code == 1
+    assert "installer" in refused.output

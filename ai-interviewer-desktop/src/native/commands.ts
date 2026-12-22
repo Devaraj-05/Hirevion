@@ -179,6 +179,9 @@ export const commands = {
   /** C8-3: the confirmed placement, with the desktop check's scores. */
   thirdEyePlacement: (interviewId: string, person: number, laptop: number) =>
     invoke<null>("third_eye_placement", { interviewId, person, laptop }),
+  /** Tells the server what this copy of the app is; rejects with `app-outdated` or
+   * `app-not-verified` when it won't begin an interview with it (ADR-0115). */
+  appCheck: (interviewId: string) => invoke<null>("app_check", { interviewId }),
   /** The open coding question with its starter code and last draft (contract coding.md). */
   coding: (interviewId: string) =>
     interviewRequest<{ question: CodingQuestion | null }>(interviewId, "coding"),

@@ -7,16 +7,9 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::jwk::{b64, b64_decode};
-use crate::{Jwk, SecurityError, Signer};
-
-/// The proof's JOSE header.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProofHeader {
-    pub typ: String,
-    pub alg: String,
-    pub jwk: Jwk,
-}
+use crate::jwk::b64;
+pub use crate::jws::Header as ProofHeader;
+use crate::{SecurityError, Signer, jws};
 
 /// The proof's claims.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +32,6 @@ pub struct VerifiedProof {
 }
 
 const TYP: &str = "dpop+jwt";
-const ALG: &str = "ES256";
 
 /// Builds and signs a DPoP proof for one request.
 ///
@@ -56,11 +48,6 @@ pub fn proof(
     nonce: Option<&str>,
     iat_unix: i64,
 ) -> Result<String, SecurityError> {
-    let header = ProofHeader {
-        typ: TYP.into(),
-        alg: ALG.into(),
-        jwk: signer.public_jwk(),
-    };
     let claims = ProofClaims {
         jti: uuid::Uuid::new_v4().to_string(),
         htm: method.into(),
@@ -69,9 +56,7 @@ pub fn proof(
         ath: access_token.map(access_token_hash),
         nonce: nonce.map(str::to_owned),
     };
-    let signing_input = format!("{}.{}", encode_json(&header)?, encode_json(&claims)?);
-    let signature = signer.sign(signing_input.as_bytes())?;
-    Ok(format!("{signing_input}.{}", b64(&signature)))
+    jws::sign(signer, TYP, &claims)
 }
 
 /// The `ath` claim: base64url SHA-256 of the access token.
@@ -92,38 +77,8 @@ pub fn htu(url: &str) -> &str {
 /// This doesn't check `iat`, `jti` replay, `htm`/`htu` or `ath` against a request: the
 /// server does that. It's for tests and diagnostics.
 pub fn verify(proof: &str) -> Result<VerifiedProof, SecurityError> {
-    let mut parts = proof.split('.');
-    let (Some(header_b64), Some(claims_b64), Some(signature_b64), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(SecurityError::InvalidProof(
-            "expected three dot-separated parts".into(),
-        ));
-    };
-    let header: ProofHeader = decode_json(header_b64)?;
-    if header.typ != TYP || header.alg != ALG {
-        return Err(SecurityError::InvalidProof(format!(
-            "unexpected header typ={} alg={}",
-            header.typ, header.alg
-        )));
-    }
-    let claims: ProofClaims = decode_json(claims_b64)?;
-    let signature = b64_decode(signature_b64)?;
-    header
-        .jwk
-        .verify(format!("{header_b64}.{claims_b64}").as_bytes(), &signature)?;
+    let (header, claims) = jws::verify(proof, TYP)?;
     Ok(VerifiedProof { header, claims })
-}
-
-fn encode_json<T: Serialize>(value: &T) -> Result<String, SecurityError> {
-    serde_json::to_vec(value)
-        .map(|json| b64(&json))
-        .map_err(|e| SecurityError::Encoding(e.to_string()))
-}
-
-fn decode_json<T: for<'de> Deserialize<'de>>(part: &str) -> Result<T, SecurityError> {
-    let bytes = b64_decode(part).map_err(|e| SecurityError::InvalidProof(e.to_string()))?;
-    serde_json::from_slice(&bytes).map_err(|e| SecurityError::InvalidProof(e.to_string()))
 }
 
 #[cfg(test)]

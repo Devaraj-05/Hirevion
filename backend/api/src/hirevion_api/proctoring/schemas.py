@@ -226,11 +226,28 @@ class SessionSummary(BaseModel):
     app_version: str
 
 
+class AppCheckSummary(BaseModel):
+    """Whether the interview app was the one we released, as far as a server can tell
+    (ADR-0115): the worst answer and what stood behind it."""
+
+    outcome: Literal["verified", "outdated", "unknown_build", "altered", "unanswered"]
+    reasons: list[str]
+    checks: int = Field(description="How often the app was asked.")
+    verified: int
+    unanswered: int
+    app_version: str | None
+    signature: Literal["valid", "none", "invalid", "unknown"] | None
+    clock_offset_seconds: int | None = Field(description="The PC's clock minus ours, at most.")
+    changed: bool = Field(description="The program file wasn't the same in every answer.")
+    last_at: datetime
+
+
 class ProctoringReport(BaseModel):
     """What PRD §68's proctoring report is built from: every event, dismissed ones included."""
 
     interview_id: UUID
     session: SessionSummary | None
+    app_check: AppCheckSummary | None = Field(None, description="None: never asked.")
     status: ProctoringStatus | None
     counts: Counts
     events: list[ProctorEventItem]

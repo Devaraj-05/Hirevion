@@ -28,6 +28,7 @@ const RELEASE: api.Release = {
   notes: "",
   url: "https://downloads.example/AI-Interview_1.5.0_x64-setup.nsis.zip",
   signature: "sig",
+  executable_sha256: null,
   status: "draft",
   rollout_percent: 25,
   published_at: null,
@@ -108,8 +109,43 @@ describe("ReleasesPanel", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Add the release" }));
     await waitFor(() =>
       expect(api.createRelease).toHaveBeenCalledWith(
-        expect.objectContaining({ version: "1.6.0", channel: "stable", arch: "x64" }),
+        expect.objectContaining({
+          version: "1.6.0",
+          channel: "stable",
+          arch: "x64",
+          executable_sha256: null,
+        }),
       ),
+    );
+  });
+
+  it("registers the program file's fingerprint, which a published release then keeps", async () => {
+    const released: api.Release = {
+      ...RELEASE,
+      id: "r-2",
+      version: "1.4.0",
+      status: "published",
+      executable_sha256: "a".repeat(64),
+    };
+    const registry = await api.getReleaseRegistry();
+    vi.mocked(api.getReleaseRegistry).mockResolvedValue({
+      ...registry,
+      releases: [RELEASE, released],
+    });
+    vi.mocked(api.updateRelease).mockResolvedValue(RELEASE);
+    renderAdmin(<ReleasesPanel />);
+    const row = await screen.findByRole("row", { name: /1\.5\.0/ });
+    expect(within(row).getByText("No fingerprint: this app can't be verified")).toBeVisible();
+    const kept = screen.getByRole("row", { name: /1\.4\.0/ });
+    expect(within(kept).queryByRole("button", { name: /Fingerprint/ })).toBeNull();
+    await userEvent.click(within(row).getByRole("button", { name: "Fingerprint of 1.5.0" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Program file's SHA-256"), "b".repeat(64));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save the fingerprint" }));
+    await waitFor(() =>
+      expect(api.updateRelease).toHaveBeenCalledWith("r-1", {
+        executable_sha256: "b".repeat(64),
+      }),
     );
   });
 });
