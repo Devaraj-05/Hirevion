@@ -167,7 +167,7 @@ Each comes with a wash for its badge.
 
 ## Typography
 
-The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui`). There are no web fonts. `font-variant-numeric: tabular-nums` is set on the body, so every count, score and date lines up in columns.
+The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui`). There are no web fonts. The sizes are rems of the browser's own root size (`html { font-size: 100% }` in `globals.css`, 16 px by default), so they follow the reader's setting. `font-variant-numeric: tabular-nums` is set on the body, so every count, score and date lines up in columns.
 
 ### Hierarchy
 
@@ -176,7 +176,7 @@ The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-sy
 - **Figure:** 20 px semibold numbers over a 12 px secondary caption, as in `Figures` and the pipeline strip. A zero is quieter.
 - **Navigation:** 15 px, for sidebar items and the page header's description.
 - **Body:** 14 px, for tables, forms and sheets.
-- **Caption:** 12 px secondary, for emails under names, figure labels and hints.
+- **Caption:** 12 px secondary, for emails under names, figure labels and hints. Nothing is smaller (`src/app/type-scale.test.ts` checks it).
 
 ### Named Rules
 
@@ -185,22 +185,22 @@ The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-sy
 
 ## Layout
 
-- **Shell:** a fixed sidebar (about 210 px) with the brand, the nav, and the user menu at the bottom. Content sits in a padded column to its right.
+- **Shell:** a fixed sidebar (208 px) with the brand, the nav, and the user menu at the bottom. Content sits in a padded column to its right.
 - **Narrow windows:** the sidebar folds into a bar of `.chrome` material that content scrolls under.
 - **Width:** desktop browsers from 1024 px up. There is no horizontal page overflow at 1024, 1280 or 1440 in either theme; screenshots check this for every page.
 - **Page rhythm:**
   1. the large title with the primary action top right (28 px below the header);
   2. then figures, a toolbar (search, then filters), and the list;
   3. groups are 12 to 24 px apart.
-- **Lists are one grouped table**, never cards. Columns that matter less drop out below `xl` (1280 px): on Recruiters that is Resumes and Ranked. This keeps the name and email whole at 1024.
+- **Lists are one grouped table**, never cards. Columns that matter less drop out below `xl` (1280 px): on Recruiters that is Resumes, Ranked, and Selected · rejected; on Ranking, Experience; on the interview lists, the job (it moves under the name) and, among all interviews, the AI score. This keeps the name and email whole at 1024.
 - **Record pages** (a job, a recruiter) have:
-  1. a back link ("All recruiters");
+  1. a back link ("All recruiters"; "Awaiting decision" on an evaluation opened from that queue);
   2. the large title with facts and actions;
   3. the pipeline strip;
   4. then the content.
 
   A job page puts its content under the segmented tabs.
-- **URLs carry state.** The tab, search, filters, page size, the open sheet (`?invite=1`) and pickers (`?job=&interview=`) all live in the URL.
+- **URLs carry state.** The tab, search, filters, page size, the open sheet (`?invite=1`), the view (`?view=all`) and pickers (`?job=&interview=&queue=`) all live in the URL.
 
 ## Elevation & Depth
 
@@ -230,7 +230,7 @@ The shared UI package's `Button` is 36 px tall with 8 px radius.
 - **primary:** system blue. One per view: Upload job, Invite recruiter, Send invitation, Schedule interviews.
 - **secondary:** a white field with a hairline.
 - **ghost:** for Cancel and row menus.
-- **danger:** solid red, only to confirm a destructive step (Deactivate) inside its dialog.
+- **danger:** solid red, only to confirm a destructive step (Deactivate, Close job, Reject) inside its dialog.
 
 Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that opens a menu offering only what fits the row's state.
 
@@ -260,6 +260,8 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
 
 - **Sheets** come from the right, for upload, edit, invite and details. Each has a title, a one-line description, fields, and actions at the bottom right (Cancel, then the primary).
 - **Dialogs** confirm destructive or consequential steps. The title asks the question ("Deactivate Asha Rao?") and the body says the consequence ("They are signed out everywhere and can't sign in until you reactivate them.").
+- **A result** is given only on the evaluation, where the evidence is; lists show it as a badge. (An interview that was never held has no evidence, so its result can be given from the list.) The dialog names the candidate and the job ("Select Reva Dubey for Backend Engineer?"), says what follows, and asks why.
+- **A button that opens a confirmation** for a step that can't be undone ends in an ellipsis when its word is easy to misread: "Close job…".
 - **Step-up:** changes behind it (inviting, deactivating) prompt "Confirm your password" once, then retry.
 
 ### Status badges
@@ -269,8 +271,12 @@ A pill in the status's wash with its ink and its word: Active (green), Invited (
 ### Pipeline strip (signature)
 
 `PipelineStrip` (`src/ui/pipeline-strip.tsx`) shows five tabular counts: Resumes, Ranked, Scheduled, Completed, Selected. They sit on a hairline track that fills with the accent up to the furthest stage reached.
-- **Where it appears:** it heads each job page; it is condensed (`compact`) into each Jobs row; and it sums a recruiter's jobs on their page.
+- **Where it appears:** it heads each job page; it is condensed (`compact`) into each Jobs row, with the stage names once, in the column header (`PipelineStages`); and it sums a recruiter's jobs on their page.
 - **Semantics:** it is a named group (a `fieldset` with a legend, "Where this job stands" or "Where their jobs stand") around a definition list.
+
+### The decision queue
+
+Interviews opens on **Awaiting decision**: the held interviews nobody has decided, across all the reader's jobs or the chosen one, the longest waiting first. **All interviews** is the second segment. A row opens the evaluation with Previous and Next through the queue; the arrow keys ↑ and ↓ do the same while either button has the focus, and scroll the page everywhere else. The place in the queue survives a decision.
 
 ### Empty, loading and error states
 

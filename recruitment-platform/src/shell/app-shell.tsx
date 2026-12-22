@@ -33,7 +33,7 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
       <a href="#main" className={SKIP_LINK}>
         {t("skipToContent")}
       </a>
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-separator border-r bg-sidebar md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-52 shrink-0 flex-col border-separator border-r bg-sidebar md:flex">
         <div className="flex h-16 items-center gap-2.5 px-5 font-semibold text-[1.0625rem] tracking-tight">
           <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
         </div>
@@ -64,7 +64,7 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
           </span>
         </header>
         <main id="main" tabIndex={-1} className="flex-1 outline-none">
-          <div className="mx-auto w-full max-w-[1280px] px-6 pt-8 pb-12 lg:px-10">{children}</div>
+          <div className="mx-auto w-full max-w-[1280px] px-6 pt-8 pb-12 lg:px-8">{children}</div>
         </main>
       </div>
     </div>

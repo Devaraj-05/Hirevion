@@ -13,8 +13,18 @@ export type InterviewEvent = Schemas["InterviewEventResponse"];
 export type BulkResult = Schemas["BulkInterviewResult"];
 export type DashboardSummary = Schemas["DashboardSummary"];
 /** `completed` is every interview that is over, however it ended; `finished` only those held
- * (completed, evaluating, evaluated: C8-27's Evaluation page). */
-export type StatusGroup = "upcoming" | "live" | "completed" | "finished";
+ * (completed, evaluating, evaluated: C8-27's Evaluation page), and `awaiting` those of them
+ * nobody has decided yet (ADR-0105). */
+export type StatusGroup = "upcoming" | "live" | "completed" | "finished" | "awaiting";
+
+/** The Interviews page's address for a job and a view; the queue is the page's own. */
+export function interviewsHref(parts: { job?: string | undefined; view?: "all" | undefined }) {
+  const params = new URLSearchParams();
+  if (parts.job) params.set("job", parts.job);
+  if (parts.view) params.set("view", parts.view);
+  const query = params.toString();
+  return query ? `/interviews?${query}` : "/interviews";
+}
 
 export const STATUS_TONES: Record<InterviewStatus, BadgeTone> = {
   scheduled: "neutral",

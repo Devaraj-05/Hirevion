@@ -97,7 +97,8 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await noAxeViolations(page);
 
   // The Interviews page: the job chosen by searching, its figures and the same candidate.
-  await page.goto("/interviews");
+  // It opens on what awaits a decision (ADR-0105); this one is still to come.
+  await page.goto("/interviews?view=all");
   await page.getByRole("button", { name: "Job: All jobs" }).click();
   await page.getByRole("searchbox", { name: "Search jobs" }).fill(job);
   await page

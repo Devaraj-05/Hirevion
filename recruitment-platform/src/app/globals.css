@@ -110,6 +110,11 @@
 }
 
 @layer base {
+  /* DESIGN.md's sizes are rems of 16 px (ADR-0105); the shared 14 px root is the desktop's. */
+  html {
+    font-size: 100%;
+  }
+
   body {
     background: var(--background);
     font-variant-numeric: tabular-nums;

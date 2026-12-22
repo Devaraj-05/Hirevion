@@ -390,7 +390,7 @@
       "open": "Open job",
       "resume": "Resume",
       "pause": "Pause",
-      "close": "Close",
+      "close": "Close job…",
       "archive": "Archive"
     },
     "statusChanged": "The job is now {status}.",
@@ -592,12 +592,19 @@
         "ranked": "Ranked"
       }
     },
+    "closeConfirm": {
+      "title": "Close {title}?",
+      "body": "It can't be reopened. No more interviews can be scheduled, and candidates already invited can no longer start theirs.",
+      "confirm": "Close job",
+      "cancel": "Cancel",
+      "dismiss": "Close"
+    },
     "archiveConfirm": {
       "title": "Archive this job?",
       "body": "An archived job can't be reopened.",
       "confirm": "Archive",
       "cancel": "Cancel",
-      "close": "Close"
+      "dismiss": "Close"
     },
     "upload": {
       "action": "Upload job",
@@ -2534,8 +2541,6 @@
       },
       "reasonHint": "Kept with the decision in the audit log.",
       "reasonMissing": "Give a reason in a few words.",
-      "back": "Back",
-      "save": "Save",
       "decided": {
         "selected": "{name}: selected",
         "rejected": "{name}: rejected",
@@ -2547,6 +2552,28 @@
       "emptyAllTitle": "No interviews yet",
       "empty": "Schedule interviews from a job's Ranking tab: select candidates, then Schedule interviews."
     },
+    "decision": {
+      "title": {
+        "selected": "Select {name} for {job}?",
+        "rejected": "Reject {name} for {job}?",
+        "on_hold": "Put {name} on hold for {job}?",
+        "additional_review": "Ask for another review of {name} for {job}?"
+      },
+      "next": {
+        "selected": "They count as selected on this job. Hirevion doesn't tell them: that's up to you. You can change the result later.",
+        "rejected": "They count as rejected on this job. Hirevion doesn't tell them: that's up to you. You can change the result later.",
+        "on_hold": "They stay on hold until someone gives another result. Hirevion doesn't tell them.",
+        "additional_review": "They keep waiting for a decision until someone gives another result. Hirevion doesn't tell them."
+      },
+      "confirm": {
+        "selected": "Select",
+        "rejected": "Reject",
+        "on_hold": "Put on hold",
+        "additional_review": "Ask for another review"
+      },
+      "cancel": "Cancel",
+      "close": "Close"
+    },
     "overview": {
       "figures": "Interviews at a glance",
       "scheduled": "Scheduled",
@@ -2554,13 +2581,13 @@
       "completed": "Completed",
       "selected": "Selected",
       "rejected": "Rejected",
-      "choose": "Choose a job to see its candidates",
-      "chooseHint": "The figures above cover all your jobs until you choose one."
+      "views": "Interviews to show",
+      "awaiting": "Awaiting decision",
+      "awaitingCount": "Awaiting decision ({count, number})",
+      "all": "All interviews"
     }
   },
   "evaluation": {
-    "chooseJob": "Choose a job to see its evaluations",
-    "chooseJobHint": "Then choose a candidate whose interview has ended.",
     "pickers": "Job and candidate",
     "candidate": {
       "button": "Candidate: {name}",
@@ -2580,7 +2607,20 @@
       "score": "AI score",
       "result": "Result",
       "emptyTitle": "No finished interviews yet",
-      "empty": "An interview appears here once the candidate has taken it."
+      "empty": "An interview appears here once the candidate has taken it.",
+      "captionAwaiting": "Interviews awaiting a decision, the longest waiting first",
+      "awaitingTitle": "Nothing is waiting for your decision",
+      "awaitingEmpty": "An interview appears here once the candidate has taken it, until someone gives the result.",
+      "seeAll": "See all interviews"
+    },
+    "queue": {
+      "back": "Awaiting decision",
+      "label": "Move between interviews",
+      "previous": "Previous",
+      "next": "Next",
+      "to": "{step}: {name}",
+      "position": "{index} of {total}",
+      "positionMore": "{index} of {total}+"
     },
     "header": {
       "label": "The interview",

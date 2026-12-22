@@ -30,16 +30,27 @@ export const evaluationPageKeys = {
   applications: (id: string) => ["evaluation", "applications", id] as const,
 };
 
-/** The page's address for a job, an interview, a tab and a moment of the recording. */
+/** The queue an evaluation was opened from: the interviews awaiting a decision, across all the
+ * reader's jobs or in the one the address names (ADR-0105). */
+export type Queue = "all" | "job";
+
+export function queueOf(value: string | null): Queue | undefined {
+  return value === "all" || value === "job" ? value : undefined;
+}
+
+/** The page's address for a job, an interview, the queue it is in, a tab and a moment of the
+ * recording. */
 export function evaluationHref(parts: {
   job?: string | undefined;
   interview?: string | undefined;
+  queue?: Queue | undefined;
   tab?: string | undefined;
   t?: number | undefined;
 }): string {
   const params = new URLSearchParams();
   if (parts.job) params.set("job", parts.job);
   if (parts.interview) params.set("interview", parts.interview);
+  if (parts.queue) params.set("queue", parts.queue);
   if (parts.tab) params.set("tab", parts.tab);
   if (parts.t !== undefined) params.set("t", String(Math.max(0, Math.round(parts.t))));
   const query = params.toString();

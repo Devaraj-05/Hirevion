@@ -17,7 +17,7 @@ import { CodePanel, NotesPanel, TranscriptPanel } from "@/review/panels";
 import { MediaPlayer } from "@/review/player";
 import { ScoresPanel } from "@/review/scores-panel";
 import { timelineEnd } from "@/review/sync";
-import { evaluationHref } from "./api";
+import { evaluationHref, queueOf } from "./api";
 import type { EvaluationAccess } from "./evaluation-page";
 import { heldAt } from "./finished-interviews";
 import { ProctoringTab } from "./proctoring";
@@ -53,6 +53,7 @@ export function InterviewEvaluation({
   const router = useRouter();
   const search = useSearchParams();
   const job = jobId ?? interview.job_id;
+  const queue = queueOf(search.get("queue"));
   const tabs = TABS.filter(
     (tab) => (tab !== "proctoring" || access.events) && (tab !== "code" || hadCoding(interview)),
   );
@@ -63,11 +64,12 @@ export function InterviewEvaluation({
 
   const listen = useCallback(
     (ms: number) => {
-      router.push(evaluationHref({ job, interview: interview.id, tab: "conversation", t: ms }), {
-        scroll: false,
-      });
+      router.push(
+        evaluationHref({ job, interview: interview.id, queue, tab: "conversation", t: ms }),
+        { scroll: false },
+      );
     },
-    [router, job, interview.id],
+    [router, job, interview.id, queue],
   );
 
   return (
@@ -81,6 +83,7 @@ export function InterviewEvaluation({
               href: evaluationHref({
                 job,
                 interview: interview.id,
+                queue,
                 tab: tab === "summary" ? undefined : tab,
               }),
               label: t(`tabs.${tab}`),

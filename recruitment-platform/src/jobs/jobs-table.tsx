@@ -10,7 +10,7 @@ import { useCursorPage } from "@/data/use-cursor-page";
 import { useUrlTableState } from "@/data/use-url-table-state";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
-import { PipelineStrip } from "@/ui/pipeline-strip";
+import { PipelineStages, PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, type JobSummary, listJobs } from "./api";
 import { keys, useJobChoices } from "./queries";
 import { STATUS_TONES } from "./status";
@@ -100,8 +100,13 @@ export function JobsTable({
     },
     {
       id: "pipeline",
-      header: t("pipeline"),
-      className: "w-[20rem]",
+      header: (
+        <>
+          <span className="sr-only">{t("pipeline")}</span>
+          <PipelineStages />
+        </>
+      ),
+      className: "w-[23rem]",
       cell: (job) => <PipelineStrip counts={job} compact />,
     },
     {

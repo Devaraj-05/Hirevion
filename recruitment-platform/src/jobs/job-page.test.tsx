@@ -101,6 +101,31 @@ describe("JobPage", () => {
     await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "archived"));
   });
 
+  it("asks before closing, naming what stops and that it can't be reopened", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.setJobStatus)
+      .mockReset()
+      .mockResolvedValue(job({ status: "closed" }));
+    vi.mocked(api.getJob).mockResolvedValue(job({ status: "open" }));
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    const close = await screen.findByRole("button", { name: "Close job…" });
+    await user.click(close);
+    const dialog = await screen.findByRole("dialog", { name: "Close Backend Engineer?" });
+    expect(dialog).toHaveAccessibleDescription(
+      "It can't be reopened. No more interviews can be scheduled, and candidates already invited can no longer start theirs.",
+    );
+    expect(api.setJobStatus).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(api.setJobStatus).not.toHaveBeenCalled();
+    await waitFor(() => expect(close).toHaveFocus());
+
+    await user.click(close);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Close job" }),
+    );
+    await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "closed"));
+  });
+
   it("shows where the job stands", async () => {
     vi.mocked(api.getJob).mockResolvedValue(
       job({ resumes: 40, ranked: 30, interviews: 6, completed: 2, selected: 1 }),

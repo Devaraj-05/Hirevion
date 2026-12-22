@@ -342,7 +342,7 @@ export function RankingTab({
     {
       id: "experience",
       header: t("experience"),
-      className: "w-32",
+      className: "hidden w-32 xl:table-cell",
       cell: (row) =>
         row.total_months != null ? (
           <div className="grid gap-0.5 tabular-nums">

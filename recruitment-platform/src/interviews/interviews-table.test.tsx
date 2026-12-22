@@ -105,33 +105,44 @@ describe("InterviewsTable", () => {
     expect(api.listInterviews).toHaveBeenCalledWith({ job_id: "j-1", cursor: null, limit: 25 });
   });
 
-  it("asks why before giving a result, then saves it", async () => {
-    listed([ASHA, RAVI]);
+  it("offers a result only for an interview that was never held", async () => {
+    // Its evidence doesn't exist, so there is no evaluation to give the result from.
+    const cancelled = row({
+      id: "iv-5",
+      application_id: "a-5",
+      candidate: { id: "c-5", name: "Neel Shah" },
+      status: "cancelled",
+      hiring_status: "shortlisted",
+      result_choices: ["rejected", "on_hold", "additional_review"],
+    });
+    listed([RAVI, cancelled]);
     vi.mocked(review.changeHiringStatus).mockResolvedValue({} as review.HiringState);
     show();
-    await userEvent.click(
-      within(await rowOf("Ravi Kumar")).getByRole("button", { name: /Result for Ravi Kumar/ }),
+    const ravi = await rowOf("Ravi Kumar");
+    expect(within(ravi).queryByRole("button", { name: /Result for/ })).toBeNull();
+    expect(ravi).toHaveTextContent("Pending");
+    expect(within(ravi).getByRole("link", { name: "Ravi Kumar" })).toHaveAttribute(
+      "href",
+      "/evaluation?job=j-1&interview=iv-2",
     );
-    const choices = await screen.findByRole("group", { name: "Result for Ravi Kumar" });
-    expect(
-      within(choices)
-        .getAllByRole("button")
-        .map((choice) => choice.textContent),
-    ).toEqual(["Selected", "Rejected", "On hold", "Additional review"]);
-    await userEvent.click(within(choices).getByRole("button", { name: "Rejected" }));
-    const reason = await screen.findByLabelText("Why rejected?");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Give a reason in a few words.")).toBeVisible();
-    expect(review.changeHiringStatus).not.toHaveBeenCalled();
-    await userEvent.type(reason, "Too little PostgreSQL depth");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const neel = await rowOf("Neel Shah");
+    expect(within(neel).queryByRole("link")).toBeNull();
+    await userEvent.click(within(neel).getByRole("button", { name: /Result for Neel Shah/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rejected" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Reject Neel Shah for Backend Engineer?",
+    });
+    const reason = within(dialog).getByLabelText("Why rejected?");
+    await waitFor(() => expect(reason).toHaveFocus());
+    await userEvent.type(reason, "Role filled");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
     await waitFor(() =>
-      expect(review.changeHiringStatus).toHaveBeenCalledWith("a-2", {
+      expect(review.changeHiringStatus).toHaveBeenCalledWith("a-5", {
         status: "rejected",
-        reason: "Too little PostgreSQL depth",
+        reason: "Role filled",
       }),
     );
-    expect(toast.success).toHaveBeenCalledWith("Ravi Kumar: rejected", {});
+    expect(toast.success).toHaveBeenCalledWith("Neel Shah: rejected", {});
     await waitFor(() => expect(api.listInterviews).toHaveBeenCalledTimes(2));
   });
 
@@ -196,8 +207,9 @@ describe("InterviewsTable", () => {
   it("has no row menu for a reader who can only look", async () => {
     listed([ASHA, RAVI]);
     show({ canManage: false, canReview: false });
-    await rowOf("Ravi Kumar");
+    const ravi = await rowOf("Ravi Kumar");
     expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+    expect(within(ravi).queryByRole("link")).toBeNull();
   });
 
   it("resends the invitation", async () => {

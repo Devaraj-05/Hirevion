@@ -2,6 +2,7 @@
 
 import {
   Badge,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -18,6 +19,7 @@ import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
+import { evaluationHref } from "@/evaluation/api";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
 import {
@@ -31,7 +33,7 @@ import {
 } from "./assigned-api";
 import { CancelDialog, RescheduleDialog } from "./interview-dialogs";
 import { scoreBand } from "./report-model";
-import { ResultControl } from "./result-control";
+import { ResultBadge, ResultControl } from "./result-control";
 
 const DASH = "—";
 const POLL_MS = 10_000;
@@ -45,7 +47,8 @@ type Asking = { kind: "reschedule" | "cancel"; interview: InterviewSummary } | n
 /**
  * A job's interviews (PRD §24, §72; C8-26): each candidate with their email, the window, the
  * interview's status, the AI's score in words and the Result, with a menu of what may still be
- * done. Without `jobId` it lists every interview the reader reaches, with the job. `canManage`
+ * done. A held interview's name opens its evaluation, where its Result is given; only one that
+ * was never held (no evidence to read) has its Result given here (ADR-0105). Without `jobId` it lists every interview the reader reaches, with the job. `canManage`
  * is `interviews.manage` (resend, reschedule, cancel) and `canReview` `reports.interview.view`
  * (open the evaluation); the results come from the API, which checks every change again.
  */
@@ -97,10 +100,24 @@ export function InterviewsTable({
       header: t("candidate"),
       cell: (row) => (
         <div className="grid min-w-48">
-          <span className="truncate font-medium">{row.candidate.name}</span>
+          {canReview && FINISHED.has(row.status) ? (
+            <Link
+              href={evaluationHref({ job: row.job_id, interview: row.id })}
+              className="w-fit max-w-full truncate font-medium text-accent hover:underline"
+            >
+              {row.candidate.name}
+            </Link>
+          ) : (
+            <span className="truncate font-medium">{row.candidate.name}</span>
+          )}
           <span className="truncate text-muted-foreground text-xs">
             {row.candidate_email ?? row.reference}
           </span>
+          {jobId ? null : (
+            <span className="max-w-56 truncate text-muted-foreground text-xs xl:hidden">
+              {row.job_title}
+            </span>
+          )}
         </div>
       ),
     },
@@ -110,7 +127,8 @@ export function InterviewsTable({
           {
             id: "job",
             header: t("job"),
-            className: "max-w-56 truncate",
+            // Under the name while there is no room for a column of its own.
+            className: "hidden max-w-56 truncate xl:table-cell",
             cell: (row: InterviewSummary) => row.job_title,
           },
         ]),
@@ -131,7 +149,7 @@ export function InterviewsTable({
     {
       id: "score",
       header: t("score"),
-      className: "whitespace-nowrap",
+      className: cn("whitespace-nowrap", !jobId && "hidden xl:table-cell"),
       cell: (row) => {
         const band = scoreBand(row.overall_score);
         if (row.overall_score === null || row.overall_score === undefined || !band) return DASH;
@@ -152,7 +170,13 @@ export function InterviewsTable({
       id: "result",
       header: t("result"),
       cell: (row) =>
-        row.hiring_status ? <ResultControl interview={row} onSaved={refresh} /> : DASH,
+        !row.hiring_status ? (
+          DASH
+        ) : FINISHED.has(row.status) ? (
+          <ResultBadge interview={row} />
+        ) : (
+          <ResultControl interview={row} onSaved={refresh} />
+        ),
     },
     {
       id: "actions",
@@ -270,9 +294,7 @@ function RowMenu({
         ) : null}
         {evaluate ? (
           <DropdownMenuItem asChild>
-            <Link
-              href={`/evaluation?job=${encodeURIComponent(interview.job_id)}&interview=${encodeURIComponent(interview.id)}`}
-            >
+            <Link href={evaluationHref({ job: interview.job_id, interview: interview.id })}>
               {t("openEvaluation")}
             </Link>
           </DropdownMenuItem>
