@@ -4,15 +4,16 @@ import { useTranslations } from "use-intl";
 
 /**
  * The question's workspace card (C8-12; C8-14, owner 2026-12-02: shown only while a coding or
- * design question is open). For a coding question it takes the interviewer's place: the AI has
- * read the question and waits for Submit. For a design question it sits beside the interviewer,
- * who keeps listening to the spoken answer.
+ * design question is open), beside or under the interviewer. The question stays pinned at its
+ * top, in full (C8-42), while the work below it scrolls.
  */
 export function WorkspaceColumn({
   kind,
+  question,
   children,
 }: {
   kind: "code" | "notes";
+  question: string;
   children: ReactNode;
 }) {
   const t = useTranslations("interview.workspace");
@@ -23,20 +24,20 @@ export function WorkspaceColumn({
       aria-label={kind === "code" ? t("label") : t("notesLabel")}
       data-kind={kind}
     >
-      <header className="card-header">
+      <header className="card-header workspace-header">
         <Icon aria-hidden className="size-5 text-foreground" strokeWidth={2} />
         <h2 className="card-title">{kind === "code" ? t("title") : t("notesTitle")}</h2>
         <span className="card-pill" role="status">
           {kind === "code" ? t("waitingForCode") : t("inProgress")}
         </span>
       </header>
+      <p className="workspace-question">{question}</p>
       <div className="workspace-scroll">{children}</div>
-      <Waves />
     </section>
   );
 }
 
-/** The soft waves along the bottom of a card. */
+/** The soft waves the voice strip rides on, along the bottom of the interviewer's card. */
 export function Waves() {
   return (
     <svg viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden className="card-waves">

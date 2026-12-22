@@ -88,7 +88,9 @@ export function CameraTile({
           </div>
         )}
         <span className="camera-watermark" aria-hidden>
-          {t("watermark")}
+          {t.rich("watermark", {
+            more: (chunks) => <span className="camera-watermark-more">{chunks}</span>,
+          })}
         </span>
       </div>
     </figure>

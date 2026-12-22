@@ -181,7 +181,7 @@ function CandidateApp() {
           <InterviewScreen
             interviewId={state.interviewId}
             start={started}
-            candidateName={state.profile.candidate.name}
+            company={state.profile.organization.brand?.name || state.profile.organization.name}
             jobTitle={
               state.profile.interviews.find((one) => one.id === state.interviewId)?.job_title
             }

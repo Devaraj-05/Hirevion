@@ -355,7 +355,7 @@ impl Stub {
             |answered: usize| {
                 let question = QUESTIONS.get(answered).map(|question| {
                 let limit = if question.workspace == "code" { CODING_LIMIT_SECONDS } else { 300 };
-                json!({ "id": question_id(answered), "index": answered + 1, "text": question.text,
+                json!({ "id": question_id(answered), "index": answered, "text": question.text,
                         "type": "technical", "time_limit_seconds": limit,
                         "workspace": question.workspace, "languages": question.languages })
             });
@@ -748,7 +748,8 @@ mod tests {
         let started = stub
             .interview("iv", InterviewAction::Start, None)
             .expect("start");
-        assert_eq!(started["state"]["question"]["index"], 1);
+        // Counted from 0, as the server does; the screen shows "Question 1".
+        assert_eq!(started["state"]["question"]["index"], 0);
         let mut state = started;
         for _ in 0..QUESTIONS.len() {
             state = stub

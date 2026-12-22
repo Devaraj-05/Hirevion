@@ -1,13 +1,17 @@
 import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { Health, Indicators } from "../interview/health";
+import type { StageNotice } from "../interview/notices";
 import { type Connection, orbState } from "../interview/orb-state";
-import type { Line } from "../interview/transcript";
+import { questionLine } from "../interview/question";
+import { type Line, spokenTurn } from "../interview/transcript";
 import { layoutOf, type Workspace } from "../interview/workspace";
-import type { VoiceState } from "../native/commands";
-import { Notice } from "../ui/kit";
+import type { Question, VoiceState } from "../native/commands";
+import { useMedia } from "../ui/use-media";
 import { CameraTile, type TileStatus, type VideoSource } from "./interview/camera-tile";
-import { Subtitles } from "./interview/subtitles";
+import { QuestionCard } from "./interview/question-card";
+import { StageNotices } from "./interview/stage-notices";
+import { CaptionLine, Subtitles } from "./interview/subtitles";
 import { type StatusItem, TopBar } from "./interview/top-bar";
 import { VoiceOrb, VoiceStrip } from "./interview/voice-orb";
 import { Waves, WorkspaceColumn } from "./interview/workspace-column";
@@ -21,18 +25,23 @@ const SESSION: Record<Connection, Health> = {
   off: "ok",
 };
 
+/** Below this width there's no room for the notes pad, the interviewer and the cameras abreast. */
+const NARROW = "(max-width: 1023px)";
+
 /**
- * What the candidate sees during the interview (C8-12; product owner 2026-11-22, reference image
- * 2026-11-24; C8-14, owner 2026-12-02): a floating bar with the interview's name, the microphone,
- * screen and session, the time left and End Interview; then the cards. The interviewer is a
- * glowing sphere that moves with the voice, its state, subtitles of both speakers and a waveform;
- * the cameras are on the right. A design question adds its notes pad on the left; a coding
- * question's console takes the interviewer's place, which the AI leaves once it has read it.
+ * What the candidate sees during the interview (C8-12; owner 2026-11-22; C8-14, owner 2026-12-02;
+ * C8-42, owner 2026-12-18: the question leads). A floating bar names the company and the job and
+ * keeps the time and End interview; what needs attention sits under it. Then the cards: the
+ * interviewer, a small glowing sphere that moves with the voice beside its state; the current
+ * question, in full, the largest words on the screen; and both speakers' captions. The cameras are
+ * on the right. A design question's notes pad opens on the left. A coding question's console takes
+ * the room, under a slim bar that still shows the interviewer, its state and the last words.
  */
 export function InterviewStage({
   title,
-  candidateName,
+  company,
   jobTitle,
+  question,
   connection,
   indicators,
   remaining,
@@ -52,8 +61,10 @@ export function InterviewStage({
   candidateSpeaking: shownSpeaking,
 }: {
   title: string;
-  candidateName?: string | undefined;
+  company?: string | undefined;
   jobTitle?: string | undefined;
+  /** The question being answered; null before the first and once the last is answered. */
+  question: Question | null;
   connection: Connection;
   indicators: Indicators;
   remaining: number;
@@ -71,7 +82,7 @@ export function InterviewStage({
   phoneNote: string;
   interviewerAudio: MediaStreamTrack | null;
   microphone: MediaStreamTrack | null;
-  notices: ReactNode;
+  notices: StageNotice[];
   onEnd: () => void;
   /** The voice room failed (not an approved text mode): the session row says so. */
   voiceFailed?: boolean;
@@ -84,6 +95,14 @@ export function InterviewStage({
   const onVoiced = useCallback((speaking: boolean) => setCandidateSpeaking(speaking), []);
   const orb = orbState(voice, connection, shownSpeaking ?? candidateSpeaking);
   const layout = layoutOf(workspace === null ? null : workspaceKind);
+  const narrow = useMedia(NARROW);
+  // Nothing is spoken: an approved text mode, or a voice that couldn't connect.
+  const silent = connection === "off";
+  // The interviewer as a slim bar, where the work needs the room.
+  const compact = layout === "code" || (layout === "notes" && (narrow || silent));
+  const last = useRef<Question | null>(null);
+  const line = questionLine(question, last.current, silent);
+  if (question?.text.trim()) last.current = question;
   const cameraStatus: TileStatus = indicators.camera;
   const phoneStatus: TileStatus = indicators.phone ?? "off";
 
@@ -120,21 +139,39 @@ export function InterviewStage({
       <TopBar
         titleId={`${id}-title`}
         title={title}
-        name={candidateName}
+        company={company}
         job={jobTitle}
         status={status}
         remaining={remaining}
         onEnd={onEnd}
       />
 
-      <main aria-labelledby={`${id}-title`} className="stage-grid" data-layout={layout}>
-        {layout !== "talk" ? <WorkspaceColumn kind={layout}>{workspace}</WorkspaceColumn> : null}
+      <StageNotices
+        notices={[
+          ...(connection === "reconnecting"
+            ? [{ kind: "reconnecting" as const, text: t("reconnectingNotice") }]
+            : []),
+          ...notices,
+        ]}
+      />
 
-        {/* Hidden, not removed, during coding: the interviewer's audio keeps its meter. */}
+      <main
+        aria-labelledby={`${id}-title`}
+        className="stage-grid"
+        data-layout={layout}
+        data-compact={compact || undefined}
+      >
+        {layout !== "talk" ? (
+          <WorkspaceColumn kind={layout} question={line.kind === "question" ? line.text : ""}>
+            {workspace}
+            {answerBox}
+          </WorkspaceColumn>
+        ) : null}
+
         <section
           className="card centre-column"
           aria-label={t("interviewer")}
-          hidden={layout === "code"}
+          data-voice={silent ? (voiceFailed ? "failed" : "text") : "on"}
         >
           <div className="orb-stage">
             <VoiceOrb
@@ -148,18 +185,22 @@ export function InterviewStage({
               <span aria-hidden className="status-dot" />
               {t(`orb.${orb}`)}
             </p>
-            {/* What needs the candidate's attention, said once, never over the transcript. */}
-            <div className="notices">
-              {connection === "reconnecting" ? (
-                <Notice role="status">{t("reconnectingNotice")}</Notice>
-              ) : null}
-              {notices}
-            </div>
+            {compact && !silent ? <CaptionLine lines={lines} /> : null}
           </div>
-          <Subtitles lines={lines} />
-          {answerBox ? <div className="answer-pane">{answerBox}</div> : null}
-          <VoiceStrip ref={strip} />
-          <Waves />
+          {layout === "talk" ? <QuestionCard line={line} /> : null}
+          {layout === "talk" && answerBox ? <div className="answer-pane">{answerBox}</div> : null}
+          {silent || compact ? null : (
+            <>
+              <Subtitles lines={lines} />
+              <VoiceStrip ref={strip} />
+              <Waves />
+            </>
+          )}
+          {/* Said once to a screen reader, in every layout: the AI's whole turn, or in text mode
+              the question that arrived. */}
+          <p className="sr-only" aria-live="polite">
+            {silent ? (line.kind === "question" ? line.text : "") : spokenTurn(lines)}
+          </p>
         </section>
 
         <section className="camera-column" aria-label={t("cameras.title")}>

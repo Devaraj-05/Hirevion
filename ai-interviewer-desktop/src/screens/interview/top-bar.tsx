@@ -42,23 +42,23 @@ function StatusBadge({ health }: { health: Health }) {
 const ICONS = { microphone: Mic, screen: MonitorUp, face: ScanFace, session: Lock } as const;
 
 /**
- * The bar across the top (C8-12, owner's reference 2026-11-24): a floating card with the mark and
- * "AI INTERVIEW", the candidate and the job, the microphone, screen and session (PRD §32), the
- * time left in its pill, and End Interview, the screen's one destructive action.
+ * The bar across the top (C8-12, owner's reference 2026-11-24; C8-42): a floating card with the
+ * mark, the hiring company and the job, the microphone, screen and session (PRD §32), the time
+ * left in its pill, and End interview, the screen's one destructive action.
  */
 export function TopBar({
   titleId,
   title,
-  name,
+  company,
   job,
   status,
   remaining,
   onEnd,
 }: {
   titleId: string;
-  /** The plain title, used when the name or job isn't known. */
+  /** The plain title, used when the company or job isn't known. */
   title: string;
-  name?: string | undefined;
+  company?: string | undefined;
   job?: string | undefined;
   status: StatusItem[];
   remaining: number;
@@ -77,12 +77,12 @@ export function TopBar({
 
   return (
     <header className="top-bar">
-      <Wordmark label={t("wordmark")} className="max-md:[&>.wordmark]:sr-only" />
+      <Wordmark label={t("wordmark")} />
       <span aria-hidden className="top-bar-rule" />
       <h1 id={titleId} title={title} className="top-bar-title">
-        {name && job
+        {company && job
           ? t.rich("barTitleRich", {
-              name,
+              company,
               job,
               b: (chunks) => <span className="font-semibold">{chunks}</span>,
             })

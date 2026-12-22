@@ -141,6 +141,7 @@ Body:
 }
 ```
 
+- **`question.index`** counts every question put to the candidate from 0, the introduction and the follow-ups included; the desktop shows it as "Question {index + 1}".
 - **Captions** use LiveKit's transcription stream; there's no separate topic.
 - **`notice`** carries proctoring nudges, for example `{ "kind": "camera_covered" }`.
 

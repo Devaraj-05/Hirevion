@@ -171,7 +171,12 @@ test("the coding console and the design notes pad keep the candidate's work", as
     // The interview fills the window (C8-12): the bar names the interview and keeps the time and
     // End interview at the top right.
     await session.waitFor(button("End Interview"), 60_000);
-    await session.waitFor(`//h1[contains(normalize-space(), "– Interview")]`);
+    await session.waitFor(`//h1[normalize-space()="Acme Careers (stub) · Backend Engineer"]`);
+    // The question leads the screen, in full (C8-42).
+    await session.waitFor(`//h2[normalize-space()="Question 1"]`);
+    await session.waitFor(
+      `//p[normalize-space()="Tell me about a backend service you built and how you kept it reliable."]`,
+    );
     assert.match(await (await session.find("header time")).text(), /^\d\d:\d\d$/);
 
     // End interview asks first; Continue keeps the interview going.
@@ -200,10 +205,12 @@ test("the coding console and the design notes pad keep the candidate's work", as
     );
     await session.click(button("Send answer"));
 
-    // Question 2 is the coding question: the console opens on the starter code, in the
-    // interviewer's place (the AI has read the question and waits for Submit).
+    // Question 2 is the coding question: the console opens on the starter code and takes the
+    // room (the AI has read the question and waits for Submit), while the interviewer's state
+    // stays on screen above it (C8-42).
     await session.waitFor(`//h2[normalize-space()="Your code"]`);
     await session.waitFor(`//main[@data-layout="code"]`);
+    await session.waitFor(`//section[@aria-label="Interviewer"][not(@hidden)]//p[@data-state]`);
     const code = await session.waitFor(field("Code"));
     assert.match(await code.property("value"), /def two_sum/);
     await code.type("    seen = {}\n");

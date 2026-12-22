@@ -272,7 +272,6 @@
     },
     "phoneLost": "Your phone's camera disconnected. Unlock the phone and keep its page open; it reconnects by itself.",
     "voiceUnavailable": "We couldn't connect your voice, so type your answers instead.",
-    "waitingForQuestion": "The next question appears here.",
     "soundBlocked": "Your sound is off.",
     "turnOnSound": "Turn on sound",
     "noticeFallback": "Please stay in view of your camera, on this window.",
@@ -289,14 +288,14 @@
       "voiceUnavailable": "Voice unavailable",
       "face": "Face tracking"
     },
-    "barTitle": "{name} – {job} – Interview",
+    "barTitle": "{company} · {job}",
     "wordmark": "AI Interview",
     "minutesLeft": "{minutes, plural, one {One minute left} other {# minutes left}}",
     "end": "End Interview",
     "interviewer": "Interviewer",
     "orb": {
-      "speaking": "AI Interviewer is speaking…",
-      "listening": "Listening…",
+      "speaking": "Interviewer is speaking…",
+      "listening": "Listening to you…",
       "candidate": "You're speaking…",
       "thinking": "Thinking…",
       "connecting": "Connecting…",
@@ -305,30 +304,30 @@
       "resting": "Waiting…"
     },
     "transcript": {
-      "title": "Subtitles",
-      "interviewer": "AI Interviewer",
+      "title": "Captions",
+      "interviewer": "Interviewer",
       "you": "You",
       "empty": "The interviewer's words appear here as they're spoken."
     },
     "workspace": {
       "label": "Coding question",
-      "title": "Coding Question",
+      "title": "Coding question",
       "inProgress": "In progress",
       "waitingForCode": "The interviewer is waiting. Press Submit when you're done.",
       "notesLabel": "Design question",
-      "notesTitle": "Design Question"
+      "notesTitle": "Design question"
     },
     "cameras": {
       "title": "Cameras",
-      "watermark": "Confidential • Interview session",
+      "watermark": "Confidential<more> • Interview session</more>",
       "main": {
-        "label": "Main Camera",
+        "label": "Main camera",
         "video": "Your camera",
         "empty": "Starting your camera",
         "problem": "We can't see your camera. Check it's connected and allowed."
       },
       "side": {
-        "label": "Side Camera - Third-Eye",
+        "label": "Side camera",
         "video": "Your phone's camera",
         "connecting": "Connecting to your phone",
         "lost": "Your phone isn't connected. Open the interview page on your phone again.",
@@ -350,8 +349,13 @@
       "ending": "Ending…"
     },
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
-    "barTitleRich": "<b>{name}</b> – {job} – Interview",
-    "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it."
+    "barTitleRich": "<b>{company}</b> · {job}",
+    "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it.",
+    "question": {
+      "number": "Question {n}",
+      "starting": "Your interview is starting.",
+      "waiting": "The next question appears here."
+    }
   },
   "coding": {
     "title": "Your code",

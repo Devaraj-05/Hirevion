@@ -9,7 +9,11 @@ import type { ComponentProps, ReactNode } from "react";
 
 type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
 
-const PILL_SIZES = { md: "h-10 px-5 text-[0.95rem]", lg: "h-12 px-7 text-base" } as const;
+const PILL_SIZES = {
+  sm: "h-8 px-4 text-[0.9rem]",
+  md: "h-10 px-5 text-[0.95rem]",
+  lg: "h-12 px-7 text-base",
+} as const;
 const PILL_VARIANTS = {
   // The brand, as on the interview screen (one theme, 2026-11-26).
   primary:

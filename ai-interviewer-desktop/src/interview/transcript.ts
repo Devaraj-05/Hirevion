@@ -97,13 +97,34 @@ export function subtitles(lines: readonly Line[]): {
 } {
   const lastAi = lines.findLastIndex((line) => line.speaker === "interviewer");
   const candidate = lines.slice(lastAi + 1).filter((line) => line.speaker === "candidate");
-  let start = lastAi;
-  while (start > 0 && lines[start - 1]?.speaker === "interviewer") start -= 1;
-  const interviewer = lastAi >= 0 ? lines.slice(start, lastAi + 1) : [];
   return {
-    interviewer: row(interviewer, SUBTITLE_MAX.interviewer),
+    interviewer: row(lastTurn(lines), SUBTITLE_MAX.interviewer),
     candidate: row(candidate, SUBTITLE_MAX.candidate),
   };
+}
+
+/** The AI's latest turn: its last run of lines. */
+function lastTurn(lines: readonly Line[]): readonly Line[] {
+  const end = lines.findLastIndex((line) => line.speaker === "interviewer");
+  let start = end;
+  while (start > 0 && lines[start - 1]?.speaker === "interviewer") start -= 1;
+  return end >= 0 ? lines.slice(start, end + 1) : [];
+}
+
+/** The AI's whole latest turn once its words are final, for a screen reader (C8-42): it used to
+ * read the shortened caption. Empty while the AI is still speaking. */
+export function spokenTurn(lines: readonly Line[]): string {
+  const turn = lastTurn(lines);
+  return turn.every((line) => line.final) ? turn.map((line) => line.text).join(" ") : "";
+}
+
+/** The newest words of whoever spoke last, on one line, for a coding question's bar (C8-42). */
+export function latestCaption(
+  lines: readonly Line[],
+  max: number,
+): { speaker: Line["speaker"]; text: string } | null {
+  const last = lines.at(-1);
+  return last ? { speaker: last.speaker, text: tail(last.text, max) } : null;
 }
 
 export function isFinalSegment(attributes: Record<string, string> | undefined): boolean {

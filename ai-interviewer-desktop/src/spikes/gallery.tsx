@@ -1,20 +1,77 @@
-import { Label, NativeSelect, Textarea } from "@hirevion/ui";
+import { Label, Textarea } from "@hirevion/ui";
 import { useEffect, useState } from "react";
 import type { Health } from "../interview/health";
+import type { StageNotice } from "../interview/notices";
 import type { Connection } from "../interview/orb-state";
 import type { Line } from "../interview/transcript";
-import type { VoiceState } from "../native/commands";
+import type { Question, VoiceState } from "../native/commands";
+import { CodingConsole } from "../screens/coding-console";
 import { mediaSource, type VideoSource } from "../screens/interview/camera-tile";
 import { EndDialog } from "../screens/interview/end-dialog";
 import { InterviewStage } from "../screens/interview-stage";
-import { Notice, PillButton } from "../ui/kit";
+import { NotesPad } from "../screens/notes-pad";
+import { PillButton } from "../ui/kit";
 
 /**
  * The interview screen's looks, one state per `#/gallery?state=…`, for checking them by eye and
  * in Playwright (debug builds only, see App): the live screen needs a LiveKit room. The people,
- * job and cameras here are synthetic.
+ * job and cameras here are synthetic; the coding console and the notes pad are the real ones, on
+ * a stand-in for the Rust side (C8-42: a hand-drawn console here once hid how the real one looked).
  */
-const TITLE = "Meera Iyer – Backend Engineer – Interview";
+const TITLE = "Acme Talent · Backend Engineer";
+
+const ask = (index: number, text: string, workspace: Question["workspace"] = "none"): Question => ({
+  id: `q-${index}`,
+  index,
+  text,
+  type: "technical",
+  time_limit_seconds: null,
+  workspace,
+  languages: workspace === "code" ? ["python", "sql"] : [],
+});
+const LAG = ask(3, "What would you do when a report needs data fresher than the lag allows?");
+const LONG_QUESTION = ask(
+  4,
+  `You mentioned that your team moved the monthly reports to read replicas and that you watched the lag in Grafana. Imagine the finance team now needs a report that must include every payment made up to the minute it runs, during the busiest hour of the month, while the primary is already close to its limit.
+
+Walk me through how you would decide between reading from the primary, waiting for the replicas to catch up, or building something else. Please cover how you would keep the ledger's own writes safe, what you would tell the finance team if the answer has to wait, and how you would find out afterwards whether your choice was the right one.`,
+);
+const CODE = ask(
+  5,
+  "Write merge_intervals(rows) that merges overlapping [start, end] pairs and returns them sorted.\nExample: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]].",
+  "code",
+);
+const DESIGN = ask(
+  6,
+  "Sketch how you would split the payments service into smaller services. Note the boundaries and what each one owns.",
+  "whiteboard",
+);
+
+/** Answers the two workspaces' calls outside Tauri, as the server would. */
+function standInForRust() {
+  const host = window as unknown as { __TAURI_INTERNALS__?: unknown };
+  if (host.__TAURI_INTERNALS__) return;
+  const asked = new Date(Date.now() - 28_000).toISOString();
+  host.__TAURI_INTERNALS__ = {
+    invoke: async (_command: string, args?: { action?: string }) => {
+      if (args?.action !== "coding") {
+        return { draft: null, saved_at: new Date().toISOString(), server_offset_ms: 0 };
+      }
+      return {
+        question: {
+          question_id: CODE.id,
+          text: CODE.text,
+          languages: CODE.languages,
+          starter_code: { python: STARTER },
+          time_limit_seconds: 900,
+          asked_at: asked,
+          draft: null,
+        },
+      };
+    },
+    transformCallback: () => 0,
+  };
+}
 
 const CONVERSATION: Line[] = [
   {
@@ -65,17 +122,25 @@ interface Look {
   connection: Connection;
   remaining: number;
   lines: Line[];
+  question?: Question | null;
   interim?: Line;
   workspace?: "code" | "notes";
   phone?: "live" | "missing" | "none";
   services?: Partial<Record<"camera" | "face" | "microphone" | "screen", Health>>;
-  notice?: string;
+  notices?: StageNotice[];
   typed?: boolean;
+  voiceFailed?: boolean;
   dialog?: boolean;
 }
 
 const LOOKS: Record<string, Look> = {
-  start: { voice: "speaking", connection: "connected", remaining: 1800, lines: [] },
+  start: {
+    voice: "speaking",
+    connection: "connected",
+    remaining: 1800,
+    lines: [],
+    question: null,
+  },
   speaking: { voice: "speaking", connection: "connected", remaining: 1712, lines: CONVERSATION },
   listening: { voice: "listening", connection: "connected", remaining: 1650, lines: CONVERSATION },
   candidate: {
@@ -99,10 +164,20 @@ const LOOKS: Record<string, Look> = {
     services: { screen: "starting" },
   },
   coding: {
-    voice: "listening",
+    voice: "waiting",
     connection: "connected",
     remaining: 1100,
     lines: CONVERSATION,
+    question: CODE,
+    workspace: "code",
+  },
+  // A dropped connection while coding: it used to say nothing here.
+  "coding-reconnecting": {
+    voice: "waiting",
+    connection: "reconnecting",
+    remaining: 1100,
+    lines: CONVERSATION,
+    question: CODE,
     workspace: "code",
   },
   notes: {
@@ -110,7 +185,15 @@ const LOOKS: Record<string, Look> = {
     connection: "connected",
     remaining: 900,
     lines: CONVERSATION,
+    question: DESIGN,
     workspace: "notes",
+  },
+  "long-question": {
+    voice: "listening",
+    connection: "connected",
+    remaining: 1020,
+    lines: CONVERSATION,
+    question: LONG_QUESTION,
   },
   // The owner's screen of 2026-11-25: three checks down, which widened the bar past the window.
   "services-down": {
@@ -120,8 +203,17 @@ const LOOKS: Record<string, Look> = {
     lines: CONVERSATION,
     phone: "missing",
     services: { camera: "problem", microphone: "problem", screen: "problem" },
-    notice:
-      "Some of the checks that protect your interview didn't start. Keep going; we'll keep trying.",
+    notices: [
+      {
+        kind: "services",
+        text: "Some of the checks that protect your interview didn't start. Please keep this window open; the app is trying again.",
+      },
+      {
+        kind: "sound",
+        text: "Your sound is off.",
+        action: { label: "Turn on sound", run: () => undefined },
+      },
+    ],
   },
   "phone-missing": {
     voice: "speaking",
@@ -129,7 +221,12 @@ const LOOKS: Record<string, Look> = {
     remaining: 1300,
     lines: CONVERSATION,
     phone: "missing",
-    notice: "Your phone's camera disconnected. Unlock the phone and keep its page open.",
+    notices: [
+      {
+        kind: "phone",
+        text: "Your phone's camera disconnected. Unlock the phone and keep its page open; it reconnects by itself.",
+      },
+    ],
   },
   "low-time": { voice: "speaking", connection: "connected", remaining: 95, lines: CONVERSATION },
   "five-minutes": { voice: "listening", connection: "connected", remaining: 284, lines: LONG },
@@ -138,16 +235,28 @@ const LOOKS: Record<string, Look> = {
     voice: "listening",
     connection: "off",
     remaining: 1400,
-    lines: [
-      {
-        id: "q-1",
-        speaker: "interviewer",
-        final: true,
-        text: "Tell me about a time a database migration went wrong. What did you change after?",
-      },
-    ],
+    lines: [],
+    question: ask(
+      1,
+      "Tell me about a time a database migration went wrong. What did you change after?",
+    ),
     typed: true,
     phone: "none",
+  },
+  // The voice couldn't connect: the same screen, saying so.
+  "voice-failed": {
+    voice: "listening",
+    connection: "off",
+    remaining: 1400,
+    lines: [],
+    typed: true,
+    voiceFailed: true,
+    notices: [
+      {
+        kind: "voice",
+        text: "We couldn't connect your voice, so type your answers instead.",
+      },
+    ],
   },
   "end-dialog": {
     voice: "listening",
@@ -208,62 +317,18 @@ function useFakeCamera(seed: number, on: boolean): VideoSource | null {
 
 const STARTER = "def merge_intervals(rows):\n    # rows: list of [start, end]\n    pass\n";
 
-function Workspace({ kind }: { kind: "code" | "notes" }) {
-  if (kind === "notes") {
-    return (
-      <>
-        <p className="workspace-question">
-          Sketch how you would split the payments service into smaller services. Note the boundaries
-          and what each one owns.
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor="gallery-notes">Your design notes</Label>
-          <Textarea
-            id="gallery-notes"
-            rows={14}
-            className="rounded-xl"
-            defaultValue={"Client -> API -> idempotency keys table -> payment provider"}
-          />
-        </div>
-      </>
-    );
-  }
-  return (
-    <>
-      <p className="workspace-question">
-        {
-          "Write merge_intervals(rows) that merges overlapping [start, end] pairs and returns them sorted.\nExample: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]]."
-        }
-      </p>
-      <div className="grid gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Your code</h2>
-          <span className="text-[0.85rem] text-muted-foreground tabular-nums">14:32 left</span>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="gallery-language">Language</Label>
-          <NativeSelect
-            id="gallery-language"
-            defaultValue="python"
-            options={[
-              { value: "python", label: "Python" },
-              { value: "sql", label: "SQL" },
-            ]}
-          />
-        </div>
-        <Label htmlFor="gallery-code">Code</Label>
-        <Textarea
-          id="gallery-code"
-          rows={12}
-          className="rounded-xl font-mono text-[0.9rem]"
-          defaultValue={STARTER}
-        />
-        <p className="text-[0.85rem] text-muted-foreground">
-          Your code isn't run. It's reviewed after the interview.
-        </p>
-        <PillButton className="w-fit">Submit code</PillButton>
-      </div>
-    </>
+function Workspace({ kind, questionId }: { kind: "code" | "notes"; questionId: string }) {
+  const nothing = () => () => undefined;
+  return kind === "code" ? (
+    <CodingConsole
+      interviewId="gallery"
+      questionId={questionId}
+      onSubmitted={() => undefined}
+      onClosed={() => undefined}
+      registerFlush={nothing}
+    />
+  ) : (
+    <NotesPad interviewId="gallery" questionId={questionId} registerFlush={nothing} />
   );
 }
 
@@ -305,15 +370,18 @@ export function Gallery() {
   const camera = useFakeCamera(0, look?.connection !== "connecting");
   const side = useFakeCamera(1, look?.phone === undefined || look.phone === "live");
   const [dialog, setDialog] = useState(look?.dialog ?? false);
+  standInForRust();
   if (!look) return null;
+  const question = look.question === undefined ? LAG : look.question;
   const lines = look.interim ? [...look.lines, look.interim] : look.lines;
   const phoneHealth: Health = look.phone === "missing" ? "problem" : "ok";
   return (
     <div className="h-full bg-background text-foreground">
       <InterviewStage
         title={TITLE}
-        candidateName="Meera Iyer"
+        company="Acme Talent"
         jobTitle="Backend Engineer"
+        question={question}
         connection={look.connection}
         indicators={{
           camera: look.services?.camera ?? "ok",
@@ -326,10 +394,14 @@ export function Gallery() {
         voice={look.voice}
         lines={lines}
         workspaceKind={look.workspace ?? null}
-        workspace={look.workspace ? <Workspace kind={look.workspace} /> : null}
+        workspace={
+          look.workspace && question ? (
+            <Workspace kind={look.workspace} questionId={question.id} />
+          ) : null
+        }
         answerBox={
           look.typed ? (
-            <div className="grid gap-2">
+            <div className="answer-box">
               <Label htmlFor="gallery-answer">Your answer</Label>
               <Textarea id="gallery-answer" rows={4} className="rounded-xl" />
               <PillButton className="w-fit">Send answer</PillButton>
@@ -341,7 +413,8 @@ export function Gallery() {
         phoneNote="Your phone isn't connected. Keep its page open."
         interviewerAudio={voice}
         microphone={null}
-        notices={look.notice ? <Notice role="alert">{look.notice}</Notice> : null}
+        notices={look.notices ?? []}
+        voiceFailed={look.voiceFailed ?? false}
         onEnd={() => setDialog(true)}
         candidateSpeaking={name === "candidate"}
       />
