@@ -67,7 +67,7 @@ try {
   await session.click(button("Confirm placement"));
   await session.waitFor(`//*[normalize-space()="You're all set."]`);
   await session.click(button("Start interview"));
-  await session.waitFor(button("End Interview"), 60_000);
+  await session.waitFor(button("End interview"), 60_000);
   // Let the services start (recording, face module, monitoring) before measuring.
   await new Promise((resolve) => setTimeout(resolve, 8_000));
   const rows = sampleCpu(SECONDS);

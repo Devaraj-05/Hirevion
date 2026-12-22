@@ -15,9 +15,9 @@ const PILL_SIZES = {
   lg: "h-12 px-7 text-base",
 } as const;
 const PILL_VARIANTS = {
-  // The brand, as on the interview screen (one theme, 2026-11-26).
-  primary:
-    "bg-[image:linear-gradient(135deg,var(--brand-solid-from),var(--brand-solid-to))] text-white shadow-[var(--brand-shadow)] hover:brightness-110",
+  // Solid Interviewer Blue, and ink on the interview screen, where blue means the interviewer
+  // (C8-42; DESIGN.md's Ink Action Rule, in styles.css). The brand's gradient is the mark's.
+  primary: "shadow-sm",
   secondary: "border-border bg-surface shadow-sm",
   quiet: "text-accent hover:bg-accent-subtle",
   danger: "",

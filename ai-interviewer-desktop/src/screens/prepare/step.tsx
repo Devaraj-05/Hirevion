@@ -6,8 +6,8 @@ import type { StepState } from "../../prepare/steps";
 
 /**
  * One numbered step of the page before the interview. The open step shows its content; a
- * finished one folds to a line saying what was done; a later one waits, dimmed, until the
- * steps above it are done.
+ * finished one folds to a line saying what was done; a later one waits, flat and grey but still
+ * easy to read (C8-42), until the steps above it are done.
  */
 export function Step({
   number,
@@ -43,11 +43,11 @@ export function Step({
       aria-labelledby={`${id}-title`}
       aria-current={state === "active" ? "step" : undefined}
       className={cn(
-        "relative scroll-mt-6 scroll-mb-28 rounded-[20px] border bg-surface transition-[opacity,box-shadow] duration-300",
+        "relative scroll-mt-6 scroll-mb-28 rounded-[20px] border transition-[background-color,box-shadow] duration-300",
         state === "active"
           ? "border-border/70 shadow-[var(--shadow-md)]"
           : "border-border/60 shadow-none",
-        state === "locked" && "opacity-55",
+        state === "locked" ? "bg-transparent" : "bg-surface",
       )}
     >
       <header className="flex items-start gap-4 px-6 py-5">
@@ -69,7 +69,13 @@ export function Step({
           )}
         </span>
         <div className="grid min-w-0 flex-1 gap-1">
-          <h2 id={`${id}-title`} className="font-semibold text-[1.1rem] leading-snug">
+          <h2
+            id={`${id}-title`}
+            className={cn(
+              "font-semibold text-[1.1rem] leading-snug",
+              state === "locked" && "font-medium text-muted-foreground",
+            )}
+          >
             <span className="sr-only">
               {t("stepLabel", { number, state: t(`state.${state}`) })}{" "}
             </span>

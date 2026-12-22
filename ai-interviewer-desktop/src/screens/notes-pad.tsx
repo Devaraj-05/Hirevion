@@ -1,8 +1,9 @@
-import { Button, Label, Textarea } from "@hirevion/ui";
+import { Label, Textarea } from "@hirevion/ui";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { codeBytes, DraftSaver, MAX_CODE_BYTES, type SaveStatus } from "../interview/coding";
 import { commands } from "../native/commands";
+import { PillButton } from "../ui/kit";
 import { DraftStatus } from "./draft-status";
 import { ErrorText } from "./shell";
 
@@ -74,42 +75,44 @@ export function NotesPad({
   }
 
   return (
-    <section
-      className="grid gap-2 rounded-md border border-border p-4"
-      aria-labelledby={`${id}-title`}
-    >
+    <section className="console" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="font-semibold">
         {t("title")}
       </h2>
-      <p id={`${id}-hint`} className="text-muted-foreground text-sm">
+      <p id={`${id}-hint`} className="console-note">
         {t("hint")}
       </p>
-      <Label htmlFor={`${id}-notes`}>{t("label")}</Label>
-      <Textarea
-        id={`${id}-notes`}
-        className="font-mono text-sm"
-        rows={10}
-        value={content}
-        readOnly={loaded !== "ready"}
-        spellCheck={false}
-        aria-describedby={`${id}-hint ${id}-status`}
-        onChange={(event) => edit(event.target.value)}
-        onBlur={() => void drafts.current?.flush()}
-      />
-      {loaded === "failed" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <ErrorText>{t("loadFailed")}</ErrorText>
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            {t("retry")}
-          </Button>
-        </div>
-      ) : null}
-      {loaded === "loading" ? (
-        <p className="text-muted-foreground text-sm">{t("loading")}</p>
-      ) : (
-        <DraftStatus id={`${id}-status`} status={status} />
-      )}
-      {tooLarge ? <ErrorText>{t("tooLarge")}</ErrorText> : null}
+      <div className="console-field">
+        <Label htmlFor={`${id}-notes`} className="sr-only">
+          {t("label")}
+        </Label>
+        <Textarea
+          id={`${id}-notes`}
+          className="console-text h-0 min-h-full resize-none rounded-[14px] px-4 py-3 font-mono text-[0.95rem] leading-[1.55]"
+          value={content}
+          readOnly={loaded !== "ready"}
+          spellCheck={false}
+          aria-describedby={`${id}-hint ${id}-status`}
+          onChange={(event) => edit(event.target.value)}
+          onBlur={() => void drafts.current?.flush()}
+        />
+      </div>
+      <div className="console-foot">
+        {loaded === "failed" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ErrorText>{t("loadFailed")}</ErrorText>
+            <PillButton variant="secondary" size="sm" onClick={() => void load()}>
+              {t("retry")}
+            </PillButton>
+          </div>
+        ) : null}
+        {loaded === "loading" ? (
+          <p className="text-muted-foreground text-sm">{t("loading")}</p>
+        ) : (
+          <DraftStatus id={`${id}-status`} status={status} />
+        )}
+        {tooLarge ? <ErrorText>{t("tooLarge")}</ErrorText> : null}
+      </div>
     </section>
   );
 }

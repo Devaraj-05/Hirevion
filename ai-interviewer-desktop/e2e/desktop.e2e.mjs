@@ -170,7 +170,7 @@ test("the coding console and the design notes pad keep the candidate's work", as
     await session.click(button("Start interview"));
     // The interview fills the window (C8-12): the bar names the interview and keeps the time and
     // End interview at the top right.
-    await session.waitFor(button("End Interview"), 60_000);
+    await session.waitFor(button("End interview"), 60_000);
     await session.waitFor(`//h1[normalize-space()="Acme Careers (stub) · Backend Engineer"]`);
     // The question leads the screen, in full (C8-42).
     await session.waitFor(`//h2[normalize-space()="Question 1"]`);
@@ -180,10 +180,10 @@ test("the coding console and the design notes pad keep the candidate's work", as
     assert.match(await (await session.find("header time")).text(), /^\d\d:\d\d$/);
 
     // End interview asks first; Continue keeps the interview going.
-    await session.click(button("End Interview"));
+    await session.click(button("End interview"));
     await session.waitFor(`//h2[normalize-space()="End the interview?"]`);
     await session.click(button("Continue interview"));
-    await session.waitFor(button("End Interview"));
+    await session.waitFor(button("End interview"));
 
     // The cameras: the main one and the phone set up before the start, each with the mark.
     await session.waitFor(`//figure[@data-kind="main"]`);

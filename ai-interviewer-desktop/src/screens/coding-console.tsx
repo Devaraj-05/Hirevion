@@ -1,4 +1,4 @@
-import { Button, Label, NativeSelect, Textarea } from "@hirevion/ui";
+import { Label, NativeSelect, Textarea } from "@hirevion/ui";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -30,6 +30,7 @@ import {
   isCommandError,
 } from "../native/commands";
 import { recordingCommands } from "../recording/native";
+import { Notice, PillButton } from "../ui/kit";
 import { DraftStatus } from "./draft-status";
 import type { RegisterFlush } from "./notes-pad";
 import { ErrorText } from "./shell";
@@ -276,9 +277,9 @@ export function CodingConsole({
     return error === "load" || error === "closed" ? (
       <div className="grid gap-2">
         <ErrorText>{t(`errors.${error}`)}</ErrorText>
-        <Button variant="secondary" className="w-fit" onClick={() => void load()}>
+        <PillButton variant="secondary" className="w-fit" onClick={() => void load()}>
           {t("retry")}
-        </Button>
+        </PillButton>
       </div>
     ) : (
       <p role="status" className="text-muted-foreground text-sm">
@@ -290,40 +291,40 @@ export function CodingConsole({
   const tooLarge = codeBytes(content) > MAX_CODE_BYTES;
   const canSubmit = content.trim() !== "" && !tooLarge && !submitting;
   return (
-    <section
-      className="grid gap-3 rounded-md border border-border p-4"
-      aria-labelledby={`${id}-title`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="console" aria-labelledby={`${id}-title`}>
+      <div className="console-bar">
         <h2 id={`${id}-title`} className="font-semibold">
           {t("title")}
         </h2>
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`${id}-language`} className="text-muted-foreground">
+            {t("language")}
+          </Label>
+          <NativeSelect
+            id={`${id}-language`}
+            className="w-40"
+            value={language}
+            onChange={(event) => chooseLanguage(event.target.value)}
+            options={question.languages.map((value) => ({ value, label: languageName(value) }))}
+          />
+        </div>
+        {/* The interview has its own clock in the bar: this one says whose time it is. */}
         {secondsLeft !== null ? (
-          <span className="font-mono">
-            <span className="sr-only">{t("questionTimeLeft")} </span>
-            <time>{formatClock(secondsLeft)}</time>
-          </span>
+          <p className="console-clock">
+            <time>{formatClock(secondsLeft)}</time> {t("questionTimeLeft")}
+          </p>
         ) : null}
       </div>
-      <p className="text-muted-foreground text-sm">{t("neverRun")}</p>
+      <p className="console-note">{t("neverRun")}</p>
 
-      <div className="grid gap-1 sm:w-60">
-        <Label htmlFor={`${id}-language`}>{t("language")}</Label>
-        <NativeSelect
-          id={`${id}-language`}
-          value={language}
-          onChange={(event) => chooseLanguage(event.target.value)}
-          options={question.languages.map((value) => ({ value, label: languageName(value) }))}
-        />
-      </div>
-
-      <div className="grid gap-1">
-        <Label htmlFor={`${id}-code`}>{t("codeLabel")}</Label>
+      <div className="console-field">
+        <Label htmlFor={`${id}-code`} className="sr-only">
+          {t("codeLabel")}
+        </Label>
         <Textarea
           id={`${id}-code`}
           ref={box}
-          className="font-mono text-sm"
-          rows={16}
+          className="console-text h-0 min-h-full resize-none rounded-[14px] px-4 py-3 font-mono text-[0.95rem] leading-[1.55]"
           value={content}
           spellCheck={false}
           autoCapitalize="off"
@@ -342,37 +343,42 @@ export function CodingConsole({
             void drafts.current?.flush();
           }}
         />
-        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-          {t("tabHint")}
-        </p>
       </div>
 
-      <DraftStatus id={`${id}-status`} status={status} />
-
-      {secondsLeft === 0 ? (
-        <p role="alert" className="rounded-md bg-warning-subtle p-3 text-sm text-warning">
-          {t("timeUp")}
-        </p>
-      ) : null}
-      {tooLarge ? <ErrorText>{t("errors.code-too-large")}</ErrorText> : null}
-      {error ? <ErrorText>{t(`errors.${error}`)}</ErrorText> : null}
-
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Always in view, under the code: the interviewer is waiting for Submit. */}
+      <div className="console-foot">
+        {secondsLeft === 0 ? (
+          <Notice role="alert" className="w-full">
+            {t("timeUp")}
+          </Notice>
+        ) : null}
+        {tooLarge ? <ErrorText>{t("errors.code-too-large")}</ErrorText> : null}
+        {error ? <ErrorText>{t(`errors.${error}`)}</ErrorText> : null}
         {confirming ? (
           <>
-            <p className="w-full text-sm">{t("submitWarning")}</p>
-            <Button disabled={submitting} onClick={() => void submit()}>
+            <p className="w-full font-medium">{t("submitWarning")}</p>
+            <PillButton disabled={submitting} onClick={() => void submit()}>
               {t("submitConfirm")}
-            </Button>
-            <Button variant="ghost" disabled={submitting} onClick={() => setConfirming(false)}>
+            </PillButton>
+            <PillButton
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => setConfirming(false)}
+            >
               {t("keepEditing")}
-            </Button>
+            </PillButton>
           </>
         ) : (
-          <Button disabled={!canSubmit} onClick={() => setConfirming(true)}>
-            {t("submit")}
-          </Button>
+          <>
+            <PillButton disabled={!canSubmit} onClick={() => setConfirming(true)}>
+              {t("submit")}
+            </PillButton>
+            <DraftStatus id={`${id}-status`} status={status} />
+          </>
         )}
+        <p id={`${id}-hint`} className="console-hint">
+          {t("tabHint")}
+        </p>
       </div>
     </section>
   );

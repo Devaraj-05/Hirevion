@@ -69,7 +69,7 @@
   --warning-subtle: #fff4dc;
   --danger: #b3261e;
   --danger-subtle: #fdecea;
-  --danger-solid: #c9241c;
+  --danger-solid: #c62828;
   --danger-solid-foreground: #ffffff;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04);
@@ -130,7 +130,7 @@
   --warning-subtle: #332700;
   --danger: #ff8a80;
   --danger-subtle: #3a1512;
-  --danger-solid: #d93a31;
+  --danger-solid: #d32f2f;
   --danger-solid-foreground: #ffffff;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -448,12 +448,12 @@
     height: 2.9rem;
     padding: 0 1.4rem;
     border-radius: 9999px;
-    background: linear-gradient(180deg, #ef4040, var(--danger-solid));
+    /* One solid red, 5:1 or better with its white words in both themes (C8-42). */
+    background: var(--danger-solid);
     color: var(--danger-solid-foreground);
     font-weight: 600;
     font-size: 1rem;
     white-space: nowrap;
-    box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--danger-solid) 75%, transparent);
     transition:
       filter 150ms ease,
       transform 100ms ease-out;
@@ -571,6 +571,61 @@
     overflow-y: auto;
     padding: 1.1rem 1.4rem 1.4rem;
   }
+  /* The one thing in the workspace fills it, so its buttons are always in view. */
+  .workspace-scroll:has(> .console:first-child) {
+    grid-template-rows: minmax(min-content, 1fr);
+    grid-auto-rows: auto;
+    align-content: stretch;
+  }
+  /* The code box and the notes pad (C8-42): on the card itself, not a box inside it. */
+  .console {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(8rem, 1fr) auto;
+    gap: 0.7rem;
+    min-height: 0;
+  }
+  .console-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+  }
+  .console-clock {
+    margin-left: auto;
+    font-size: 0.92rem;
+    color: var(--muted-foreground);
+  }
+  .console-clock time {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground);
+  }
+  .console-note,
+  .console-hint {
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+  }
+  /* The box is as tall as the room it's given (its own height counts for nothing), so it's never
+     the reason the pane scrolls. */
+  .console-field {
+    display: grid;
+    min-height: 0;
+  }
+  .console-text {
+    tab-size: 4;
+  }
+  .console-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.9rem;
+  }
+  .console-foot .console-hint {
+    margin-left: auto;
+  }
+
   /* Soft waves along the bottom of a card. */
   .card-waves {
     position: absolute;
@@ -886,6 +941,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--muted-foreground);
+    margin-left: 0.2rem;
     mask-image: linear-gradient(90deg, transparent, #000 0.6rem);
   }
   .caption-line-text > span {
@@ -1287,12 +1343,13 @@
   }
 }
 
-/* Unlayered, so it outranks the design system's utilities inside the interview only. */
-.stage-grid .bg-accent {
+/* The Ink Action Rule: on the interview screen blue means the interviewer, so its buttons are ink.
+   Unlayered, so it outranks the design system's utilities inside the interview only. */
+.stage .bg-accent {
   background-color: var(--foreground);
   color: var(--background);
 }
-.stage-grid .bg-accent:hover:not(:disabled) {
+.stage .bg-accent:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--foreground) 84%, var(--background));
 }
 

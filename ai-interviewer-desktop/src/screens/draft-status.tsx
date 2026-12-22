@@ -7,7 +7,7 @@ export function DraftStatus({ id, status }: { id: string; status: SaveStatus }) 
   const t = useTranslations("drafts");
   const format = useFormatter();
   return (
-    <p id={id} role="status" className="text-muted-foreground text-sm">
+    <p id={id} role="status" className="text-[0.88rem] text-muted-foreground">
       {status.kind === "saved"
         ? t("saved", {
             time: format.dateTime(new Date(status.at), {

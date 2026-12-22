@@ -291,7 +291,7 @@
     "barTitle": "{company} · {job}",
     "wordmark": "AI Interview",
     "minutesLeft": "{minutes, plural, one {One minute left} other {# minutes left}}",
-    "end": "End Interview",
+    "end": "End interview",
     "interviewer": "Interviewer",
     "orb": {
       "speaking": "Interviewer is speaking…",
@@ -313,7 +313,7 @@
       "label": "Coding question",
       "title": "Coding question",
       "inProgress": "In progress",
-      "waitingForCode": "The interviewer is waiting. Press Submit when you're done.",
+      "waitingForCode": "Press Submit code when you're done.",
       "notesLabel": "Design question",
       "notesTitle": "Design question"
     },
@@ -375,7 +375,7 @@
     "language": "Language",
     "codeLabel": "Code",
     "tabHint": "Tab indents. To leave the box, press Esc, then Tab.",
-    "questionTimeLeft": "Time left for this question",
+    "questionTimeLeft": "left for this question",
     "loading": "Opening the code box…",
     "retry": "Try again",
     "timeUp": "Time's up for this question. Your last saved code is kept; submit now if you can.",
