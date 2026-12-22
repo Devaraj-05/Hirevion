@@ -73,6 +73,12 @@ export class Candidate {
     );
     if (where === "update") throw new Error("the API asks for a newer app");
     if (where === "rejoin") return "rejoin";
+    // The sign-in shows for a moment while a saved session is looked up: after a restart that
+    // leads to the rejoin screen by itself.
+    for (let look = 0; look < 10; look += 1) {
+      await pause(500);
+      if (!(await this.shows("input[type=email]"))) return "rejoin";
+    }
     await (await this.session.find("input[type=email]")).type(email);
     await (await this.session.find("input[type=password]")).type(password);
     await this.session.click("button[type=submit]");
@@ -177,9 +183,14 @@ export class Candidate {
     if ((await this.signIn(credentials)) === "list") {
       await this.session.click(this.card(title, "Rejoin interview"), 30_000);
     }
-    await this.session.waitFor(heading("Rejoin your interview"), 30_000);
     for (let attempt = 1; attempt <= 6; attempt += 1) {
-      await this.session.click(button("Rejoin now"), 30_000);
+      // The app rejoins by itself when nothing is in the way; the button is for when it can't.
+      const now = await this.first(
+        { interview: button("End Interview"), press: button("Rejoin now") },
+        60_000,
+      );
+      if (now === "interview") return attempt;
+      await this.session.click(button("Rejoin now"), 5_000).catch(() => undefined);
       const next = await this.first(
         { interview: button("End Interview"), again: button("Rejoin now") },
         45_000,
