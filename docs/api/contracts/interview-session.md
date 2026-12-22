@@ -168,7 +168,7 @@ Both calls take the interview-session token, work only while the interview may s
 
 **`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" }`, or:
 
-- `{ "action": "audio_gap", "seconds": 4.2 }`: the interviewer's voice didn't reach the candidate for that long while the interviewer was speaking (1.5 s or more without a packet), or the connection was made again in the same room (0.5 s or more). It is sent once per gap, when the gap is over. The interviewer says again what may have been missed. An agent that doesn't know the action ignores it.
+- `{ "action": "audio_gap", "seconds": 4.2 }`: the interviewer's voice didn't reach the candidate for that long while the interviewer was speaking (1.5 s or more without a packet), or the connection was made again in the same room (0.5 s or more). It is sent once per gap, when the gap is over. The interviewer says again what may have been missed; if the candidate was speaking, it tells them their answer so far is kept (ADR-0113). The seconds are added to the question's time limit, at most 120 for one question; `seconds` that isn't a finite number, or under 0.5, is ignored. The message is never evidence. An agent that doesn't know the action ignores it.
 
 ### The other interview endpoints
 

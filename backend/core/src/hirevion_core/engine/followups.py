@@ -241,8 +241,11 @@ class FollowUpGenerator:
         question: AskedQuestion,
         answer: str,
         plan: FollowUpPlan,
+        within: float | None = None,
     ) -> str:
-        """The follow-up's wording: the model's when it asks for one and passes the guard."""
+        """The follow-up's wording: the model's when it asks for one, it passes the guard, and
+        it comes `within` the seconds there are."""
+        budget = self._budget if within is None else min(self._budget, within)
         if not plan.ask_model or self._llm is None or not self._breaker.allows():
             return plan.text
         version = DEEPER_PROMPT_VERSION if plan.kind == "deeper" else PROMPT_VERSION
@@ -272,7 +275,7 @@ class FollowUpGenerator:
         ]
         try:
             result = await asyncio.wait_for(
-                self._llm.complete(context, messages, FollowUpText, tier="fast"), self._budget
+                self._llm.complete(context, messages, FollowUpText, tier="fast"), budget
             )
         except (AiError, TimeoutError) as error:
             log.warning("Follow-up phrasing fell back to the template: %s", error)

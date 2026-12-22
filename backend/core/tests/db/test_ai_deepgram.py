@@ -19,10 +19,11 @@ from hirevion_core.ai.deepgram import Deepgram
 from hirevion_core.ai.fallback import Fallback
 from hirevion_core.ai.mock import MOCK_PRICES, MockLLM
 from hirevion_core.ai.openai_compat import OpenAICompatible
+from hirevion_core.ai.prices import PriceBook
 from hirevion_core.ai.recorder import Recorder
 from hirevion_core.ai.routing import PurposeRouter
 from hirevion_core.ai.settings import AiSettings
-from hirevion_core.ai.types import AiContext, AiRequestError, AiUnavailable
+from hirevion_core.ai.types import AiContext, AiRequestError, AiUnavailable, Usage
 from hirevion_core.db.session import Database
 
 pytestmark = pytest.mark.db
@@ -140,6 +141,27 @@ async def test_speech_request_and_result(
     )
     [row] = await rows(admin_engine, org)
     assert (row["service"], row["characters"]) == ("tts", len("Tell me about FastAPI."))
+
+
+async def test_live_speech_is_recorded_with_its_cost(
+    app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization
+) -> None:
+    """The interview's voice streams through LiveKit's plugins, not through `call` (ADR-0113)."""
+    org = await make_organization("Spoken")
+    recorder = Recorder(app_db, PriceBook.load(), SETTINGS)
+    voice = AiContext(org, "interview.voice", input_refs={"interview_id": "i-1"})
+    await recorder.note(
+        voice, "tts", "elevenlabs", "eleven_flash_v2_5", Usage(characters=1500), latency_ms=300
+    )
+    hearing = Usage(audio_seconds=Decimal(600))
+    await recorder.note(
+        AiContext(org, "interview.hearing"), "stt", "deepgram", "nova-3-live", hearing
+    )
+    spoken, heard = await rows(admin_engine, org)
+    assert (spoken["service"], spoken["provider"]) == ("tts", "elevenlabs")
+    assert spoken["purpose"] == "interview.voice" and spoken["characters"] == 1500
+    assert spoken["cost_usd"] == Decimal("0.06") and 300 <= spoken["latency_ms"] < 2000
+    assert heard["cost_usd"] == Decimal("0.081") and heard["audio_seconds"] == 600
 
 
 async def test_speech_over_the_limit_is_refused_before_any_call(

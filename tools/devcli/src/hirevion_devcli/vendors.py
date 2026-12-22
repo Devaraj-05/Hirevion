@@ -57,6 +57,37 @@ def check_deepgram(api_key: str, client: httpx.Client) -> CheckResult:
     return CheckResult("deepgram", "ok", f"key valid; {len(projects)} project(s)")
 
 
+ELEVENLABS_VOICE_URL = "https://api.elevenlabs.io/v1/voices/"
+# The interviewer's voice (hirevion_interview_agent.settings; ADR-0113).
+ELEVENLABS_VOICE = "2zRM7PkgwBPiau2jvVXc"
+
+
+def check_elevenlabs(
+    api_key: str, client: httpx.Client, voice: str = ELEVENLABS_VOICE
+) -> CheckResult:
+    """Reads the interviewer's voice, which uses no credits. `hv voice-check` speaks with it."""
+    try:
+        response = client.get(f"{ELEVENLABS_VOICE_URL}{voice}", headers={"xi-api-key": api_key})
+    except httpx.HTTPError as exc:
+        return CheckResult("elevenlabs", "fail", f"network error ({type(exc).__name__})")
+    try:
+        detail = response.json().get("detail") or {}
+        reason = str(detail.get("status") or detail.get("code") or "")
+    except (ValueError, AttributeError):
+        reason = ""
+    if reason == "missing_permissions":
+        return CheckResult(
+            "elevenlabs", "warn", "key accepted but can't read voices; try `hv voice-check`"
+        )
+    if response.status_code in (401, 403):
+        return CheckResult("elevenlabs", "fail", f"key rejected (HTTP {response.status_code})")
+    if response.status_code in (400, 404, 422):
+        return CheckResult("elevenlabs", "fail", "key valid, but the voice wasn't found")
+    if response.status_code != 200:
+        return CheckResult("elevenlabs", "fail", f"unexpected HTTP {response.status_code}")
+    return CheckResult("elevenlabs", "ok", f'key valid; voice "{response.json().get("name")}"')
+
+
 # The app's own endpoints (hirevion_core.ai.settings), so the doctor asks what the app asks.
 OPENROUTER_KEY_URL = f"{OPENROUTER_BASE_URL}/key"
 NEMOTRON_CHAT_URL = f"{NEMOTRON_BASE_URL}/chat/completions"

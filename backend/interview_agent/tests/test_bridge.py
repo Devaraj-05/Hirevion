@@ -166,6 +166,10 @@ async def test_a_replacement_agent_resumes_the_open_question(
     assert recovered.state["question"]["id"] == open_question["id"]  # no lost or repeated turn
     assert await second.control("repeat") is not None
     assert await second.control("done_answering") is None
+    # The connection dropped while the question was spoken (ADR-0113): it is said again.
+    again = await second.again("missed", 7.0)
+    assert again is not None and open_question["text"] in again.text
+    assert again.state["question"]["id"] == open_question["id"]
     shown = await second.voice("speaking")
     assert shown is not None and shown["voice"] == "speaking"
     assert (await second.conductor.session_state(org, interview_id)).voice == "speaking"

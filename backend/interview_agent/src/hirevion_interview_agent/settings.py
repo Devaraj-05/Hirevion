@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import fields
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import PositiveFloat, PositiveInt, SecretStr
+from pydantic import Field, PositiveFloat, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.engine.silence import SilenceSettings
 
 TurnDetection = Literal["vad", "multilingual", "inference"]
+SpeechVendor = Literal["elevenlabs", "deepgram"]
 
 
 class AgentSettings(BaseSettings):
@@ -22,12 +23,25 @@ class AgentSettings(BaseSettings):
     # Speech runs in the agent itself. Its LLM calls go through hirevion_core's AI services,
     # routed by task (ADR-0034), so their keys live in AiSettings, not here.
     deepgram_api_key: SecretStr
+    # ElevenLabs speaks (ADR-0113). Without its key the interviewer speaks with Deepgram.
+    elevenlabs_api_key: SecretStr = SecretStr("")
 
     hv_stt_model: str = "nova-3"
     hv_stt_language: str = "en"
     # Deepgram labels each transcript's speaker, so a second voice can be flagged (C7-2).
     hv_stt_diarize: bool = True
+    # Who listens when Deepgram can't: ElevenLabs' realtime recogniser, if its key is set.
+    hv_stt_backup: Literal["elevenlabs", "none"] = "elevenlabs"
+    # Who speaks. Deepgram's voice (`hv_tts_voice`) is the backup, or speaks alone.
+    hv_tts_provider: SpeechVendor = "elevenlabs"
     hv_tts_voice: str = "aura-2-thalia-en"
+    # "Monika Sogam" (English), the owner's choice of 2026-12-22.
+    hv_elevenlabs_voice: str = "2zRM7PkgwBPiau2jvVXc"
+    hv_elevenlabs_model: str = "eleven_flash_v2_5"
+    # How fast it speaks, against the voice's own pace. Unset: the voice as its owner made it.
+    hv_elevenlabs_speed: Annotated[float, Field(ge=0.8, le=1.2)] | None = None
+    # Asks ElevenLabs to keep nothing of what is said; only an enterprise plan may ask.
+    hv_elevenlabs_zero_retention: bool = False
 
     hv_turn_detection: TurnDetection = "vad"
     hv_endpointing_min_delay: float = 0.5
@@ -51,6 +65,19 @@ class AgentSettings(BaseSettings):
     hv_silence_stop_confirm: PositiveFloat | None = None
     hv_silence_stop_give_up: PositiveFloat | None = None
     hv_silence_final: PositiveFloat | None = None
+
+    @property
+    def voice_vendor(self) -> SpeechVendor:
+        """Who speaks first, with the keys there are."""
+        if self.hv_tts_provider == "elevenlabs" and self.elevenlabs_api_key.get_secret_value():
+            return "elevenlabs"
+        return "deepgram"
+
+    @property
+    def hearing_backup(self) -> bool:
+        return self.hv_stt_backup == "elevenlabs" and bool(
+            self.elevenlabs_api_key.get_secret_value()
+        )
 
     def silence(self) -> SilenceSettings:
         given = {f.name: getattr(self, f"hv_silence_{f.name}") for f in fields(SilenceSettings)}

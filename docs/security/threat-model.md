@@ -578,3 +578,19 @@ By product-owner decision (2026-11-14) the `dev` profile sends screening work (j
 - Embeddings depend on NVIDIA alone (no fallback, so vectors stay comparable): an NVIDIA outage stops document processing at the embedding step.
 - NVIDIA publishes no per-token price for its hosted Nemotron, so those calls record no cost and the monthly budget doesn't stop them; NVIDIA's own key limits are the only cap.
 - Stored vectors don't record their embedding model, so vectors from different providers can be compared after a switch; re-process documents after switching.
+
+## The interviewer's voice (ADR-0113)
+
+ElevenLabs speaks and Deepgram listens; each is the other's backup.
+
+**Assets:** what the interviewer says (the candidate's first name, the questions, words from their resume); the candidate's voice, for ElevenLabs only while Deepgram can't listen; both keys; the plan's credits.
+
+| Threat | Mitigation |
+|---|---|
+| A key leaks | Both live only in the gitignored root `.env` and in the agent's process, as `SecretStr`. No browser or desktop code calls a speech vendor. The doctor and the voice check never print a key. |
+| A vendor's error message carries what was said into the log | The reason is one of a fixed set of phrases (`speech.why`); the vendor's own text is never logged by us. |
+| A vendor that fails is held against the candidate | A change of vendor is an operational signal only. No second voice is reported from a recogniser that can't tell speakers apart. |
+| A candidate reports gaps that never happened, to hear questions again or to gain time | A report can only make the interviewer repeat the open question, once in 15 s, and add at most 120 s to that question. The interview's own end doesn't move, and "Repeat" is a button anyway. |
+| The voice is used up or switched off by its vendor during interviews | Deepgram speaks from the same sentence on, or the question is asked again. |
+
+**Accepted for now:** ElevenLabs keeps what it processes unless an enterprise plan asks it not to (`HV_ELEVENLABS_ZERO_RETENTION`). The privacy policy says no provider keeps data beyond processing, so real candidates need that agreement first, or `HV_TTS_PROVIDER=deepgram` with `HV_STT_BACKUP=none`.

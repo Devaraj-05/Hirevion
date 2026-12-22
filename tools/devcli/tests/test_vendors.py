@@ -1,13 +1,17 @@
 import httpx
+import pytest
 import respx
 
 from hirevion_devcli.vendors import (
     DEEPGRAM_PROJECTS_URL,
+    ELEVENLABS_VOICE,
+    ELEVENLABS_VOICE_URL,
     GEMINI_MODELS_URL,
     NEMOTRON_CHAT_URL,
     OPENAI_MODELS_URL,
     OPENROUTER_KEY_URL,
     check_deepgram,
+    check_elevenlabs,
     check_gemini,
     check_nemotron,
     check_openai,
@@ -157,3 +161,34 @@ def test_nemotron_names_a_rejected_key_or_an_unknown_model() -> None:
     assert rejected.status == "fail" and "key rejected" in rejected.detail
     assert unknown.status == "fail" and "nvidia/test-model" in unknown.detail
     assert KEY not in rejected.detail + unknown.detail
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("status", "body", "expected", "says"),
+    [
+        (200, {"name": "Monika Sogam"}, "ok", "Monika Sogam"),
+        (401, {"detail": {"status": "invalid_api_key"}}, "fail", "key rejected"),
+        (401, {"detail": {"status": "missing_permissions"}}, "warn", "can't read voices"),
+        (404, {"detail": {"status": "voice_not_found"}}, "fail", "voice wasn't found"),
+        (400, {"detail": "bad"}, "fail", "voice wasn't found"),
+        (500, None, "fail", "HTTP 500"),
+    ],
+)
+def test_elevenlabs_answers_for_its_key_and_the_interviewers_voice(
+    status: int, body: object, expected: str, says: str
+) -> None:
+    route = respx.get(f"{ELEVENLABS_VOICE_URL}{ELEVENLABS_VOICE}").mock(
+        return_value=httpx.Response(status, json=body)
+    )
+    with httpx.Client() as client:
+        result = check_elevenlabs(KEY, client)
+    assert result.status == expected and says in result.detail
+    assert KEY not in result.detail
+    assert route.calls.last.request.headers["xi-api-key"] == KEY
+
+
+def test_the_doctor_checks_the_voice_the_interviewer_uses() -> None:
+    from hirevion_interview_agent.settings import AgentSettings
+
+    assert AgentSettings.model_fields["hv_elevenlabs_voice"].default == ELEVENLABS_VOICE

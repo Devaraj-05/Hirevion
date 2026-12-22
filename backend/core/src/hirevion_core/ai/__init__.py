@@ -50,6 +50,15 @@ class AiServices:
     vision: VisionService
     ocr: OCRService
 
+    async def warm(self) -> None:
+        """Opens the live interview's connection to its AI vendor (ADR-0113)."""
+        service = self.llm.interview if isinstance(self.llm, PurposeRouter) else self.llm
+        # A fallback's first vendor serves until it fails.
+        first = getattr(service, "parts", (service,))[0]
+        warm = getattr(first, "warm", None)
+        if warm is not None:
+            await warm()
+
     async def aclose(self) -> None:
         """Close the vendor connections (each backend once, however many services it serves;
         a router's backends count as its own)."""

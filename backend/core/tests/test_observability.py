@@ -52,6 +52,8 @@ def test_each_signal_is_recorded_with_its_attributes(
     signals.interview_resumed()
     signals.proctoring_event("server")
     signals.proctoring_error("publish")
+    signals.speech_vendor("voice", "elevenlabs", available=False)
+    signals.speech_vendor("voice", "elevenlabs", available=True)
     found = collected(reader)
     assert sorted(found["hv.ai.latency"], key=str) == sorted(
         [
@@ -69,6 +71,11 @@ def test_each_signal_is_recorded_with_its_attributes(
     assert found["hv.interviews.resumed"] == [({}, 1)]
     assert found["hv.proctoring.events"] == [({"source": "server"}, 1)]
     assert found["hv.proctoring.errors"] == [({"step": "publish"}, 1)]
+    speech = {"kind": "voice", "vendor": "elevenlabs"}
+    assert sorted(found["hv.speech.vendor"], key=str) == [
+        ({**speech, "state": "back"}, 1),
+        ({**speech, "state": "failed"}, 1),
+    ]
 
 
 def test_a_voice_stage_or_failure_reason_outside_the_known_set_is_grouped() -> None:

@@ -360,6 +360,9 @@ FAQ_UNKNOWN = (
 )
 RESUMED = "Welcome back. Let's pick up where we left off."
 RECOVERED = "Sorry about that, we had a brief interruption on our side."
+MISSED = "I think the connection dropped for a moment, so let me say that again."
+GO_ON = "The connection dropped for a moment. I have what you said up to there, so please carry on."
+VOICE_CUT = "Sorry, my voice cut out there. Let me say that again."
 
 
 def recap(state: InterviewState) -> str:

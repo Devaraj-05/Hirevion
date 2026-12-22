@@ -48,7 +48,7 @@ No decision to reject you is made by AI alone. A person reviews the results and 
 - **Hirevion's support staff**, only when needed to help the organisation or you, and every access is logged.
 - **Service providers** acting for Hirevion under contract:
   - cloud hosting in India (Microsoft Azure, Central India);
-  - AI model providers (OpenAI for language models, Deepgram for speech), who must not train on your data or keep it beyond processing;
+  - AI model providers (OpenAI for language models, Deepgram and ElevenLabs for speech), who must not train on your data or keep it beyond processing;
   - email delivery.
 
 ## Transfers outside India

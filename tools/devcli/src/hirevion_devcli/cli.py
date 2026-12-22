@@ -1353,6 +1353,23 @@ def mail_test(
     console.print(f"Sent a test email to {escape(to)} through {escape(server)}.")
 
 
+@app.command("voice-check")
+def voice_check(
+    text: Annotated[
+        str | None, typer.Option(help="What to say: at most 120 characters, as it is paid for.")
+    ] = None,
+    out: Annotated[Path | None, typer.Option(help="The WAV file to write.")] = None,
+    backup: Annotated[bool, typer.Option(help="Only the backup vendor speaks.")] = False,
+) -> None:
+    """Say one sentence with the interviewer's voice (ElevenLabs, or its backup) into a file."""
+    command = [sys.executable, "-m", "hirevion_interview_agent.voice_check"]
+    command += ["--text", text] if text else []
+    command += ["--out", str(out)] if out else []
+    command += ["--backup"] if backup else []
+    done = subprocess.run(command, check=False)  # noqa: S603 - our own module
+    raise typer.Exit(code=done.returncode)
+
+
 @app.command()
 def hosts() -> None:
     """Point *.hirevion.localhost at this PC in the Windows hosts file (asks for admin)."""

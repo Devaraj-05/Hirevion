@@ -1,0 +1,308 @@
+"""The interviewer's voice and its hearing, each with a second vendor behind it (ADR-0113).
+
+- **Voice:** ElevenLabs speaks (the owner's choice of voice, 2026-12-22) and Deepgram Aura takes
+  over when it can't. Without an ElevenLabs key, Aura speaks alone.
+- **Hearing:** Deepgram listens, because it takes the job's own terms and tells speakers apart.
+  ElevenLabs' realtime recogniser takes over when it can't; it does neither, so for that time no
+  second voice is reported.
+
+LiveKit's fallback adapters do the switching and go back when the first vendor answers again.
+`SpeechWatch` says in the log and in the signals who took over and why: a vendor's trouble is ours,
+never something about the candidate. `SpeechMeter` records what each vendor was used for.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+
+from livekit.agents import NOT_GIVEN, APIConnectOptions, APITimeoutError, stt, tts
+from livekit.agents.metrics import STTMetrics, TTSMetrics
+from livekit.agents.voice.agent_session import SessionConnectOptions
+from livekit.plugins import deepgram, elevenlabs
+
+from hirevion_core.ai.recorder import Recorder
+from hirevion_core.ai.types import AiContext, Usage
+from hirevion_core.observability import signals
+
+from .settings import AgentSettings
+
+log = logging.getLogger(__name__)
+
+Kind = Literal["voice", "hearing"]
+
+VOICE_TIMEOUT_SECONDS = 4.0
+"""A voice that hasn't answered in this long isn't going to: the other one speaks."""
+HEARING_TIMEOUT_SECONDS = 5.0
+RECORD_EVERY_SECONDS = 300.0
+"""How often the use so far is written down, so a crash loses little of it."""
+
+CONNECT = SessionConnectOptions(
+    tts_conn_options=APIConnectOptions(
+        max_retry=2, retry_interval=1.0, timeout=VOICE_TIMEOUT_SECONDS
+    ),
+    stt_conn_options=APIConnectOptions(
+        max_retry=2, retry_interval=1.0, timeout=HEARING_TIMEOUT_SECONDS
+    ),
+)
+"""What happens when every vendor behind an adapter has failed: two more rounds, then the error
+reaches the session, and the desktop shows that the interviewer can't be heard."""
+
+
+@dataclass(frozen=True, slots=True)
+class Vendors:
+    """Where the two vendors answer. Tests put their own servers here."""
+
+    elevenlabs: str = "https://api.elevenlabs.io/v1"
+    deepgram: str = "https://api.deepgram.com/v1"
+
+
+LIVE = Vendors()
+
+
+def build_voice(
+    settings: AgentSettings, http_session: Any = None, at: Vendors = LIVE
+) -> tts.TTS[Any]:
+    """The interviewer's voice: ElevenLabs with Aura behind it, or Aura alone."""
+    aura = deepgram.TTS(
+        model=settings.hv_tts_voice,
+        api_key=settings.deepgram_api_key.get_secret_value(),
+        mip_opt_out=True,
+        base_url=f"{at.deepgram}/speak",
+        http_session=http_session,
+    )
+    if settings.voice_vendor != "elevenlabs":
+        if settings.hv_tts_provider == "elevenlabs":
+            log.warning("ELEVENLABS_API_KEY isn't set: the interviewer speaks with Deepgram")
+        return aura
+    pace = settings.hv_elevenlabs_speed
+    first = elevenlabs.TTS(
+        voice_id=settings.hv_elevenlabs_voice,
+        model=settings.hv_elevenlabs_model,
+        api_key=settings.elevenlabs_api_key.get_secret_value(),
+        # The same rate as Aura's, uncompressed: nothing to resample, nothing to decode.
+        encoding="pcm_24000",
+        language="en",
+        voice_settings=NOT_GIVEN
+        if pace is None
+        else elevenlabs.VoiceSettings(stability=0.5, similarity_boost=0.75, speed=pace),
+        # Only an enterprise plan may ask ElevenLabs to keep nothing (docs/privacy.md).
+        enable_logging=not settings.hv_elevenlabs_zero_retention,
+        base_url=at.elevenlabs,
+        http_session=http_session,
+    )
+    # A retry with the same vendor is a second of silence in the conversation; the other answers.
+    return tts.FallbackAdapter([first, aura], max_retry_per_tts=0)
+
+
+def build_hearing(
+    settings: AgentSettings,
+    terms: Sequence[str],
+    http_session: Any = None,
+    at: Vendors = LIVE,
+) -> stt.STT[Any]:
+    """The interviewer's hearing: Deepgram, with ElevenLabs' realtime recogniser behind it."""
+    nova = deepgram.STT(
+        model=settings.hv_stt_model,
+        language=settings.hv_stt_language,
+        api_key=settings.deepgram_api_key.get_secret_value(),
+        keyterm=list(terms),
+        mip_opt_out=True,
+        enable_diarization=settings.hv_stt_diarize,
+        base_url=f"{at.deepgram}/listen",
+        http_session=http_session,
+    )
+    if not settings.hearing_backup:
+        return nova
+    scribe = elevenlabs.STT(
+        model="scribe_v2_realtime",
+        language_code=settings.hv_stt_language,
+        api_key=settings.elevenlabs_api_key.get_secret_value(),
+        # Words' times, which tell a late answer from the next one (Q60).
+        include_timestamps=True,
+        tag_audio_events=False,
+        enable_logging=not settings.hv_elevenlabs_zero_retention,
+        base_url=at.elevenlabs,
+        http_session=http_session,
+    )
+    return stt.FallbackAdapter(
+        [nova, scribe],
+        attempt_timeout=HEARING_TIMEOUT_SECONDS,
+        max_retry_per_stt=1,
+        retry_interval=0.5,
+    )
+
+
+def _chain(error: BaseException | None) -> list[BaseException]:
+    """The error and what caused it: the plugins wrap the vendor's own answer."""
+    found: list[BaseException] = []
+    while error is not None and error not in found:
+        found.append(error)
+        error = error.__cause__
+    return found
+
+
+def why(error: Exception | None) -> str:
+    """A vendor's failure in plain words, for the person who runs the platform. Never the
+    vendor's own text: it can hold what was being said."""
+    chain = _chain(error)
+    text = " ".join(str(part) for part in chain).lower()
+    codes = [getattr(part, "status_code", None) or getattr(part, "status", None) for part in chain]
+    status = next((code for code in codes if isinstance(code, int) and code > 0), None)
+    if status == 401:
+        return "the key was refused"
+    if status == 402 or "paid_plan" in text or "payment" in text:
+        return "the plan doesn't allow this voice, or a payment is due"
+    if "quota" in text or "credit" in text:
+        return "the plan's credits are used up"
+    if status == 429 or "too_many" in text or "concurren" in text:
+        return "too many requests at once"
+    if status == 404 or "voice_not_found" in text:
+        return "the voice wasn't found"
+    if any(isinstance(part, APITimeoutError | TimeoutError) for part in chain):
+        return "it didn't answer in time"
+    if status == 1008:  # a websocket closed for "policy": the plan, the voice or the request
+        return "it refused the request"
+    if status is not None and 500 <= status < 600:
+        return f"it failed on its side (HTTP {status})"
+    return "the connection failed" if error is not None else "it stopped answering"
+
+
+def _name(part: Any) -> str:
+    return str(getattr(part, "provider", "") or "unknown").lower()
+
+
+class SpeechWatch:
+    """Notes every change of vendor, and whether the voice broke off in the middle of something."""
+
+    def __init__(self, voice: tts.TTS[Any], hearing: stt.STT[Any]) -> None:
+        self.voice_failures = 0
+        self._reasons: dict[int, Exception] = {}
+        for service in (voice, hearing):
+            for part in _parts(service):
+                part.on("error", self._note_reason(part))
+        if isinstance(voice, tts.FallbackAdapter):
+            voice.on("tts_availability_changed", self._voice_changed)
+        if isinstance(hearing, stt.FallbackAdapter):
+            hearing.on("stt_availability_changed", self._hearing_changed)
+
+    def _note_reason(self, part: Any) -> Callable[[Any], None]:
+        def note(event: Any) -> None:
+            error = getattr(event, "error", None)
+            if isinstance(error, Exception):
+                self._reasons[id(part)] = error
+
+        return note
+
+    def _voice_changed(self, event: tts.AvailabilityChangedEvent) -> None:
+        if not event.available:
+            self.voice_failures += 1
+        self._changed("voice", event.tts, event.available)
+
+    def _hearing_changed(self, event: stt.AvailabilityChangedEvent) -> None:
+        self._changed("hearing", event.stt, event.available)
+
+    def _changed(self, kind: Kind, part: Any, available: bool) -> None:
+        vendor = _name(part)
+        signals().speech_vendor(kind, vendor, available=available)
+        if available:
+            log.info("The interviewer's %s: %s answers again", kind, vendor)
+            return
+        reason = why(self._reasons.pop(id(part), None))
+        log.warning(
+            "The interviewer's %s: %s failed (%s): the backup is used",
+            kind,
+            vendor,
+            reason,
+        )
+
+
+def _parts(service: Any) -> list[Any]:
+    """The vendors behind a fallback adapter, or the one vendor."""
+    return list(
+        getattr(service, "_tts_instances", None)
+        or getattr(service, "_stt_instances", None)
+        or [service]
+    )
+
+
+@dataclass(slots=True)
+class _Use:
+    characters: int = 0
+    seconds: float = 0.0
+    first_audio: float = 0.0
+    requests: int = 0
+
+
+class SpeechMeter:
+    """What the voice and the hearing used, for the vendor that really served, written as AI
+    calls of the interview (PRD §79). The recogniser is billed by the second of audio sent, and
+    the voice by the character."""
+
+    def __init__(
+        self,
+        recorder: Recorder,
+        organization_id: UUID,
+        interview_id: UUID,
+        voice: tts.TTS[Any],
+        hearing: stt.STT[Any],
+    ) -> None:
+        self._recorder = recorder
+        self._organization_id = organization_id
+        self._interview_id = interview_id
+        self._used: dict[tuple[Literal["tts", "stt"], str, str], _Use] = {}
+        voice.on("metrics_collected", self.spoke)
+        hearing.on("metrics_collected", self.listened)
+
+    def _of(self, service: Literal["tts", "stt"], metric: TTSMetrics | STTMetrics) -> _Use:
+        about = metric.metadata
+        vendor = (about.model_provider if about else None) or "unknown"
+        model = (about.model_name if about else None) or "unknown"
+        return self._used.setdefault((service, vendor.lower(), model), _Use())
+
+    def spoke(self, metric: TTSMetrics) -> None:
+        use = self._of("tts", metric)
+        use.characters += metric.characters_count
+        use.seconds += metric.audio_duration
+        use.first_audio += max(0.0, metric.ttfb)
+        use.requests += 1
+
+    def listened(self, metric: STTMetrics) -> None:
+        use = self._of("stt", metric)
+        use.seconds += metric.audio_duration
+        use.requests += 1
+
+    async def write(self) -> None:
+        """Records what was used since the last time. A failure to write never stops a call."""
+        used, self._used = self._used, {}
+        for (service, vendor, model), use in used.items():
+            if not use.characters and not use.seconds:
+                continue
+            await self._recorder.note(
+                AiContext(
+                    self._organization_id,
+                    f"interview.{'voice' if service == 'tts' else 'hearing'}",
+                    input_refs={"interview_id": str(self._interview_id)},
+                ),
+                service,
+                vendor,
+                # Live recognition has its own price (prices.yaml).
+                f"{model}-live" if service == "stt" and vendor == "deepgram" else model,
+                Usage(
+                    characters=use.characters,
+                    audio_seconds=Decimal(str(round(use.seconds, 3))),
+                    model_version=model,
+                ),
+                {"requests": use.requests},
+                latency_ms=int(1000 * use.first_audio / use.requests) if service == "tts" else 0,
+            )
+
+    async def keep_writing(self) -> None:
+        while True:
+            await asyncio.sleep(RECORD_EVERY_SECONDS)
+            await self.write()

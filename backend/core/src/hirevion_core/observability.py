@@ -28,6 +28,7 @@ from opentelemetry.metrics import CallbackOptions, Meter, Observation
 from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
+from hirevion_core.engine.pace import BUDGETS
 from hirevion_core.outbox import STREAM_PREFIX
 
 if TYPE_CHECKING:
@@ -42,7 +43,8 @@ log = logging.getLogger(__name__)
 METER_NAME = "hirevion"
 SAMPLE_SECONDS = 30.0
 PROBE_TIMEOUT_SECONDS = 2.0
-VOICE_STAGES = frozenset({"stt", "eou", "llm_ttft", "tts_ttfb"})
+# The steps of a spoken reply; `engine/pace.py` has their budgets (ADR-0113).
+VOICE_STAGES = frozenset({"eou", "llm_ttft", *BUDGETS})
 _REASON_MAX = 40
 # Bucket edges where the alerts look: PRD §100 (AI 2-4 s), the 2.5 s first spoken word.
 AI_BUCKETS_MS = (
@@ -128,6 +130,10 @@ class Signals:
             "hv.questions.rejected",
             description="AI-written questions the quality gate refused, by reason",
         )
+        self._speech = meter.create_counter(
+            "hv.speech.vendor",
+            description="The interviewer's voice or hearing lost a vendor, or got it back",
+        )
 
     @_never_raises
     def ai_call(self, purpose: str, provider: str, *, ok: bool, latency_ms: float) -> None:
@@ -137,6 +143,17 @@ class Signals:
     @_never_raises
     def voice(self, stage: str, seconds: float) -> None:
         self._voice.record(seconds, {"stage": stage if stage in VOICE_STAGES else "other"})
+
+    @_never_raises
+    def speech_vendor(self, kind: str, vendor: str, *, available: bool) -> None:
+        self._speech.add(
+            1,
+            {
+                "kind": kind[:_REASON_MAX],
+                "vendor": vendor[:_REASON_MAX],
+                "state": "back" if available else "failed",
+            },
+        )
 
     @_never_raises
     def webrtc(self, kind: str) -> None:

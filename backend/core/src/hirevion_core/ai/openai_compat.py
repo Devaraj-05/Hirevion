@@ -12,14 +12,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import copy
 import math
 import re
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal, cast
 
+import httpx
 import openai
 from openai import AsyncOpenAI
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -43,6 +46,11 @@ from hirevion_core.ai.types import (
 
 DEFAULT_TIMEOUT = 30.0
 FAST_TIMEOUT = 10.0
+KEEP_ALIVE_SECONDS = 300.0
+"""An idle connection is kept this long. The SDK's own 5 s is shorter than any spoken answer, so
+every answer waited for a new one (product audit Q22, ADR-0113)."""
+WARM_EVERY_SECONDS = 45.0
+WARM_TIMEOUT = 5.0
 EMBEDDING_BATCH = 100
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 GUARD = (
@@ -268,13 +276,32 @@ class OpenAICompatible:
             base_url=self.endpoint.base_url,
             max_retries=max_retries,
             timeout=DEFAULT_TIMEOUT,
+            http_client=openai.DefaultAsyncHttpxClient(
+                limits=httpx.Limits(
+                    max_connections=100,
+                    max_keepalive_connections=20,
+                    keepalive_expiry=KEEP_ALIVE_SECONDS,
+                )
+            ),
         )
+        self._used_at = -math.inf
+
+    async def warm(self) -> None:
+        """Opens the connection to the vendor before it is needed: a new one takes three round
+        trips, up to a second from India. Asks nothing that is billed, and never fails."""
+        now = time.monotonic()
+        if now - self._used_at < WARM_EVERY_SECONDS:
+            return
+        self._used_at = now
+        with contextlib.suppress(Exception):
+            await self.client.with_options(max_retries=0, timeout=WARM_TIMEOUT).models.list()
 
     async def aclose(self) -> None:
         await self.client.close()
 
     async def _vendor[R](self, call: Callable[[], Awaitable[R]]) -> R:
         """Run one SDK call, turning its failures into AI errors (status only, never the body)."""
+        self._used_at = time.monotonic()
         try:
             return await call()
         except openai.APIConnectionError as error:  # includes timeouts

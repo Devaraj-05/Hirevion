@@ -107,6 +107,22 @@ class Recorder:
         )
         return result
 
+    async def note(
+        self,
+        ctx: AiContext,
+        service: Service,
+        provider: str,
+        model: str,
+        usage: Usage,
+        output: Any = None,
+        *,
+        latency_ms: int = 0,
+    ) -> None:
+        """Records use that went to a vendor without passing through `call`: the live interview's
+        speech, which streams through LiveKit's plugins."""
+        started = time.perf_counter() - latency_ms / 1000
+        await self._record(ctx, service, provider, model, usage, output, started, None)
+
     async def _record(
         self,
         ctx: AiContext,

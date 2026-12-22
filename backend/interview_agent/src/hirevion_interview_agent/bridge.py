@@ -26,6 +26,7 @@ MAX_BACKOFF_SECONDS = 30.0
 STATE_TOPIC = "hv.state"
 CONTROL_TOPIC = "hv.control"
 CONTROLS = ("done_answering", "repeat", "need_a_moment")
+AUDIO_GAP = "audio_gap"
 ENDED = ("completed", "evaluating", "evaluated", "abandoned", "cancelled", "expired")
 Voice = Literal["listening", "thinking", "speaking", "waiting", "paused", "ended", "error"]
 
@@ -61,8 +62,16 @@ def state_message(view: SessionView, voice: Voice | None = None) -> dict[str, An
 
 class InterviewBridge:
     def __init__(
-        self, conductor: Conductor, organization_id: UUID, interview_id: UUID, *, job_id: str
+        self,
+        conductor: Conductor,
+        organization_id: UUID,
+        interview_id: UUID,
+        *,
+        job_id: str,
+        warm: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
+        """`warm` opens the connection to the AI vendor before an answer needs it."""
+        self._warm = warm
         self.conductor = conductor
         self.organization_id = organization_id
         self.interview_id = interview_id
@@ -71,6 +80,10 @@ class InterviewBridge:
         self.last_view: SessionView | None = None
         self.coding: str | None = None
         """The open coding question, answered by voice and in the code area (ADR-0104)."""
+
+    async def warm(self) -> None:
+        if self._warm is not None:
+            await self._warm()
 
     def _spoken(self, result: TurnResult) -> Spoken:
         self.last_view = result.view
@@ -153,6 +166,17 @@ class InterviewBridge:
             log.info("Interview %s: %s", self.interview_id, error.code)
             return None
         return self._spoken(result) if result is not None else None
+
+    async def again(
+        self, action: Literal["missed", "go_on", "voice_cut"], lost: float = 0.0
+    ) -> Spoken | None:
+        """What to say after something wasn't heard: the connection dropped for `lost` seconds,
+        or the interviewer's own voice broke off (ADR-0113)."""
+        return await self._guard(
+            self.conductor.control(
+                self.organization_id, self.interview_id, action, by=self._agent, lost=lost
+            )
+        )
 
     async def control(self, action: str) -> Spoken | None:
         if action not in ("repeat", "need_a_moment"):

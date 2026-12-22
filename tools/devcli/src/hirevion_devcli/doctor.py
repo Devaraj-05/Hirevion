@@ -24,7 +24,9 @@ from .checks import (
 from .envfile import is_placeholder, parse_env
 from .ffmpeg_setup import check_ffmpeg
 from .vendors import (
+    ELEVENLABS_VOICE,
     check_deepgram,
+    check_elevenlabs,
     check_gemini,
     check_nemotron,
     check_openai,
@@ -36,6 +38,7 @@ _VENDOR_KEYS = (
     "OPENROUTER_API_KEY",
     "NEMOTRON_API_KEY",
     "DEEPGRAM_API_KEY",
+    "ELEVENLABS_API_KEY",
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
 )
@@ -111,6 +114,9 @@ def gather(
             results.append(gemini_result)
         if "DEEPGRAM_API_KEY" in present:
             results.append(check_deepgram(values["DEEPGRAM_API_KEY"], http))
+        if "ELEVENLABS_API_KEY" in present:
+            voice = values.get("HV_ELEVENLABS_VOICE") or ELEVENLABS_VOICE
+            results.append(check_elevenlabs(values["ELEVENLABS_API_KEY"], http, voice))
         if "OPENAI_API_KEY" in present:
             openai_result, models["openai"] = check_openai(values["OPENAI_API_KEY"], http)
             results.append(openai_result)

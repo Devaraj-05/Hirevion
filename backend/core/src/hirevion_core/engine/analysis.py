@@ -33,13 +33,14 @@ from hirevion_core.ai.types import AiContext, AiError, ChatMessage, LLMService
 from hirevion_core.engine import meaning
 from hirevion_core.engine.breaker import Breaker
 from hirevion_core.engine.faq import STOPWORDS, terms
+from hirevion_core.engine.pace import ANALYSIS_SECONDS
 from hirevion_core.engine.state import AskedQuestion
 
 log = logging.getLogger(__name__)
 
 PROMPT_VERSION = "interview-analyze-v1"
 PURPOSE = "interview.analyze"
-BUDGET_SECONDS = 4.0
+BUDGET_SECONDS = ANALYSIS_SECONDS
 ANSWER_MAX = 6000
 OFF_TOPIC_WORDS = 20
 ROUGH_CAP = 0.75

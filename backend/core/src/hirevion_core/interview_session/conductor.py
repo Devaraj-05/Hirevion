@@ -32,6 +32,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 from typing import Any, Literal
 from uuid import UUID
 
@@ -43,7 +44,7 @@ from hirevion_core.access.errors import Conflict, Gone, Invalid, NotFound, TooLa
 from hirevion_core.ai.types import LLMService
 from hirevion_core.coding import console
 from hirevion_core.db.session import Database
-from hirevion_core.engine import integrity
+from hirevion_core.engine import integrity, pace
 from hirevion_core.engine.analysis import Analysed, AnswerAnalyzer
 from hirevion_core.engine.breaker import Breaker
 from hirevion_core.engine.context import ContextBuilder
@@ -926,6 +927,8 @@ class Conductor:
                 timing = replace(speech, started_at=started, ended_at=speech.ended_at or heard_at)
                 analysed: Analysed | None = None
                 signs: integrity.Integrity | None = None
+                began = perf_counter()
+                thought = 0.0
                 if self._engine.needs_analysis(state, text, spoken_at, unheard=speech.unheard):
                     analysed, around = await asyncio.gather(
                         self._analyzer.analyze(
@@ -933,6 +936,8 @@ class Conductor:
                         ),
                         self._around(interview, question),
                     )
+                    thought = perf_counter() - began
+                    signals().voice("analysis", thought)
                     signs = integrity.look(
                         text,
                         earlier=state.answer_prints,
@@ -942,11 +947,18 @@ class Conductor:
                 plan = self._engine.follow_up_plan(state, analysed, now, text)
                 phrased = (
                     await self._follow_ups.phrase(
-                        interview.organization_id, interview.id, question, text, plan
+                        interview.organization_id,
+                        interview.id,
+                        question,
+                        text,
+                        plan,
+                        within=pace.follow_up_seconds(thought),
                     )
                     if plan is not None
                     else None
                 )
+                if plan is not None and plan.ask_model:
+                    signals().voice("follow_up", perf_counter() - began - thought)
                 # The next question is asked now, not when this answer ended: the time the model
                 # took isn't the candidate's.
                 now = self._clock()
@@ -969,6 +981,7 @@ class Conductor:
                 if changed is not None:
                     turn.events.append((f"ai.{changed}", {"used_by": "live_analysis"}))
                 about = turn.said_about or question.id
+                began = perf_counter()
                 try:
                     async with self._db.tenant(organization_id) as session:
                         interview, row = await self._locked(session, interview_id)
@@ -988,6 +1001,7 @@ class Conductor:
                         continue
                     raise
                 result = await self._result(interview, row, state, turn, now, seq)
+                signals().voice("saving", perf_counter() - began)
                 done = (state, turn, now, (text, about, timing, "voice"))
                 break
             else:
@@ -1073,15 +1087,22 @@ class Conductor:
         return result
 
     async def control(
-        self, organization_id: UUID, interview_id: UUID, action: Control, *, by: By
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        action: Control,
+        *,
+        by: By,
+        lost: float = 0.0,
     ) -> TurnResult:
-        """`repeat` or `need_a_moment`: spoken, transcribed, nothing else changes."""
+        """`repeat`, `need_a_moment` or one of the agent's own (`Control`): spoken, transcribed,
+        nothing else changes. `lost`: seconds without a connection."""
         now = self._clock()
         async with self._turn(interview_id):
             interview, row, state = await self._checkpoint(organization_id, interview_id)
             expected = row.state_seq
             try:
-                turn = self._engine.control(state, action, now)
+                turn = self._engine.control(state, action, now, lost=lost)
             except EngineError as error:
                 raise Conflict(error.code, str(error)) from error
             async with self._db.tenant(organization_id) as session:

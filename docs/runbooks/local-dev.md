@@ -8,7 +8,7 @@ fixes for common problems.
 
 1. `git config core.hooksPath .githooks`
 2. `uv sync`
-3. `uv run hv init-env`, then add `OPENROUTER_API_KEY`, `NEMOTRON_API_KEY` and `DEEPGRAM_API_KEY`
+3. `uv run hv init-env`, then add `OPENROUTER_API_KEY`, `NEMOTRON_API_KEY`, `DEEPGRAM_API_KEY` and `ELEVENLABS_API_KEY`
    to `.env`, and check them with `uv run hv doctor`.
    After pulling new changes, `uv run hv env-sync` adds any new settings (your values are kept).
 4. `uv run hv up`. The first start takes a few minutes while ClamAV downloads virus signatures.
@@ -111,7 +111,7 @@ The design is in [ADR-0011](../architecture/adr/0011-storage-ai-metering.md).
   - `HV_AI_PROFILE=dev` routes each call by its task ([ADR-0034](../architecture/adr/0034-ai-routing-openrouter-nemotron.md)):
     OpenRouter reads job descriptions and resumes, screens and reads scanned pages;
     NVIDIA Nemotron writes interview questions, runs the interview turns, evaluates, and
-    embeds every document; Deepgram speaks and listens.
+    embeds every document. Speech is Deepgram and ElevenLabs in every profile but `mock`.
   - When OpenRouter can't serve (no credit: 402, down, rate-limited), the same screening call
     goes to Nemotron (`HV_AI_SCREENING_FALLBACK`, or `none`); the API log says `ai.fallback`.
     A bad request is never moved.
@@ -183,8 +183,9 @@ The contract is [recordings.md](../api/contracts/recordings.md); the plan is `do
 
 ## Voice agent and latency benchmark
 
-The interviewer (`backend/interview_agent`) is a LiveKit Agents worker: Deepgram speech-to-text
-and text-to-speech and LiveKit's local turn detector, with the interview engine deciding every
+The interviewer (`backend/interview_agent`) is a LiveKit Agents worker: Deepgram speech-to-text,
+ElevenLabs text-to-speech, each the other's backup ([ADR-0113](../architecture/adr/0113-the-interviewers-voice-and-its-backup.md)),
+and LiveKit's local turn detector, with the interview engine deciding every
 turn (see "The interview" below). Settings come from `HV_*` in `.env` and are read at the start
 of each session.
 
@@ -197,6 +198,14 @@ of each session.
    interviewer) and plays a synthetic candidate. It prints the time from the end of each answer
    to the agent's first audio (p50/p95; SP-09's target is p95 ≤ 2.5 s), with the agent's own
    stage breakdown.
+
+Without spending anything, `uv run hv-voice-bench --simulate` times the reply path against its
+budgets with simulated vendors, and fails when one doesn't hold.
+
+**The voice.** Put `ELEVENLABS_API_KEY` in `.env`. `uv run hv doctor` checks the key and the voice
+without using credits; `uv run hv voice-check` says one sentence into a WAV file and prints who
+spoke, how soon, and the characters used (`--backup` for Deepgram's voice). When ElevenLabs can't
+speak the agent's log says why, for example "the plan's credits are used up", and Deepgram speaks.
 
 **The third eye's vision agent (C7-1, ADR-0043):** `uv run python -m hirevion_vision_agent.agent dev`
 beside the interview agent. The API dispatches it when an interview with a third eye starts;

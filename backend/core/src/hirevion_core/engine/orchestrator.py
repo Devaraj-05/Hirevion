@@ -17,6 +17,7 @@ COMPLETION → EVALUATION (the hand-off to SP-10).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -119,7 +120,12 @@ class Turn:
         return " ".join(part for part in self.say if part)
 
 
-Control = Literal["done_answering", "repeat", "need_a_moment"]
+Control = Literal["done_answering", "repeat", "need_a_moment", "missed", "go_on", "voice_cut"]
+"""`missed`, `go_on` and `voice_cut` come from the agent: the connection dropped while the
+interviewer or the candidate spoke, or the interviewer's own voice broke off (ADR-0113)."""
+GIVEN_BACK_SECONDS = 120
+"""The most a question's time limit grows by, over all the gaps in it: the report of a gap comes
+from the candidate's computer."""
 
 
 def build_state(
@@ -764,7 +770,10 @@ class Orchestrator:
         self._advance(state, turn, now)
         return self._with_notice(state, turn)
 
-    def control(self, state: InterviewState, action: Control, now: datetime) -> Turn:
+    def control(
+        self, state: InterviewState, action: Control, now: datetime, *, lost: float = 0.0
+    ) -> Turn:
+        """`lost`: the seconds a gap in the connection took, which the question gets back."""
         question = self._open(state)
         turn = Turn()
         if action == "repeat":
@@ -773,7 +782,29 @@ class Orchestrator:
         elif action == "need_a_moment":
             state.silence = SilenceState(hold=self.silence_settings.moment, lost=state.silence.lost)
             turn.say.append(phrasing.MOMENT)
+        elif action in ("missed", "go_on", "voice_cut"):
+            state.silence = SilenceState(hold=state.silence.hold, lost=state.silence.lost)
+            self._give_back(question, lost)
+            if action == "go_on":
+                turn.say.append(phrasing.GO_ON)
+            else:
+                lead = phrasing.MISSED if action == "missed" else phrasing.VOICE_CUT
+                turn.say.append(f"{lead} {question.text}")
+            turn.events.append(
+                (f"connection.{action}", {"question_id": question.id, "seconds": round(lost, 1)})
+            )
         return turn
+
+    @staticmethod
+    def _give_back(question: AskedQuestion, lost: float) -> None:
+        """Time without a connection isn't the candidate's: the question's limit grows by it. The
+        interview's own end stays where it is."""
+        if question.time_limit_seconds is None or lost <= 0:
+            return
+        more = min(math.ceil(lost), GIVEN_BACK_SECONDS - question.given_back_seconds)
+        if more > 0:
+            question.given_back_seconds += more
+            question.time_limit_seconds += more
 
     def tick(self, state: InterviewState, now: datetime) -> Turn:
         """Acts on the clock: the interview's time is up, or the open question overran."""

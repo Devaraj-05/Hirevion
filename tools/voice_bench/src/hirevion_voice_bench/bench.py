@@ -15,6 +15,9 @@ audio frame to the agent's first voiced frame. The scripted answers don't fit th
 the engine may wrap an interview up early: when the agent leaves, the bench starts another
 interview until it has measured `--turns` turns. Answers are cached under
 tools/voice_bench/.cache/ (gitignored).
+
+`--simulate` needs none of that: it times the reply path against its budgets with simulated
+vendors (`simulate.py`).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from hirevion_interview_agent.latency import percentile
 from hirevion_interview_simulator.client import DesktopClient
 from hirevion_interview_simulator.seed import seed_development_interview
 
+from . import simulate
 from .audio import Samples, frame_rms, read_wav, split_frames
 
 RATE = 48_000
@@ -276,7 +280,15 @@ def main() -> None:
     parser.add_argument("--candidate-voice", default=None)
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--api", default="http://127.0.0.1:8000", help="The running API.")
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help="Time the reply path with simulated vendors: nothing runs, nothing is spent.",
+    )
+    parser.add_argument("--seed", type=int, default=7, help="With --simulate: the delays drawn.")
     args = parser.parse_args()
+    if args.simulate:
+        raise SystemExit(0 if simulate.run(max(args.turns, 200), args.seed) else 1)
     latencies = asyncio.run(run(args.turns, args.candidate_voice, args.timeout, args.api))
     metrics = load_settings().hv_metrics_file
     report(latencies, Path(metrics) if metrics else None)

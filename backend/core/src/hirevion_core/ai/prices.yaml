@@ -58,6 +58,25 @@ models:
     retrieved: 2026-09-29
     per_minute: "0.0043"  # pre-recorded, monolingual
 
+  # The live interview's hearing: streaming, monolingual, with the two add-ons it uses
+  # (0.0048 + speaker labels 0.0020 + key terms 0.0013).
+  nova-3-live:
+    source: https://deepgram.com/pricing
+    retrieved: 2026-12-22
+    per_minute: "0.0081"
+
+  # ElevenLabs (ADR-0113): the interviewer's voice, and the hearing's backup (0.22 an hour).
+  # The owner's plan includes credits; these are the list prices once they are used.
+  eleven_flash_v2_5:
+    source: https://elevenlabs.io/pricing/api
+    retrieved: 2026-12-22
+    per_thousand_characters: "0.04"
+
+  scribe_v2_realtime:
+    source: https://elevenlabs.io/pricing/api
+    retrieved: 2026-12-22
+    per_minute: "0.003667"
+
   aura-2-*:
     source: https://deepgram.com/pricing
     retrieved: 2026-09-29

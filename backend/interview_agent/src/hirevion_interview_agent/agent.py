@@ -1,10 +1,12 @@
 """The AI interviewer (SP-09): a LiveKit Agents worker, dispatched explicitly per interview.
 
-The voice pipeline is Deepgram speech-to-text and text-to-speech through the LiveKit plugins
-(PRD §41, §42); the interview engine decides every turn (no "one giant prompt", §34). Each
+The voice pipeline is Deepgram speech-to-text and ElevenLabs text-to-speech through the LiveKit
+plugins, each with the other vendor behind it (PRD §41, §42; `speech.py`, ADR-0113); the interview
+engine decides every turn (no "one giant prompt", §34). Each
 final transcript goes to the `Conductor`; the agent says what comes back and stops the
 pipeline's own reply (`StopResponse`). The desktop sees `hv.state` (voice state, the question,
-the time left) and sends `hv.control` (repeat, need a moment, done answering).
+the time left) and sends `hv.control` (repeat, need a moment, done answering, and a gap in the
+sound: `gaps.py`).
 
 One agent per interview holds its Valkey lock; a replacement after a crash waits for the lock,
 then resumes from the checkpoint with an apology and the open question again. When the
@@ -27,6 +29,7 @@ from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 from uuid import UUID
 
@@ -53,13 +56,15 @@ from livekit.agents.voice.events import (
     UserStateChangedEvent,
 )
 from livekit.agents.voice.speech_handle import SpeechHandle
-from livekit.plugins import deepgram
 from redis.asyncio import Redis
 
 from hirevion_core.ai import build_ai
+from hirevion_core.ai.prices import PriceBook
+from hirevion_core.ai.recorder import Recorder
 from hirevion_core.ai.settings import load_ai_settings
 from hirevion_core.db.session import create_database
 from hirevion_core.engine.integrity import pace_of
+from hirevion_core.engine.pace import SILENCE_SECONDS
 from hirevion_core.engine.phrasing import keyterms, pronounce
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import candidate_identity
@@ -69,6 +74,7 @@ from hirevion_core.settings import load_core_settings
 
 from .acks import Acknowledgements, acknowledges
 from .bridge import (
+    AUDIO_GAP,
     CONTROL_TOPIC,
     CONTROLS,
     STATE_TOPIC,
@@ -77,13 +83,16 @@ from .bridge import (
     relay_nudges,
     state_message,
 )
+from .gaps import GapWatch
 from .heard import Asked
+from .late import TranscriptWatch
 from .latency import LatencyCollector, TurnLatency
 from .load import session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
 from .quiet import SilenceWatch
 from .settings import AgentSettings
+from .speech import CONNECT, SpeechMeter, SpeechWatch, build_hearing, build_voice
 from .turns import AudioTimeline, Said, SpeechLog, SpeechWindow, join, split
 from .voices import Heard, VoiceWatch
 from .warm import IDLE_RUNNERS, INITIALIZE_TIMEOUT_SECONDS, prewarm, start_telemetry
@@ -170,17 +179,39 @@ class Interviewer(Agent):
         timeline = AudioTimeline()
         events = Agent.default.stt_node(self, timeline.follow(audio), model_settings)
         async for event in events:
-            self._speaker.recognised(event, timeline)
-            yield event
+            passed, late = self._speaker.transcripts.passes(event)
+            if passed is None:
+                continue
+            said = self._speaker.recognised(passed, timeline, late=late)
+            if late:
+                # Handed on, it would cut off the question that is being asked.
+                if said is not None:
+                    self._speaker.background(self._speaker.more(said))
+                continue
+            yield passed
 
-    def tts_node(self, text: AsyncIterable[str], model_settings: ModelSettings) -> Any:
-        """Technical terms are spoken from the lexicon; captions keep the written text."""
+    async def tts_node(
+        self, text: AsyncIterable[str], model_settings: ModelSettings
+    ) -> AsyncIterator[rtc.AudioFrame]:
+        """Technical terms are spoken from the lexicon; captions keep the written text. A voice
+        that breaks off after it has begun leaves the rest unsaid: the other vendor speaks only
+        from the next thing on, so the question is asked again."""
 
         async def spoken() -> AsyncIterable[str]:
             async for chunk in text:
                 yield pronounce(chunk)
 
-        return Agent.default.tts_node(self, spoken(), model_settings)
+        watch = self._speaker.watch
+        failures: int | None = None
+        async with contextlib.aclosing(
+            Agent.default.tts_node(self, spoken(), model_settings)
+        ) as frames:
+            async for frame in frames:
+                if failures is None and watch is not None:
+                    failures = watch.voice_failures
+                yield frame
+        if watch is not None and failures is not None and watch.voice_failures > failures:
+            self._speaker.background(self._speaker.voice_cut())
 
 
 class Speaker:
@@ -192,8 +223,17 @@ class Speaker:
         session: AgentSession[None],
         bridge: InterviewBridge,
         acks: Acknowledgements,
+        watch: SpeechWatch | None = None,
     ) -> None:
         self._ctx = ctx
+        self.watch = watch
+        self.gaps = GapWatch()
+        # The words heard so far are the answer when its final transcript is late.
+        self.transcripts = TranscriptWatch(
+            lambda: session.commit_user_turn(transcript_timeout=0.0, stt_flush_duration=0.0)
+        )
+        # When the candidate last stopped, until the interviewer makes a sound.
+        self._silent_since: float | None = None
         self._session = session
         self._bridge = bridge
         self._acks = acks
@@ -202,6 +242,7 @@ class Speaker:
         self.quiet = SilenceWatch(bridge)
         # The open question as it was asked, to know whether the candidate heard it.
         self._asked: Asked | None = None
+        self._last: SpeechHandle | None = None
         self._turn = 0
         # One answer at a time: the next one may end while the last is still being worked on.
         self._answering = asyncio.Lock()
@@ -229,6 +270,7 @@ class Speaker:
         await self.publish(spoken.state)
         if spoken.text:
             handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
+            self._last = handle
             self._asking(spoken, handle)
             if spoken.completed:
                 await handle.wait_for_playout()
@@ -250,24 +292,34 @@ class Speaker:
         now = datetime.now(UTC)
         if event.new_state == "speaking":
             self._speech.speaking(now)
+            self._silent_since = None
             self.quiet.candidate(True)
+            self.gaps.candidate(True)
+            self.transcripts.speaking(True)
+            self.background(self._bridge.warm())
             self.background(self._bridge.candidate_speaking(True))
         elif event.old_state == "speaking":
             self._speech.stopped(now)
+            self._silent_since = perf_counter() - SILENCE_SECONDS
             self.quiet.candidate(False)
+            self.gaps.candidate(False)
+            self.transcripts.speaking(False)
             self.background(self._bridge.candidate_speaking(False))
 
-    def recognised(self, event: stt.SpeechEvent, timeline: AudioTimeline) -> None:
+    def recognised(
+        self, event: stt.SpeechEvent, timeline: AudioTimeline, *, late: bool = False
+    ) -> Said | None:
         """Notes what the recogniser heard and when it was spoken. It must never stop the
-        recogniser, so a transcript whose times can't be read simply has none."""
+        recogniser, so a transcript whose times can't be read simply has none. `late`: it adds to
+        an answer already taken, so it isn't part of the next turn."""
         if event.type not in (
             stt.SpeechEventType.INTERIM_TRANSCRIPT,
             stt.SpeechEventType.FINAL_TRANSCRIPT,
         ):
-            return
+            return None
         heard = event.alternatives[0] if event.alternatives else None
         if heard is None or not heard.text.strip():
-            return
+            return None
         self.quiet.words()
         said = Said(heard.text, confidence=heard.confidence)
         try:
@@ -283,8 +335,17 @@ class Speaker:
                 )
         except Exception:
             logger.warning("A transcript's times couldn't be read", exc_info=True)
-        if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
+        if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT and not late:
             self._said.heard(said, datetime.now(UTC))
+        return said
+
+    async def more(self, said: Said) -> None:
+        """The words a late final transcript adds to the answer already taken."""
+        async with self._answering:
+            since = self._bridge.answers_since
+            if said.started_at is None or since is None or said.started_at >= since:
+                return  # it can't be told which question they are about
+            await self._hear(said, timed=True, late=True)
 
     def no_words(self) -> None:
         """A turn the recogniser heard no words in: its sound starts no answer."""
@@ -292,9 +353,13 @@ class Speaker:
 
     def agent_state(self, event: AgentStateChangedEvent) -> None:
         if event.new_state == "speaking":
+            if self._silent_since is not None:
+                signals().voice("first_sound", perf_counter() - self._silent_since)
+                self._silent_since = None
             # Sound heard before the interviewer speaks again isn't the next answer's start.
             self._speech.clear()
         self.quiet.interviewer(event.new_state == "speaking")
+        self.gaps.interviewer(event.new_state == "speaking")
         voice = VOICE_STATES.get(event.new_state)
         if voice is not None:
             self.background(self.voice(voice))
@@ -361,6 +426,7 @@ class Speaker:
                 phrase, audio=NOT_GIVEN if audio is None else audio, add_to_chat_ctx=False
             )
         self.quiet.working(True)
+        began = perf_counter()
         try:
             spoken = await self._bridge.heard(
                 said.text,
@@ -374,6 +440,7 @@ class Speaker:
             )
         finally:
             self.quiet.working(False)
+        signals().voice("thinking", perf_counter() - began)
         await self.say(spoken)
 
     async def ended_elsewhere(self) -> None:
@@ -383,7 +450,33 @@ class Speaker:
         self.completed.set()
 
     async def recap(self) -> None:
+        self.gaps.answered()
+        self._asked = None  # it is asked again
         await self.say(await self._bridge.recap())
+
+    async def gap(self, seconds: float) -> None:
+        """The connection was gone for `seconds` and is back, without anyone leaving the room."""
+        if self.completed.is_set() or self._answering.locked():
+            return  # a reply is on its way, and says what comes next
+        answer = self.gaps.over(seconds)
+        if answer is None or (answer == "go_on" and self._bridge.coding is not None):
+            return  # code is written, not spoken: nothing of it was lost
+        if answer == "missed":
+            self._start_again()
+        await self.say(await self._bridge.again(answer, seconds))
+
+    async def voice_cut(self) -> None:
+        """The voice broke off in the middle of something: the other vendor asks again."""
+        if self.completed.is_set() or self._answering.locked():
+            return
+        self._start_again()
+        await self.say(await self._bridge.again("voice_cut"))
+
+    def _start_again(self) -> None:
+        """What is being said, or was just said, didn't reach the candidate."""
+        self._asked = None
+        if self._last is not None and not self._last.done() and self._last.allow_interruptions:
+            self._last.interrupt()
 
     async def silence(self) -> None:
         await self.say(await self.quiet.check(), to_silence=True)
@@ -406,10 +499,16 @@ async def entrypoint(ctx: JobContext) -> None:
     conductor = Conductor(
         db, redis, llm=ai.llm, origin=f"agent:{ctx.job.id}", silence=settings.silence()
     )
-    bridge = InterviewBridge(conductor, organization_id, interview_id, job_id=ctx.job.id)
+    bridge = InterviewBridge(
+        conductor, organization_id, interview_id, job_id=ctx.job.id, warm=ai.warm
+    )
+
+    metering: list[SpeechMeter] = []
 
     async def cleanup() -> None:
         await lock.release()
+        for meter in metering:
+            await meter.write()
         await ai.aclose()
         await redis.aclose()
         await db.dispose()
@@ -426,19 +525,21 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     await ctx.connect()
-    deepgram_key = settings.deepgram_api_key.get_secret_value()
-    voice = deepgram.TTS(model=settings.hv_tts_voice, api_key=deepgram_key, mip_opt_out=True)
+    voice, hearing = build_voice(settings), build_hearing(settings, keyterms(state))
+    watch = SpeechWatch(voice, hearing)
+    meter = SpeechMeter(
+        Recorder(db, PriceBook.load(), load_ai_settings()),
+        organization_id,
+        interview_id,
+        voice,
+        hearing,
+    )
+    metering.append(meter)
     session: AgentSession[None] = AgentSession(
         vad=ctx.proc.userdata["vad"],
-        stt=deepgram.STT(
-            model=settings.hv_stt_model,
-            language=settings.hv_stt_language,
-            api_key=deepgram_key,
-            keyterm=keyterms(state),
-            mip_opt_out=True,
-            enable_diarization=settings.hv_stt_diarize,
-        ),
+        stt=hearing,
         tts=voice,
+        conn_options=CONNECT,
         turn_handling={
             "turn_detection": build_turn_detection(settings),
             "endpointing": {"min_delay": settings.hv_endpointing_min_delay},
@@ -447,7 +548,7 @@ async def entrypoint(ctx: JobContext) -> None:
         },
     )
     acks = Acknowledgements()
-    speaker = Speaker(ctx, session, bridge, acks)
+    speaker = Speaker(ctx, session, bridge, acks, watch)
     # Made while the greeting plays, so the first answer's acknowledgement is ready.
     speaker.background(acks.prepare(voice))
     collector = LatencyCollector()
@@ -512,18 +613,29 @@ async def entrypoint(ctx: JobContext) -> None:
     def on_close(event: CloseEvent) -> None:
         ctx.shutdown(reason=f"session closed: {event.reason}")
 
+    returning = {"away": False}
+
     @ctx.room.on("data_received")
     def on_data(packet: rtc.DataPacket) -> None:
         if packet.topic != CONTROL_TOPIC:
             return
         try:
-            action = str(json.loads(packet.data.decode("utf-8")).get("action"))
+            message = json.loads(packet.data.decode("utf-8"))
+            action = str(message.get("action"))
         except (ValueError, UnicodeDecodeError, AttributeError):
             return
         if action in CONTROLS:
             speaker.background(speaker.control(action))
+        elif action == AUDIO_GAP and isinstance(message.get("seconds"), int | float):
+            speaker.background(speaker.gap(float(message["seconds"])))
 
-    returning = {"away": False}
+    @ctx.room.on("connection_quality_changed")
+    def on_quality(participant: rtc.Participant, quality: Any) -> None:
+        if participant.identity != candidate_identity(UUID(state.candidate.id)):
+            return
+        seconds = speaker.gaps.quality(lost=quality == rtc.ConnectionQuality.QUALITY_LOST)
+        if seconds is not None and not returning["away"]:
+            speaker.background(speaker.gap(seconds))
 
     @ctx.room.on("participant_disconnected")
     def on_left(participant: rtc.RemoteParticipant) -> None:
@@ -583,12 +695,15 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ticking = asyncio.create_task(clock())
     prompting = asyncio.create_task(quiet())
+    recording_use = asyncio.create_task(meter.keep_writing())
     # Proctoring nudges (SP-14) reach the desktop as `hv.state` notices, from this agent.
     nudging = asyncio.create_task(relay_nudges(redis, bridge, speaker.publish, speaker.completed))
     await speaker.completed.wait()
     ticking.cancel()
     prompting.cancel()
+    speaker.transcripts.close()
     nudging.cancel()
+    recording_use.cancel()
     ctx.shutdown(reason="interview complete" if not lock.lost.is_set() else "lock lost")
 
 

@@ -12,7 +12,12 @@ import pytest
 
 from hirevion_core.engine import phrasing
 from hirevion_core.engine.analysis import Analysed, heuristic
-from hirevion_core.engine.orchestrator import EngineError, Orchestrator, Turn
+from hirevion_core.engine.orchestrator import (
+    GIVEN_BACK_SECONDS,
+    EngineError,
+    Orchestrator,
+    Turn,
+)
 from hirevion_core.engine.planner import pick_coding
 from hirevion_core.engine.state import InterviewState
 
@@ -149,6 +154,35 @@ def test_repeat_and_a_moment_keep_the_question_open() -> None:
     assert question.text in turn.text and state.current is question and turn.answer is None
     turn = engine.control(state, "need_a_moment", NOW)
     assert "take your time" in turn.text and state.current is question
+
+
+def test_a_gap_in_the_connection_costs_the_candidate_nothing() -> None:
+    """Product audit Q21 (ADR-0113): what wasn't heard is said again, and the time comes back."""
+    state = make_state()
+    engine = Orchestrator()
+    engine.begin(state, NOW)
+    step(engine, state, "I build Python services.", NOW)
+    question = state.current
+    assert question is not None
+    engine.control(state, "missed", NOW, lost=5)
+    assert question.time_limit_seconds is None  # no limit, nothing to give back
+    question.time_limit_seconds = allowed = 180
+    heard = list(state.answer_quality)
+
+    turn = engine.control(state, "missed", NOW, lost=7.2)
+    assert turn.text == f"{phrasing.MISSED} {question.text}"
+    assert question.time_limit_seconds == allowed + 8
+    turn = engine.control(state, "voice_cut", NOW)
+    assert turn.text == f"{phrasing.VOICE_CUT} {question.text}"
+    turn = engine.control(state, "go_on", NOW, lost=9999)
+    assert turn.text == phrasing.GO_ON and question.text not in turn.text
+    # The report comes from the candidate's computer: it can't buy time without end.
+    assert question.time_limit_seconds == allowed + GIVEN_BACK_SECONDS
+    engine.control(state, "go_on", NOW, lost=50)
+    assert question.time_limit_seconds == allowed + GIVEN_BACK_SECONDS
+
+    assert state.current is question and state.answer_quality == heard
+    assert [event for event, _ in turn.events] == ["connection.go_on"]
 
 
 def test_a_clarification_request_repeats_the_question_and_keeps_it_open() -> None:

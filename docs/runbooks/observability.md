@@ -17,7 +17,8 @@ Metrics are exported every 60 seconds and the gauges sampled every 30, so a new 
 |---|---|---|
 | API latency | `http_server_duration_milliseconds` | FastAPI's OpenTelemetry instrumentation |
 | AI latency | `hv_ai_latency_milliseconds{purpose, provider, outcome}` | every AI call (`ai/recorder.py`) |
-| STT latency | `hv_voice_latency_seconds{stage="stt"}` (also `eou`) | the voice agent's end-of-utterance metrics |
+| STT latency | `hv_voice_latency_seconds{stage="stt"}` (also `eou`) | the voice agent's end-of-utterance metrics. The other steps of a reply have a stage each: `first_sound`, `analysis`, `follow_up`, `saving`, `thinking`; their budgets are in `engine/pace.py` (ADR-0113) |
+| Speech vendors | `hv_speech_vendor_total{kind, vendor, state}` | the voice agent: a vendor of the interviewer's voice or hearing failed (`failed`) or answers again (`back`) |
 | TTS latency | `hv_voice_latency_seconds{stage="tts_ttfb"}` (also `llm_ttft`) | the voice agent's TTS and LLM metrics |
 | WebRTC health | `hv_webrtc_events_total{kind}` | LiveKit's webhook: joins, leaves, tracks, room finished |
 | Recording health | `hv_recording_gaps_total{track}` | the recording continuity monitor |
@@ -40,7 +41,7 @@ Attributes are fixed sets (purpose, provider, stage, kind, outcome, target, stre
 | API p95 over 200 ms | for 10 minutes | the slowest routes in Tempo; `uv run hv load` against a test instance (docs/runbooks/load-testing.md) |
 | API 5xx answers | more than 5 in 5 minutes | GlitchTip, and the API log's `Unhandled error` lines |
 | AI p95 over 4 s | for 10 minutes | the provider's status page; `ai_invocations` errors by purpose |
-| Speech to text slow / Text to speech slow | p95 over 1 s for 10 minutes | Deepgram's status page; the agent's latency file (`HV_METRICS_FILE`) |
+| Speech to text slow / Text to speech slow | p95 over 1 s for 10 minutes | the agent's log ("the backup is used" says which vendor failed and why); Deepgram's and ElevenLabs' status pages; the agent's latency file (`HV_METRICS_FILE`) |
 | Candidates dropping from calls | more than 5 leaves in 15 minutes | LiveKit's logs; the interviews' timelines (interrupted, reconnected) |
 | Recording gaps | more than 3 stalled tracks in 15 minutes | the desktops' upload logs; storage health |
 | Upload failures | more than 5 in 15 minutes | the failed documents' `error_code` |

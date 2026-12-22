@@ -150,6 +150,8 @@ class AskedQuestion(_Model):
     """For a main question: the follow-ups asked about it."""
     hints: int = 0
     """Times the candidate asked for help with it (ADR-0109)."""
+    given_back_seconds: int = 0
+    """What its time limit grew by, for time lost to the connection (ADR-0113)."""
 
 
 class AskedSummary(_Model):

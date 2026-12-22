@@ -3,6 +3,7 @@ late join that answer (product audit Q60), and a silent candidate is prompted (Q
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -51,6 +52,13 @@ def view_of(question_id: str, *, asked_at: datetime, type_: str = "technical", *
 class Handle:
     def __init__(self) -> None:
         self.interrupted = False
+        self.allow_interruptions = True
+
+    def done(self) -> bool:
+        return self.interrupted
+
+    def interrupt(self) -> None:
+        self.interrupted = True
 
 
 class Session:
@@ -102,6 +110,10 @@ class Bridge(InterviewBridge):
     async def control(self, action: str) -> Spoken | None:
         self.controls.append(action)
         return self._reply("How does a pool work?")
+
+    async def again(self, action: str, lost: float = 0.0) -> Spoken | None:
+        self.controls.append(f"{action} {lost:.0f}")
+        return self._reply(f"Said for {action}.")
 
     async def silence(self, quiet: float) -> Spoken | None:
         return self._reply(f"Quiet for {quiet:.0f}.")
@@ -289,3 +301,114 @@ async def test_the_pipelines_recogniser_is_listened_in_on_and_left_alone(
     assert [e async for e in interviewer.stt_node(audio(), ModelSettings())] == [sent]
     [said] = speaker._said.take("a pool keeps")
     assert said.started_at is not None
+
+
+async def test_what_was_said_into_a_dead_line_is_said_again() -> None:
+    bridge = Bridge(view_of("q2", asked_at=NOW))
+    speaker, session, _ = speaker_for(bridge)
+    await speaker.say(bridge._reply("How does a pool work?"))
+    speaker.gaps.interviewer(True)
+    await speaker.gap(4.0)
+    assert bridge.controls == ["missed 4"]
+    assert session.handles[0].interrupted  # the rest of the first one isn't played on top
+    assert session.said == ["How does a pool work?", "Said for missed."]
+    await speaker.gap(4.0)  # the same drop, reported by LiveKit as well
+    assert bridge.controls == ["missed 4"]
+
+
+async def test_a_gap_while_the_answer_is_worked_on_says_nothing() -> None:
+    bridge = Bridge(view_of("q2", asked_at=NOW))
+    speaker, session, _ = speaker_for(bridge)
+    speaker.gaps.interviewer(True)
+    async with speaker._answering:
+        await speaker.gap(4.0)
+        await speaker.voice_cut()
+    assert bridge.controls == [] and session.said == []
+
+
+async def test_a_gap_in_an_answer_asks_them_to_carry_on_but_not_while_they_write_code() -> None:
+    for coding, expected in ((None, ["go_on 4"]), ("q2", [])):
+        bridge = Bridge(view_of("q2", asked_at=NOW))
+        bridge.coding = coding
+        speaker, _, _ = speaker_for(bridge)
+        speaker.gaps.candidate(True)
+        await speaker.gap(4.0)
+        assert bridge.controls == expected
+
+
+class Watch:
+    voice_failures = 0
+
+
+@pytest.mark.parametrize(("fails_after", "asks_again"), [(0, False), (1, True), (None, False)])
+async def test_a_voice_that_breaks_off_in_the_middle_asks_again(
+    monkeypatch: pytest.MonkeyPatch, fails_after: int | None, asks_again: bool
+) -> None:
+    """Before any sound the other vendor says all of it; after some, the rest is lost."""
+    bridge = Bridge(view_of("q2", asked_at=NOW))
+    speaker, _, _ = speaker_for(bridge)
+    watch = Watch()
+    speaker.watch = watch  # type: ignore[assignment]
+
+    async def frames(_agent: Any, text: Any, _settings: Any) -> AsyncIterator[str]:
+        async for _ in text:
+            pass
+        for index in range(3):
+            if index == fails_after:
+                watch.voice_failures += 1
+            yield f"frame {index}"
+
+    monkeypatch.setattr(Agent.default, "tts_node", frames)
+    interviewer = Interviewer.__new__(Interviewer)
+    interviewer._speaker = speaker
+
+    async def words() -> AsyncIterator[str]:
+        yield "How does a pool work?"
+
+    heard_ = [frame async for frame in interviewer.tts_node(words(), ModelSettings())]
+    assert heard_ == ["frame 0", "frame 1", "frame 2"]
+    for task in list(speaker._tasks):
+        await task
+    assert bridge.controls == (["voice_cut 0"] if asks_again else [])
+
+
+async def test_a_late_transcript_joins_its_answer_without_cutting_off_the_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Q22: the words heard so far were taken as the answer, and the next question is being
+    asked when the final transcript comes."""
+    bridge = Bridge(view_of("q2", asked_at=NOW), says="next")
+    speaker, session, _ = speaker_for(bridge)
+    turns: list[str] = []
+    session.commit_user_turn = lambda **_: turns.append("taken")  # type: ignore[attr-defined]
+    speaker.transcripts._seconds = 0.0
+
+    def transcript(kind: stt.SpeechEventType, text: str) -> stt.SpeechEvent:
+        data = stt.SpeechData(language="en", text=text, start_time=0.1, end_time=3.0)  # type: ignore[arg-type]
+        return stt.SpeechEvent(type=kind, alternatives=[data])
+
+    async def events(_agent: Any, audio: Any, _settings: Any) -> AsyncIterator[stt.SpeechEvent]:
+        async for _ in audio:
+            pass
+        yield transcript(stt.SpeechEventType.INTERIM_TRANSCRIPT, "A pool keeps connections")
+        speaker.transcripts.speaking(False)
+        await asyncio.sleep(0.05)
+        yield transcript(stt.SpeechEventType.FINAL_TRANSCRIPT, "A pool keeps connections open.")
+
+    async def audio() -> AsyncIterator[rtc.AudioFrame]:
+        yield rtc.AudioFrame(b"\x00\x00" * 1600, 16_000, 1, 1600)
+
+    monkeypatch.setattr(Agent.default, "stt_node", events)
+    monkeypatch.setattr(
+        AudioTimeline, "at", lambda _self, position: NOW - timedelta(seconds=5 - position)
+    )
+    interviewer = Interviewer.__new__(Interviewer)
+    interviewer._speaker = speaker
+    passed = [e.type async for e in interviewer.stt_node(audio(), ModelSettings())]
+    for task in list(speaker._tasks):
+        await task
+    assert turns == ["taken"]
+    assert passed == [stt.SpeechEventType.INTERIM_TRANSCRIPT]  # the pipeline never sees the rest
+    [turn] = bridge.heard_
+    assert turn["text"] == "open." and turn["timed"] and turn["started_at"] < NOW
+    assert not turn["acknowledged"]
