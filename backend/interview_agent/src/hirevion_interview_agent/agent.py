@@ -78,6 +78,7 @@ from .bridge import (
     AUDIO_GAP,
     CONTROL_TOPIC,
     CONTROLS,
+    HELP,
     STATE_TOPIC,
     InterviewBridge,
     Spoken,
@@ -424,6 +425,7 @@ class Speaker:
             not late
             and self._bridge.coding is None
             and not self._bridge.confirming
+            and not self._bridge.helped
             and acknowledges(said.text)
         )
         if acknowledged:
@@ -492,6 +494,9 @@ class Speaker:
     async def control(self, action: str) -> None:
         if action == "done_answering":
             self._session.commit_user_turn()
+            return
+        if action == HELP:
+            await self.say(await self._bridge.tick())
             return
         await self.say(await self._bridge.control(action))
 
@@ -632,7 +637,7 @@ async def entrypoint(ctx: JobContext) -> None:
             action = str(message.get("action"))
         except (ValueError, UnicodeDecodeError, AttributeError):
             return
-        if action in CONTROLS:
+        if action in (*CONTROLS, HELP):
             speaker.background(speaker.control(action))
         elif action == AUDIO_GAP and isinstance(message.get("seconds"), int | float):
             speaker.background(speaker.gap(float(message["seconds"])))

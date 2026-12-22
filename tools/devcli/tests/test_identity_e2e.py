@@ -116,3 +116,17 @@ def test_the_command_ends_as_the_suite_did(monkeypatch: pytest.MonkeyPatch) -> N
     )
     assert result.exit_code == 3
     assert asked == {"only": "provisioning", "grep": "leaver", "build": False}
+
+
+def test_a_server_that_stops_says_what_went_wrong_in_plain_characters() -> None:
+    def docker(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        told = "starting\nError: no base URL is configured\n\u2501\u2501 trace\n" + "noise\n" * 40
+        return subprocess.CompletedProcess(
+            list(command), 0, "false" if "inspect" in command else told, ""
+        )
+
+    with pytest.raises(IdentityE2EError) as stopped:
+        identity_e2e._wait("authentik", lambda: False, 60, docker, "some-container")
+    words = str(stopped.value)
+    assert words == "authentik didn't start.\nError: no base URL is configured"
+    assert identity_e2e._last_words("\u2501\u2501 done").isascii()

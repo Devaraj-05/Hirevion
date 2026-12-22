@@ -573,6 +573,13 @@ _CANNOT_CARRY_ON = re.compile(
     r"[\w\s']{0,20}\b(?:continue|carry\s+on|keep\s+going|go\s+on|proceed|stay|resume)\b",
     _FLAGS,
 )
+_READY = re.compile(
+    r"\b(?:i'?\s?a?m\s+(?:ready|back|done|all\s+set)|ready\s+(?:now|to\s+go)|"
+    r"(?:it'?s|everything'?s?|all)\s+(?:is\s+)?(?:working|fixed|fine|sorted|good)\s+now|"
+    r"let'?s\s+(?:go|start|continue|get\s+back))\b",
+    _FLAGS,
+)
+_NOT_YET = re.compile(r"\b(?:not|n[o']?t|never|before|until|wait)\b|n't\b", _FLAGS)
 _YES = re.compile(
     r"^\W*(?:(?:um+|uh+|oh|well|so|sorry)\W+)*(?:yes|yeah|yep|yup|yah|ya|sure|please|correct|"
     r"exactly|"
@@ -605,6 +612,16 @@ def wants_to_stop(text: str) -> Literal["stop", "unwell"] | None:
     if count <= STOP_WORDS and not _NOT_STOPPING.search(text) and _STOP.search(text):
         return "stop"
     return None
+
+
+def carries_on(text: str) -> bool:
+    """Whether someone the interview waits for says that they are ready to go on."""
+    return bool(
+        len(words(text)) <= SHORT_WORDS
+        and (_CARRY_ON.search(text) or _READY.search(text))
+        and not _CANNOT_CARRY_ON.search(text)
+        and not _NOT_YET.search(text)
+    )
 
 
 def confirms(text: str) -> bool | None:

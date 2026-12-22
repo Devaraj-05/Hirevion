@@ -59,6 +59,14 @@ CONTEXTS.update(
             "support_email": INTERVIEW["support_email"],
             "link": INTERVIEW["requests_link"],
         },
+        "help_requested": {
+            "name": "Asha",
+            "job": "Backend Engineer",
+            "interview": "IV-0042",
+            "reason": "sound",
+            "when": "during",
+            "link": "https://app.hirevion.localhost/interviews/abc?help=def",
+        },
     }
 )
 

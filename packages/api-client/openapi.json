@@ -3143,6 +3143,124 @@
         "title": "CandidateDocument",
         "type": "object"
       },
+      "CandidateHelp": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/HelpWords"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "sound",
+              "camera",
+              "computer",
+              "interview",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "seen",
+              "answered",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "waiting_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Until"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "reason",
+          "created_at",
+          "messages",
+          "overdue",
+          "waiting_until"
+        ],
+        "title": "CandidateHelp",
+        "type": "object"
+      },
+      "CandidateHelpResponse": {
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateHelp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "support_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Email"
+          },
+          "waiting_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Until"
+          }
+        },
+        "required": [
+          "help",
+          "company",
+          "support_email",
+          "waiting_until"
+        ],
+        "title": "CandidateHelpResponse",
+        "type": "object"
+      },
       "CandidateInterview": {
         "properties": {
           "attempt": {
@@ -8255,6 +8373,104 @@
           "screen"
         ],
         "title": "HeartbeatBody",
+        "type": "object"
+      },
+      "HelpAsk": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pause": {
+            "default": true,
+            "title": "Pause",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "sound",
+              "camera",
+              "computer",
+              "interview",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "HelpAsk",
+        "type": "object"
+      },
+      "HelpText": {
+        "properties": {
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "HelpText",
+        "type": "object"
+      },
+      "HelpWords": {
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "sender": {
+            "enum": [
+              "candidate",
+              "team"
+            ],
+            "title": "Sender",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sender",
+          "author",
+          "text",
+          "sent_at"
+        ],
+        "title": "HelpWords",
         "type": "object"
       },
       "HiringInputBody": {
@@ -20117,6 +20333,13 @@
             "title": "Camera Recordings",
             "type": "integer"
           },
+          "help_messages": {
+            "default": 180,
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Help Messages",
+            "type": "integer"
+          },
           "interview_reports": {
             "maximum": 3650.0,
             "minimum": 1.0,
@@ -24200,6 +24423,125 @@
         "title": "TeamCreate",
         "type": "object"
       },
+      "TeamHelp": {
+        "properties": {
+          "asked_when": {
+            "enum": [
+              "before",
+              "during",
+              "after"
+            ],
+            "title": "Asked When",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "candidate",
+                  "team"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "interview_reference": {
+            "title": "Interview Reference",
+            "type": "string"
+          },
+          "interview_status": {
+            "title": "Interview Status",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/HelpWords"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "reason": {
+            "enum": [
+              "sound",
+              "camera",
+              "computer",
+              "interview",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "seen",
+              "answered",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "waiting_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Until"
+          }
+        },
+        "required": [
+          "id",
+          "interview_id",
+          "interview_reference",
+          "interview_status",
+          "asked_when",
+          "status",
+          "reason",
+          "created_at",
+          "closed_at",
+          "closed_by",
+          "messages",
+          "waiting_until"
+        ],
+        "title": "TeamHelp",
+        "type": "object"
+      },
       "TeamRef": {
         "properties": {
           "id": {
@@ -26204,6 +26546,93 @@
           "height"
         ],
         "title": "VideoInfo",
+        "type": "object"
+      },
+      "WaitingHelp": {
+        "properties": {
+          "candidate_name": {
+            "title": "Candidate Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "interview_reference": {
+            "title": "Interview Reference",
+            "type": "string"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "sound",
+              "camera",
+              "computer",
+              "interview",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          },
+          "waiting_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Until"
+          }
+        },
+        "required": [
+          "id",
+          "interview_id",
+          "interview_reference",
+          "candidate_name",
+          "job_title",
+          "reason",
+          "created_at",
+          "seen",
+          "waiting_until"
+        ],
+        "title": "WaitingHelp",
+        "type": "object"
+      },
+      "WaitingHelpList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingHelp"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "WaitingHelpList",
         "type": "object"
       },
       "WaitingSheet": {
@@ -31527,6 +31956,326 @@
         ]
       }
     },
+    "/api/v1/help-requests/waiting": {
+      "get": {
+        "description": "Candidates who wait for a person, of the interviews this user may manage, oldest first.",
+        "operationId": "waiting_for_help",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingHelpList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Waiting For Help",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/help-requests/{request_id}": {
+      "get": {
+        "operationId": "get_help_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHelp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Help Request",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/help-requests/{request_id}/close": {
+      "post": {
+        "description": "It is dealt with. The candidate decides when their interview carries on.",
+        "operationId": "close_help_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHelp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Close Help Request",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/help-requests/{request_id}/messages": {
+      "post": {
+        "operationId": "reply_to_help_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelpText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHelp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Reply To Help Request",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/help-requests/{request_id}/more-time": {
+      "post": {
+        "description": "The waiting interview waits five minutes longer, up to half an hour in all.",
+        "operationId": "give_more_time",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHelp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Give More Time",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/help-requests/{request_id}/seen": {
+      "post": {
+        "description": "Tells the candidate that someone is looking at it.",
+        "operationId": "see_help_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamHelp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "See Help Request",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
     "/api/v1/interview-defaults": {
       "get": {
         "description": "What new templates start from, the organisation's rules for every interview (the coding\nlanguages it allows, how much coding counts, whether questions are approved before the\ninvitation), and what each proctoring level turns on.",
@@ -33877,6 +34626,351 @@
         "summary": "Evaluation Reruns",
         "tags": [
           "evaluation"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/help": {
+      "get": {
+        "description": "The candidate's latest request, whether someone has seen it, and what they wrote.",
+        "operationId": "read_help",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHelpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Read Help",
+        "tags": [
+          "interview-session"
+        ]
+      },
+      "post": {
+        "description": "Asks a person of the hiring team for help. They are told at once, and a running interview\nwaits, its clock stopped, for as long as it may.",
+        "operationId": "ask_for_help",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelpAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHelpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Ask For Help",
+        "tags": [
+          "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/help-requests": {
+      "get": {
+        "description": "Every time the candidate asked for help about this interview, newest first.",
+        "operationId": "interview_help_requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TeamHelp"
+                  },
+                  "title": "Response Interview Help Requests",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Interview Help Requests",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/help/close": {
+      "post": {
+        "description": "The candidate doesn't need help any more; a waiting interview carries on.",
+        "operationId": "no_more_help",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHelpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "No More Help",
+        "tags": [
+          "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/help/continue": {
+      "post": {
+        "description": "The candidate is ready to go on; the conversation stays open.",
+        "operationId": "carry_on",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHelpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Carry On",
+        "tags": [
+          "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/help/messages": {
+      "post": {
+        "operationId": "write_to_the_team",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelpText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHelpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Write To The Team",
+        "tags": [
+          "interview-session"
         ]
       }
     },

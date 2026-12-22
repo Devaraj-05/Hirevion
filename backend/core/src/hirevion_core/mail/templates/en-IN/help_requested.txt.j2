@@ -1,0 +1,13 @@
+{% set reasons = {"sound": "the sound", "camera": "the camera", "computer": "their computer", "interview": "the interview itself", "other": "something else"} -%}
+{{ name }} has asked for help{% if when == "during" %} during their interview{% elif when == "before" %} before their interview{% else %} after their interview{% endif %}.
+
+Job: {{ job }}
+Interview: {{ interview }}
+About: {{ reasons[reason] }}
+{% if when == "during" %}
+They are waiting now, so please answer as soon as you can. The interview is paused for a few minutes and then carries on.
+{% endif %}
+Answer them here:
+{{ link }}
+
+Asking for help never counts against a candidate.

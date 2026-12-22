@@ -31,6 +31,7 @@ from hirevion_core.access.errors import Invalid
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.governance.holds import Held, active
 from hirevion_core.models import (
+    HelpRequest,
     Interview,
     OrganizationSettings,
     ProctorEvent,
@@ -47,6 +48,7 @@ CLASSES: dict[str, int] = {
     "third_eye_recordings": 90,
     "proctor_events": 90,
     "interview_reports": 365,
+    "help_messages": 180,
     "audit_logs": 365,
 }
 MIN_DAYS = 1
@@ -389,7 +391,47 @@ async def sweep(
         blobs,
         report,
     )
+    await _help(
+        session, organization_id, now - timedelta(days=policy["help_messages"]), held, report
+    )
     return report
+
+
+async def _help(
+    session: AsyncSession,
+    organization_id: UUID,
+    cutoff: datetime,
+    held: Held,
+    report: SweepReport,
+) -> None:
+    """What candidates wrote when they asked a person for help, and what they were told
+    (ADR-0116). The interview's history still says that they asked."""
+    klass = "help_messages"
+    old = HelpRequest.created_at < cutoff
+    report.skipped_for_holds += await _count_held(
+        session,
+        select(func.count())
+        .select_from(HelpRequest)
+        .join(Interview, Interview.id == HelpRequest.interview_id)
+        .where(old),
+        held,
+    )
+    rows = (
+        await session.execute(
+            select(HelpRequest.id, HelpRequest.interview_id)
+            .join(Interview, Interview.id == HelpRequest.interview_id)
+            .where(old, *_free(held))
+            .order_by(HelpRequest.id)
+            .limit(BATCH)
+        )
+    ).all()
+    for request_id, interview_id in rows:
+        # The messages go with it (ON DELETE CASCADE).
+        await session.execute(delete(HelpRequest).where(HelpRequest.id == request_id))
+        report.rows[klass] += 1
+        await _note(
+            session, organization_id, "interview", interview_id, {"class": klass, "rows": 1}
+        )
 
 
 async def organizations(db: Any) -> list[UUID]:

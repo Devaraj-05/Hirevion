@@ -171,6 +171,9 @@ class SessionView:
     confirming: bool = False
     """For the agent: they were just asked whether they want to stop, so what they say next is no
     answer to thank them for."""
+    waiting_until: datetime | None = None
+    """The interview waits, its clock stopped, until then at most, while a person helps the
+    candidate (ADR-0116)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +240,8 @@ def session_view(
         ended = True
     if voice not in VOICE_STATES:
         voice = None
-    paused = interview.status == "interrupted"
+    helped = state.help if state is not None and not ended else None
+    paused = interview.status == "interrupted" or helped is not None
     return SessionView(
         status=interview.status,
         started_at=row.started_at if row is not None else None,
@@ -250,6 +254,7 @@ def session_view(
         stage=state.stage if state is not None else "start",
         message=message,
         notice=notice,
+        waiting_until=helped.until if helped is not None else None,
     )
 
 
@@ -924,6 +929,12 @@ class Conductor:
                 spoken_at = speech.started_at if speech.timed else None
                 expected = row.state_seq
                 heard_at = now = self._clock()
+                if (
+                    state.help is not None
+                    and self._engine.heard_while_helped(state, text, spoken_at, now) == "aside"
+                ):
+                    # They are talking to whoever helps them: not ours to keep (ADR-0116).
+                    return await self._result(interview, row, state, Turn(), now, expected)
                 timing = replace(speech, started_at=started, ended_at=speech.ended_at or heard_at)
                 analysed: Analysed | None = None
                 signs: integrity.Integrity | None = None
@@ -1147,7 +1158,8 @@ class Conductor:
                         "interview-not-in-progress", f"The interview is {interview.status}"
                     )
                 state = InterviewState.from_json(row.state)
-                state.clock.resume(now, extend=False)
+                if state.help is None:
+                    state.clock.resume(now, extend=False)
                 turn = self._engine.finish(state, now, reason)
                 seq = await self._apply(
                     session, interview, row, state, turn, now, by=by, expected_seq=row.state_seq
@@ -1187,6 +1199,8 @@ class Conductor:
                 if state.ended:
                     return False
                 policy = resume_policy(interview.policy)
+                # The wait for help ends with the connection; what follows is the resume policy's.
+                left = self._engine.stop_waiting(state, now)
                 if policy.pause_timer:
                     state.clock.pause(now)
                 row.interruptions += 1
@@ -1204,6 +1218,7 @@ class Conductor:
                         details={"interruptions": row.interruptions},
                     )
                     ended = self._engine.finish(state, now, LEFT_EARLY)
+                    ended.events = [*left.events, *ended.events]
                     seq = await self._apply(
                         session,
                         interview,
@@ -1231,7 +1246,7 @@ class Conductor:
                         interview,
                         row,
                         state,
-                        Turn(),
+                        left,
                         now,
                         by=by,
                         expected_seq=row.state_seq,
@@ -1241,6 +1256,54 @@ class Conductor:
                 await self.set_voice(interview_id, "paused")
         if ended is not None:
             await self._publish(interview_id, state, ended, now)
+        return True
+
+    # While a person helps the candidate (ADR-0116).
+
+    async def wait_for_help(self, organization_id: UUID, interview_id: UUID, *, by: By) -> bool:
+        """Stops the clock because the candidate asked a person for help; the agent says so at
+        its next tick. False when the interview isn't running, or has waited as long as it may."""
+        return await self._help_step(organization_id, interview_id, by, self._engine.wait_for_help)
+
+    async def carry_on(self, organization_id: UUID, interview_id: UUID, *, by: By) -> bool:
+        """The candidate is ready again. False when nothing was waiting."""
+        return await self._help_step(
+            organization_id,
+            interview_id,
+            by,
+            lambda state, now: self._engine.carry_on(state, now) if state.help else None,
+        )
+
+    async def wait_longer(self, organization_id: UUID, interview_id: UUID, *, by: By) -> int:
+        """The person who helps gives more time; the seconds added (0: none can be)."""
+        added = 0
+
+        def step(state: InterviewState, now: datetime) -> Turn | None:
+            nonlocal added
+            turn, added = self._engine.wait_longer(state, now)
+            return turn if added else None
+
+        return added if await self._help_step(organization_id, interview_id, by, step) else 0
+
+    async def _help_step(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        by: By,
+        step: Callable[[InterviewState, datetime], Turn | None],
+    ) -> bool:
+        now = self._clock()
+        async with self._turn(interview_id), self._db.tenant(organization_id) as session:
+            interview, row = await self._load(session, interview_id, lock=True)
+            if row is None or interview.status != "in_progress" or not row.state:
+                return False
+            state = InterviewState.from_json(row.state)
+            turn = step(state, now)
+            if turn is None:
+                return False
+            await self._apply(
+                session, interview, row, state, turn, now, by=by, expected_seq=row.state_seq
+            )
         return True
 
     async def redispatch_vision(self, organization_id: UUID, interview_id: UUID) -> bool:

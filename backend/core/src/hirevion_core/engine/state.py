@@ -227,6 +227,15 @@ class SilenceState(_Model):
     """Two were lost in a row: waiting once more, for the microphone, before ending."""
 
 
+class HelpWait(_Model):
+    """The interview waits while a person helps the candidate (ADR-0116)."""
+
+    since: datetime
+    until: datetime
+    told: bool = False
+    """Whether the interviewer has said that it waits."""
+
+
 class Clock(_Model):
     started_at: datetime
     deadline_at: datetime
@@ -304,6 +313,11 @@ class InterviewState(_Model):
     interrupted_question: str | None = None
     """The question the interview's end cut off: it is never held against the candidate."""
     silence: SilenceState = Field(default_factory=SilenceState)
+    help: HelpWait | None = None
+    help_seconds: int = 0
+    """How long this interview has waited for help so far (`engine.waiting`)."""
+    help_over: Literal["ready", "limit"] | None = None
+    """A wait just ended, and the interviewer hasn't said so yet."""
     abuse: int = 0
     since_deeper: int = 0
     """Strong answers since the last deeper follow-up, so that not every one gets one."""

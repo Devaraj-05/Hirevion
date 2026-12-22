@@ -430,3 +430,25 @@ async def test_a_late_transcript_joins_its_answer_without_cutting_off_the_questi
     [turn] = bridge.heard_
     assert turn["text"] == "open." and turn["timed"] and turn["started_at"] < NOW
     assert not turn["acknowledged"]
+
+
+async def test_nobody_is_thanked_for_words_said_to_whoever_helps_them() -> None:
+    """ADR-0116: while a person helps the candidate the interviewer stays out of it, and the
+    "help" message makes it say at once that it waits."""
+    waits = view_of("q", asked_at=NOW, waiting_until=NOW + timedelta(minutes=10))
+
+    class Helped(Bridge):
+        async def tick(self) -> Spoken | None:
+            self.controls.append("tick")
+            return self._reply("I'll wait here.")
+
+    bridge = Helped(waits, says="x")
+    speaker, session, room = speaker_for(bridge)
+    await speaker._hear(
+        Said("I can hear the fan but not the voice at all, is it the cable?", NOW, NOW, 0.9),
+        timed=True,
+    )
+    assert "Thank you." not in session.said
+    await speaker.control("help")
+    assert bridge.controls == ["tick"] and session.said[-1] == "I'll wait here."
+    assert room.states[-1]["voice"] == "paused"

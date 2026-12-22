@@ -27,6 +27,9 @@ STATE_TOPIC = "hv.state"
 CONTROL_TOPIC = "hv.control"
 CONTROLS = ("done_answering", "repeat", "need_a_moment")
 AUDIO_GAP = "audio_gap"
+HELP = "help"
+"""The candidate asked a person for help, or is ready again: the API has stopped or started the
+clock, and there is something to say about it (ADR-0116)."""
 ENDED = ("completed", "evaluating", "evaluated", "abandoned", "cancelled", "expired")
 Voice = Literal["listening", "thinking", "speaking", "waiting", "paused", "ended", "error"]
 
@@ -42,8 +45,11 @@ class Spoken:
 
 def state_message(view: SessionView, voice: Voice | None = None) -> dict[str, Any]:
     question = view.question
+    said = voice or view.voice
+    if view.waiting_until is not None and said in ("listening", "thinking", "waiting"):
+        said = "paused"  # a person is helping them: nothing they say now is for us
     return {
-        "voice": voice or view.voice,
+        "voice": said,
         "question": {
             "id": question.id,
             "index": question.index,
@@ -57,6 +63,7 @@ def state_message(view: SessionView, voice: Voice | None = None) -> dict[str, An
         else None,
         "remaining_seconds": view.remaining_seconds,
         "notice": view.notice,
+        "waiting_until": view.waiting_until.isoformat() if view.waiting_until else None,
     }
 
 
@@ -152,6 +159,11 @@ class InterviewBridge:
     def confirming(self) -> bool:
         """Whether the candidate was just asked if they want to stop."""
         return self.last_view is not None and self.last_view.confirming
+
+    @property
+    def helped(self) -> bool:
+        """Whether the interview waits while a person helps the candidate."""
+        return self.last_view is not None and self.last_view.waiting_until is not None
 
     async def silence(self, quiet: float) -> Spoken | None:
         """What `quiet` seconds without a word call for (ADR-0109); None for nothing."""

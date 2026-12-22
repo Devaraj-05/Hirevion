@@ -38,6 +38,16 @@ async function only(path: string): Promise<Representation> {
   return results[0];
 }
 
+const scimMapping = async (kind: string): Promise<string> =>
+  (await only(`/propertymappings/provider/scim/?managed=goauthentik.io/providers/scim/${kind}`)).pk;
+
+const scopeMapping = async (name: string): Promise<string> =>
+  (
+    await only(
+      `/propertymappings/provider/scope/?managed=goauthentik.io/providers/oauth2/scope-${name}`,
+    )
+  ).pk;
+
 /** Its own set-up runs on after it starts answering: waits for what an application needs. */
 async function whenReady(): Promise<{ authorization: string; invalidation: string }> {
   const flow = async (slug: string) => (await only(`/flows/instances/?slug=${slug}`)).pk;
@@ -48,7 +58,9 @@ async function whenReady(): Promise<{ authorization: string; invalidation: strin
       invalidation: await flow("default-provider-invalidation-flow"),
     };
     await flow("default-authentication-flow");
-    await only("/propertymappings/provider/scim/?managed=goauthentik.io/providers/scim/user");
+    // Each file of its set-up is applied on its own: nothing says that one brings the others.
+    for (const kind of ["user", "group"]) await scimMapping(kind);
+    for (const name of ["openid", "profile"]) await scopeMapping(name);
     await only("/crypto/certificatekeypairs/?has_key=true&name=authentik Self-signed Certificate");
   }).toPass({ timeout: 480_000, intervals: [3_000] });
   return found;
@@ -62,6 +74,13 @@ export interface Groups {
 /** Sets up the application there and the connection here, as the two admins would. */
 export async function connectBoth(admin: Admin, redirect: string): Promise<Groups> {
   const { authorization, invalidation } = await whenReady();
+  // After a failed test the others go on with what was set up for it.
+  const before = await call("GET", `/core/applications/?slug=${APPLICATION}`);
+  if (before.results.length > 0) {
+    const known = async (name: string) =>
+      (await only(`/core/groups/?name=${encodeURIComponent(name)}`)).pk;
+    return { staff: await known(STAFF), admins: await known(ADMINS) };
+  }
   const group = async (name: string) => (await call("POST", "/core/groups/", { name })).pk;
   const groups = { staff: await group(STAFF), admins: await group(ADMINS) };
 
@@ -72,12 +91,6 @@ export async function connectBoth(admin: Admin, redirect: string): Promise<Group
     scope_name: "email",
     expression: 'return {"email": request.user.email, "email_verified": True}',
   });
-  const scope = async (name: string) =>
-    (
-      await only(
-        `/propertymappings/provider/scope/?managed=goauthentik.io/providers/oauth2/scope-${name}`,
-      )
-    ).pk;
   const certificate = await only(
     "/crypto/certificatekeypairs/?has_key=true&name=authentik Self-signed Certificate",
   );
@@ -87,22 +100,20 @@ export async function connectBoth(admin: Admin, redirect: string): Promise<Group
     authorization_flow: authorization,
     invalidation_flow: invalidation,
     client_type: "confidential",
+    grant_types: ["authorization_code"],
     ...client,
     redirect_uris: [{ matching_mode: "strict", url: redirect }],
     signing_key: certificate.pk,
-    property_mappings: [checked.pk, await scope("openid"), await scope("profile")],
+    property_mappings: [checked.pk, await scopeMapping("openid"), await scopeMapping("profile")],
   });
 
   const { token } = await admin.send("POST", "/organization/scim/token");
-  const mapping = async (kind: string) =>
-    (await only(`/propertymappings/provider/scim/?managed=goauthentik.io/providers/scim/${kind}`))
-      .pk;
   const push = await call("POST", "/providers/scim/", {
     name: "Hirevion provisioning",
     url: setting("HV_IDENTITY_SCIM_URL"),
     token,
-    property_mappings: [await mapping("user")],
-    property_mappings_group: [await mapping("group")],
+    property_mappings: [await scimMapping("user")],
+    property_mappings_group: [await scimMapping("group")],
     exclude_users_service_account: true,
     group_filters: Object.values(groups),
   });

@@ -53,6 +53,8 @@ from hirevion_api.desktop_admin import router as desktop_admin_router
 from hirevion_api.evaluation.routes import router as evaluation_router
 from hirevion_api.evaluation.sheets import router as score_sheets_router
 from hirevion_api.idempotency import install_idempotency_handler
+from hirevion_api.interview_session.help import candidate_router as help_candidate_router
+from hirevion_api.interview_session.help import team_router as help_team_router
 from hirevion_api.interview_session.live import router as interview_live_router
 from hirevion_api.interview_session.network import router as network_check_router
 from hirevion_api.interview_session.recruiter import router as interview_recruiter_router
@@ -271,6 +273,8 @@ def create_app(
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)
     app.include_router(network_check_router)
+    app.include_router(help_candidate_router)
+    app.include_router(help_team_router)
     app.include_router(interview_recruiter_router)
     app.include_router(evaluation_router)
     app.include_router(score_sheets_router)

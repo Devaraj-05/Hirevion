@@ -202,6 +202,13 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         False,
     ),
     "GET /api/v1/interviews/{interview_id}/accommodations": (("interviews.view",), False),
+    "GET /api/v1/help-requests/waiting": (("interviews.manage",), False),
+    "GET /api/v1/interviews/{interview_id}/help-requests": (("interviews.manage",), False),
+    "GET /api/v1/help-requests/{request_id}": (("interviews.manage",), False),
+    "POST /api/v1/help-requests/{request_id}/seen": (("interviews.manage",), False),
+    "POST /api/v1/help-requests/{request_id}/messages": (("interviews.manage",), False),
+    "POST /api/v1/help-requests/{request_id}/more-time": (("interviews.manage",), False),
+    "POST /api/v1/help-requests/{request_id}/close": (("interviews.manage",), False),
     "GET /api/v1/interviews/{interview_id}/recordings": (("reports.interview.view",), False),
     "POST /api/v1/interviews/{interview_id}/accommodations/{accommodation_id}/decision": (
         ("interviews.manage",),

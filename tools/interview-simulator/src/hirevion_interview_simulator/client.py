@@ -199,6 +199,17 @@ class DesktopClient:
         body = {"kinds": kinds, "note": note}
         return await self._ok(await self.interview("POST", interview_id, "accommodations", body))
 
+    async def ask_for_help(self, interview_id: str, reason: str, note: str | None = None) -> Any:
+        body = {"reason": reason, "note": note}
+        return await self._ok(await self.interview("POST", interview_id, "help", body))
+
+    async def help(self, interview_id: str, step: str = "", text: str | None = None) -> Any:
+        """The request as it stands, or one more step of it (`messages`, `close`, `continue`)."""
+        if not step:
+            return await self._ok(await self.interview("GET", interview_id, "help"))
+        body = {"text": text} if text is not None else None
+        return await self._ok(await self.interview("POST", interview_id, f"help/{step}", body))
+
     async def start(self, interview_id: str, system_check_id: str, consent_id: str) -> Any:
         body = {"system_check_id": system_check_id, "consent_id": consent_id}
         return await self._ok(await self.interview("POST", interview_id, "start", body))

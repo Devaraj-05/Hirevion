@@ -191,8 +191,16 @@ def _wait(what: str, ready: Callable[[], bool], seconds: int, docker: Docker, na
         if state.returncode == 0 and state.stdout.strip() == "false":
             break
         time.sleep(2)
-    log = docker(["docker", "logs", "--tail", "15", name])
-    raise IdentityE2EError(f"{what} didn't start.\n{log.stdout}{log.stderr}")
+    log = docker(["docker", "logs", "--tail", "400", name])
+    raise IdentityE2EError(f"{what} didn't start.\n{_last_words(log.stdout + log.stderr)}")
+
+
+def _last_words(log: str) -> str:
+    """The lines that name a failure, or else the last ones; in characters any console shows."""
+    lines = log.splitlines()
+    told = [line for line in lines if re.search(r"error|exception|fatal", line, re.IGNORECASE)]
+    words = "\n".join(line[:600] for line in (told or lines)[-15:])
+    return words.encode("ascii", "replace").decode()
 
 
 def _answers(url: str) -> bool:
@@ -326,6 +334,8 @@ def _start_authentik(values: Mapping[str, str], docker: Docker) -> None:
         "AUTHENTIK_POSTGRESQL__USER": "hirevion",
         "AUTHENTIK_POSTGRESQL__PASSWORD": values["POSTGRES_PASSWORD"],
         "AUTHENTIK_SECRET_KEY": values["AUTHENTIK_SECRET_KEY"],
+        # It doesn't start without knowing its own address.
+        "AUTHENTIK_WEB__BASE_URL": AUTHENTIK_URL,
         "AUTHENTIK_BOOTSTRAP_PASSWORD": values["HV_IDENTITY_KEYCLOAK_PASSWORD"],
         "AUTHENTIK_BOOTSTRAP_TOKEN": values["HV_IDENTITY_AUTHENTIK_TOKEN"],
         # It tells nobody that it runs.

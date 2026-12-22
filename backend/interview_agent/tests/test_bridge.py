@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -306,6 +307,41 @@ async def test_silence_and_slow_words_go_through_the_bridge(
     assert interview.ended_reason == "candidate_ended"
 
 
+async def test_the_voice_waits_while_a_person_helps_and_then_goes_on(
+    admin_engine: AsyncEngine,
+    app_db: Database,
+    valkey: Redis,
+    make_organization: MakeOrganization,
+    make_user: Any,
+) -> None:
+    """ADR-0116: the API stops the clock; the voice says so, once, and picks the question up
+    again when the candidate is ready."""
+    org = await make_organization("Acme")
+    recruiter = await make_user(org, roles=["recruiter"])
+    interview_id = await _voice_interview(admin_engine, app_db, valkey, org, recruiter)
+    api = Conductor(app_db, valkey, llm=None, media=FakeMedia())
+    voice = Conductor(app_db, valkey, llm=None, media=FakeMedia(), origin="voice")
+    bridge = InterviewBridge(voice, org, interview_id, job_id="job")
+    first = await bridge.begin()
+    assert first is not None and not bridge.helped
+
+    candidate = By("candidate", "test")
+    assert await api.wait_for_help(org, interview_id, by=candidate)
+    waits = await bridge.tick()
+    assert waits is not None and "I'll wait here" in waits.text
+    assert waits.state["voice"] == "paused" and waits.state["waiting_until"]
+    assert bridge.helped and await bridge.tick() is None
+    # Neither silence nor the repeat button brings the interviewer back early.
+    assert await bridge.silence(600) is None and await bridge.control("repeat") is None
+    aside = await bridge.heard("Which one?", started_at=None, ended_at=None, confidence=0.9)
+    assert aside is not None
+
+    assert await api.carry_on(org, interview_id, by=candidate)
+    back = await bridge.tick()
+    assert back is not None and first.state["question"]["text"] in back.text
+    assert back.state["waiting_until"] is None and not bridge.helped
+
+
 def test_the_state_message_has_the_contracts_shape() -> None:
     from hirevion_core.interview_session.conductor import QuestionView, SessionView
 
@@ -335,7 +371,14 @@ def test_the_state_message_has_the_contracts_shape() -> None:
         },
         "remaining_seconds": 1830,
         "notice": {"kind": "camera_covered"},
+        "waiting_until": None,
     }
+    until = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
+    waits = replace(view, waiting_until=until)
+    # While a person helps them nothing they say is for us; what we say is still shown.
+    assert state_message(waits, "listening")["voice"] == "paused"
+    assert state_message(waits, "speaking")["voice"] == "speaking"
+    assert state_message(waits)["waiting_until"] == until.isoformat()
 
 
 async def test_the_nudge_relay_backs_off_while_valkey_is_down(

@@ -318,6 +318,18 @@ MISSED = "I think the connection dropped for a moment, so let me say that again.
 GO_ON = "The connection dropped for a moment. I have what you said up to there, so please carry on."
 VOICE_CUT = "Sorry, my voice cut out there. Let me say that again."
 
+# While a person helps the candidate (ADR-0116).
+WAITING_FOR_HELP = (
+    "Of course. I've paused the interview and stopped the clock while you get help. Take the time "
+    "you need. I'll wait here, and you can continue whenever you're ready."
+)
+HELP_CARRY_ON = "Good to have you back. Let's carry on from where we were."
+HELP_TIME_UP = "I've waited as long as I can, so let's carry on from where we were."
+
+
+def once_more(question: str) -> str:
+    return f"Here is the question again. {question}"
+
 
 def recap(state: InterviewState) -> str:
     topic = f" We were talking about {state.current_topic}." if state.current_topic else ""

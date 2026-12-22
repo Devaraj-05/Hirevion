@@ -22,7 +22,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from hirevion_core.engine import bridges, choice, faq, integrity, meaning, phrasing, silence
+from hirevion_core.engine import (
+    bridges,
+    choice,
+    faq,
+    integrity,
+    meaning,
+    phrasing,
+    silence,
+    waiting,
+)
 from hirevion_core.engine.analysis import Analysed
 from hirevion_core.engine.coding import CodingController
 from hirevion_core.engine.completion import CompletionEvaluator
@@ -188,6 +197,8 @@ class Orchestrator:
         question = state.current
         if question is None or question.kind not in ("main", "follow_up"):
             return False
+        if state.help is not None:
+            return False
         if self.belongs_to_earlier(state, spoken_at, unheard=unheard) is not None:
             return False
         if state.stopping is not None and confirms(text) is not None:
@@ -241,13 +252,19 @@ class Orchestrator:
 
     def due(self, state: InterviewState, now: datetime) -> bool:
         """Whether `tick()` would act: time is up or the open question has overrun."""
-        if state.ended or state.current is None:
+        if state.ended:
+            return False
+        if state.help is not None or state.help_over is not None:
+            return waiting.due(state, now)
+        if state.current is None:
             return False
         return self.time.remaining(state, now) <= 0 or self.time.overdue(state.current, now)
 
     def silence_after(self, state: InterviewState) -> float | None:
         """After how many seconds of quiet `silence()` would act; None when quiet is fine (the
-        candidate is writing code, or no question is open)."""
+        candidate is writing code or being helped, or no question is open)."""
+        if state.help is not None or state.help_over is not None:
+            return None
         step = silence.due(state, self.silence_settings)
         return step[0] if step is not None else None
 
@@ -290,6 +307,8 @@ class Orchestrator:
         question before that was heard, so it joins the answer before and the question is asked
         again. `signs`: what `integrity.look` saw."""
         question = self._open(state)
+        if state.help is not None:
+            return self._while_helped(state, question, text, spoken_at, now)
         self._forget_old_stop(state, now)
         earlier = self.belongs_to_earlier(state, spoken_at, unheard=unheard)
         prompted = self._to_a_prompt(state, text)
@@ -405,6 +424,55 @@ class Orchestrator:
         return self._with_notice(state, turn)
 
     # Requests, stopping and silence (ADR-0109).
+
+    # While a person helps the candidate (ADR-0116).
+
+    def wait_for_help(self, state: InterviewState, now: datetime) -> Turn | None:
+        """The candidate asked a person for help: the clock stops. None when the interview has
+        already waited as long as it may."""
+        turn = Turn()
+        return turn if waiting.begin(state, turn, now) else None
+
+    def wait_longer(self, state: InterviewState, now: datetime) -> tuple[Turn, int]:
+        """The person who helps gives more time; with the seconds really added."""
+        turn = Turn()
+        return turn, waiting.longer(state, turn, now)
+
+    def carry_on(self, state: InterviewState, now: datetime) -> Turn:
+        """The candidate is ready again; the next `tick` says so and asks the question again."""
+        turn = Turn()
+        waiting.over(state, turn, now, "ready")
+        return turn
+
+    def stop_waiting(self, state: InterviewState, now: datetime) -> Turn:
+        """The candidate's connection dropped while they were being helped."""
+        turn = Turn()
+        waiting.over(state, turn, now, "left")
+        return turn
+
+    def heard_while_helped(
+        self, state: InterviewState, text: str, spoken_at: datetime | None, now: datetime
+    ) -> waiting.Heard:
+        """What words heard during a wait are; `aside` ones are nobody's business and not kept."""
+        return waiting.heard(state, text, spoken_at, now)
+
+    def _while_helped(
+        self,
+        state: InterviewState,
+        question: AskedQuestion,
+        text: str,
+        spoken_at: datetime | None,
+        now: datetime,
+    ) -> Turn:
+        turn = Turn()
+        meant = waiting.heard(state, text, spoken_at, now)
+        if meant == "carry_on":
+            waiting.over(state, turn, now, "ready")
+            waiting.say(state, turn, now)
+        elif meant == "before" and classify(text) == "answer" and question.kind != "coding":
+            # What they had said when they asked for help is part of the answer to come.
+            self._record(turn, question, text, None, {"source": "before_help"}, [], late=False)
+        return turn
 
     def _to_a_prompt(self, state: InterviewState, text: str) -> str | None:
         """What to say when the candidate's few words answer what the interviewer last said, not
@@ -591,7 +659,7 @@ class Orchestrator:
         turn = Turn()
         question = state.current
         due = silence.due(state, self.silence_settings)
-        if due is None or question is None or quiet < due[0]:
+        if due is None or question is None or quiet < due[0] or state.help is not None:
             return turn
         step, quietly = due[1], state.silence
         self.time.remaining(state, now)
@@ -746,6 +814,8 @@ class Orchestrator:
             raise EngineError("not-a-coding-question", "The open question isn't a coding question")
         state.stopping = None
         turn = Turn()
+        waiting.over(state, turn, now, "ready")
+        state.help_over = None
         self.time.remaining(state, now)
         late = self.time.late(question, now)
         self._record(
@@ -775,6 +845,10 @@ class Orchestrator:
     ) -> Turn:
         """`lost`: the seconds a gap in the connection took, which the question gets back."""
         question = self._open(state)
+        if state.help is not None:
+            raise EngineError(
+                "waiting-for-help", "The interview waits while the candidate is helped"
+            )
         turn = Turn()
         if action == "repeat":
             state.silence = SilenceState(hold=state.silence.hold, lost=state.silence.lost)
@@ -811,6 +885,9 @@ class Orchestrator:
         turn = Turn()
         if state.ended:
             return turn
+        if state.help is not None or state.help_over is not None:
+            waiting.say(state, turn, now)
+            return turn
         if self.time.remaining(state, now) <= 0:
             self._complete(state, turn, now, "time_up")
             return turn
@@ -831,6 +908,10 @@ class Orchestrator:
         turn = Turn()
         if state.ended:
             return turn
+        if state.help is not None:
+            state.help.told = False  # the next tick says that it still waits
+            return turn
+        state.help_over = None
         turn.say.append(phrasing.RECOVERED if recovered else phrasing.recap(state))
         if state.current is not None:
             # The question is asked again, so its time limit starts again: time away (or the
@@ -1283,6 +1364,8 @@ class Orchestrator:
         return None
 
     def _complete(self, state: InterviewState, turn: Turn, now: datetime, reason: str) -> None:
+        waiting.over(state, turn, now, "end")
+        state.help_over = None
         question = state.current
         if question is not None:
             self._close(state, turn, question, "skipped", now)

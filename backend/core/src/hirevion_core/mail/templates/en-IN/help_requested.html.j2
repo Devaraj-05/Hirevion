@@ -1,0 +1,9 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+{% set reasons = {"sound": "the sound", "camera": "the camera", "computer": "their computer", "interview": "the interview itself", "other": "something else"} %}
+<p>{{ name }} has asked for help{% if when == "during" %} during their interview{% elif when == "before" %} before their interview{% else %} after their interview{% endif %}.</p>
+<p>Job: {{ job }}<br>Interview: {{ interview }}<br>About: {{ reasons[reason] }}</p>
+{% if when == "during" %}<p>They are waiting now, so please answer as soon as you can. The interview is paused for a few minutes and then carries on.</p>{% endif %}
+<p><a href="{{ link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Answer them</a></p>
+<p>Asking for help never counts against a candidate.</p>
+{% endblock %}

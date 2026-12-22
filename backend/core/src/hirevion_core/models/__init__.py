@@ -25,6 +25,7 @@ from hirevion_core.models.evaluation import (
 )
 from hirevion_core.models.feature_flag import FeatureFlag
 from hirevion_core.models.governance import LegalHold
+from hirevion_core.models.help import HelpMessage, HelpRequest
 from hirevion_core.models.idempotency_key import IdempotencyKey
 from hirevion_core.models.integration import Integration, IntegrationLink, IntegrationRun
 from hirevion_core.models.interview import (
@@ -126,6 +127,8 @@ __all__ = [
     "DocumentPassage",
     "Evaluation",
     "FeatureFlag",
+    "HelpMessage",
+    "HelpRequest",
     "HiringInput",
     "HumanScore",
     "HumanScoreSheet",

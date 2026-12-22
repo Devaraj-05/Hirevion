@@ -45,6 +45,8 @@ class RetentionPolicy(BaseModel):
     third_eye_recordings: int = Field(ge=1, le=3650)
     proctor_events: int = Field(ge=1, le=3650)
     interview_reports: int = Field(ge=1, le=3650)
+    help_messages: int = Field(default=180, ge=1, le=3650)
+    """What candidates wrote when they asked a person for help (ADR-0116)."""
     audit_logs: int = Field(ge=365, le=3650)
 
 
