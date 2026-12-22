@@ -23,6 +23,37 @@ export function recordingsComplete(recordings) {
   return { ok: problems.length === 0, problems };
 }
 
+/** How far a recording may be from the interview's start and end, and from the fault, in ms: the
+ * devices take a few seconds to open, and segments are 10 s long. */
+const SLACK_MS = 20_000;
+
+/**
+ * What the acknowledged segments don't show: a track that starts late, stops early, or has a hole
+ * the fault doesn't explain. Numbers alone can't tell (nothing is "missing" after the last one).
+ */
+export function coverage(recordings, interview, fault) {
+  const problems = [];
+  const seconds = (ms) => Math.round(ms / 1000);
+  const [from, to] = [Date.parse(fault.from), Date.parse(fault.to)];
+  for (const track of TRACKS) {
+    const spans = (recordings[track]?.spans ?? []).map((span) => span.map(Date.parse));
+    if (spans.length === 0) continue; // recordingsComplete says so
+    const late = spans[0][0] - Date.parse(interview.started_at);
+    if (late > SLACK_MS) problems.push(`${track}: starts ${seconds(late)} s late`);
+    for (let next = 1; next < spans.length; next += 1) {
+      const [end, start] = [spans[next - 1][1], spans[next][0]];
+      const explained = end >= from - SLACK_MS && start <= to + SLACK_MS;
+      if (start - end > 2_000 && !explained) {
+        const at = new Date(end).toISOString().slice(11, 19);
+        problems.push(`${track}: ${seconds(start - end)} s missing at ${at}`);
+      }
+    }
+    const early = Date.parse(interview.completed_at) - spans.at(-1)[1];
+    if (early > SLACK_MS) problems.push(`${track}: stops ${seconds(early)} s before the end`);
+  }
+  return problems;
+}
+
 /** Events that say something was lost. One the drill's fault doesn't explain is a false alarm. */
 const LOSSES = [
   "CAMERA_DISCONNECTED",
@@ -40,6 +71,7 @@ export function judge(verified, expected, fault) {
     (question) => question.answered_at && Date.parse(question.answered_at) > after,
   );
   const recordings = recordingsComplete(verified.recordings);
+  const holes = coverage(verified.recordings, verified, fault);
   const absent = expected.events.filter((event) => !verified.events[event]);
   const repeated = expected.events.filter((event) => verified.events[event] > 1);
   const known = [...expected.events, ...(expected.allowed ?? [])];
@@ -61,6 +93,7 @@ export function judge(verified, expected, fault) {
       detail: `${answeredAfter.length} answer(s) after ${fault.to}`,
     },
     { check: "recordings complete", ok: recordings.ok, detail: recordings.problems.join("; ") },
+    { check: "recordings cover it", ok: holes.length === 0, detail: holes.join("; ") },
     {
       check: "events",
       ok: wrong.length === 0,

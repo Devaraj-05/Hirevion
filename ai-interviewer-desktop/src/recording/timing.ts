@@ -93,10 +93,17 @@ export class SegmentPlanner {
   constructor(
     readonly originServerMs: number,
     readonly segmentMs: number = SEGMENT_MS,
+    private readonly firstSeq = 0,
   ) {}
 
+  /** Windows from now on, the first one numbered `firstSeq` (a rejoined interview goes on after
+   * the numbers it used before). */
+  static from(nowServerMs: number, firstSeq: number, segmentMs = SEGMENT_MS): SegmentPlanner {
+    return new SegmentPlanner(nowServerMs - firstSeq * segmentMs, segmentMs, firstSeq);
+  }
+
   seqFor(serverMs: number): number {
-    return Math.max(0, Math.floor((serverMs - this.originServerMs) / this.segmentMs));
+    return Math.max(this.firstSeq, Math.floor((serverMs - this.originServerMs) / this.segmentMs));
   }
 
   windowStartMs(seq: number): number {

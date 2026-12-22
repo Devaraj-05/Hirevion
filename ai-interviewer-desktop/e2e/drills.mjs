@@ -17,13 +17,14 @@
 // tauri-driver with the app. Port 8000 must be free. The camera and microphone are WebView2's
 // fake devices; the screen is really recorded, into the local stack's storage.
 // Set UV to uv's path when it isn't on PATH, and POSTGRES_PORT/VALKEY_PORT as for `hv`.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { powershell } from "../scripts/powershell.mjs";
 import { Candidate, pause } from "./drills/flow.mjs";
-import { judge, recordingsComplete } from "./drills/judge.mjs";
+import { coverage, judge, recordingsComplete } from "./drills/judge.mjs";
 import { FaultProxy } from "./drills/proxy.mjs";
 import { stopProcessTree, withDriver } from "./driver.mjs";
 import { ensureEdgeDriver } from "./edge-driver.mjs";
@@ -63,21 +64,18 @@ const ANSWERS = [
 const log = (line) => console.log(`  ${new Date().toISOString().slice(11, 19)} ${line}`);
 const now = () => new Date().toISOString();
 
-/** `stack.py <args>`: its last output line is JSON. */
-function stack(...args) {
-  const run = spawnSync(
+/** `stack.py <args>`: its last output line is JSON. Never blocks: the fault proxies run in this
+ * process, and the app's traffic would stop while it waited. */
+async function stack(...args) {
+  const run = await promisify(execFile)(
     UV,
     ["run", "python", "ai-interviewer-desktop/e2e/drills/stack.py", ...args],
-    {
-      cwd: REPO,
-      encoding: "utf8",
-      env: process.env,
-    },
-  );
-  const last = (run.stdout ?? "").trim().split(/\r?\n/).at(-1)?.trim() ?? "";
-  if (run.status !== 0 || !last.startsWith("{")) {
-    throw new Error(`stack.py ${args[0]} failed: ${(run.stderr || run.stdout || "").trim()}`);
-  }
+    { cwd: REPO, encoding: "utf8", env: process.env, maxBuffer: 16 * 1024 * 1024 },
+  ).catch((error) => {
+    throw new Error(`stack.py ${args[0]} failed: ${error.stderr || error.stdout || error.message}`);
+  });
+  const last = run.stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+  if (!last.startsWith("{")) throw new Error(`stack.py ${args[0]} said: ${run.stdout}`);
   return JSON.parse(last);
 }
 
@@ -174,7 +172,10 @@ const DRILLS = {
       drill.proxies.storage.set("drop");
       // Mid-answer: the candidate presses Send into the outage; the answer must survive it.
       drill.note.sentDuringFault = await drill.candidate.send(ANSWERS[1], 20_000);
-      await pause(Math.max(0, DROP_SECONDS * 1000 - (Date.now() - drill.fromMs)));
+      while (Date.now() - drill.fromMs < DROP_SECONDS * 1000) {
+        log(`during the outage: ${await drill.candidate.glance()}`);
+        await pause(10_000);
+      }
       drill.proxies.api.set("pass");
       drill.proxies.storage.set("pass");
       drill.to();
@@ -235,9 +236,9 @@ function unplugDrill(device, events) {
 async function runDrill(name, nativeDriver, proxies) {
   const spec = DRILLS[name];
   console.log(`\n${name}`);
-  const seeded = stack("seed", name);
+  const seeded = await stack("seed", name);
   if (seeded.running.length > 0) {
-    stack("abandon", seeded.interview_id);
+    await stack("abandon", seeded.interview_id);
     throw new Error(
       `the test candidate has interviews running (${seeded.running.join(", ")}); the app would ` +
         "rejoin those. End them first (stack.py abandon <id>).",
@@ -293,7 +294,14 @@ async function runDrill(name, nativeDriver, proxies) {
           log("interview ended; waiting for the uploads to drain");
           // The app keeps uploading after the end: it stays open until every track is in.
           await until(
-            () => recordingsComplete(stack("verify", seeded.interview_id).recordings).ok,
+            async () => {
+              // Complete, and up to the end: the last segments may not be announced yet.
+              const seen = await stack("verify", seeded.interview_id);
+              return (
+                recordingsComplete(seen.recordings).ok &&
+                coverage(seen.recordings, seen, drill.fault).length === 0
+              );
+            },
             300_000,
             "the recordings weren't complete",
           ).catch((error) => log(error.message));
@@ -320,7 +328,7 @@ async function runDrill(name, nativeDriver, proxies) {
   record.proxies = Object.fromEntries(
     Object.entries(proxies).map(([key, proxy]) => [key, { ...proxy.counts }]),
   );
-  record.verified = stack("verify", seeded.interview_id);
+  record.verified = await stack("verify", seeded.interview_id);
   record.checks = judge(
     record.verified,
     spec,
@@ -330,7 +338,7 @@ async function runDrill(name, nativeDriver, proxies) {
     record.checks.unshift({ check: "ran to the end", ok: false, detail: record.error });
   record.ok = record.checks.every((check) => check.ok);
   if (["in_progress", "interrupted", "invited"].includes(record.verified.status)) {
-    stack("abandon", seeded.interview_id);
+    await stack("abandon", seeded.interview_id);
   }
   for (const check of record.checks) {
     log(`${check.ok ? "PASS" : "FAIL"} ${check.check}${check.detail ? `: ${check.detail}` : ""}`);
@@ -349,7 +357,7 @@ async function main() {
 
   ensureDebugApp();
   const nativeDriver = await ensureEdgeDriver();
-  const config = stack("config");
+  const config = await stack("config");
   const proxies = {
     api: new FaultProxy({ target: `http://127.0.0.1:${API_PORT}/api/v1`, name: "api" }),
     storage: new FaultProxy({ target: config.storage_endpoint, name: "storage" }),

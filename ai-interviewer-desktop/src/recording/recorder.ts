@@ -45,12 +45,12 @@ export async function startMediaRecording(
   stream: MediaStream,
   options: RecordingOptions = {},
 ): Promise<MediaRecording> {
-  const serverOffsetMs =
-    options.serverOffsetMs ?? (await recordingCommands.clock()).server_offset_ms;
+  const native = options.serverOffsetMs === undefined ? await recordingCommands.clock() : null;
+  const serverOffsetMs = options.serverOffsetMs ?? native?.server_offset_ms ?? 0;
   const time = ServerTime.fromPerformance(serverOffsetMs);
   const ctx: RecordingContext = {
     time,
-    planner: new SegmentPlanner(time.nowMs(), SEGMENT_MS),
+    planner: SegmentPlanner.from(time.nowMs(), native?.first_seq ?? 0, SEGMENT_MS),
     sink: options.sink ?? storeInRust,
     frameRate: options.frameRate ?? DEFAULTS.frameRate,
     videoBitrate: options.videoBitrate ?? DEFAULTS.videoBitrate,

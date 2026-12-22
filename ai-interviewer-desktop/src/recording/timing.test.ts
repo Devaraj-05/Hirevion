@@ -77,6 +77,14 @@ describe("SegmentPlanner", () => {
     expect(planner.seqFor(TIME_ORIGIN_MS + 125_000)).toBe(12);
   });
 
+  it("goes on from the first free number after a rejoin, never below it", () => {
+    const rejoined = SegmentPlanner.from(TIME_ORIGIN_MS, 5);
+    expect(rejoined.seqFor(TIME_ORIGIN_MS)).toBe(5);
+    expect(rejoined.seqFor(TIME_ORIGIN_MS + 10_000)).toBe(6);
+    expect(rejoined.seqFor(TIME_ORIGIN_MS - 50)).toBe(5);
+    expect(rejoined.windowStartMs(5)).toBe(TIME_ORIGIN_MS);
+  });
+
   it("puts samples from before the origin in the first window", () => {
     expect(planner.seqFor(TIME_ORIGIN_MS - 50)).toBe(0);
   });

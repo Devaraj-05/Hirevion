@@ -354,6 +354,8 @@ impl RecordingSession for InterviewSession {
 pub(super) struct RecordingIntake {
     interview_id: String,
     store: Arc<SegmentStore>,
+    /// The number of this run's first segment, for every track.
+    first_seq: u64,
     /// Wakes the uploader after a segment is stored.
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -466,6 +468,8 @@ fn spawn_upload_watcher(
 struct ScreenSink {
     interview_id: String,
     store: Arc<SegmentStore>,
+    /// Added to the recorder's own numbers, which start at 0.
+    first_seq: u64,
     wake: Arc<dyn Fn() + Send + Sync>,
     proctoring: Weak<ProctoringShared>,
     clock: Clock,
@@ -479,7 +483,7 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
         let new = match screen_segment(
             &self.interview_id,
             &segment.track,
-            segment.seq,
+            self.first_seq + segment.seq,
             segment.started_at_ms,
             segment.duration_ms,
         ) {
@@ -493,7 +497,8 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
             Ok(_) => (self.wake)(),
             Err(error) => eprintln!(
                 "recording: {} segment {} couldn't be stored: {error}",
-                segment.track, segment.seq
+                segment.track,
+                self.first_seq + segment.seq
             ),
         }
     }
@@ -948,6 +953,11 @@ impl Services {
             let uploader = uploader.clone();
             Arc::new(move || uploader.wake())
         };
+        // Before the recorders start: a rejoined interview goes on after its used numbers.
+        let first_seq = uploader
+            .next_seq(interview_id)
+            .await
+            .map_err(|error| CommandError::new("recording-unavailable", error.to_string()))?;
 
         // Subscribe before the loop starts, so no event is missed.
         let watcher = spawn_upload_watcher(
@@ -973,7 +983,7 @@ impl Services {
                 live,
                 interview_id,
                 &store,
-                wake.clone(),
+                (first_seq, wake.clone()),
                 proctoring.as_ref(),
             )
             .await;
@@ -983,6 +993,7 @@ impl Services {
         *lock(&self.inner.recording) = Some(Arc::new(RecordingIntake {
             interview_id: interview_id.to_owned(),
             store,
+            first_seq,
             wake,
         }));
         Ok(RecordingRun {
@@ -1003,7 +1014,7 @@ impl Services {
         live: &Live,
         interview_id: &str,
         store: &Arc<SegmentStore>,
-        wake: Arc<dyn Fn() + Send + Sync>,
+        (first_seq, wake): (u64, Arc<dyn Fn() + Send + Sync>),
         proctoring: Option<&Arc<ProctoringShared>>,
     ) -> Option<hv_recorder::recorder::Recorder> {
         let clock: Clock = {
@@ -1013,6 +1024,7 @@ impl Services {
         let sink = Arc::new(ScreenSink {
             interview_id: interview_id.to_owned(),
             store: store.clone(),
+            first_seq,
             wake,
             proctoring: proctoring.map_or_else(Weak::new, Arc::downgrade),
             clock: clock.clone(),
@@ -1206,6 +1218,13 @@ impl Services {
             let _ = api.sync_clock().await;
         }
         api.clock().map_or(0, |sample| sample.offset_ms)
+    }
+
+    /// The number of the running recording's first segment.
+    pub fn first_seq(&self) -> u64 {
+        lock(&self.inner.recording)
+            .as_ref()
+            .map_or(0, |intake| intake.first_seq)
     }
 
     /// Stores a camera or microphone segment from the webview.
@@ -1442,6 +1461,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: store.clone(),
+            first_seq: 0,
             wake: {
                 let woken = woken.clone();
                 Arc::new(move || {
@@ -1468,6 +1488,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: open_store(&dir),
+            first_seq: 0,
             wake: Arc::new(|| {}),
         };
         let wrong_track = |name: &str| {

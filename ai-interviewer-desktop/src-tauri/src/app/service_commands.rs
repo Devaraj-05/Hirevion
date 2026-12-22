@@ -61,12 +61,15 @@ pub async fn proctoring_enqueue(state: State<'_, AppState>, event: FaceEvent) ->
 pub struct RecordingClockView {
     /// Server time minus this PC's time, in milliseconds.
     pub server_offset_ms: i64,
+    /// The number of the running recording's first segment (0 when nothing records).
+    pub first_seq: u64,
 }
 
 #[tauri::command]
 pub async fn recording_clock(state: State<'_, AppState>) -> CommandResult<RecordingClockView> {
     Ok(RecordingClockView {
         server_offset_ms: state.services.clock_offset_ms().await,
+        first_seq: state.services.first_seq(),
     })
 }
 

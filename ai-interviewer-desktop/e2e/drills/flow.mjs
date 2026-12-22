@@ -45,6 +45,16 @@ export class Candidate {
     }
   }
 
+  /** What the candidate sees now, in a few words: the page's heading and the clock. */
+  async glance() {
+    const read = (selector) =>
+      this.session
+        .find(selector)
+        .then((element) => element.text())
+        .catch(() => "none");
+    return `${await read("h1")} | ${await read("header time")}`;
+  }
+
   /** Waits until one of `selectors` (by name) shows, and returns that name. */
   async first(selectors, timeout) {
     const deadline = Date.now() + timeout;

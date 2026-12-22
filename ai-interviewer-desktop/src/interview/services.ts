@@ -351,13 +351,16 @@ export class InterviewServices {
   }
 
   private retryLater(getTracks: () => Promise<LocalTracks>): void {
-    const max = this.options.maxRetries ?? 5;
-    if (this.disposed || this.attempts >= max) return;
+    if (this.disposed) return;
+    // Never given up: an outage at the start can last minutes, and the rest of the interview
+    // must still be recorded and monitored. After a few tries it waits longer.
+    const quick = this.options.maxRetries ?? 5;
+    const wait = (this.options.retryMs ?? 10_000) * (this.attempts < quick ? 1 : 3);
     this.attempts += 1;
     this.cancelRetry = this.deps.schedule(() => {
       this.cancelRetry = null;
       void this.start(getTracks);
-    }, this.options.retryMs ?? 10_000);
+    }, wait);
   }
 
   private cancelPendingRetry(): void {

@@ -25,6 +25,8 @@ export interface SegmentMeta {
 
 export interface RecordingClock {
   server_offset_ms: number;
+  /** The number of this recording's first segment: past 0 when the interview was rejoined. */
+  first_seq: number;
 }
 
 export interface StoredSegment {

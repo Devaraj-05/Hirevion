@@ -249,7 +249,7 @@ describe("the webview's part of the interview services", () => {
     expect(h.ready).toHaveBeenCalledOnce();
   });
 
-  it("gives up retrying after a few attempts", async () => {
+  it("keeps retrying for the whole interview: an outage at the start can last minutes", async () => {
     const failing: ServicesStarted = {
       ...ALL_UP,
       proctoring: false,
@@ -264,8 +264,7 @@ describe("the webview's part of the interview services", () => {
       await vi.waitFor(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    // One start, then five retries.
-    expect(vi.mocked(h.deps.servicesStart).mock.calls.length).toBe(6);
+    expect(vi.mocked(h.deps.servicesStart).mock.calls.length).toBe(11);
   });
 
   it("stops in order: face, its last events, recording, then Rust", async () => {
