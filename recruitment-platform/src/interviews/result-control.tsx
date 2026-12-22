@@ -5,6 +5,8 @@ import {
   type BadgeTone,
   Button,
   cn,
+  Dialog,
+  DialogContent,
   Input,
   Label,
   Popover,
@@ -15,7 +17,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { changeHiringStatus } from "@/review/api";
 import type { InterviewSummary } from "./assigned-api";
@@ -50,10 +52,18 @@ export function shownResult(interview: Pick<InterviewSummary, "hiring_status">):
   return isResult(interview.hiring_status) ? interview.hiring_status : "pending";
 }
 
+/** The candidate's result as text: what a list shows, as the evidence isn't there (ADR-0105). */
+export function ResultBadge({ interview }: { interview: Pick<InterviewSummary, "hiring_status"> }) {
+  const t = useTranslations("interviews.table");
+  const shown = shownResult(interview);
+  return <Badge tone={TONES[shown]}>{t(`results.${shown}`)}</Badge>;
+}
+
 /**
- * The candidate's result after an interview (PRD §72, C8-26). A button shows it; it opens the
- * results this reader may give (the API's `result_choices`), and each asks why in one line, as
- * the audit rule wants. With nothing to choose it is plain text.
+ * The candidate's result after an interview (PRD §72, C8-26). A button shows it and opens the
+ * results this reader may give (the API's `result_choices`); each is then confirmed in a dialog
+ * that says for whom, for which job and what follows, and asks why, as the audit rule wants.
+ * With nothing to choose it is plain text.
  */
 export function ResultControl({
   interview,
@@ -63,76 +73,50 @@ export function ResultControl({
   onSaved: () => void;
 }) {
   const t = useTranslations("interviews.table");
-  const problems = useAdminProblem();
-  const id = useId();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Result | null>(null);
-  const [reason, setReason] = useState("");
-  const [checked, setChecked] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const name = interview.candidate.name;
   const shown = shownResult(interview);
   const label = t(`results.${shown}`);
   const choices = (interview.result_choices ?? []).filter(isResult);
 
-  // The reason's field takes the focus from the choice that opened it, which is gone.
-  useEffect(() => {
-    if (choice) field.current?.focus();
-  }, [choice]);
-
-  function reset(next: boolean) {
-    setOpen(next);
-    if (next) return;
-    setChoice(null);
-    setReason("");
-    setChecked(false);
-  }
-
-  const save = useMutation({
-    mutationFn: (target: Result) =>
-      changeHiringStatus(interview.application_id, { status: target, reason: reason.trim() }),
-    onSuccess: (_, target) => {
-      toast.success(t(`decided.${target}`, { name }), {});
-      reset(false);
-      onSaved();
-    },
-    onError: problems.show,
-  });
-
-  if (choices.length === 0) {
-    return <Badge tone={TONES[shown]}>{label}</Badge>;
-  }
-
-  const missing = checked && reason.trim() === "";
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    setChecked(true);
-    if (choice && reason.trim()) save.mutate(choice);
-  }
+  if (choices.length === 0 && choice === null) return <ResultBadge interview={interview} />;
 
   return (
-    <Popover open={open} onOpenChange={reset}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="gap-1.5"
-          aria-label={t("resultButton", { name, result: label })}
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            ref={trigger}
+            variant="secondary"
+            size="sm"
+            className="gap-1.5"
+            aria-label={t("resultButton", { name, result: label })}
+          >
+            <span aria-hidden className={cn("size-2 rounded-full", DOTS[shown])} />
+            {label}
+            <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="w-56 p-1.5"
+          // Once a result is chosen the dialog has the focus, not the button behind it.
+          onCloseAutoFocus={(event) => {
+            if (choice) event.preventDefault();
+          }}
         >
-          <span aria-hidden className={cn("size-2 rounded-full", DOTS[shown])} />
-          {label}
-          <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1.5">
-        {choice === null ? (
           <fieldset className="grid min-w-0">
             <legend className="sr-only">{t("resultFor", { name })}</legend>
             {choices.map((result) => (
               <button
                 key={result}
                 type="button"
-                onClick={() => setChoice(result)}
+                onClick={() => {
+                  setChoice(result);
+                  setOpen(false);
+                }}
                 className="flex min-h-9 items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors hover:bg-surface-muted"
               >
                 <span aria-hidden className={cn("size-2 rounded-full", DOTS[result])} />
@@ -140,11 +124,78 @@ export function ResultControl({
               </button>
             ))}
           </fieldset>
-        ) : (
-          <form noValidate onSubmit={submit} className="grid gap-2 p-1.5">
-            <Label htmlFor={`${id}-reason`}>{t(`whys.${choice}`)}</Label>
+        </PopoverContent>
+      </Popover>
+      {choice ? (
+        <DecisionDialog
+          interview={interview}
+          result={choice}
+          onClose={() => setChoice(null)}
+          onSaved={() => {
+            setChoice(null);
+            onSaved();
+          }}
+          returnFocus={() => trigger.current?.focus()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The decision, made on purpose: who, for which job, what follows, and why. */
+function DecisionDialog({
+  interview,
+  result,
+  onClose,
+  onSaved,
+  returnFocus,
+}: {
+  interview: InterviewSummary;
+  result: Result;
+  onClose: () => void;
+  onSaved: () => void;
+  returnFocus: () => void;
+}) {
+  const t = useTranslations("interviews.table");
+  const decision = useTranslations("interviews.decision");
+  const problems = useAdminProblem();
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+  const name = interview.candidate.name;
+
+  const save = useMutation({
+    mutationFn: () =>
+      changeHiringStatus(interview.application_id, { status: result, reason: reason.trim() }),
+    onSuccess: () => {
+      toast.success(t(`decided.${result}`, { name }), {});
+      onSaved();
+    },
+    onError: problems.show,
+  });
+
+  const missing = checked && reason.trim() === "";
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setChecked(true);
+    if (reason.trim()) save.mutate();
+  }
+
+  return (
+    <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
+      <DialogContent
+        title={decision(`title.${result}`, { name, job: interview.job_title })}
+        description={decision(`next.${result}`)}
+        closeLabel={decision("close")}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
+        <form noValidate onSubmit={submit} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-reason`}>{t(`whys.${result}`)}</Label>
             <Input
-              ref={field}
               id={`${id}-reason`}
               value={reason}
               maxLength={REASON_MAX}
@@ -153,25 +204,29 @@ export function ResultControl({
               onChange={(event) => setReason(event.target.value)}
             />
             {missing ? (
-              <p id={`${id}-error`} className="text-danger text-xs">
+              <p id={`${id}-error`} role="alert" className="text-danger text-sm">
                 {t("reasonMissing")}
               </p>
             ) : (
-              <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+              <p id={`${id}-hint`} className="text-muted-foreground text-sm">
                 {t("reasonHint")}
               </p>
             )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setChoice(null)}>
-                {t("back")}
-              </Button>
-              <Button type="submit" size="sm" disabled={save.isPending}>
-                {t("save")}
-              </Button>
-            </div>
-          </form>
-        )}
-      </PopoverContent>
-    </Popover>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              {decision("cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant={result === "rejected" ? "danger" : "primary"}
+              disabled={save.isPending}
+            >
+              {decision(`confirm.${result}`)}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

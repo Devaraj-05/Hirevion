@@ -519,3 +519,91 @@ async def test_after_the_interview_the_list_has_the_latest_score_and_every_resul
     assert row["result_choices"] == ["selected", "on_hold", "additional_review"]
     figures = (await client.get("/api/v1/dashboard")).json()
     assert (figures["selected"], figures["rejected"]) == (0, 1)
+
+
+async def test_the_awaiting_queue_is_what_the_reader_reaches_and_empties_as_they_decide(
+    signed_in, admin_engine, make_organization, make_completed_interview, make_user
+) -> None:
+    from sqlalchemy import text
+
+    org = await make_organization("Acme")
+    first = await make_completed_interview(org)
+    second = await make_completed_interview(org)
+    async with admin_engine.begin() as conn:
+        for scene, waited in ((first, timedelta(days=1)), (second, timedelta(days=3))):
+            await conn.execute(
+                text(
+                    "UPDATE applications SET stage = 'interviewed', "
+                    "hiring_status = 'interview_completed' WHERE id = :id"
+                ),
+                {"id": scene.hiring.application_id},
+            )
+            await conn.execute(
+                text(
+                    "UPDATE interviews SET updated_at = now() - CAST(:waited AS interval) "
+                    "WHERE id = :id"
+                ),
+                {"waited": waited, "id": scene.interview_id},
+            )
+    params = {"status_group": "awaiting"}
+    admin = await signed_in(org, await make_user(org, roles=["org_admin"]))
+
+    async def queue(client, **more) -> list[str]:
+        response = await client.get("/api/v1/interviews", params={**params, **more})
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()["items"]]
+
+    # The longest waiting comes first, a page at a time, for every job or one.
+    assert await queue(admin) == [str(second.interview_id), str(first.interview_id)]
+    page = (await admin.get("/api/v1/interviews", params={**params, "limit": 1})).json()
+    assert await queue(admin, limit=1, cursor=page["next_cursor"]) == [str(first.interview_id)]
+    assert await queue(admin, job_id=str(first.hiring.job_id)) == [str(first.interview_id)]
+
+    # An interviewer who reviews none of them has nothing waiting; another organisation neither.
+    interviewer = await signed_in(org, await make_user(org, roles=["interviewer"]))
+    assert await queue(interviewer) == []
+    other = await make_organization("Other")
+    stranger = await signed_in(other, await make_user(other, roles=["org_admin"]))
+    assert await queue(stranger) == []
+
+    # A decision takes the interview off the queue.
+    decided = await admin.post(
+        f"/api/v1/applications/{second.hiring.application_id}/hiring-status",
+        json={"status": "selected", "reason": "The strongest answers on PostgreSQL."},
+    )
+    assert decided.status_code == 200, decided.text
+    assert await queue(admin) == [str(first.interview_id)]
+
+
+async def test_the_awaiting_queue_needs_the_permission_to_read_evaluations(
+    signed_in, admin_engine, make_organization, make_user
+) -> None:
+    from sqlalchemy import text
+
+    org = await make_organization("Acme")
+    user = await make_user(org)
+    role = uuid7()
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO roles (id, organization_id, name) VALUES (:id, :org, 'Coordinator')"),
+            {"id": role, "org": org},
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO role_permissions (organization_id, role_id, permission) "
+                "VALUES (:org, :id, 'interviews.view')"
+            ),
+            {"id": role, "org": org},
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO user_roles (organization_id, user_id, role_id) "
+                "VALUES (:org, :user, :role)"
+            ),
+            {"org": org, "user": user, "role": role},
+        )
+    client = await signed_in(org, user)
+    assert (await client.get("/api/v1/interviews")).status_code == 200
+    refused = await client.get("/api/v1/interviews", params={"status_group": "awaiting"})
+    assert refused.status_code == 403
+    assert refused.json()["code"] == "forbidden"

@@ -473,6 +473,44 @@ async def test_the_list_filters_by_tab_and_search(
         assert await names(InterviewFilters(status="scheduled")) == {2}
 
 
+async def test_the_awaiting_group_is_held_interviews_nobody_has_decided(
+    app_db: Database, admin_engine: AsyncEngine, make_organization: MakeOrganization, make_hiring
+) -> None:
+    org = await make_organization("Acme")
+    first = await make_hiring(org, candidate_name="Meera Iyer")
+    others = [
+        await make_hiring(org, template_id=first.template_id, candidate_name=name)
+        for name in ("Kabir Shah", "Ravi Kumar", "Asha Rao")
+    ]
+    everyone = [first, *others]
+    for hiring in everyone:
+        await assign(app_db, hiring)
+    # Held and undecided, held and sent for another review, held and decided; the last is to come.
+    states = (("evaluated", "interview_completed"), ("completed", "additional_review"))
+    async with admin_engine.begin() as conn:
+        for hiring, (status, standing) in zip(
+            everyone, (*states, ("evaluated", "selected")), strict=False
+        ):
+            await conn.execute(
+                text("UPDATE interviews SET status = :status WHERE application_id = :app"),
+                {"status": status, "app": hiring.application_id},
+            )
+            await conn.execute(
+                text("UPDATE applications SET hiring_status = :standing WHERE id = :app"),
+                {"standing": standing, "app": hiring.application_id},
+            )
+    async with app_db.tenant(org) as session:
+
+        async def names(filters: InterviewFilters) -> set[int]:
+            rows = await session.scalars(assignment.interviews_statement(EVERYWHERE, filters))
+            return {row.number for row in rows}
+
+        assert await names(InterviewFilters(status_group="finished")) == {1, 2, 3}
+        assert await names(InterviewFilters(status_group="awaiting")) == {1, 2}
+        one_job = InterviewFilters(status_group="awaiting", job_id=first.job_id)
+        assert 1 in await names(one_job)
+
+
 # The scheduler
 
 

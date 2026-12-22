@@ -246,7 +246,7 @@ export function DataTable<TData extends RowData>({
                       scope="col"
                       aria-sort={sortable ? ariaSort(direction) : undefined}
                       className={cn(
-                        "border-border/70 border-b px-4 py-3 font-medium text-[0.72rem] text-muted-foreground uppercase tracking-[0.06em]",
+                        "border-border/70 border-b px-4 py-3 font-medium text-xs text-muted-foreground uppercase tracking-[0.06em]",
                         column.id === SELECT_COLUMN && "w-10",
                       )}
                     >

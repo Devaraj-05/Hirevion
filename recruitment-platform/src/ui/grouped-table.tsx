@@ -43,7 +43,8 @@ export function GroupedTable<T>({
         ) : rows.length === 0 ? (
           <div className="px-6 py-10">{empty}</div>
         ) : (
-          <div className="overflow-x-auto">
+          // Positioned, so the visually hidden text inside is clipped here, not by the page.
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <caption className="sr-only">{caption}</caption>
               <thead>

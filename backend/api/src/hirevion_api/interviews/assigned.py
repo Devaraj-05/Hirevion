@@ -268,7 +268,10 @@ async def list_interviews(
     page: Pages,
     status_group: Annotated[
         StatusGroup | None,
-        Query(description="Upcoming, live, completed (over, however it ended) or finished (held)."),
+        Query(
+            description="Upcoming, live, completed (over, however it ended), finished (held) or "
+            "awaiting (held, with no decision yet; needs `reports.interview.view`)."
+        ),
     ] = None,
     status: InterviewStatus | None = None,
     job_id: UUID | None = None,
@@ -278,19 +281,24 @@ async def list_interviews(
         Query(max_length=200, description="Part of the candidate's name or the job, or IV-42."),
     ] = None,
 ) -> Page[InterviewSummary]:
-    """Interviews the reader reaches; upcoming ones soonest first, the others latest first."""
+    """Interviews the reader reaches; upcoming ones soonest first, those awaiting a decision
+    longest waiting first, the others latest first."""
+    # Which interviews still wait is what `/reviews/pending` tells, so it asks the same.
+    if status_group == "awaiting" and "reports.interview.view" not in principal.permissions:
+        raise ProblemError(403, "forbidden", "You don't have permission to do this")
     filters = InterviewFilters(
         status_group=status_group, status=status, job_id=job_id, candidate_id=candidate_id, query=q
     )
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         upcoming = status_group == "upcoming"
+        oldest_first = status_group in ("upcoming", "awaiting")
         rows, next_cursor = await paginate(
             session,
             assignment.interviews_statement(scope, filters, reviewer_only=principal.reviewer_only),
             [Interview.starts_at if upcoming else Interview.updated_at, Interview.id],
             page,
-            descending=not upcoming,
+            descending=not oldest_first,
         )
         return Page(items=await _summaries(session, principal, list(rows)), next_cursor=next_cursor)
 

@@ -2,13 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { renderToString } from "react-dom/server";
 import { useForm } from "react-hook-form";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Button } from "./button";
 import { CommandPalette } from "./command-palette";
 import { Dialog, DialogContent, DialogTrigger } from "./dialog";
-import { Form, FormField } from "./form";
+import { Form, FormField, SubmitButton } from "./form";
 import { Input } from "./input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 
@@ -28,10 +29,25 @@ function SignUp({ onSubmit }: { onSubmit: (values: z.infer<typeof schema>) => vo
         description="We send the invitation here."
         render={(field) => <Input {...field} />}
       />
-      <Button type="submit">{"Continue"}</Button>
+      <SubmitButton>{"Continue"}</SubmitButton>
     </Form>
   );
 }
+
+describe("Form", () => {
+  it("can't put its fields in the address before React hydrates", () => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToString(<SignUp onSubmit={vi.fn()} />);
+    expect(page.querySelector("form")).toHaveAttribute("method", "post");
+    // Enter needs an enabled default button, so this stops both ways to submit.
+    expect(within(page).getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  it("lets the visitor submit once hydrated", () => {
+    render(<SignUp onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+});
 
 describe("FormField", () => {
   it("labels the control and describes it", () => {

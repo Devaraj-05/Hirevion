@@ -169,7 +169,7 @@ export function RecruitersOverview() {
     {
       id: "results",
       header: t("table.results"),
-      className: "whitespace-nowrap tabular-nums",
+      className: "hidden whitespace-nowrap tabular-nums xl:table-cell",
       cell: (row) => t("table.resultsCell", { selected: row.selected, rejected: row.rejected }),
     },
     {

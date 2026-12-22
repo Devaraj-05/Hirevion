@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -9,6 +8,7 @@ import {
   Form,
   FormField,
   Input,
+  SubmitButton,
 } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -86,9 +86,9 @@ export function EmailCard({ email }: { email: string }) {
             </p>
           ) : null}
           <div>
-            <Button type="submit" variant="secondary" disabled={form.formState.isSubmitting}>
+            <SubmitButton variant="secondary" disabled={form.formState.isSubmitting}>
               {t("submit")}
-            </Button>
+            </SubmitButton>
           </div>
         </Form>
       </CardContent>
