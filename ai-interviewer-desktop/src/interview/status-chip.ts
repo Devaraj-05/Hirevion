@@ -1,5 +1,5 @@
 import type { Indicators } from "./health";
-import type { Connection } from "./orb-state";
+import type { Connection } from "./speech";
 
 /**
  * What the top bar writes when something isn't working (C8-42, DESIGN.md's Words Too Rule). It

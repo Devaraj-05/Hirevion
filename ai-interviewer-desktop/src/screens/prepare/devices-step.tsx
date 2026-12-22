@@ -1,8 +1,8 @@
-import { Camera, Mic } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import { Notice, PillButton } from "../../ui/kit";
-import { showAboveBar } from "./step";
+import { Icon } from "../../ui/icons";
+import { Button, Notice } from "../../ui/kit";
+import { bringIntoView } from "./step";
 
 type Access = "idle" | "asking" | "granted" | "blocked" | "missing";
 
@@ -17,7 +17,7 @@ function loudness(analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>): n
 }
 
 /**
- * Step 1: the candidate allows the camera and the microphone, sees themselves and their voice
+ * The candidate allows the camera and the microphone, sees themselves and their voice
  * move the meter, then goes on. Windows asks once for this app; the devices are let go when the
  * step is done, so the system check opens them afresh.
  */
@@ -54,7 +54,7 @@ export function DevicesStep({ onDone }: { onDone: () => void }) {
     if (access !== "granted" || !opened) return;
     if (video.current) video.current.srcObject = opened;
     // The picture and Continue come into view, above the Start bar.
-    showAboveBar(seen.current);
+    bringIntoView(seen.current);
     const context = new AudioContext();
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
@@ -88,7 +88,7 @@ export function DevicesStep({ onDone }: { onDone: () => void }) {
       {access === "granted" ? (
         <div
           ref={seen}
-          className="grid scroll-mb-28 gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:items-end"
+          className="grid gap-6 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:items-center"
         >
           <video
             ref={video}
@@ -96,34 +96,38 @@ export function DevicesStep({ onDone }: { onDone: () => void }) {
             muted
             playsInline
             aria-label={t("preview")}
-            className="aspect-video w-full -scale-x-100 rounded-2xl bg-black object-cover"
+            className="aspect-video w-full -scale-x-100 rounded-[4px] bg-black object-cover"
           />
           <div className="grid gap-3">
-            <p className="flex items-center gap-2 font-medium text-[0.95rem]">
-              <Mic className="size-4 text-muted-foreground" aria-hidden />
+            <p className="flex items-center gap-2 font-medium">
+              <Icon name="Mic" />
               {t("speak")}
             </p>
-            <meter
-              min={0}
-              max={1}
-              value={level}
+            {/* biome-ignore lint/a11y/useSemanticElements: Chromium draws <meter> 3 px tall. */}
+            <div
+              role="meter"
               aria-label={t("level")}
-              className="h-2 w-full overflow-hidden rounded-full [&::-webkit-meter-bar]:rounded-full [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-surface-sunken [&::-webkit-meter-optimum-value]:rounded-full [&::-webkit-meter-optimum-value]:bg-success"
-            />
-            <PillButton className="mt-2 w-fit" onClick={onDone}>
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(level * 100)}
+              className="h-2.5 overflow-hidden rounded-[2px] bg-surface-sunken"
+            >
+              <div
+                className="h-full origin-left bg-success"
+                style={{ transform: `scaleX(${level})` }}
+              />
+            </div>
+            <Button className="mt-2 w-fit" onClick={onDone}>
               {t("continue")}
-            </PillButton>
+            </Button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex items-center gap-3 text-muted-foreground">
-            <Camera className="size-5" aria-hidden />
-            <Mic className="size-5" aria-hidden />
-          </span>
-          <PillButton disabled={access === "asking"} onClick={() => void ask()}>
+        <div className="grid justify-items-start gap-5">
+          <p className="max-w-[62ch]">{t("explain")}</p>
+          <Button disabled={access === "asking"} onClick={() => void ask()}>
             {access === "asking" ? t("asking") : access === "idle" ? t("allow") : t("again")}
-          </PillButton>
+          </Button>
         </div>
       )}
       {access === "blocked" ? (

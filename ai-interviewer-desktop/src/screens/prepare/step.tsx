@@ -1,145 +1,144 @@
 import { cn } from "@hirevion/ui";
-import { Check, Lock } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useTranslations } from "use-intl";
-import type { StepState } from "../../prepare/steps";
+import type { StepId, StepState } from "../../prepare/steps";
+import { Icon, type IconName } from "../../ui/icons";
 
-/**
- * One numbered step of the page before the interview. The open step shows its content; a
- * finished one folds to a line saying what was done; a later one waits, flat and grey but still
- * easy to read (C8-42), until the steps above it are done.
- */
-export function Step({
-  number,
-  state,
-  title,
-  lead,
-  summary,
-  children,
-}: {
-  number: number;
+export interface RailStep {
+  id: StepId;
   state: StepState;
   title: string;
-  lead: string;
-  /** The folded line once it is done. */
-  summary?: ReactNode;
-  children: ReactNode;
-}) {
-  const t = useTranslations("prepare");
-  const id = useId();
-  const self = useRef<HTMLElement>(null);
-  // The step that opens next comes into view, so the candidate never hunts for it.
-  const opened = useRef(state === "active");
-  useEffect(() => {
-    if (state === "active" && !opened.current) {
-      self.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-    opened.current = state === "active";
-  }, [state]);
+  /** What was done, once it is. */
+  summary: string;
+}
 
+/** Every step at a glance, down the side (ADR-0104): what is done and how it went, what to do now,
+ * and what is left. Five stacked cards that folded and unfolded moved the page under the
+ * candidate's hands. */
+export function StepRail({ steps }: { steps: RailStep[] }) {
+  const t = useTranslations("prepare");
   return (
-    <section
-      ref={self}
-      aria-labelledby={`${id}-title`}
-      aria-current={state === "active" ? "step" : undefined}
-      className={cn(
-        "relative scroll-mt-6 scroll-mb-28 rounded-[20px] border transition-[background-color,box-shadow] duration-300",
-        state === "active"
-          ? "border-border/70 shadow-[var(--shadow-md)]"
-          : "border-border/60 shadow-none",
-        state === "locked" ? "bg-transparent" : "bg-surface",
-      )}
-    >
-      <header className="flex items-start gap-4 px-6 py-5">
-        <span
-          aria-hidden
+    <ol className="grid" aria-label={t("steps")}>
+      {steps.map(({ id, state, title, summary }, index) => (
+        <li
+          key={id}
+          aria-current={state === "active" ? "step" : undefined}
           className={cn(
-            "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full font-semibold text-sm",
-            state === "done" && "bg-success text-white dark:text-[#06210f]",
-            state === "active" && "bg-accent text-accent-foreground",
-            state === "locked" && "bg-surface-sunken text-muted-foreground",
+            "grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 rounded-[4px] px-3 py-2.5",
+            state === "active" && "bg-accent-subtle",
           )}
         >
-          {state === "done" ? (
-            <Check className="size-4" strokeWidth={3} />
-          ) : state === "locked" ? (
-            <Lock className="size-3.5" strokeWidth={2.25} />
-          ) : (
-            number
-          )}
-        </span>
-        <div className="grid min-w-0 flex-1 gap-1">
-          <h2
-            id={`${id}-title`}
+          <span
+            aria-hidden
             className={cn(
-              "font-semibold text-[1.1rem] leading-snug",
-              state === "locked" && "font-medium text-muted-foreground",
+              "grid size-6 place-items-center rounded-full font-semibold text-[0.85rem] tabular-nums",
+              state === "active" && "bg-accent text-accent-foreground",
+              state === "locked" && "border border-input text-muted-foreground",
             )}
           >
-            <span className="sr-only">
-              {t("stepLabel", { number, state: t(`state.${state}`) })}{" "}
+            {state === "done" ? (
+              <Icon name="CheckCircle" className="size-6 text-success" />
+            ) : (
+              index + 1
+            )}
+          </span>
+          <span className="grid min-w-0">
+            <span
+              className={cn(
+                state === "active" && "font-semibold text-accent-subtle-foreground",
+                state === "locked" && "text-muted-foreground",
+              )}
+            >
+              <span className="sr-only">
+                {t("stepLabel", { number: index + 1, state: t(`state.${state}`) })}{" "}
+              </span>
+              {title}
             </span>
-            {title}
-          </h2>
-          {state === "done" && summary ? (
-            <div className="text-[0.92rem] text-muted-foreground">{summary}</div>
-          ) : (
-            <p className="text-[0.92rem] text-muted-foreground leading-relaxed">{lead}</p>
-          )}
-        </div>
+            {state === "done" ? (
+              <span className="text-[0.87rem] text-muted-foreground leading-snug">{summary}</span>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The step to do now. Its heading takes the focus when it opens, so a screen reader and the
+ * keyboard start where the page now is. */
+export function StepPane({
+  title,
+  lead,
+  focus,
+  children,
+}: {
+  title: string;
+  lead: string;
+  /** Not on the page's first step: the page itself just opened. */
+  focus: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const move = useRef(focus);
+  useEffect(() => {
+    if (move.current) heading.current?.focus();
+  }, []);
+  return (
+    <section aria-labelledby={id} className="fade-in grid gap-6">
+      <header className="grid gap-1.5">
+        <h2
+          id={id}
+          ref={heading}
+          tabIndex={-1}
+          className="font-semibold text-[1.45rem] leading-tight tracking-[-0.01em] outline-none"
+        >
+          {title}
+        </h2>
+        <p className="max-w-[62ch] text-muted-foreground">{lead}</p>
       </header>
-      {state === "active" ? <div className="fade-in grid gap-5 px-6 pb-6">{children}</div> : null}
+      {children}
     </section>
   );
 }
 
-const RESULT_WORDS = {
-  pass: "text-success",
-  warn: "text-warning",
-  fail: "text-danger",
-  pending: "text-muted-foreground",
-} as const;
+type Tone = "pass" | "warn" | "fail" | "pending";
+const RESULTS: Record<Tone, { icon: IconName; colour: string }> = {
+  pass: { icon: "CheckCircle", colour: "text-success" },
+  warn: { icon: "Warning", colour: "text-warning" },
+  fail: { icon: "ErrorCircle", colour: "text-danger" },
+  pending: { icon: "Clock", colour: "text-muted-foreground" },
+};
 
-/** A check's result as a short line: its name, and how it went in a word (C8-42). A dot alone
- * said nothing to a screen reader, or to a candidate who can't tell its colour. */
+/** A check's result as a line: its name, and how it went in a word (C8-42). */
 export function ResultLine({
   tone,
   label,
   word,
   detail,
 }: {
-  tone: "pass" | "warn" | "fail" | "pending";
+  tone: Tone;
   label: string;
   word: string;
   detail?: string | null;
 }) {
+  const { icon, colour } = RESULTS[tone];
   return (
-    <li className="flex min-w-0 items-start gap-3 py-2">
-      <span
-        aria-hidden
-        className={cn(
-          "mt-1.5 size-2 shrink-0 rounded-full",
-          tone === "pass" && "bg-success",
-          tone === "warn" && "bg-warning",
-          tone === "fail" && "bg-danger",
-          tone === "pending" && "animate-pulse bg-muted-foreground/50",
-        )}
-      />
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex items-baseline justify-between gap-3 text-[0.95rem]">
-          <span className="font-medium">{label}</span>{" "}
-          <span className={cn("shrink-0 text-[0.88rem]", RESULT_WORDS[tone])}>{word}</span>
+    <li className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-3 border-border border-b py-2.5">
+      <Icon name={icon} className={cn("mt-0.5", colour)} />
+      <span className="font-medium">{label}</span>
+      <span className={cn("text-[0.93rem]", colour)}>{word}</span>
+      {detail ? (
+        <span className="col-start-2 col-end-4 text-[0.9rem] text-muted-foreground leading-snug">
+          {detail}
         </span>
-        {detail ? (
-          <span className="text-[0.85rem] text-muted-foreground leading-snug">{detail}</span>
-        ) : null}
-      </span>
+      ) : null}
     </li>
   );
 }
 
-/** Scrolls `element` into view, clear of the floating Start bar (its `scroll-mb-28`). */
-export function showAboveBar(element: HTMLElement | null): void {
+/** Scrolls what just appeared into view. */
+export function bringIntoView(element: HTMLElement | null): void {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   element?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
 }

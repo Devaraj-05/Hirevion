@@ -6,7 +6,7 @@ import {
   type StageNotice,
   shownNotices,
 } from "../../interview/notices";
-import { Notice, PillButton } from "../../ui/kit";
+import { Button, Notice } from "../../ui/kit";
 
 /**
  * What needs the candidate's attention, under the top bar in every layout (C8-42): a coding
@@ -34,15 +34,21 @@ export function StageNotices({ notices }: { notices: StageNotice[] }) {
 
   return (
     <div className="notices" style={{ height }}>
-      <div ref={list} className="notices-list">
+      <div ref={list}>
         {shown.map(({ kind, text, action }) => (
-          <Notice key={kind} role={noticeRole(kind)} className="notice-row">
+          <Notice
+            key={kind}
+            role={noticeRole(kind)}
+            className="min-h-[2.9rem] items-center rounded-none border-x-0 border-t-0 px-5 py-2"
+            action={
+              action ? (
+                <Button size="sm" onClick={action.run}>
+                  {action.label}
+                </Button>
+              ) : undefined
+            }
+          >
             {text}
-            {action ? (
-              <PillButton size="sm" onClick={action.run}>
-                {action.label}
-              </PillButton>
-            ) : null}
           </Notice>
         ))}
       </div>

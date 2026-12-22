@@ -1,378 +1,90 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-24T12:00:00Z",
+  "generatedAt": "2026-12-22T12:00:00Z",
   "title": "Design System: Hirevion Candidate App",
   "extensions": {
     "colorMeta": {
-      "cool-paper": {
+      "ground": {
         "role": "neutral",
-        "displayName": "Cool Paper",
-        "canonical": "#f4f6f9",
-        "tonalRamp": [
-          "#1a1d22",
-          "#33373e",
-          "#50555e",
-          "#717782",
-          "#959ba6",
-          "#bcc1ca",
-          "#e1e5eb",
-          "#f4f6f9"
-        ]
+        "displayName": "Ground",
+        "canonical": "#f3f4f6"
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#1d1d1f",
-        "tonalRamp": [
-          "#1d1d1f",
-          "#38383b",
-          "#505054",
-          "#63636a",
-          "#8e8e93",
-          "#c7c7cc",
-          "#e6e9ef",
-          "#f5f5f7"
-        ]
+        "canonical": "#161a22"
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Surface White",
-        "canonical": "#ffffff",
-        "tonalRamp": [
-          "#1c1c1e",
-          "#2a2a2d",
-          "#38383b",
-          "#63636a",
-          "#c7c7cc",
-          "#e1e5eb",
-          "#eef1f5",
-          "#ffffff"
-        ]
+        "displayName": "Surface",
+        "canonical": "#ffffff"
+      },
+      "surface-muted": {
+        "role": "neutral",
+        "displayName": "Muted Surface",
+        "canonical": "#f7f8f9"
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "#e1e5eb"
+        "canonical": "#d9dde3"
       },
       "muted-ink": {
         "role": "neutral",
         "displayName": "Muted Ink",
-        "canonical": "#63636a"
+        "canonical": "#525a68"
       },
-      "interviewer-blue": {
+      "blue": {
         "role": "primary",
-        "displayName": "Interviewer Blue",
-        "canonical": "#0068d6",
-        "tonalRamp": [
-          "#001a33",
-          "#004a99",
-          "#0058b8",
-          "#0068d6",
-          "#409cff",
-          "#6ab2ff",
-          "#a8d1ff",
-          "#e6f1fd"
-        ]
-      },
-      "ai-ink": {
-        "role": "primary",
-        "displayName": "AI Blue",
-        "canonical": "#1d5bd8",
-        "tonalRamp": [
-          "#0b1d4a",
-          "#123180",
-          "#1745b0",
-          "#1d5bd8",
-          "#5a86e8",
-          "#8fb4ff",
-          "#dce7ff",
-          "#edf3ff"
-        ]
-      },
-      "you-ink": {
-        "role": "secondary",
-        "displayName": "Candidate Violet",
-        "canonical": "#6a3de0",
-        "tonalRamp": [
-          "#1e1046",
-          "#33197a",
-          "#4c27b0",
-          "#6a3de0",
-          "#8f6cf0",
-          "#bba6ff",
-          "#e8ddff",
-          "#f4eeff"
-        ]
-      },
-      "brand-from": {
-        "role": "tertiary",
-        "displayName": "Brand Gradient Blue",
-        "canonical": "#2f8bff",
-        "tonalRamp": [
-          "#0a2347",
-          "#0f3d7d",
-          "#1960c2",
-          "#2f8bff",
-          "#4d9bff",
-          "#86bbff",
-          "#c4defe",
-          "#ebf4ff"
-        ]
-      },
-      "brand-to": {
-        "role": "tertiary",
-        "displayName": "Brand Gradient Violet",
-        "canonical": "#8b5cf6",
-        "tonalRamp": [
-          "#22124a",
-          "#3d2185",
-          "#6239cf",
-          "#8b5cf6",
-          "#a07bff",
-          "#c2a9ff",
-          "#e3d8ff",
-          "#f5f0ff"
-        ]
-      },
-      "orb-highlight": {
-        "role": "tertiary",
-        "displayName": "Orb Highlight",
-        "canonical": "#9bf0ff"
-      },
-      "orb-interviewer": {
-        "role": "tertiary",
-        "displayName": "Orb Blue",
-        "canonical": "#2c6bff"
-      },
-      "orb-interviewer-edge": {
-        "role": "tertiary",
-        "displayName": "Orb Violet Edge",
-        "canonical": "#8d4dff"
-      },
-      "orb-candidate": {
-        "role": "tertiary",
-        "displayName": "Orb Candidate Violet",
-        "canonical": "#8b5cff"
-      },
-      "orb-candidate-edge": {
-        "role": "tertiary",
-        "displayName": "Orb Candidate Indigo",
-        "canonical": "#4c2fc0"
+        "displayName": "Blue",
+        "canonical": "#14509e"
       },
       "end-red": {
         "role": "tertiary",
         "displayName": "End Red",
-        "canonical": "#c62828",
-        "tonalRamp": ["#3a1512", "#6e1410", "#b3261e", "#c62828", "#d32f2f", "#f8c4bf", "#fdecea"]
-      },
-      "stage-ground": {
-        "role": "neutral",
-        "displayName": "Stage Ground",
-        "canonical": "#f3f5fb"
-      },
-      "card-glass": {
-        "role": "neutral",
-        "displayName": "Card Glass",
-        "canonical": "rgb(255 255 255 / 0.86)"
-      },
-      "pill-grey": {
-        "role": "neutral",
-        "displayName": "Pill Grey",
-        "canonical": "#eef1f7"
-      },
-      "heading-ink": {
-        "role": "neutral",
-        "displayName": "Heading Ink",
-        "canonical": "#14183a",
-        "tonalRamp": [
-          "#14183a",
-          "#262b55",
-          "#3b4170",
-          "#555b88",
-          "#7e83a6",
-          "#a9adc6",
-          "#d8dae6",
-          "#f2f3f8"
-        ]
-      },
-      "success": {
-        "role": "neutral",
-        "displayName": "Live Green",
-        "canonical": "#1b7438"
-      },
-      "warning": {
-        "role": "neutral",
-        "displayName": "Low-Time Amber",
-        "canonical": "#8a5300"
-      },
-      "danger": {
-        "role": "neutral",
-        "displayName": "Problem Red",
         "canonical": "#b3261e"
-      },
-      "camera-black": {
-        "role": "neutral",
-        "displayName": "Camera Black",
-        "canonical": "#10121a"
-      }
-    },
-    "typographyMeta": {
-      "display": {
-        "displayName": "Display",
-        "purpose": "Page headings on the interviews list and preparation screen."
-      },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "A screen title with its one line of lead."
-      },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Step headings and interview cards."
-      },
-      "card-title": {
-        "displayName": "Card Title",
-        "purpose": "A stage card's name beside its icon, one truncated line, heading ink."
-      },
-      "bar-title": {
-        "displayName": "Bar Title",
-        "purpose": "The top bar's company and job; the company at 600."
-      },
-      "body": {
-        "displayName": "Body",
-        "purpose": "Prose and leads."
-      },
-      "speaker": {
-        "displayName": "Speaker",
-        "purpose": "The speaker's name beside a caption, in the speaker's colour."
-      },
-      "question": {
-        "displayName": "Question",
-        "purpose": "Up to 320 characters."
-      },
-      "label": {
-        "displayName": "Label",
-        "purpose": "Pane titles and live labels off the stage; sentence case, muted."
-      },
-      "clock": {
-        "displayName": "Clock",
-        "purpose": "The countdown in its pill, tabular figures."
-      },
-      "wordmark": {
-        "displayName": "Wordmark",
-        "purpose": "\"AI INTERVIEW\" beside the emblem tile; one of the only two uses of capitals."
-      },
-      "watermark": {
-        "displayName": "Watermark",
-        "purpose": "\"CONFIDENTIAL • INTERVIEW SESSION\" on the camera picture."
-      },
-      "caption": {
-        "displayName": "Caption",
-        "purpose": "The newest words of each voice, two reserved lines each."
-      },
-      "question-short": {
-        "displayName": "Question, short",
-        "purpose": "Up to 120 characters: the largest words on the stage, balanced."
-      },
-      "question-long": {
-        "displayName": "Question, long",
-        "purpose": "Over 320 characters; scrolls when it can't fit."
-      },
-      "question-workspace": {
-        "displayName": "Question, workspace",
-        "purpose": "Pinned over the code box or the notes pad."
       }
     },
     "shadows": [
       {
-        "name": "card",
-        "value": "0 1px 2px rgb(30 40 90 / 0.04), 0 20px 44px -24px rgb(60 70 140 / 0.22)",
-        "purpose": "Every stage card and the top bar."
-      },
-      {
-        "name": "tile",
-        "value": "0 1px 2px rgb(30 40 90 / 0.06), 0 6px 14px -8px rgb(60 70 140 / 0.3)",
-        "purpose": "The brand tile."
-      },
-      {
-        "name": "orb-glow",
-        "value": "inset 0 0 0 3px rgb(255 255 255 / 0.85), inset 0 0 26px rgb(255 255 255 / 0.3), 0 0 0 7px rgb(190 175 255 / 0.32), 0 20px 50px -12px rgb(90 80 255 / 0.5)",
-        "purpose": "The orb only."
-      },
-      {
-        "name": "rest",
-        "value": "0 1px 2px rgb(0 0 0 / 0.04)",
-        "purpose": "Secondary buttons and panes off the stage."
-      },
-      {
-        "name": "lift",
-        "value": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.07)",
-        "purpose": "Panels on the other screens, the jump-to-latest pill."
-      },
-      {
-        "name": "card-glass",
-        "value": "backdrop-filter: blur(18px) saturate(140%)",
-        "purpose": "Stage cards and the top bar; solid surface under reduced transparency."
+        "name": "dialog",
+        "value": "0 12px 32px -8px rgb(16 22 34 / 0.24)",
+        "purpose": "Under a dialog only."
       }
     ],
     "motion": [
       {
-        "name": "ease-settle",
-        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
-        "purpose": "Every entrance and layout change."
+        "name": "fade-in",
+        "value": "180-240ms ease-out",
+        "purpose": "A screen or a new question, once."
       },
       {
-        "name": "layout",
-        "value": "420ms",
-        "purpose": "Grid columns and orb size when the coding card opens; the card slides in 16px from the left."
+        "name": "notices",
+        "value": "200ms ease-out",
+        "purpose": "The notices' place opens."
       },
       {
-        "name": "entrance",
-        "value": "320ms",
-        "purpose": "Fade-in of screens and notices (6px rise)."
-      },
-      {
-        "name": "question-in",
-        "value": "420ms",
-        "purpose": "A new question (8px rise); its place for notices opens in 260ms."
-      },
-      {
-        "name": "press",
-        "value": "100-150ms, scale(0.97)",
-        "purpose": "Button press feedback."
-      },
-      {
-        "name": "orb-rim",
-        "value": "2.6s linear infinite",
-        "purpose": "Thinking, connecting, reconnecting: light round the first ring."
-      },
-      {
-        "name": "level",
-        "value": "--level, per frame",
-        "purpose": "Orb core, rings and voice strip scale with measured audio."
-      },
-      {
-        "name": "tile-wait",
-        "value": "1.8s ease-in-out infinite",
-        "purpose": "A camera's empty state while it starts."
-      },
-      {
-        "name": "colour-shift",
-        "value": "300-500ms ease",
-        "purpose": "Orb state pill, orb filter, clock tone."
+        "name": "meter",
+        "value": "scaleY, per frame",
+        "purpose": "The voice meters follow the measured level."
       }
     ],
     "breakpoints": [
       {
-        "name": "compact",
-        "value": "1279px"
+        "name": "one-column",
+        "value": "767px"
       },
       {
-        "name": "two-column",
+        "name": "narrow",
         "value": "1023px"
       },
       {
-        "name": "one-column",
-        "value": "767px"
+        "name": "short",
+        "value": "700px high"
+      },
+      {
+        "name": "very-short",
+        "value": "580px high"
       },
       {
         "name": "window-min",
@@ -382,168 +94,59 @@
   },
   "components": [
     {
-      "name": "Primary Pill Button",
+      "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The main action outside the interview stage.",
-      "html": "<button class=\"ds-btn-primary\">Continue</button>",
-      "css": ".ds-btn-primary { height: 2.5rem; padding: 0 1.25rem; border: none; border-radius: 9999px; background: var(--accent, #0068d6); color: var(--accent-foreground, #fff); font: 500 0.95rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; cursor: pointer; transition: transform 150ms, background-color 150ms; } .ds-btn-primary:hover { background: var(--accent-hover, #0058b8); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring, #0068d6); outline-offset: 2px; }"
-    },
-    {
-      "name": "Stage Ink Button",
-      "kind": "button",
-      "refersTo": "button-primary-stage",
-      "description": "The same pill inside the interview stage: ink, so blue keeps meaning the interviewer.",
-      "html": "<button class=\"ds-btn-ink\">Submit code</button>",
-      "css": ".ds-btn-ink { height: 2.5rem; padding: 0 1.25rem; border: none; border-radius: 9999px; background: var(--foreground, #1d1d1f); color: var(--background, #f4f6f9); font: 500 0.95rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; cursor: pointer; transition: transform 150ms, background-color 150ms; } .ds-btn-ink:hover { background: color-mix(in srgb, var(--foreground, #1d1d1f) 84%, var(--background, #f4f6f9)); } .ds-btn-ink:active { transform: scale(0.97); } .ds-btn-ink:focus-visible { outline: 2px solid var(--ring, #0068d6); outline-offset: 2px; }"
-    },
-    {
-      "name": "Secondary Pill Button",
-      "kind": "button",
-      "refersTo": "button-secondary",
-      "description": "The safe or alternative choice; Continue in the end dialog.",
-      "html": "<button class=\"ds-btn-secondary\">Continue interview</button>",
-      "css": ".ds-btn-secondary { height: 2.5rem; padding: 0 1.25rem; border: 1px solid var(--border, #e1e5eb); border-radius: 9999px; background: var(--surface, #fff); color: var(--foreground, #1d1d1f); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); font: 500 0.95rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; cursor: pointer; transition: transform 150ms, background-color 150ms; } .ds-btn-secondary:hover { background: var(--surface-muted, #eef1f5); } .ds-btn-secondary:active { transform: scale(0.97); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ring, #0068d6); outline-offset: 2px; }"
+      "description": "The one main action on a screen.",
+      "html": "<button class=\"ds-primary\">Continue</button>",
+      "css": ".ds-primary{height:2.5rem;padding:0 1rem;border:none;border-radius:4px;font:500 0.95rem 'IBM Plex Sans Variable','Segoe UI',system-ui,sans-serif;cursor:pointer;background:#14509e;color:#fff}.ds-primary:hover{background:#0f3f7e}.ds-primary:disabled{background:#e9ebef;color:#525a68}.ds-primary:focus-visible{outline:2px solid #14509e;outline-offset:2px}"
     },
     {
       "name": "End Interview Button",
       "kind": "button",
-      "refersTo": "button-end-interview",
-      "description": "The one solid red: flat, 5.6:1 with its white words. It always asks first.",
-      "html": "<button class=\"ds-btn-end\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/></svg>End interview</button>",
-      "css": ".ds-btn-end { display: inline-flex; align-items: center; gap: 0.6rem; height: 2.9rem; padding: 0 1.4rem; border: none; border-radius: 9999px; background: var(--danger-solid, #c62828); color: var(--danger-solid-foreground, #fff); font: 600 1rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; white-space: nowrap; cursor: pointer; transition: filter 150ms ease, transform 100ms ease-out; } .ds-btn-end:hover { filter: brightness(0.94); } .ds-btn-end:active { transform: scale(0.97); } .ds-btn-end:focus-visible { outline: 2px solid var(--ring, #0068d6); outline-offset: 3px; }"
+      "refersTo": "button-end",
+      "description": "Starts ending; the solid red is in its confirmation.",
+      "html": "<button class=\"ds-end\">End interview</button>",
+      "css": ".ds-end{height:2.5rem;padding:0 1rem;border:none;border-radius:4px;font:500 0.95rem 'IBM Plex Sans Variable','Segoe UI',system-ui,sans-serif;cursor:pointer;border:1px solid #a8241c99;background:#fff;color:#a8241c}.ds-end:hover{border-color:#a8241c;background:#fbebea}"
     },
     {
-      "name": "Text Field",
-      "kind": "input",
-      "refersTo": "field",
-      "description": "A white field with a soft stroke and 12px corners.",
-      "html": "<input class=\"ds-field\" placeholder=\"Interview code\" />",
-      "css": ".ds-field { height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--input, #c7c7cc); border-radius: 12px; background: var(--surface, #fff); color: var(--foreground, #1d1d1f); font: 400 0.95rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; } .ds-field::placeholder { color: var(--muted-foreground, #63636a); } .ds-field:focus-visible { outline: 2px solid var(--ring, #0068d6); outline-offset: 2px; }"
-    },
-    {
-      "name": "Clock Pill",
-      "kind": "chip",
-      "refersTo": "clock-pill",
-      "description": "The time left in the top bar; amber when low, red when critical.",
-      "html": "<p class=\"ds-clock\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6h4\"/></svg><time>24:18</time></p>",
-      "css": ".ds-clock { display: inline-flex; align-items: center; gap: 0.6rem; margin: 0; height: 2.9rem; padding: 0 1.1rem; border: 1px solid var(--card-border, rgb(120 130 170 / 0.16)); border-radius: 9999px; background: var(--pill-bg, #eef1f7); color: var(--heading-ink, #14183a); font: 600 1.35rem 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; transition: color 400ms ease, background-color 400ms ease; }"
-    },
-    {
-      "name": "Stage Card",
-      "kind": "card",
-      "refersTo": "stage-card",
-      "description": "A 22px glass card on the stage ground with an icon, a title and a state pill.",
-      "html": "<div class=\"ds-stage\"><section class=\"ds-card\"><header class=\"ds-card-header\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/></svg><h2 class=\"ds-card-title\">Coding Question</h2><span class=\"ds-card-pill\">Waiting for question…</span></header><p class=\"ds-card-body\">Coding question will appear here</p></section></div>",
-      "css": ".ds-stage { padding: 1.5rem; background: radial-gradient(55% 38% at 50% -6%, var(--stage-glow-a, rgb(110 150 255 / 0.22)), transparent 70%), radial-gradient(40% 45% at 100% 105%, var(--stage-glow-b, rgb(170 140 255 / 0.16)), transparent 70%), var(--stage-bg, #f3f5fb); font-family: 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; } .ds-card { max-width: 26rem; border: 1px solid var(--card-border, rgb(120 130 170 / 0.16)); border-radius: 22px; background: var(--card-bg, rgb(255 255 255 / 0.86)); box-shadow: var(--card-shadow, 0 1px 2px rgb(30 40 90 / 0.04), 0 20px 44px -24px rgb(60 70 140 / 0.22)); backdrop-filter: blur(18px) saturate(140%); } .ds-card-header { display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--card-rule, rgb(120 130 170 / 0.12)); color: var(--heading-ink, #14183a); } .ds-card-title { margin: 0; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; } .ds-card-pill { margin-left: auto; display: inline-flex; align-items: center; height: 2rem; padding: 0 0.9rem; border-radius: 9999px; background: var(--pill-bg, #eef1f7); color: var(--muted-foreground, #63636a); font-size: 0.85rem; white-space: nowrap; } .ds-card-body { margin: 0; padding: 2.5rem 1.25rem; text-align: center; font-size: 1.3rem; font-weight: 600; letter-spacing: -0.01em; color: var(--heading-ink, #14183a); }"
-    },
-    {
-      "name": "Voice Orb",
+      "name": "Voice Row",
       "kind": "custom",
-      "refersTo": "orb-state-pill",
-      "description": "The interviewer's presence: a vivid sphere with the waveform glyph inside three soft rings, and its state in words beneath.",
-      "html": "<div class=\"ds-orb-wrap\"><div class=\"ds-orb\"><span class=\"ds-orb-ring ds-r3\"></span><span class=\"ds-orb-ring ds-r2\"></span><span class=\"ds-orb-ring ds-r1\"></span><span class=\"ds-orb-core\"><svg viewBox=\"0 0 24 24\" class=\"ds-orb-glyph\" aria-hidden=\"true\"><rect x=\"4\" y=\"8.5\" width=\"2\" height=\"7\" rx=\"1\"/><rect x=\"7.5\" y=\"6.5\" width=\"2\" height=\"11\" rx=\"1\"/><rect x=\"11\" y=\"4.5\" width=\"2\" height=\"15\" rx=\"1\"/><rect x=\"14.5\" y=\"6.5\" width=\"2\" height=\"11\" rx=\"1\"/><rect x=\"18\" y=\"8.5\" width=\"2\" height=\"7\" rx=\"1\"/></svg></span></div><p class=\"ds-orb-label\"><span class=\"ds-orb-dot\"></span>AI Interviewer is speaking…</p></div>",
-      "css": ".ds-orb-wrap { display: grid; justify-items: center; gap: 0.9rem; padding: 4rem 1rem 1.5rem; font-family: 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; } .ds-orb { position: relative; width: 9rem; height: 9rem; margin-bottom: 2.7rem; } .ds-orb-core { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px; background: radial-gradient(circle at 30% 26%, #9bf0ff 0%, #45a4ff 22%, #2c6bff 46%, #5a45f0 74%, #8d4dff 100%); box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.85), inset 0 0 26px rgb(255 255 255 / 0.3), 0 0 0 7px rgb(190 175 255 / 0.32), 0 20px 50px -12px rgb(90 80 255 / 0.5); } .ds-orb-glyph { width: 36%; height: 36%; fill: #fff; filter: drop-shadow(0 1px 2px rgb(20 30 120 / 0.35)); } .ds-orb-ring { position: absolute; border-radius: 9999px; pointer-events: none; } .ds-r1 { inset: -10%; border: 2px solid rgb(185 170 255 / 0.6); box-shadow: 0 0 26px rgb(140 120 255 / 0.32), inset 0 0 22px rgb(140 170 255 / 0.25); } .ds-r2 { inset: -24%; border: 1px solid rgb(175 170 255 / 0.32); background: radial-gradient(circle, transparent 62%, rgb(150 170 255 / 0.16) 100%); } .ds-r3 { inset: -40%; background: radial-gradient(circle, rgb(160 170 255 / 0.14), transparent 70%); } .ds-orb-label { display: inline-flex; align-items: center; gap: 0.55rem; margin: 0; height: 2.2rem; padding: 0 1rem; border-radius: 9999px; background: var(--ai-tint, #edf3ff); border: 1px solid var(--ai-edge, #dce7ff); color: var(--ai-ink, #1d5bd8); font-size: 0.95rem; font-weight: 500; } .ds-orb-dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: currentColor; }"
-    },
-    {
-      "name": "Camera Tile",
-      "kind": "custom",
-      "refersTo": "camera-frame",
-      "description": "A stage card per camera: name and live state, the picture inset, the confidential chip at its corner.",
-      "html": "<figure class=\"ds-cam\"><figcaption class=\"ds-cam-header\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\"/><rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/></svg><span class=\"ds-cam-title\">Main Camera</span><span class=\"ds-cam-status\"><span class=\"ds-cam-dot\"></span>Live</span></figcaption><div class=\"ds-cam-frame\"><span class=\"ds-cam-mark\">Confidential • Interview session</span></div></figure>",
-      "css": ".ds-cam { margin: 0; width: 20rem; border: 1px solid var(--card-border, rgb(120 130 170 / 0.16)); border-radius: 22px; background: var(--card-bg, rgb(255 255 255 / 0.86)); box-shadow: var(--card-shadow, 0 1px 2px rgb(30 40 90 / 0.04), 0 20px 44px -24px rgb(60 70 140 / 0.22)); overflow: hidden; font-family: 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; } .ds-cam-header { display: flex; align-items: center; gap: 0.75rem; min-height: 3.6rem; padding: 0.85rem 1.25rem 0.6rem; color: var(--heading-ink, #14183a); } .ds-cam-title { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.01em; } .ds-cam-status { margin-left: auto; display: inline-flex; align-items: center; gap: 0.45rem; font-size: 1rem; font-weight: 500; color: var(--success, #1b7438); } .ds-cam-dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: currentColor; } .ds-cam-frame { position: relative; aspect-ratio: 4 / 3; margin: 0 0.85rem 0.85rem; overflow: hidden; border-radius: 14px; background: radial-gradient(circle at 50% 35%, #2a2e3a, #10121a 70%); } .ds-cam-mark { position: absolute; right: 0.6rem; bottom: 0.6rem; padding: 0.35rem 0.6rem; border-radius: 8px; background: rgb(12 14 22 / 0.72); color: #fff; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }"
+      "description": "Who, their state in words, and their newest words. The meter follows real sound.",
+      "html": "<div class=\"ds-voice\"><span class=\"ds-meter\"><i></i><i></i><i></i><i></i></span><div><b>Interviewer</b><span>Speaking</span></div><p>What would you do when a report needs data fresher than the lag allows?</p></div>",
+      "css": ".ds-voice{display:grid;grid-template-columns:21px 9rem 1fr;gap:.75rem;padding:1.1rem;border-top:1px solid #d9dde3;background:#f7f8f9;color:#161a22;font:400 1.05rem 'IBM Plex Sans Variable','Segoe UI',sans-serif}.ds-voice b{display:block;font-weight:600}.ds-voice div span{color:#14509e;font-size:.95rem}.ds-voice p{margin:0}.ds-meter{display:flex;gap:3px;align-items:center;height:1.5rem}.ds-meter i{width:3px;height:60%;border-radius:1px;background:#14509e}"
     }
   ],
   "narrative": {
-    "northStar": "The Quiet Stage",
-    "overview": "The candidate app is a calm room in which the question is the interface. Outside the interview, a cool paper ground carries white panes on hairline borders and almost everything is ink and grey. The interview keeps the product owner's reference (2026-11-24), a soft blue-violet ground lit by faint glows on which everything floats as a white card, the top bar included; since 2026-12-18 the question leads it (ADR-0103). Colour is spent on meaning: blue for the interviewer, violet for the candidate, one brand gradient for the mark, red only for ending, and green, amber and red for live state. The interviewer is not a face but a small, vivid sphere of light carrying the waveform mark, moving with the real sound beside its state in words. Under it, the question being answered is the largest text on the screen, and both voices are captioned below.",
+    "northStar": "A workplace tool",
+    "overview": "Flat white and grey panes that meet at hairlines, IBM Plex, Windows' own icons, and one deep blue for what can be pressed and who is speaking. The question is the page. Nothing pictures an AI, and nothing moves without a real sound or a reason.",
     "keyCharacteristics": [
-      "On the stage: a blue-violet ground, 22px translucent cards, a floating top bar, heading ink.",
-      "Elsewhere: cool paper ground, white 20px panes, hairline borders, ink text.",
-      "Blue is the interviewer, violet the candidate, the gradient the mark; nothing is colour for decoration.",
-      "The question first: in full, never cut, the largest words on the stage.",
-      "A small, vivid orb with the waveform mark as the interviewer's only presence, moving with live sound.",
-      "The system font, tabular figures for time, tracked capitals only in the mark and the watermark.",
-      "Light and dark themes from one token set; every system preference is honoured."
+      "Flat panes and hairlines, no floating cards",
+      "One blue, spent on action and on who is speaking",
+      "States in words first, colour second",
+      "No orb, gradient, glow, glass or pill"
     ],
     "rules": [
       {
-        "name": "The Two Voices Rule",
-        "body": "AI Blue is the interviewer, Candidate Violet is the candidate. Each speaker's caption name and orb state carry its colour; the violet tokens never mark a button, a link, a focus ring or a status.",
-        "section": "colors"
+        "name": "One blue",
+        "body": "If something is blue, it can be pressed or it is happening now."
       },
       {
-        "name": "The Gradient Is the Mark Rule",
-        "body": "Blue into violet belongs to the emblem and the things that carry its waveform: the brand tile, the orb and the voice strip. It is not a speaker signal and never fills a button, a card or text.",
-        "section": "colors"
+        "name": "The question leads",
+        "body": "It is the largest text on its screen and is never cut."
       },
       {
-        "name": "The Ink Action Rule",
-        "body": "On the interview screen, notices included, action buttons are ink on paper, never blue, so blue keeps meaning \"the interviewer\". Everywhere else the primary button is solid Interviewer Blue.",
-        "section": "colors"
+        "name": "Words first",
+        "body": "A state is written; its colour only repeats it."
       },
       {
-        "name": "The One Red Rule",
-        "body": "End interview is the only solid red on any screen. Danger text and washes say a problem; solid red says \"this ends it\".",
-        "section": "colors"
+        "name": "One solid red",
+        "body": "Only the button that confirms ending the interview."
       },
       {
-        "name": "The Words Too Rule",
-        "body": "Whatever isn't working is written in words. In the top bar one chip takes the icons' place: what is wrong, and \"+n more\". While everything works, each icon keeps its green dot, and its full state is in its tooltip and accessible name. Colour never carries a problem by itself.",
-        "section": "colors"
-      },
-      {
-        "name": "The Figures Hold Still Rule",
-        "body": "Time and codes use tabular numerals so a ticking clock never shifts its neighbours.",
-        "section": "typography"
-      },
-      {
-        "name": "The Mark Owns the Caps Rule",
-        "body": "Uppercase belongs to the wordmark and the confidential watermark. Card titles, section labels and captions are sentence or title case, never tracked capitals.",
-        "section": "typography"
-      },
-      {
-        "name": "The Floating Card Rule",
-        "body": "On the stage, everything sits on a 22px glass card with the Card shadow, including the top bar; there are no ruled bars or edge-to-edge chrome.",
-        "section": "elevation"
-      },
-      {
-        "name": "The Real Sound Rule",
-        "body": "The orb, its rings and the voice strip scale only with the measured audio level; nothing pulses on a timer when nobody speaks. The one timed motion is the light travelling round the first ring (2.6s) while thinking, connecting or reconnecting, and the orb desaturates while not connected.",
-        "section": "elevation"
-      },
-      {
-        "name": "The Question Holds Still Rule",
-        "body": "The current question is on screen, in full, until the next one replaces it, in every layout. It is never clamped or trimmed; one that can't fit scrolls, shows that there's more, and can be scrolled from the keyboard. When space runs short the orb, the captions and the answer box give way first. Captions have a fixed place, and notices open theirs gently, so nothing makes the question jump.",
-        "section": "typography"
-      },
-      {
-        "name": "The True Words Rule",
-        "body": "A state says only what the app knows. The camera, microphone and screen icons all follow the one recording, so its failure is a \"Recording problem\", never \"the interviewer can't hear you\"; a camera whose picture shows is \"Not recording\"; a skipped step says it was skipped.",
-        "section": "colors"
+        "name": "Clean pictures",
+        "body": "Nothing is drawn on a candidate's camera picture."
       }
-    ],
-    "dos": [
-      "**Do** keep AI Blue for the interviewer, Candidate Violet for the candidate's voice only, and Interviewer Blue for focus (The Two Voices Rule).",
-      "**Do** keep the blue-to-violet gradient to the mark and what carries its waveform.",
-      "**Do** make stage actions ink pills; keep End Red for ending alone.",
-      "**Do** keep the whole question on screen, and let everything else give way first (The Question Holds Still Rule).",
-      "**Do** write a state in words whenever it isn't working, and only what is true.",
-      "**Do** put stage content on 22px glass cards with the Card shadow over the stage ground, and use 20px white panes on cool paper elsewhere.",
-      "**Do** move on `cubic-bezier(0.22, 1, 0.36, 1)`, 260 to 420ms, and stop keyframe motion under reduced motion.",
-      "**Do** use tabular numerals for time and codes.",
-      "**Do** use lucide icons and the system font.",
-      "**Do** honour reduced transparency, more contrast and forced colours with explicit fallbacks."
-    ],
-    "donts": [
-      "**Don't** show the interviewer as a face, photo or video tile; its presence is the orb. Don't line the controls up as a bar of round icon buttons.",
-      "**Don't** use the violet tokens on buttons, links, focus rings or status.",
-      "**Don't** use a solid red anywhere but ending the interview.",
-      "**Don't** clamp, trim or hide the question, and don't let a notice cover it.",
-      "**Don't** strand a candidate: every step before the interview has a way through, and says what it needs by name.",
-      "**Don't** set card titles, section labels or captions in tracked capitals; the caps belong to the mark and the watermark.",
-      "**Don't** load web fonts; the system stack is the type.",
-      "**Don't** add stock photography or invented imagery; the only pictures are the live camera feeds. The synthetic people in the debug gallery are test data, not brand assets."
     ]
   }
 }

@@ -1,21 +1,21 @@
-import { Label, Textarea } from "@hirevion/ui";
 import { useEffect, useState } from "react";
 import type { Health } from "../interview/health";
 import type { StageNotice } from "../interview/notices";
-import type { Connection } from "../interview/orb-state";
+import type { Connection } from "../interview/speech";
 import type { Line } from "../interview/transcript";
-import type { Question, VoiceState } from "../native/commands";
+import type { Profile, Question, VoiceState } from "../native/commands";
 import { CodingConsole } from "../screens/coding-console";
+import { CompletedScreen } from "../screens/completed";
 import { mediaSource, type VideoSource } from "../screens/interview/camera-tile";
 import { EndDialog } from "../screens/interview/end-dialog";
+import type { Lost } from "../screens/interview/voice-lost";
 import { InterviewStage } from "../screens/interview-stage";
-import { NotesPad } from "../screens/notes-pad";
-import { PillButton } from "../ui/kit";
+import { Shell } from "../screens/shell";
 
 /**
  * The interview screen's looks, one state per `#/gallery?state=…`, for checking them by eye and
  * in Playwright (debug builds only, see App): the live screen needs a LiveKit room. The people,
- * job and cameras here are synthetic; the coding console and the notes pad are the real ones, on
+ * job and cameras here are synthetic; the coding console is the real one, on
  * a stand-in for the Rust side (C8-42: a hand-drawn console here once hid how the real one looked).
  */
 const TITLE = "Acme Talent · Backend Engineer";
@@ -41,13 +41,7 @@ const CODE = ask(
   "Write merge_intervals(rows) that merges overlapping [start, end] pairs and returns them sorted.\nExample: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]].",
   "code",
 );
-const DESIGN = ask(
-  6,
-  "Sketch how you would split the payments service into smaller services. Note the boundaries and what each one owns.",
-  "whiteboard",
-);
-
-/** Answers the two workspaces' calls outside Tauri, as the server would. */
+/** Answers the console's calls outside Tauri, as the server would. */
 function standInForRust() {
   const host = window as unknown as { __TAURI_INTERNALS__?: unknown };
   if (host.__TAURI_INTERNALS__) return;
@@ -55,7 +49,7 @@ function standInForRust() {
   host.__TAURI_INTERNALS__ = {
     invoke: async (_command: string, args?: { action?: string }) => {
       if (args?.action !== "coding") {
-        return { draft: null, saved_at: new Date().toISOString(), server_offset_ms: 0 };
+        return { saved_at: new Date().toISOString(), server_offset_ms: 0 };
       }
       return {
         question: {
@@ -124,12 +118,10 @@ interface Look {
   lines: Line[];
   question?: Question | null;
   interim?: Line;
-  workspace?: "code" | "notes";
   phone?: "live" | "missing" | "none";
   services?: Partial<Record<"camera" | "face" | "microphone" | "screen", Health>>;
   notices?: StageNotice[];
-  typed?: boolean;
-  voiceFailed?: boolean;
+  lost?: Lost;
   dialog?: boolean;
 }
 
@@ -169,7 +161,6 @@ const LOOKS: Record<string, Look> = {
     remaining: 1100,
     lines: CONVERSATION,
     question: CODE,
-    workspace: "code",
   },
   // A dropped connection while coding: it used to say nothing here.
   "coding-reconnecting": {
@@ -178,24 +169,14 @@ const LOOKS: Record<string, Look> = {
     remaining: 1100,
     lines: CONVERSATION,
     question: CODE,
-    workspace: "code",
   },
-  notes: {
-    voice: "listening",
-    connection: "connected",
-    remaining: 900,
-    lines: CONVERSATION,
-    question: DESIGN,
-    workspace: "notes",
-  },
-  // More words than the card's share of the window: the question scrolls, the code stays usable.
+  // More words than its share of the window: the question scrolls, the code stays usable.
   "long-coding": {
     voice: "waiting",
     connection: "connected",
     remaining: 1100,
     lines: CONVERSATION,
     question: { ...CODE, text: `${CODE.text}\n\n${LONG_QUESTION.text}` },
-    workspace: "code",
   },
   "long-question": {
     voice: "listening",
@@ -240,32 +221,21 @@ const LOOKS: Record<string, Look> = {
   "low-time": { voice: "speaking", connection: "connected", remaining: 95, lines: CONVERSATION },
   "five-minutes": { voice: "listening", connection: "connected", remaining: 284, lines: LONG },
   long: { voice: "speaking", connection: "connected", remaining: 1020, lines: LONG },
-  text: {
+  // The voice couldn't connect: the app keeps trying, then leaves it to the candidate.
+  "voice-lost": {
     voice: "listening",
     connection: "off",
     remaining: 1400,
     lines: [],
-    question: ask(
-      1,
-      "Tell me about a time a database migration went wrong. What did you change after?",
-    ),
-    typed: true,
-    phone: "none",
+    lost: { error: "network", retrying: false, willRetry: true },
   },
-  // The voice couldn't connect: the same screen, saying so.
-  "voice-failed": {
-    voice: "listening",
+  "voice-stopped": {
+    voice: "waiting",
     connection: "off",
-    remaining: 1400,
+    remaining: 1100,
     lines: [],
-    typed: true,
-    voiceFailed: true,
-    notices: [
-      {
-        kind: "voice",
-        text: "We couldn't connect your voice, so type your answers instead.",
-      },
-    ],
+    question: CODE,
+    lost: { error: "unknown", retrying: false, willRetry: false },
   },
   "end-dialog": {
     voice: "listening",
@@ -326,22 +296,7 @@ function useFakeCamera(seed: number, on: boolean): VideoSource | null {
 
 const STARTER = "def merge_intervals(rows):\n    # rows: list of [start, end]\n    pass\n";
 
-function Workspace({ kind, questionId }: { kind: "code" | "notes"; questionId: string }) {
-  const nothing = () => () => undefined;
-  return kind === "code" ? (
-    <CodingConsole
-      interviewId="gallery"
-      questionId={questionId}
-      onSubmitted={() => undefined}
-      onClosed={() => undefined}
-      registerFlush={nothing}
-    />
-  ) : (
-    <NotesPad interviewId="gallery" questionId={questionId} registerFlush={nothing} />
-  );
-}
-
-/** `?audio=1`: a synthetic voice (a tone that rises and falls like speech) drives the orb, to
+/** `?audio=1`: a synthetic voice (a tone that rises and falls like speech) drives the meters, to
  * measure the screen's cost while the interviewer speaks (perf, 2026-11-24). */
 function useSyntheticVoice(on: boolean): MediaStreamTrack | null {
   const [track, setTrack] = useState<MediaStreamTrack | null>(null);
@@ -371,9 +326,24 @@ function useSyntheticVoice(on: boolean): MediaStreamTrack | null {
   return track;
 }
 
+const DONE: Profile = {
+  candidate: { id: "c-1", name: "Meera Iyer", email: "meera.iyer@example.test", locale: "en-US" },
+  organization: { id: "o-1", name: "Acme Talent", support_email: "talent@acme.example" },
+  interviews: [],
+};
+
 export function Gallery() {
   const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const name = params.get("state") ?? "speaking";
+  if (name !== "completed") return <StageGallery name={name} params={params} />;
+  return (
+    <Shell profile={DONE} support={{ company: "Acme Talent", email: "talent@acme.example" }}>
+      <CompletedScreen profile={DONE} jobTitle="Backend Engineer" />
+    </Shell>
+  );
+}
+
+function StageGallery({ name, params }: { name: string; params: URLSearchParams }) {
   const voice = useSyntheticVoice(params.get("audio") === "1");
   const look = LOOKS[name] ?? LOOKS.speaking;
   const camera = useFakeCamera(0, look?.connection !== "connecting");
@@ -402,19 +372,15 @@ export function Gallery() {
         remaining={look.remaining}
         voice={look.voice}
         lines={lines}
-        workspaceKind={look.workspace ?? null}
-        workspace={
-          look.workspace && question ? (
-            <Workspace kind={look.workspace} questionId={question.id} />
-          ) : null
-        }
-        answerBox={
-          look.typed ? (
-            <div className="answer-box">
-              <Label htmlFor="gallery-answer">Your answer</Label>
-              <Textarea id="gallery-answer" rows={4} className="rounded-xl" />
-              <PillButton className="w-fit">Send answer</PillButton>
-            </div>
+        console={
+          question?.workspace === "code" ? (
+            <CodingConsole
+              interviewId="gallery"
+              questionId={question.id}
+              onSubmitted={() => undefined}
+              onClosed={() => undefined}
+              registerFlush={() => () => undefined}
+            />
           ) : null
         }
         camera={camera}
@@ -423,7 +389,9 @@ export function Gallery() {
         interviewerAudio={voice}
         microphone={null}
         notices={look.notices ?? []}
-        voiceFailed={look.voiceFailed ?? false}
+        support={{ company: "Acme Talent", email: "talent@acme.example" }}
+        lost={look.lost ?? null}
+        onRetry={() => undefined}
         onEnd={() => setDialog(true)}
         candidateSpeaking={name === "candidate"}
       />

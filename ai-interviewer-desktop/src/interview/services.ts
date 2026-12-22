@@ -11,7 +11,7 @@ import type { ServicePart } from "./health";
 export interface LocalTracks {
   camera: MediaStreamTrack | null;
   mic: MediaStreamTrack | null;
-  /** The app opened them itself (text mode), so it stops them at the end. */
+  /** The app opened them itself (no voice room), so it stops them at the end. */
   owned: boolean;
 }
 

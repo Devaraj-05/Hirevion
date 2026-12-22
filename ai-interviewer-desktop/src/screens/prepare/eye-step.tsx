@@ -12,7 +12,7 @@ import {
   skippedOutcome,
   startPoints,
 } from "../../prepare/eye-points";
-import { PillButton } from "../../ui/kit";
+import { Button } from "../../ui/kit";
 import { AFTER_CLICK_MS, ReadingWindow } from "../../vision/calibration";
 import type { GazeReading } from "../../vision/gaze";
 
@@ -58,15 +58,13 @@ export function EyeStep({
   const [finished, setFinished] = useState(false);
   const begin = useRef<HTMLButtonElement>(null);
 
-  if (finished) return <p className="text-[0.92rem] text-muted-foreground">{t("summary")}</p>;
+  if (finished) return <p>{t("summary")}</p>;
   return (
-    <div className="grid gap-3">
-      <p className="max-w-[60ch] text-[0.92rem] text-muted-foreground leading-relaxed">
-        {t("explain")}
-      </p>
-      <PillButton ref={begin} className="w-fit" onClick={() => setRunning(true)} disabled={running}>
+    <div className="grid gap-5">
+      <p className="max-w-[62ch]">{t("explain")}</p>
+      <Button ref={begin} className="w-fit" onClick={() => setRunning(true)} disabled={running}>
         {t("begin")}
-      </PillButton>
+      </Button>
       {running ? (
         <EyeCheckOverlay
           onFinished={(check) => {
@@ -241,15 +239,15 @@ function EyeCheckOverlay({
       className="fixed inset-0 z-[100] bg-background text-foreground"
     >
       <div className="absolute inset-x-0 top-[28%] mx-auto grid max-w-md justify-items-center gap-2 px-6 text-center">
-        <h2 id={`${id}-title`} className="font-semibold text-[1.35rem] tracking-[-0.01em]">
+        <h2 id={`${id}-title`} className="font-semibold text-[1.45rem] tracking-[-0.01em]">
           {t("title")}
         </h2>
         <p id={`${id}-how`} className="text-muted-foreground">
           {ready ? t("instruction") : t("starting")}
         </p>
-        <p className="text-[0.85rem] text-muted-foreground tabular-nums">{t("progress", { n })}</p>
+        <p className="text-[0.93rem] text-muted-foreground tabular-nums">{t("progress", { n })}</p>
         {/* Calm words, never red: a miss is the camera's trouble, not the candidate's fault. */}
-        <p role="status" aria-live="polite" className="min-h-6 text-[0.92rem] text-foreground">
+        <p role="status" aria-live="polite" className="min-h-6 font-medium">
           {said}
         </p>
       </div>
@@ -261,16 +259,16 @@ function EyeCheckOverlay({
           onClick={() => void click()}
           aria-label={t("target", { n })}
           aria-busy={busy}
-          className={`absolute ${PLACES[index]} grid size-14 place-items-center rounded-full bg-accent font-semibold text-white text-xl shadow-[var(--shadow-md)] outline-offset-4 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--ring)]`}
+          className={`absolute ${PLACES[index]} grid size-14 place-items-center rounded-full bg-accent font-semibold text-accent-foreground text-xl outline-offset-4 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--ring)]`}
         >
           {n}
         </button>
       ) : null}
       <div className="absolute inset-x-0 bottom-24 grid justify-items-center gap-1">
-        <PillButton variant="quiet" onClick={skip}>
+        <Button variant="quiet" onClick={skip}>
           {t("skip")}
-        </PillButton>
-        <p className="text-[0.8rem] text-muted-foreground">{t("leave")}</p>
+        </Button>
+        <p className="text-[0.93rem] text-muted-foreground">{t("leave")}</p>
       </div>
     </div>
   );

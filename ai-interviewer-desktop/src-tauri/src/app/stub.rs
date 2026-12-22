@@ -1,8 +1,8 @@
 //! Canned answers for debug builds without the API (`HV_DESKTOP_STUB=1`, runbook). Any email
 //! signs in with the password `stub`; an email starting `new` asks for the code `123456`. The
-//! interview runs in text mode with three canned questions. Release builds never use it.
+//! interview has no voice (there is no LiveKit): a coding question to submit, then a spoken one
+//! that stays open until the candidate ends. Release builds never use it.
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -24,12 +24,11 @@ const CHALLENGE: &str = "stub-challenge";
 #[derive(Default)]
 pub struct Stub {
     email: Mutex<Option<String>>,
+    /// How many questions are closed (only the coding one can be: nobody hears a spoken answer).
     answered: Mutex<usize>,
     /// When the coding question was first served, and its last saved draft.
     coding_asked_at: Mutex<Option<SystemTime>>,
     coding_draft: Mutex<Option<Value>>,
-    /// Each question's last saved notes (any question takes a save, as on the server).
-    design_notes: Mutex<HashMap<String, Value>>,
     /// Status reads since the third eye's code was issued: a stub phone scans it on the second
     /// and connects on the third.
     third_eye_polls: Mutex<usize>,
@@ -47,27 +46,16 @@ struct StubQuestion {
     languages: &'static [&'static str],
 }
 
-const QUESTIONS: [StubQuestion; 4] = [
-    StubQuestion {
-        text: "Tell me about a backend service you built and how you kept it reliable.",
-        workspace: "none",
-        languages: &[],
-    },
+const QUESTIONS: [StubQuestion; 2] = [
     StubQuestion {
         text: "Write a function two_sum(nums, target) that returns the indexes of the two numbers \
-               in nums that add up to target. Type it in the box, choose its language and submit.",
+               in nums that add up to target. Talk me through it while you write.",
         workspace: "code",
         languages: &["python", "javascript"],
     },
     StubQuestion {
         text: "How would you find out why an API endpoint became slow in production?",
         workspace: "none",
-        languages: &[],
-    },
-    StubQuestion {
-        text: "Explain how you would design idempotent retries for a payment request.",
-        // A design question: the notes pad (ADR-0041).
-        workspace: "whiteboard",
         languages: &[],
     },
 ];
@@ -102,11 +90,6 @@ fn stub_phone(polls: usize) -> Option<&'static str> {
         2 => Some("redeemed"),
         _ => Some("connected"),
     }
-}
-
-/// The index of the stub question `id` names.
-fn question_index(id: &str) -> Option<usize> {
-    (0..QUESTIONS.len()).find(|&index| question_id(index) == id)
 }
 
 fn question_id(index: usize) -> String {
@@ -342,7 +325,7 @@ impl Stub {
         }
     }
 
-    /// The interview calls in text mode (contract interview-session), without LiveKit.
+    /// The interview calls (contract interview-session), without LiveKit.
     pub fn interview(
         &self,
         interview_id: &str,
@@ -365,10 +348,14 @@ impl Stub {
             json!({ "state": {
                 "status": if question.is_some() { "in_progress" } else { "completed" },
                 "remaining_seconds": 2700 - 300 * answered,
-                "third_eye": "optional", "answer_mode": "text",
+                "third_eye": "optional",
                 "workspace": QUESTIONS.get(answered).map_or("none", |q| q.workspace),
                 "question": question,
-                "voice": if question.is_some() { "waiting" } else { "ended" },
+                "voice": match &question {
+                    Some(open) if open["workspace"] == "code" => "waiting",
+                    Some(_) => "listening",
+                    None => "ended",
+                },
                 "stage": if question.is_some() { "medium" } else { "completion" },
                 "message": question.as_ref().map(|q| q["text"].clone()),
                 "notice": null
@@ -391,7 +378,7 @@ impl Stub {
                     "required": *purpose != "third_eye" && *purpose != "coding_activity"
                 })).collect::<Vec<_>>() },
                 "accommodations": { "requested": [], "approved": [] },
-                "answer_mode": "text",
+                "kept_days": { "recordings": 90, "report": 365 },
                 "third_eye": "optional",
                 "app_rules": {
                     "blocked": [
@@ -420,29 +407,12 @@ impl Stub {
                 answer
             }
             InterviewAction::Session => state(answered()),
-            InterviewAction::Answer => {
-                self.advance();
-                state(answered())
-            }
             InterviewAction::Workspace => {
                 let body = body.unwrap_or(&Value::Null);
                 let id = body["question_id"].as_str();
                 let content = body["content"].as_str().unwrap_or_default();
                 if content.len() > MAX_CODE_BYTES {
                     return Err(CommandError::new("workspace-too-large", None));
-                }
-                if body["kind"] == "whiteboard" {
-                    let Some(id) = id.filter(|id| question_index(id).is_some()) else {
-                        return Err(CommandError::new("question-not-found", None));
-                    };
-                    if let Ok(mut notes) = self.design_notes.lock() {
-                        notes.insert(
-                            id.to_owned(),
-                            json!({ "kind": "whiteboard", "language": null, "content": content,
-                                    "saved_at": iso(SystemTime::now()) }),
-                        );
-                    }
-                    return Ok(Value::Null);
                 }
                 if !self.is_coding_question(id) {
                     return Err(CommandError::new("question-not-found", None));
@@ -518,7 +488,7 @@ impl Stub {
         })
     }
 
-    /// Closes the open question (an answer or a submission) and moves to the next one.
+    /// Closes the open question (its submission) and moves to the next one.
     fn advance(&self) {
         if let Ok(mut count) = self.answered.lock() {
             *count = (*count + 1).min(QUESTIONS.len());
@@ -537,29 +507,9 @@ impl Stub {
     /// Whether `id` names the stub's coding question, open or closed (the server takes late
     /// drafts and events for any question of the interview).
     fn is_coding_question(&self, id: Option<&str>) -> bool {
-        self.is_question_with(id, "code")
-    }
-
-    /// Whether `id` names one of the stub's questions with this workspace.
-    fn is_question_with(&self, id: Option<&str>, workspace: &str) -> bool {
         QUESTIONS.iter().enumerate().any(|(index, question)| {
-            question.workspace == workspace && id == Some(question_id(index).as_str())
+            question.workspace == "code" && id == Some(question_id(index).as_str())
         })
-    }
-
-    /// A question's last saved notes (`GET /workspace/{question}`).
-    pub fn workspace_draft(&self, question_id: &str) -> CommandResult<Value> {
-        self.email()?;
-        if question_index(question_id).is_none() {
-            return Err(CommandError::new("question-not-found", None));
-        }
-        let draft = self
-            .design_notes
-            .lock()
-            .ok()
-            .and_then(|notes| notes.get(question_id).cloned())
-            .unwrap_or(Value::Null);
-        Ok(json!({ "draft": draft }))
     }
 
     /// `GET /coding`'s question: its languages and starter code, when it was asked (the first
@@ -732,7 +682,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_a_text_mode_interview_to_the_end() {
+    fn runs_an_interview_to_the_end() {
         let stub = Stub::default();
         assert_eq!(
             stub.interview("iv", InterviewAction::Briefing, None)
@@ -753,18 +703,18 @@ mod tests {
             .expect("start");
         // Counted from 0, as the server does; the screen shows "Question 1".
         assert_eq!(started["state"]["question"]["index"], 0);
-        let mut state = started;
-        for _ in 0..QUESTIONS.len() {
-            state = stub
-                .interview(
-                    "iv",
-                    InterviewAction::Answer,
-                    Some(&json!({ "text": "an answer" })),
-                )
-                .expect("answer");
-        }
-        assert_eq!(state["state"]["status"], "completed");
-        assert!(state["state"]["question"].is_null());
+        assert!(started["livekit_url"].is_null(), "nobody to talk to");
+        let code = json!({ "question_id": question_id(0), "language": "python", "code": "pass" });
+        let next = stub
+            .interview("iv", InterviewAction::CodingSubmit, Some(&code))
+            .expect("submitted");
+        // The spoken question stays open until the candidate ends.
+        assert_eq!(next["state"]["question"]["workspace"], "none");
+        assert_eq!(next["state"]["voice"], "listening");
+        let ended = stub
+            .interview("iv", InterviewAction::Complete, None)
+            .expect("complete");
+        assert_eq!(ended["status"], "completed");
     }
 
     #[test]
@@ -774,27 +724,10 @@ mod tests {
         let start = stub
             .interview("iv", InterviewAction::Start, None)
             .expect("start");
-        assert_eq!(start["state"]["question"]["workspace"], "none");
-        let none = stub
-            .interview("iv", InterviewAction::Coding, None)
-            .expect("coding");
-        assert!(
-            none["question"].is_null(),
-            "the open question isn't a coding one"
-        );
-
-        // The second question is the coding one.
-        let state = stub
-            .interview(
-                "iv",
-                InterviewAction::Answer,
-                Some(&json!({ "text": "an answer" })),
-            )
-            .expect("answer");
-        let asked = &state["state"]["question"];
+        let asked = &start["state"]["question"];
         assert_eq!(asked["workspace"], "code");
         assert_eq!(
-            state["state"]["workspace"], "code",
+            start["state"]["workspace"], "code",
             "the state names the open workspace"
         );
         assert_eq!(asked["languages"], json!(["python", "javascript"]));
@@ -875,53 +808,12 @@ mod tests {
                 .code,
             "question-not-current"
         );
-    }
-
-    #[test]
-    fn the_design_question_opens_the_notes_pad_and_keeps_its_notes() {
-        let stub = Stub::default();
-        stub.sign_in("asha@x.test", PASSWORD).expect("signed in");
-        stub.interview("iv", InterviewAction::Start, None)
-            .expect("start");
-        let mut state = Value::Null;
-        for _ in 0..3 {
-            state = stub
-                .interview(
-                    "iv",
-                    InterviewAction::Answer,
-                    Some(&json!({ "text": "an answer" })),
-                )
-                .expect("answer");
-        }
-        let design = &state["state"]["question"];
-        assert_eq!(design["workspace"], "whiteboard");
-        let notes = json!({ "question_id": design["id"], "kind": "whiteboard",
-                            "language": null, "content": "API -> cache -> DB" });
-        assert_eq!(
-            stub.interview("iv", InterviewAction::Workspace, Some(&notes))
-                .expect("saved"),
-            Value::Null
-        );
-        // The notes come back for a restart (`GET /workspace/{question}`).
-        let id = design["id"].as_str().expect("an id");
-        let restored = stub.workspace_draft(id).expect("a draft");
-        assert_eq!(restored["draft"]["content"], "API -> cache -> DB");
-        assert_eq!(restored["draft"]["kind"], "whiteboard");
-        assert!(stub.workspace_draft("stub-q2").expect("none")["draft"].is_null());
-        // As on the server, any question of the interview takes a save; an unknown one doesn't.
-        let other = json!({ "question_id": "stub-q0", "kind": "whiteboard", "content": "x" });
-        stub.interview("iv", InterviewAction::Workspace, Some(&other))
-            .expect("saved");
-        let unknown = json!({ "question_id": "stub-q9", "kind": "whiteboard", "content": "x" });
-        assert_eq!(
-            stub.interview("iv", InterviewAction::Workspace, Some(&unknown))
-                .unwrap_err()
-                .code,
-            "question-not-found"
-        );
-        assert_eq!(
-            stub.workspace_draft("stub-q9").unwrap_err().code,
-            "question-not-found"
+        let none = stub
+            .interview("iv", InterviewAction::Coding, None)
+            .expect("coding");
+        assert!(
+            none["question"].is_null(),
+            "the open question isn't a coding one"
         );
     }
 

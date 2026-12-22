@@ -14,7 +14,7 @@ describe("the top bar's problem in words (C8-42: the Words Too Rule)", () => {
   it("says nothing while everything works, or when the interview uses no phone", () => {
     expect(statusChip(fine, "connected", false)).toBeNull();
     expect(statusChip({ ...fine, phone: null }, "connected", false)).toBeNull();
-    // An approved text mode isn't a problem.
+    // The debug stub has no room at all.
     expect(statusChip(fine, "off", false)).toBeNull();
   });
 

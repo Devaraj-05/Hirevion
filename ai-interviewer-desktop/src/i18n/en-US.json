@@ -1,14 +1,14 @@
 {
   "app": {
-    "name": "Hirevion AI Interview",
+    "name": "Hirevion Interview",
     "signOut": "Sign out",
-    "loading": "Loading…",
-    "version": "Version {version}"
+    "wordmark": "Hirevion"
   },
   "launch": {
     "checking": "Checking for the latest version…",
     "offline": "Can't reach the interview service. Check your internet connection.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "offlineTitle": "No connection"
   },
   "update": {
     "title": "Update required",
@@ -40,7 +40,16 @@
     "submit": "Sign in",
     "working": "Signing in…",
     "updateAvailable": "A newer version of the app is available. You can update after your interview.",
-    "sessionExpired": "You were signed out. Sign in again to continue."
+    "sessionExpired": "You were signed out. Sign in again to continue.",
+    "forgot": "Forgot your password?",
+    "forgotHow": "Open your interview invitation email and use the link in it to set a new password. If you can't find the email, ask the person at the company who invited you to send it again.",
+    "needed": {
+      "title": "Before you sign in, have ready",
+      "room": "A quiet, well-lit room where you're alone.",
+      "devices": "A working camera, microphone and speakers. Every answer is spoken.",
+      "phone": "Your phone and its charger, if your invitation asks for a second camera.",
+      "time": "About ten minutes to get set up before you start."
+    }
   },
   "code": {
     "title": "Check your email",
@@ -53,33 +62,30 @@
   },
   "interviews": {
     "title": "Your interviews",
-    "hello": "Hello, {name}",
-    "empty": "You have no interviews to take right now. A submitted interview can't be taken again.",
-    "job": "{job} at {company}",
+    "empty": "A submitted interview can't be taken again.",
     "duration": "{minutes} minutes",
     "opens": "Opens {date}",
     "closes": "Open until {date}",
     "startsIn": "Starts in {time}",
     "start": "Get ready",
-    "notYet": "Not open yet",
     "coding": "Includes a coding exercise",
     "thirdEyeRequired": "Needs your phone as a second camera",
     "thirdEyeOptional": "You may use your phone as a second camera",
     "rejoin": "Rejoin interview",
     "rejoinWithin": "Rejoin within {time}",
-    "elsewhere": "In progress on another device"
+    "elsewhere": "In progress on another device",
+    "lead": "{count, plural, =0 {Hello, {name}.} one {Hello, {name}. This interview is assigned to you.} other {Hello, {name}. These interviews are assigned to you.}}",
+    "emptyTitle": "No interviews right now",
+    "expect": "What to expect",
+    "adjust": "Need an adjustment?",
+    "adjustTitle": "Ask for an adjustment",
+    "adjustLead": "Tell {company} what would help you take this interview. Send it before you start: a recruiter reviews every request.",
+    "adjustLater": "You can send a request here once the interview opens.",
+    "closeDialog": "Close"
   },
   "checks": {
     "title": "System check",
-    "intro": "We check that your computer is ready. This takes about a minute.",
-    "run": "Run the check",
-    "running": "Checking…",
     "again": "Check again",
-    "continue": "Continue",
-    "back": "Back to your interviews",
-    "allPassed": "Your computer is ready.",
-    "mustFix": "Fix the items marked as failed, then check again.",
-    "speakerQuestion": "Did you hear a tone?",
     "speakerYes": "Yes, I heard it",
     "speakerNo": "No",
     "playTone": "Play a test tone",
@@ -108,11 +114,8 @@
   },
   "thirdEye": {
     "title": "Connect your phone",
-    "introRequired": "This interview uses your phone as a second camera. Scan the code with your phone to connect it.",
-    "introOptional": "This interview can use your phone as a second camera. Scan the code with your phone, or continue without it.",
     "qrLabel": "Code for your phone",
     "scan": "Open your phone's camera and point it at the code. The code works once and for two minutes.",
-    "orType": "Or type this link in your phone's browser:",
     "copy": "Copy link",
     "copied": "Copied",
     "yourPhone": "your phone",
@@ -215,119 +218,49 @@
     }
   },
   "consent": {
-    "title": "Your consent",
-    "intro": "Agree to the Terms and Conditions to continue.",
-    "required": "required",
-    "agree": "Continue",
-    "back": "Back to your interviews",
+    "agree": "I have read and agree to the Terms and Conditions above",
     "purposes": {
       "camera": "Camera",
       "microphone": "Microphone",
       "screen": "Screen recording",
       "audio": "Audio recording",
       "video": "Video recording",
-      "third_eye": "Phone camera (third eye)",
+      "third_eye": "Phone camera",
       "transcript": "Transcript",
       "coding_activity": "Coding activity",
       "system_telemetry": "System information",
-      "proctoring_events": "Proctoring events"
+      "proctoring_events": "Monitoring events"
     },
-    "accommodationTitle": "Ask for an accommodation",
-    "accommodationIntro": "Tell the company what you need. A recruiter reviews your request before the interview.",
-    "kinds": {
-      "extended_time": "Extra time",
-      "text_answers": "Answer in writing",
-      "breaks": "Breaks during the interview",
-      "assistive_technology": "Assistive technology (screen reader, magnifier)",
-      "relaxed_gaze": "Relaxed face and gaze rules",
-      "third_eye_waiver": "No phone camera"
-    },
-    "note": "Anything else the recruiter should know",
-    "request": "Send the request",
-    "requested": "Your request was sent. You'll hear back by email.",
-    "agreeTerms": "I have read and agree to the Terms and Conditions",
-    "readTerms": "Read the Terms and Conditions",
-    "termsTitle": "Terms and Conditions",
-    "termsIntro": "To run and assess this interview, the company records the following. Agreeing accepts all of them.",
-    "close": "Close",
-    "cantAgree": "Can't agree? Ask for an accommodation"
+    "cantAgree": "I can't agree to this",
+    "rulesTitle": "The rules",
+    "rules": "Answer on your own, in your own words. Other apps, other devices, other people and AI tools aren't allowed. The interview is monitored, and the hiring team is told if any of these are used. They may end your application because of it.",
+    "itemsTitle": "What is recorded",
+    "optional": "(optional)",
+    "kept": "The company keeps the recordings for {recordings, plural, one {# day} other {# days}} and your interview report for {report, plural, one {# day} other {# days}}, then deletes them, unless the law or a legal case requires it to keep them longer.",
+    "incomplete": "Some items weren't accepted. Ask for an adjustment below, or agree to the terms.",
+    "adjustTitle": "Ask for an adjustment",
+    "adjustLead": "Tell the company what you can't agree to and what would help. A recruiter reviews your request before you start."
   },
   "interview": {
     "title": "Interview",
     "timeLeft": "Time left",
-    "connection": {
-      "connecting": "Connecting",
-      "connected": "Connected",
-      "reconnecting": "Reconnecting",
-      "off": "Text mode"
-    },
-    "answerLabel": "Your answer",
-    "sendAnswer": "Send answer",
     "servicesProblem": "Some of the checks that protect your interview didn't start. Please keep this window open; the app is trying again.",
-    "phone": {
-      "not_paired": "Phone camera: not connected",
-      "connecting": "Phone camera: connecting",
-      "connected": "Phone camera: connected",
-      "disconnected": "Phone camera: disconnected"
-    },
     "phoneLost": "Your phone's camera disconnected. Unlock the phone and keep its page open; it reconnects by itself.",
-    "voiceUnavailable": "We couldn't connect your voice, so type your answers instead.",
     "soundBlocked": "Your sound is off.",
     "turnOnSound": "Turn on sound",
     "noticeFallback": "Please stay in view of your camera, on this window.",
-    "health": {
-      "title": "What protects your interview",
-      "camera": "Camera",
-      "microphone": "Microphone",
-      "screen": "Screen",
-      "phone": "Phone camera",
-      "starting": "starting",
-      "ok": "working",
-      "problem": "needs attention",
-      "session": "Secure session",
-      "voiceUnavailable": "Voice unavailable",
-      "face": "Face tracking"
-    },
     "barTitle": "{company} · {job}",
-    "wordmark": "AI Interview",
     "minutesLeft": "{minutes, plural, one {One minute left} other {# minutes left}}",
     "end": "End interview",
-    "interviewer": "Interviewer",
-    "orb": {
-      "speaking": "Interviewer is speaking…",
-      "listening": "Listening to you…",
-      "candidate": "You're speaking…",
-      "thinking": "Thinking…",
-      "connecting": "Connecting…",
-      "reconnecting": "Reconnecting. Stay on this screen.",
-      "off": "Voice is off: type your answers",
-      "resting": "Waiting…"
-    },
-    "transcript": {
-      "title": "Captions",
-      "interviewer": "Interviewer",
-      "you": "You",
-      "empty": "The interviewer's words appear here as they're spoken."
-    },
-    "workspace": {
-      "label": "Coding question",
-      "title": "Coding question",
-      "inProgress": "In progress",
-      "waitingForCode": "Press Submit code when you're done.",
-      "notesLabel": "Design question",
-      "notesTitle": "Design question"
-    },
     "cameras": {
-      "title": "Cameras",
-      "watermark": "Confidential<more> • Interview session</more>",
       "main": {
-        "label": "Main camera",
+        "label": "Your camera",
         "video": "Your camera",
         "empty": "Starting your camera",
         "problem": "We can't see your camera. Check it's connected and allowed."
       },
       "side": {
-        "label": "Side camera",
+        "label": "Phone camera",
         "video": "Your phone's camera",
         "connecting": "Connecting to your phone",
         "lost": "Your phone isn't connected. Open the interview page on your phone again.",
@@ -336,8 +269,8 @@
       },
       "status": {
         "starting": "Starting",
-        "ok": "Live",
-        "problem": "Needs attention",
+        "ok": "Recording",
+        "problem": "No picture",
         "off": "Not connected",
         "notRecording": "Not recording"
       }
@@ -350,15 +283,14 @@
       "ending": "Ending…"
     },
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
-    "barTitleRich": "<b>{company}</b> · {job}",
     "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it.",
     "question": {
       "number": "Question {n}",
       "starting": "Your interview is starting.",
-      "waiting": "The next question appears here."
+      "coding": "Question {n}: code"
     },
     "chip": {
-      "voice": "Voice unavailable",
+      "voice": "Not connected",
       "reconnecting": "Reconnecting…",
       "connecting": "Connecting…",
       "phone": "Phone disconnected",
@@ -367,11 +299,70 @@
       "face": "Face tracking stopped",
       "starting": "Starting the checks…",
       "more": "+{n} more"
+    },
+    "side": "Cameras and session",
+    "atCompany": "at {company}",
+    "unheard": "Your microphone didn't open, so the interviewer can't hear you. Check it's connected and allowed.",
+    "openMicrophone": "Try the microphone again",
+    "voices": {
+      "title": "Conversation",
+      "interviewer": "Interviewer",
+      "you": "You",
+      "empty": "The interviewer's words appear here as they're spoken.",
+      "interviewerState": {
+        "speaking": "Speaking",
+        "listening": "Listening to you",
+        "thinking": "Thinking",
+        "connecting": "Connecting…",
+        "reconnecting": "Reconnecting…",
+        "waiting": "Waiting",
+        "waitingForCode": "Waiting for your code"
+      },
+      "yourState": {
+        "speaking": "Speaking",
+        "turn": "Your turn to speak",
+        "ready": "Microphone on",
+        "wait": "Please wait"
+      },
+      "yourEmpty": "Your words appear here as you speak."
+    },
+    "voiceLost": {
+      "title": "You're not connected to the interviewer",
+      "retrying": "The app is connecting you again. Stay on this screen: your answers so far are saved.",
+      "stopped": "The app couldn't connect you. Check your internet connection, then try again. Your answers so far are saved.",
+      "connecting": "Connecting…",
+      "again": "Try again"
+    },
+    "health": {
+      "title": "Session",
+      "microphone": "Microphone",
+      "screen": "Screen",
+      "face": "Face tracking",
+      "connection": "Connection",
+      "microphoneState": {
+        "starting": "Starting",
+        "ok": "Recording",
+        "problem": "Not recording"
+      },
+      "screenState": {
+        "starting": "Starting",
+        "ok": "Recording",
+        "problem": "Not recording"
+      },
+      "faceState": {
+        "starting": "Starting",
+        "ok": "On",
+        "problem": "Stopped"
+      },
+      "connectionState": {
+        "starting": "Connecting",
+        "ok": "Good",
+        "problem": "Lost"
+      }
     }
   },
   "coding": {
     "title": "Your code",
-    "neverRun": "Your code won't be run. It's saved as you type, and it's reviewed after the interview.",
     "language": "Language",
     "codeLabel": "Code",
     "tabHint": "Tab indents. To leave the box, press Esc, then Tab.",
@@ -393,7 +384,8 @@
       "network": "Your code wasn't sent. Check your connection and try again.",
       "unknown": "Your code wasn't sent. Try again.",
       "closed": "This question isn't open for code right now. Try again in a moment."
-    }
+    },
+    "howTo": "Write your code here and explain it aloud as you go. It isn't run; it's saved as you type."
   },
   "drafts": {
     "idle": "Not saved yet",
@@ -402,29 +394,27 @@
     "failed": "Couldn't save. Trying again…",
     "refused": "This couldn't be saved. Your next change will be saved."
   },
-  "notes": {
-    "title": "Design notes",
-    "hint": "Type your design while you explain it: the parts, how data moves between them, and the trade-offs. Your notes are read with your answer.",
-    "label": "Your design notes",
-    "tooLarge": "Your notes are over 256 KB. Shorten them so they can be saved.",
-    "loading": "Opening your notes…",
-    "loadFailed": "Your saved notes didn't load.",
-    "retry": "Try again"
-  },
   "completed": {
-    "title": "Thank you",
-    "body": "Your interview has been submitted. The company will be in touch about the next steps. You can close the app now.",
-    "close": "Close app"
+    "title": "Thank you, {name}",
+    "close": "Close app",
+    "submitted": "Interview submitted",
+    "lead": "Your interview for {job} at {company} is complete. There's nothing more to do, and you can close the app now.",
+    "leadCompany": "Your interview with {company} is complete. There's nothing more to do, and you can close the app now.",
+    "nextTitle": "What happens next",
+    "next": {
+      "review": "People at {company} review your interview and its report.",
+      "contact": "They write to you at {email} with the outcome or the next step.",
+      "decide": "The decision is theirs. The AI interviewer doesn't make it."
+    },
+    "questionsTitle": "Questions, or your data"
   },
   "prepare": {
     "back": "Your interviews",
     "title": "Get ready for your interview",
-    "lead": "Complete these {count} steps, then start whenever you're ready. Each step opens when the one before it is done.",
-    "about": "About this interview",
     "minutes": "{minutes} minutes",
-    "instructions": "Before you begin",
+    "instructions": "From the company",
     "progress": "{done} of {total} steps done",
-    "ready": "You're all set.",
+    "ready": "All steps done",
     "start": "Start interview",
     "starting": "Starting…",
     "stepLabel": "Step {number}, {state}:",
@@ -435,8 +425,8 @@
     },
     "devices": {
       "title": "Camera and microphone",
-      "lead": "Allow access so the interviewer can see and hear you.",
-      "summary": "Your camera and microphone work.",
+      "lead": "Every answer is spoken, so let's make sure you can be seen and heard.",
+      "summary": "Working",
       "allow": "Allow access",
       "asking": "Waiting for your permission…",
       "again": "Try again",
@@ -445,12 +435,13 @@
       "level": "Microphone level",
       "continue": "Continue",
       "blocked": "Access was blocked. Open Windows Settings, then Privacy & security, allow Camera and Microphone for this app, and try again.",
-      "missing": "We couldn't find a camera or a microphone. Connect one, then try again."
+      "missing": "We couldn't find a camera or a microphone. Connect one, then try again.",
+      "explain": "Windows may ask for your permission. Nothing is recorded until the interview starts."
     },
     "checks": {
       "title": "System check",
       "lead": "We check your computer, your connection and your speakers. It takes about a minute.",
-      "summary": "Your computer is ready.",
+      "summary": "Passed",
       "running": "Checking your computer…",
       "speak": "Now say a few words so we can test your microphone…",
       "speakerQuestion": "Play the test sound. Did you hear it?",
@@ -461,17 +452,14 @@
     },
     "terms": {
       "title": "Terms and Conditions",
-      "lead": "Read what is recorded during the interview, then agree to continue.",
-      "summary": "You agreed to the Terms and Conditions.",
-      "incomplete": "Some items weren't accepted. Ask for an accommodation below, or agree to the terms.",
-      "warningTitle": "This interview is monitored",
-      "warning": "This interview is monitored and recorded, as the Terms and Conditions below describe. Using another app, device, person or AI tool is reported to the hiring team, who may end your application."
+      "lead": "What the rules are, what is recorded and how long it's kept.",
+      "summary": "Agreed"
     },
     "phone": {
       "title": "Phone camera",
       "leadRequired": "Your phone becomes a second camera that shows you and your laptop.",
       "leadOptional": "You can add your phone as a second camera that shows you and your laptop.",
-      "summary": "Your phone is in place.",
+      "summary": "In place",
       "making": "Making your code…",
       "scan": "Open the camera on your phone and point it at this code.",
       "link": "Can't scan it? Open this link on your phone:",
@@ -483,10 +471,10 @@
         "light": "Choose a well-lit spot, with no bright window behind you.",
         "steady": "Keep it still and plugged in, with its screen on, for the whole interview."
       },
-      "skipped": "You chose to continue without a phone."
+      "skipped": "Going without a phone"
     },
     "startErrors": {
-      "third-eye-required": "Your phone's camera isn't connected yet. Set it up in the last step.",
+      "third-eye-required": "Your phone's camera isn't connected yet. Set it up above.",
       "media-unavailable": "The interview service is busy. Try again in a moment.",
       "checks-incomplete": "Run the system check again before starting.",
       "consents-missing": "Agree to the Terms and Conditions before starting.",
@@ -501,7 +489,7 @@
     "eyes": {
       "title": "Eye check",
       "lead": "Look at five points on your screen, so the interview knows where your screen is.",
-      "summary": "Eye check done.",
+      "summary": "Done",
       "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the center. Look at each number and click it. It takes about 20 seconds. If it doesn't work, you can still start your interview.",
       "begin": "Start the eye check",
       "instruction": "Look at the number and click it.",
@@ -512,7 +500,7 @@
       "movedOn": "Moving on to the next number.",
       "skip": "Skip the eye check",
       "leave": "Press Esc to go back.",
-      "skipped": "You skipped the eye check. You can still start."
+      "skipped": "Skipped"
     },
     "apps": {
       "title": "Close these apps to start your interview",
@@ -531,7 +519,11 @@
       "continueTest": "Continue anyway (test server)",
       "rejoinTitle": "Close these apps to rejoin",
       "rejoinLead": "We look again every few seconds, and you rejoin as soon as they're closed."
-    }
+    },
+    "loading": "Loading your interview…",
+    "steps": "Steps before the interview",
+    "readyTitle": "You're ready to start",
+    "readyLead": "The interview fills the screen, and the interviewer greets you first. Press Start interview when you want to begin."
   },
   "reconnect": {
     "title": "Rejoin your interview",
@@ -553,5 +545,69 @@
       "unknown": "We couldn't rejoin the interview. Try again.",
       "apps-open": "Close the apps listed below, then rejoin."
     }
+  },
+  "expect": {
+    "voice": {
+      "title": "You talk, the interviewer listens",
+      "body": "An AI interviewer asks questions aloud and you answer aloud. Each question is also written on the screen."
+    },
+    "pace": {
+      "title": "Take your time",
+      "body": "You can pause to think, or ask for a question to be repeated or explained."
+    },
+    "code": {
+      "title": "Code is typed, and talked through",
+      "body": "If there's a coding question, you write the code on the screen and explain it as you go. Everything else is spoken."
+    },
+    "attempt": {
+      "title": "One attempt",
+      "body": "You can take the interview once. If your connection drops, you can rejoin once within two minutes."
+    },
+    "people": {
+      "title": "People make the decision",
+      "body": "The hiring team reviews your interview and decides. The AI doesn't."
+    }
+  },
+  "help": {
+    "open": "Help",
+    "title": "Help",
+    "close": "Close",
+    "stuck": {
+      "title": "Something isn't working",
+      "body": "Close the app, open it again and sign in. If your interview had already started, sign in within two minutes: you can rejoin it once."
+    },
+    "adjust": {
+      "title": "You need an adjustment",
+      "body": "Choose \"Need an adjustment?\" beside your interview, before you start it."
+    },
+    "repeat": {
+      "title": "You didn't catch the question",
+      "body": "Ask the interviewer to repeat or explain it. The question is also written on this screen."
+    },
+    "think": {
+      "title": "You need a moment",
+      "body": "Say so. The interviewer waits while you think, and your time keeps running."
+    },
+    "drop": {
+      "title": "The connection drops",
+      "body": "Stay on this screen: the app reconnects by itself. If the app closes, open it and sign in within two minutes to rejoin once."
+    },
+    "contactTitle": "Talk to a person",
+    "contact": "Write to {company} at",
+    "noContact": "Contact the person at the company who invited you to this interview."
+  },
+  "adjustment": {
+    "what": "What would help?",
+    "kinds": {
+      "extended_time": "Extra time",
+      "breaks": "Breaks during the interview",
+      "assistive_technology": "Assistive technology, such as a screen reader or magnifier",
+      "relaxed_gaze": "Relaxed face and eye rules",
+      "third_eye_waiver": "No phone camera"
+    },
+    "note": "Anything else the recruiter should know",
+    "send": "Send request",
+    "sending": "Sending…",
+    "sent": "Your request was sent. You'll hear back by email, so wait for the answer before you start."
   }
 }

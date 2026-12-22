@@ -2,12 +2,12 @@ import type { GazeDirection } from "../vision/gaze";
 
 /**
  * The candidate's own warning when they look away or leave the camera's view (C8-16, owner
- * 2026-12-02: "give him a warning like dont look away from the screen"). It shows after 3 s and
- * hides when they look back; the same words come at most once every 30 s. It is a nudge on the
- * screen only: the server's own rules (a warning event after 10 s, never critical on its own,
- * PRD §57) are unchanged.
+ * 2026-12-02: "give him a warning like dont look away from the screen"). It shows after
+ * 10 s, when the server's own rule notes a warning event (PRD §57; never critical on its own), and
+ * hides when they look back; the same words come at most once every 30 s. Until C8-43 it came after
+ * 3 s, which told off candidates who only looked up to think.
  */
-export const LOOK_AWAY_MS = 3_000;
+export const LOOK_AWAY_MS = 10_000;
 export const NUDGE_EVERY_MS = 30_000;
 
 export type Look = "ok" | "away" | "no_face";

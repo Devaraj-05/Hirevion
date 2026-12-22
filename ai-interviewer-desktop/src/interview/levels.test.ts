@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { follow, level, scales, voiced } from "./levels";
+import { BARS, bars, follow, level, voiced } from "./levels";
 
-describe("sound levels for the orb (C8-12)", () => {
+describe("sound levels for the meters (C8-12)", () => {
   it("is zero for silence and grows with loudness, capped at one", () => {
     expect(level(new Uint8Array(64).fill(128))).toBe(0);
     const quiet = Uint8Array.from({ length: 64 }, (_, n) => (n % 2 ? 136 : 120));
@@ -32,12 +32,14 @@ describe("sound levels for the orb (C8-12)", () => {
   });
 });
 
-describe("what the level moves (perf, 2026-11-24)", () => {
-  it("scales the sphere, the three rings and the waveform, resting at silence", () => {
-    expect(scales(0)).toEqual({ core: 1, rings: [1, 1, 1], strip: 0.6 });
-    expect(scales(1)).toEqual({ core: 1.04, rings: [1.05, 1.09, 1.14], strip: 1 });
-    const half = scales(0.5);
-    expect(half.core).toBeCloseTo(1.02);
-    expect(half.strip).toBeCloseTo(0.8);
+describe("the level meter (ADR-0104)", () => {
+  it("rests low and even in silence, and rises with the voice", () => {
+    expect(bars(0)).toEqual([0.18, 0.18, 0.18, 0.18]);
+    expect(bars(1)).toHaveLength(BARS);
+    expect(Math.max(...bars(1))).toBe(1);
+    bars(0.5).forEach((height, n) => {
+      expect(height).toBeGreaterThan(bars(0)[n] ?? 1);
+      expect(height).toBeLessThan(bars(1)[n] ?? 0);
+    });
   });
 });

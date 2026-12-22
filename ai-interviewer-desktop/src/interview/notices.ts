@@ -6,7 +6,8 @@
 export type NoticeKind =
   | "reconnecting"
   | "sound"
-  | "voice"
+  /** Joined, but the microphone didn't open: the interviewer can't hear them. */
+  | "microphone"
   | "phone"
   | "services"
   /** A reminder from the proctoring engine. */

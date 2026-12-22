@@ -26,7 +26,9 @@ export function ScrollText({
     <p
       ref={text}
       {...props}
-      {...(scrolls ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
+      {...(scrolls
+        ? { "data-scrolls": true, role: "region", "aria-label": label, tabIndex: 0 }
+        : {})}
     />
   );
 }

@@ -11,8 +11,9 @@ import {
   type SignInResult,
   type StartResult,
 } from "./native/commands";
+import { CompletedScreen } from "./screens/completed";
 import { isSessionLost } from "./screens/errors";
-import { CompletedScreen, InterviewScreen } from "./screens/interview";
+import { InterviewScreen } from "./screens/interview";
 import { InterviewsScreen } from "./screens/interviews";
 import { LaunchScreen, UpdateRequiredScreen } from "./screens/launch";
 import { PrepareScreen } from "./screens/prepare";
@@ -119,12 +120,19 @@ function CandidateApp() {
   }, []);
 
   const profile = "profile" in state ? state.profile : undefined;
+  const support = supportContact(profile?.organization);
+  const interview =
+    "interviewId" in state
+      ? state.profile.interviews.find((one) => one.id === state.interviewId)
+      : undefined;
   return (
     <I18nProvider locale={locale}>
       <Shell
         profile={profile}
+        support={support}
         onSignOut={profile ? () => void signOut() : undefined}
         immersive={state.screen === "interview"}
+        bare={state.screen === "prepare"}
       >
         {state.screen === "launch" ? <LaunchScreen onChecked={onRelease} /> : null}
         {state.screen === "update-required" ? (
@@ -160,8 +168,8 @@ function CandidateApp() {
         {state.screen === "prepare" ? (
           <PrepareScreen
             interviewId={state.interviewId}
-            summary={state.profile.interviews.find((one) => one.id === state.interviewId)}
-            support={supportContact(state.profile.organization)}
+            summary={interview}
+            support={support}
             onStarted={onStarted}
             onBack={() => send({ type: "back" })}
             onError={lost}
@@ -170,8 +178,8 @@ function CandidateApp() {
         {state.screen === "reconnect" ? (
           <ReconnectScreen
             interviewId={state.interviewId}
-            summary={state.profile.interviews.find((one) => one.id === state.interviewId)}
-            support={supportContact(state.profile.organization)}
+            summary={interview}
+            support={support}
             onStarted={onStarted}
             onBack={() => send({ type: "back" })}
             onError={lost}
@@ -182,14 +190,16 @@ function CandidateApp() {
             interviewId={state.interviewId}
             start={started}
             company={state.profile.organization.brand?.name || state.profile.organization.name}
-            jobTitle={
-              state.profile.interviews.find((one) => one.id === state.interviewId)?.job_title
-            }
+            jobTitle={interview?.job_title}
+            support={support}
+            onRestarted={setStarted}
             onCompleted={() => send({ type: "completed" })}
             onError={lost}
           />
         ) : null}
-        {state.screen === "completed" ? <CompletedScreen /> : null}
+        {state.screen === "completed" ? (
+          <CompletedScreen profile={state.profile} jobTitle={interview?.job_title} />
+        ) : null}
       </Shell>
       <Toaster theme="system" />
     </I18nProvider>

@@ -12,7 +12,7 @@ use super::services::{Notify, ServicesStarted, StopMode, StoredSegmentView};
 use super::state::AppState;
 
 /// Starts the proctor session, the native monitor and recording for an interview. The
-/// webview calls it once it has joined (or, in text mode, right after `start`), and may call
+/// webview calls it once it has joined (or, without a voice room, right after `start`), and may call
 /// it again to fill in a part that failed (`problems`).
 #[tauri::command]
 pub async fn services_start(

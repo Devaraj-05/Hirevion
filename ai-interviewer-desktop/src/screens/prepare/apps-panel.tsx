@@ -3,7 +3,7 @@ import { type Ref, useId } from "react";
 import { useTranslations } from "use-intl";
 import { appList, type ListedApp, type SupportContact } from "../../checks/app-list";
 import type { AppsToClose } from "../../native/commands";
-import { PillButton } from "../../ui/kit";
+import { Button } from "../../ui/kit";
 
 /**
  * The apps that hold Start back, by name (C8-42, owner 2026-12-18), with how to quit each kind.
@@ -46,15 +46,15 @@ export function AppsPanel({
       ref={ref}
       aria-labelledby={`${id}-title`}
       className={cn(
-        "grid scroll-mb-28 gap-4 rounded-2xl bg-surface-muted p-4 text-left",
+        "grid gap-4 rounded-[6px] border border-border bg-surface-muted p-5 text-left",
         className,
       )}
     >
       <div className="grid gap-1">
-        <h3 id={`${id}-title`} className="font-semibold text-[1rem] leading-snug">
+        <h3 id={`${id}-title`} className="font-semibold text-[1.05rem] leading-snug">
           {list ? t(rejoining ? "rejoinTitle" : "title") : t("failedTitle")}
         </h3>
-        <p className="text-[0.9rem] text-muted-foreground leading-relaxed">
+        <p className="text-muted-foreground">
           {list ? t(rejoining ? "rejoinLead" : "lead") : t("failedLead")}
         </p>
       </div>
@@ -67,24 +67,24 @@ export function AppsPanel({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <PillButton variant="secondary" disabled={checking} onClick={onCheckAgain}>
+        <Button variant="secondary" disabled={checking} onClick={onCheckAgain}>
           {checking ? t("checking") : t("again")}
-        </PillButton>
-        {!list && onContinue ? <PillButton onClick={onContinue}>{t("continue")}</PillButton> : null}
+        </Button>
+        {!list && onContinue ? <Button onClick={onContinue}>{t("continue")}</Button> : null}
         {list && onContinueTest ? (
-          <PillButton variant="quiet" onClick={onContinueTest}>
+          <Button variant="quiet" onClick={onContinueTest}>
             {t("continueTest")}
-          </PillButton>
+          </Button>
         ) : null}
         {list ? (
-          <p className="text-[0.85rem] text-muted-foreground" aria-live="polite">
+          <p className="text-[0.93rem] text-muted-foreground" aria-live="polite">
             {t("left", { count })}
           </p>
         ) : null}
       </div>
 
       {support ? (
-        <p className="border-border/70 border-t pt-3 text-[0.85rem] text-muted-foreground">
+        <p className="border-border border-t pt-3 text-[0.93rem] text-muted-foreground">
           {t("support", { company: support.company })}{" "}
           <span className="select-all font-medium text-foreground">{support.email}</span>
         </p>
@@ -97,25 +97,25 @@ function AppGroup({ title, how, apps }: { title: string; how: string; apps: List
   const id = useId();
   return (
     <div className="grid gap-2">
-      <h4 id={id} className="font-medium text-[0.9rem]">
+      <h4 id={id} className="font-medium">
         {title}
       </h4>
       <ul
         aria-labelledby={id}
-        className="grid divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60 bg-surface"
+        className="grid divide-y divide-border overflow-hidden rounded-[4px] border border-border bg-surface"
       >
         {apps.map((app) => (
           <li key={app.name} className="flex min-w-0 items-baseline gap-2 px-3.5 py-2.5">
             <span className="shrink-0 font-medium">{app.name}</span>
             {app.title ? (
-              <span className="min-w-0 truncate text-[0.85rem] text-muted-foreground">
+              <span className="min-w-0 truncate text-[0.93rem] text-muted-foreground">
                 {app.title}
               </span>
             ) : null}
           </li>
         ))}
       </ul>
-      <p className="text-[0.85rem] text-muted-foreground leading-relaxed">{how}</p>
+      <p className="text-[0.93rem] text-muted-foreground">{how}</p>
     </div>
   );
 }

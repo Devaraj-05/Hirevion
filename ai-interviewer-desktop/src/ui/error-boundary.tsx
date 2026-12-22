@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { commands } from "../native/commands";
 import { describeError } from "../native/crash";
-import { PillButton } from "./kit";
+import { Button, Panel } from "./kit";
 
 /**
  * The app's last line (2026-11-26): a screen that throws while rendering used to leave a blank
@@ -25,25 +25,22 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <main className="app-ground grid min-h-dvh place-items-center p-6">
-        <section
-          aria-labelledby="crash-title"
-          className="grid max-w-md gap-4 rounded-[20px] border border-border/70 bg-surface p-8 text-center shadow-[var(--shadow-md)]"
-        >
-          <h1 id="crash-title" className="font-semibold text-[1.35rem] leading-tight">
+      <main className="grid min-h-dvh place-items-center bg-background p-6">
+        <Panel className="grid max-w-md gap-4 p-7" role="alert">
+          <h1 className="font-semibold text-[1.35rem] leading-tight">
             This screen stopped working
           </h1>
-          <p className="text-muted-foreground leading-relaxed">
+          <p className="text-muted-foreground">
             Reload to carry on where you were. If you were in your interview, you can rejoin it once
             within two minutes.
           </p>
-          <div className="flex justify-center gap-3">
-            <PillButton variant="secondary" onClick={() => void getCurrentWindow().destroy()}>
+          <div className="flex gap-3">
+            <Button onClick={() => window.location.reload()}>Reload</Button>
+            <Button variant="secondary" onClick={() => void getCurrentWindow().destroy()}>
               Close app
-            </PillButton>
-            <PillButton onClick={() => window.location.reload()}>Reload</PillButton>
+            </Button>
           </div>
-        </section>
+        </Panel>
       </main>
     );
   }

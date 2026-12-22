@@ -6,6 +6,9 @@ import type { CodingQuestion, CodingTelemetryEvent } from "../native/commands";
  * records keystrokes or clipboard text: the integrity events carry kinds, times and lengths.
  */
 
+/** Lets the interview screen save what is unsaved before it ends the interview. */
+export type RegisterFlush = (flush: () => Promise<void>) => () => void;
+
 /** The server's limit on code and drafts: 256 KB of UTF-8. */
 export const MAX_CODE_BYTES = 256 * 1024;
 /** While the candidate types, a draft is saved at most this often (product-owner decision,

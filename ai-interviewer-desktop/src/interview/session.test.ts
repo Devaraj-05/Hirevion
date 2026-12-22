@@ -6,7 +6,6 @@ const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value
 const STATE = {
   status: "in_progress",
   remaining_seconds: 2700,
-  answer_mode: "voice" as const,
   question: null,
   voice: "waiting" as const,
   stage: "start",

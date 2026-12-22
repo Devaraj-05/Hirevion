@@ -25,7 +25,6 @@ pub enum InterviewAction {
     Accommodations,
     Start,
     Session,
-    Answer,
     Workspace,
     Complete,
     /// The coding console (contract coding.md): the open coding question and its draft.
@@ -45,7 +44,6 @@ impl InterviewAction {
             Self::Accommodations => (Method::POST, "accommodations"),
             Self::Start => (Method::POST, "start"),
             Self::Session => (Method::GET, "session"),
-            Self::Answer => (Method::POST, "answer"),
             Self::Workspace => (Method::POST, "workspace"),
             Self::Complete => (Method::POST, "complete"),
             Self::Coding => (Method::GET, "coding"),
@@ -67,19 +65,6 @@ pub fn check_interview_id(interview_id: &str) -> CommandResult<()> {
     } else {
         Err(CommandError::new("invalid-interview", None))
     }
-}
-
-/// `GET /interviews/{id}/workspace/{question_id}` (ADR-0041): both ids are UUIDs.
-pub fn workspace_draft_path(interview_id: &str, question_id: &str) -> CommandResult<String> {
-    let valid = !question_id.is_empty()
-        && question_id.len() <= 64
-        && question_id
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() || c == '-');
-    if !valid {
-        return Err(CommandError::new("invalid-question", None));
-    }
-    interview_path(interview_id, &format!("workspace/{question_id}"))
 }
 
 pub fn interview_path(interview_id: &str, rest: &str) -> CommandResult<String> {
@@ -252,32 +237,6 @@ async fn apps_closed(state: &AppState, interview_id: &str) -> CommandResult<()> 
     Ok(())
 }
 
-/// A question's last saved workspace (`{ "draft": … | null }`), for the notes pad to restore
-/// after a restart; a follow-up starts from the question it follows (ADR-0041).
-#[tauri::command]
-pub async fn workspace_draft(
-    state: State<'_, AppState>,
-    interview_id: String,
-    question_id: String,
-) -> CommandResult<serde_json::Value> {
-    match &state.backend {
-        Backend::Stub(stub) => stub.workspace_draft(&question_id),
-        Backend::Live(session) => {
-            // Only ids that are UUIDs reach the URL.
-            let path = workspace_draft_path(&interview_id, &question_id)?;
-            send_path(
-                session,
-                &state.session_tokens,
-                &interview_id,
-                Method::GET,
-                &path,
-                None,
-            )
-            .await
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,6 +262,8 @@ mod tests {
         assert_eq!(InterviewAction::Briefing.route(), (Method::GET, "briefing"));
         assert_eq!(InterviewAction::Session.route(), (Method::GET, "session"));
         assert!(serde_json::from_str::<InterviewAction>("\"logout\"").is_err());
+        // Answers are spoken (ADR-0104): there is no typed one to send.
+        assert!(serde_json::from_str::<InterviewAction>("\"answer\"").is_err());
         // The coding console (contract coding.md).
         assert_eq!(InterviewAction::Coding.route(), (Method::GET, "coding"));
         let submit: InterviewAction = serde_json::from_str("\"coding_submit\"").expect("known");
@@ -310,26 +271,6 @@ mod tests {
         let telemetry: InterviewAction =
             serde_json::from_str("\"coding_telemetry\"").expect("known");
         assert_eq!(telemetry.route(), (Method::POST, "coding/telemetry"));
-    }
-
-    #[test]
-    fn a_workspace_draft_path_takes_only_uuid_like_ids() {
-        let interview = "0190f1a2-0000-7000-8000-000000000000";
-        let question = "0190f1a2-0000-7000-8000-00000000000b";
-        assert_eq!(
-            workspace_draft_path(interview, question).expect("valid"),
-            format!("interviews/{interview}/workspace/{question}")
-        );
-        assert_eq!(
-            workspace_draft_path(interview, "../coding")
-                .unwrap_err()
-                .code,
-            "invalid-question"
-        );
-        assert_eq!(
-            workspace_draft_path("x/y", question).unwrap_err().code,
-            "invalid-interview"
-        );
     }
 
     #[test]

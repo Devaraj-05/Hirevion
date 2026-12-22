@@ -34,4 +34,10 @@ describe("an interview's window", () => {
   it("shows hours for long waits", () => {
     expect(formatCountdown(2 * 3600_000 + 5 * 60_000)).toBe("2 h 05 min");
   });
+
+  it("shows days from two days on: nobody plans in 71 hours", () => {
+    expect(formatCountdown(47 * 3600_000)).toBe("47 h 00 min");
+    expect(formatCountdown(48 * 3600_000)).toBe("2 days");
+    expect(formatCountdown(72 * 3600_000 - 60_000)).toBe("3 days");
+  });
 });

@@ -1,4 +1,3 @@
-import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
@@ -13,7 +12,9 @@ import {
   isCommandError,
   type StartResult,
 } from "../native/commands";
-import { Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { SupportLine } from "../ui/help";
+import { Icon } from "../ui/icons";
+import { Button, Notice, Panel, ScreenTitle } from "../ui/kit";
 import { AppsPanel } from "./prepare/apps-panel";
 
 /** The refusals a rejoin can meet, each with its own message. */
@@ -138,22 +139,23 @@ export function ReconnectScreen({
   const over = failure !== null && (FINAL as readonly string[]).includes(failure);
   return (
     <section className="m-auto grid w-full max-w-xl gap-6" aria-labelledby="reconnect-title">
-      <Panel className="grid justify-items-center gap-5 p-10 text-center">
-        <RotateCcw className="size-12 text-accent" strokeWidth={1.5} aria-hidden />
+      <Panel className="grid justify-items-start gap-5 p-8">
         <ScreenTitle
           id="reconnect-title"
           title={over ? t("overTitle") : t("title")}
           lead={over ? t("overBody") : t("lead", { job: summary?.job_title ?? "" })}
-          className="justify-items-center"
         />
         {/* Not a live region: a countdown read out every second would drown everything else. */}
         {!over && left !== null ? (
-          <p className="font-medium tabular-nums">{t("timeLeft", { time: formatRejoin(left) })}</p>
+          <p className="flex items-center gap-2 font-medium tabular-nums">
+            <Icon name="Clock" />
+            {t("timeLeft", { time: formatRejoin(left) })}
+          </p>
         ) : null}
         {failure ? (
-          <p className="text-danger" role="alert">
+          <Notice role="alert" tone="danger" className="w-full">
             {t(`errors.${failure}`)}
-          </p>
+          </Notice>
         ) : null}
         {apps && !over ? (
           <AppsPanel
@@ -169,11 +171,16 @@ export function ReconnectScreen({
           />
         ) : null}
         {over ? (
-          <PillButton onClick={onBack}>{t("back")}</PillButton>
+          <>
+            <p className="text-[0.95rem] text-muted-foreground">
+              <SupportLine support={support} />
+            </p>
+            <Button onClick={onBack}>{t("back")}</Button>
+          </>
         ) : (
-          <PillButton disabled={busy} onClick={() => void rejoin()}>
+          <Button size="lg" disabled={busy} onClick={() => void rejoin()}>
             {busy ? t("rejoining") : t("rejoin")}
-          </PillButton>
+          </Button>
         )}
       </Panel>
     </section>

@@ -1,4 +1,3 @@
-import { Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SupportContact } from "../../checks/app-list";
@@ -15,10 +14,11 @@ import type { CheckResult } from "../../checks/types";
 import { useAppsRecheck } from "../../checks/use-apps-recheck";
 import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
 import { onlyThirdEyeFailed, type ThirdEyeMode } from "../../third-eye/pairing";
-import { Notice, PillButton } from "../../ui/kit";
+import { Icon } from "../../ui/icons";
+import { Button, Notice, Spinner } from "../../ui/kit";
 import { type ErrorKey, errorKey } from "../errors";
 import { AppsPanel } from "./apps-panel";
-import { ResultLine, showAboveBar } from "./step";
+import { bringIntoView, ResultLine } from "./step";
 
 type Phase = "running" | "speaker" | "submitting" | "apps" | "failed" | "error";
 
@@ -55,7 +55,7 @@ async function lookAtApps(rules: AppRules | null): Promise<AppsLook> {
 }
 
 /**
- * Step 2, PRD §29: the native checks run in Rust while the webview checks the camera, the
+ * PRD §29: the native checks run in Rust while the webview checks the camera, the
  * microphone (the candidate says a few words) and the network; the candidate confirms the
  * test sound; the API decides from the interview's policy whether the computer passes.
  * Then the running apps (ADR-0046, C8-17): every app found holds the step back until it is
@@ -105,8 +105,8 @@ export function ChecksStep({
   const finished = useRef(false);
   // The sound question and the apps to close appear under the results: bring them into view.
   useEffect(() => {
-    if (phase === "speaker") showAboveBar(question.current);
-    if (phase === "apps" && !checkingApps) showAboveBar(appsPanel.current);
+    if (phase === "speaker") bringIntoView(question.current);
+    if (phase === "apps" && !checkingApps) bringIntoView(appsPanel.current);
   }, [phase, checkingApps]);
 
   async function run() {
@@ -221,7 +221,7 @@ export function ChecksStep({
   return (
     <div className="grid gap-5">
       {shown.length > 0 ? (
-        <ul className="grid gap-x-8 sm:grid-cols-2" aria-label={t("title")}>
+        <ul className="grid gap-x-10 border-border border-t sm:grid-cols-2" aria-label={t("title")}>
           {shown.map((result) => (
             <ResultLine
               key={result.check}
@@ -235,35 +235,38 @@ export function ChecksStep({
       ) : null}
 
       {phase === "running" ? (
-        <p role="status" className="text-[0.92rem] text-muted-foreground">
+        <p role="status" className="flex items-center gap-3">
+          <Spinner />
           {listening ? p("speak") : p("running")}
         </p>
       ) : null}
 
       {phase === "speaker" ? (
-        <div ref={question} className="grid scroll-mb-28 gap-3 rounded-2xl bg-surface-muted p-4">
-          <p className="font-medium">{p("speakerQuestion")}</p>
+        <div ref={question} className="grid gap-3">
+          <h3 className="font-semibold">{p("speakerQuestion")}</h3>
           <div className="flex flex-wrap gap-2">
-            <PillButton variant="secondary" onClick={() => void playTestTone()}>
-              <Volume2 aria-hidden />
+            <Button variant="secondary" onClick={() => void playTestTone()}>
+              <Icon name="Speaker" />
               {t("playTone")}
-            </PillButton>
-            <PillButton onClick={() => void finish(true)}>{t("speakerYes")}</PillButton>
-            <PillButton variant="quiet" onClick={() => void finish(false)}>
+            </Button>
+            <Button onClick={() => void finish(true)}>{t("speakerYes")}</Button>
+            <Button variant="quiet" onClick={() => void finish(false)}>
               {p("speakerNo")}
-            </PillButton>
+            </Button>
           </div>
         </div>
       ) : null}
 
       {phase === "submitting" ? (
-        <p role="status" className="text-[0.92rem] text-muted-foreground">
+        <p role="status" className="flex items-center gap-3">
+          <Spinner />
           {p("saving")}
         </p>
       ) : null}
 
       {phase === "apps" && checkingApps ? (
-        <p role="status" className="text-[0.92rem] text-muted-foreground">
+        <p role="status" className="flex items-center gap-3">
+          <Spinner />
           {p("appsChecking")}
         </p>
       ) : null}
@@ -289,9 +292,9 @@ export function ChecksStep({
                   items: failed.map((check) => t(`names.${check}` as "names.camera")).join(", "),
                 })}
           </Notice>
-          <PillButton variant="secondary" className="w-fit" onClick={() => void run()}>
+          <Button variant="secondary" className="w-fit" onClick={() => void run()}>
             {t("again")}
-          </PillButton>
+          </Button>
         </div>
       ) : null}
     </div>

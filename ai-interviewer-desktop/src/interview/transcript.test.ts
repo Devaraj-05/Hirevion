@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   isFinalSegment,
   type Line,
-  latestCaption,
   SUBTITLE_MAX,
   speakerOf,
   spokenTurn,
@@ -154,18 +153,5 @@ describe("captions beside the pinned question (C8-42)", () => {
       "Thanks. What is a tuple?",
     );
     expect(spokenTurn([])).toBe("");
-  });
-
-  it("gives the coding layout's one line: the newest words of whoever spoke last", () => {
-    const lines = [
-      says("a1", "interviewer", "Write merge_intervals."),
-      says("c1", "candidate", "I'd sort the rows first and then walk them once", false),
-    ];
-    expect(latestCaption(lines, 200)).toEqual({
-      speaker: "candidate",
-      text: "I'd sort the rows first and then walk them once",
-    });
-    expect(latestCaption(lines, 20)?.text).toBe("…then walk them once");
-    expect(latestCaption([], 20)).toBeNull();
   });
 });

@@ -12,13 +12,13 @@ export function QuestionCard({ line }: { line: QuestionLine }) {
   const id = useId();
   if (line.kind !== "question") {
     return (
-      <div className="question-card">
+      <div className="question">
         <p className="question-none">{t(line.kind)}</p>
       </div>
     );
   }
   return (
-    <section className="question-card" aria-labelledby={id}>
+    <section className="question" aria-labelledby={id}>
       <h2 id={id} className="question-number">
         {t("number", { n: line.number })}
       </h2>

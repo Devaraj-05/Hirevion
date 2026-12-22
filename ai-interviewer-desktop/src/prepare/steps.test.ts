@@ -4,21 +4,25 @@ import { type Done, eyeCheckAsked, readyToStart, steps } from "./steps";
 const none: Done = { devices: false, checks: false, terms: false, phone: false, eyes: false };
 
 describe("the steps on the one page before the interview (owner, 2026-11-16)", () => {
-  it("runs camera and microphone, the system check, the terms, then the phone, in that order", () => {
+  it("asks for the terms before anything looks at the candidate or their computer (C8-43)", () => {
     expect(steps(none, "required")).toEqual([
-      { id: "devices", state: "active" },
+      { id: "terms", state: "active" },
+      { id: "devices", state: "locked" },
       { id: "checks", state: "locked" },
-      { id: "terms", state: "locked" },
       { id: "phone", state: "locked" },
       { id: "eyes", state: "locked" },
     ]);
-    expect(steps({ ...none, devices: true, checks: true }, "required").map((s) => s.state)).toEqual(
-      ["done", "done", "active", "locked", "locked"],
-    );
+    expect(steps({ ...none, terms: true, devices: true }, "required").map((s) => s.state)).toEqual([
+      "done",
+      "done",
+      "active",
+      "locked",
+      "locked",
+    ]);
   });
 
   it("has no phone step when the interview doesn't use one", () => {
-    expect(steps(none, "off").map((s) => s.id)).toEqual(["devices", "checks", "terms", "eyes"]);
+    expect(steps(none, "off").map((s) => s.id)).toEqual(["terms", "devices", "checks", "eyes"]);
   });
 
   it("can start only when every step is done", () => {
@@ -31,21 +35,21 @@ describe("the steps on the one page before the interview (owner, 2026-11-16)", (
   });
 
   it("has no eye check for an approved relaxed-gaze or assistive-technology need (C8-42)", () => {
-    expect(steps(none, "off", false).map((s) => s.id)).toEqual(["devices", "checks", "terms"]);
+    expect(steps(none, "off", false).map((s) => s.id)).toEqual(["terms", "devices", "checks"]);
     const rest: Done = { devices: true, checks: true, terms: true, phone: true, eyes: false };
     expect(readyToStart(rest, "required", false)).toBe(true);
     expect(readyToStart(rest, "required")).toBe(false);
     expect(eyeCheckAsked([])).toBe(true);
-    expect(eyeCheckAsked(["extended_time", "text_answers"])).toBe(true);
+    expect(eyeCheckAsked(["extended_time", "breaks"])).toBe(true);
     expect(eyeCheckAsked(["relaxed_gaze"])).toBe(false);
     expect(eyeCheckAsked(["breaks", "assistive_technology"])).toBe(false);
   });
 
   it("keeps a later step locked while an earlier one is undone again", () => {
-    // The camera was lost after the check passed: back to the first step.
-    expect(steps({ ...none, checks: true }, "off").map((s) => s.state)).toEqual([
+    // The camera was lost after the check passed: back to that step.
+    expect(steps({ ...none, terms: true, checks: true }, "off").map((s) => s.state)).toEqual([
+      "done",
       "active",
-      "locked",
       "locked",
       "locked",
     ]);

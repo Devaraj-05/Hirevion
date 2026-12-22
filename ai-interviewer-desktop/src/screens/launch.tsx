@@ -1,8 +1,8 @@
-import { ArrowDownToLine, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { commands, type ReleaseState } from "../native/commands";
-import { Notice, Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { Icon } from "../ui/icons";
+import { Button, Notice, Panel, ScreenTitle, Spinner } from "../ui/kit";
 import {
   applyProgress,
   failureReason,
@@ -31,25 +31,23 @@ export function LaunchScreen({ onChecked }: { onChecked: (release: ReleaseState)
   }, [check]);
 
   return (
-    <div className="m-auto grid justify-items-center gap-5 text-center">
+    <div className="m-auto w-full max-w-[29rem]">
       {offline ? (
-        <>
-          <WifiOff className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-          <p role="alert" className="max-w-sm">
-            {t("offline")}
-          </p>
-          <PillButton onClick={() => void check()}>{t("retry")}</PillButton>
-        </>
+        <Panel className="grid justify-items-start gap-5 p-8">
+          <div role="alert" className="grid gap-1.5">
+            <h1 className="flex items-center gap-2.5 font-semibold text-[1.35rem] leading-tight">
+              <Icon name="WifiOff" className="size-6" />
+              {t("offlineTitle")}
+            </h1>
+            <p className="text-muted-foreground">{t("offline")}</p>
+          </div>
+          <Button onClick={() => void check()}>{t("retry")}</Button>
+        </Panel>
       ) : (
-        <>
-          <span
-            aria-hidden
-            className="size-8 animate-spin rounded-full border-[2.5px] border-surface-sunken border-t-accent motion-reduce:animate-none"
-          />
-          <p role="status" className="text-[0.92rem] text-muted-foreground">
-            {t("checking")}
-          </p>
-        </>
+        <p role="status" className="flex items-center justify-center gap-3 text-muted-foreground">
+          <Spinner />
+          {t("checking")}
+        </p>
       )}
     </div>
   );
@@ -92,7 +90,6 @@ export function UpdateRequiredScreen({
   return (
     <section className="m-auto w-full max-w-lg" aria-labelledby="update-title">
       <Panel className="grid gap-6 p-8">
-        <ArrowDownToLine className="size-10 text-accent" strokeWidth={1.5} aria-hidden />
         <ScreenTitle
           id="update-title"
           title={t("title")}
@@ -100,7 +97,7 @@ export function UpdateRequiredScreen({
         />
         {busy ? (
           <div className="grid gap-2" role="status" aria-live="polite">
-            <p className="text-[0.92rem] text-muted-foreground">
+            <p>
               {state.step === "checking" ? t("checking") : null}
               {state.step === "downloading"
                 ? percent === null
@@ -111,7 +108,7 @@ export function UpdateRequiredScreen({
             </p>
             {state.step === "downloading" && percent !== null ? (
               <progress
-                className="h-1.5 w-full overflow-hidden rounded-full accent-accent"
+                className="h-1.5 w-full accent-accent"
                 max={100}
                 value={percent}
                 aria-label={t("progress")}
@@ -131,12 +128,12 @@ export function UpdateRequiredScreen({
           </Notice>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <PillButton disabled={busy || state.step === "restart"} onClick={() => void update()}>
+          <Button disabled={busy || state.step === "restart"} onClick={() => void update()}>
             {t(state.step === "failed" ? "retry" : "now")}
-          </PillButton>
+          </Button>
           {downloadUrl ? (
             <a
-              className="text-[0.92rem] text-accent hover:underline"
+              className="text-[0.95rem] text-accent underline decoration-accent/40 underline-offset-[3px] hover:decoration-accent"
               href={downloadUrl}
               target="_blank"
               rel="noreferrer"

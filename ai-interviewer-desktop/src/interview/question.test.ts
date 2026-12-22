@@ -15,7 +15,7 @@ const ask = (index: number, text: string): Question => ({
 describe("the pinned question (C8-42: The Question Holds Still)", () => {
   it("shows the whole question, however long, numbered from 1 (the server counts from 0)", () => {
     const long = `Describe a migration. ${"It had many careful steps. ".repeat(40)}What next?`;
-    expect(questionLine(ask(0, long), null, false)).toEqual({
+    expect(questionLine(ask(0, long), null)).toEqual({
       kind: "question",
       id: "q-0",
       number: 1,
@@ -24,21 +24,16 @@ describe("the pinned question (C8-42: The Question Holds Still)", () => {
   });
 
   it("says the interview is starting before the first question", () => {
-    expect(questionLine(null, null, false)).toEqual({ kind: "starting" });
-    expect(questionLine(null, null, true)).toEqual({ kind: "starting" });
+    expect(questionLine(null, null)).toEqual({ kind: "starting" });
   });
 
   it("keeps the last question until the next one replaces it, the interviewer's goodbye included", () => {
     const last = ask(4, "What would you do differently?");
-    expect(questionLine(null, last, false)).toMatchObject({ kind: "question", number: 5 });
-    expect(questionLine(ask(5, "Any questions for us?"), last, false)).toMatchObject({
+    expect(questionLine(null, last)).toMatchObject({ kind: "question", number: 5 });
+    expect(questionLine(ask(5, "Any questions for us?"), last)).toMatchObject({
       number: 6,
       text: "Any questions for us?",
     });
-  });
-
-  it("doesn't invite a typed answer to a question that is already closed", () => {
-    expect(questionLine(null, ask(4, "Why?"), true)).toEqual({ kind: "waiting" });
   });
 
   it("is set larger the shorter it is, so it leads the screen without ever being cut", () => {
@@ -50,6 +45,6 @@ describe("the pinned question (C8-42: The Question Holds Still)", () => {
   });
 
   it("treats a question without words as none", () => {
-    expect(questionLine(ask(0, "  "), null, false)).toEqual({ kind: "starting" });
+    expect(questionLine(ask(0, "  "), null)).toEqual({ kind: "starting" });
   });
 });

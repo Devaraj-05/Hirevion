@@ -1,35 +1,29 @@
-import { type ReactNode, useCallback, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../checks/app-list";
 import type { Indicators } from "../interview/health";
 import type { StageNotice } from "../interview/notices";
-import { type Connection, orbState } from "../interview/orb-state";
 import { questionLine } from "../interview/question";
+import type { Connection } from "../interview/speech";
 import { statusChip } from "../interview/status-chip";
 import { type Line, spokenTurn } from "../interview/transcript";
-import { layoutOf, type Workspace } from "../interview/workspace";
+import { layoutOf } from "../interview/workspace";
 import type { Question, VoiceState } from "../native/commands";
-import { useMedia } from "../ui/use-media";
-import { CameraTile, type TileStatus, type VideoSource } from "./interview/camera-tile";
+import { ScrollText } from "../ui/scroll-text";
+import { CameraTile, type VideoSource } from "./interview/camera-tile";
 import { QuestionCard } from "./interview/question-card";
+import { SessionList } from "./interview/session-list";
 import { StageNotices } from "./interview/stage-notices";
-import { CaptionLine, Subtitles } from "./interview/subtitles";
-import { type StatusItem, TopBar } from "./interview/top-bar";
-import { VoiceOrb, VoiceStrip } from "./interview/voice-orb";
-import { Waves, WorkspaceColumn } from "./interview/workspace-column";
-
-export type { Connection } from "../interview/orb-state";
-
-/** Below this width there's no room for the notes pad, the interviewer and the cameras abreast. */
-const NARROW = "(max-width: 1023px)";
+import { TopBar } from "./interview/top-bar";
+import { type Lost, VoiceLost } from "./interview/voice-lost";
+import { Voices } from "./interview/voices";
 
 /**
- * What the candidate sees during the interview (C8-12; owner 2026-11-22; C8-14, owner 2026-12-02;
- * C8-42, owner 2026-12-18: the question leads). A floating bar names the company and the job and
- * keeps the time and End interview; what needs attention sits under it. Then the cards: the
- * interviewer, a small glowing sphere that moves with the voice beside its state; the current
- * question, in full, the largest words on the screen; and both speakers' captions. The cameras are
- * on the right. A design question's notes pad opens on the left. A coding question's console takes
- * the room, under a slim bar that still shows the interviewer, its state and the last words.
+ * What the candidate sees during the interview (C8-12, C8-14, C8-42; ADR-0104, owner 2026-12-22).
+ * Two panes under one bar. The wide one is for the interview itself: the current question in full,
+ * the largest words on the screen, and both voices under it. The narrow one is what else is
+ * running: the cameras and the session, in words. A coding question's console opens under its
+ * question, and both voices stay below it, because code is explained aloud too.
  */
 export function InterviewStage({
   title,
@@ -41,18 +35,18 @@ export function InterviewStage({
   remaining,
   voice,
   lines,
-  workspaceKind,
-  workspace,
-  answerBox,
+  console: work,
   camera,
   phone,
   phoneNote,
   interviewerAudio,
   microphone,
   notices,
+  support,
+  lost = null,
+  onRetry,
   onEnd,
-  voiceFailed = false,
-  candidateSpeaking: shownSpeaking,
+  candidateSpeaking,
 }: {
   title: string;
   company?: string | undefined;
@@ -64,64 +58,30 @@ export function InterviewStage({
   remaining: number;
   voice: VoiceState;
   lines: Line[];
-  /** The open question's workspace kind (`workspaceOf`), and its content. */
-  workspaceKind: Workspace;
-  workspace: ReactNode | null;
-  /** Typed answers, where speech can't be used. */
-  answerBox: ReactNode | null;
+  /** The open coding question's console. */
+  console: ReactNode | null;
   camera: VideoSource | null;
   /** The phone's camera; `undefined` when the interview doesn't use one. */
   phone: VideoSource | null | undefined;
-  /** What the side tile says when it has no picture. */
+  /** What the phone's tile says when it has no picture. */
   phoneNote: string;
   interviewerAudio: MediaStreamTrack | null;
   microphone: MediaStreamTrack | null;
   notices: StageNotice[];
+  support: SupportContact | null;
+  /** The voice connection is gone: its place says so, with a way back. */
+  lost?: Lost | null;
+  onRetry: () => void;
   onEnd: () => void;
-  /** The voice room failed (not an approved text mode): the session row says so. */
-  voiceFailed?: boolean;
   /** The gallery's way to show the candidate speaking without a microphone. */
-  candidateSpeaking?: boolean;
+  candidateSpeaking?: boolean | undefined;
 }) {
   const t = useTranslations("interview");
   const id = useId();
-  const [candidateSpeaking, setCandidateSpeaking] = useState(false);
-  const onVoiced = useCallback((speaking: boolean) => setCandidateSpeaking(speaking), []);
-  const orb = orbState(voice, connection, shownSpeaking ?? candidateSpeaking);
-  const layout = layoutOf(workspace === null ? null : workspaceKind);
-  const narrow = useMedia(NARROW);
-  // Nothing is spoken: an approved text mode, or a voice that couldn't connect.
-  const silent = connection === "off";
-  // The interviewer as a slim bar, where the work needs the room.
-  const compact = layout === "code" || (layout === "notes" && (narrow || silent));
+  const layout = work === null ? "talk" : layoutOf(question);
   const last = useRef<Question | null>(null);
-  const line = questionLine(question, last.current, silent);
+  const line = questionLine(question, last.current);
   if (question?.text.trim()) last.current = question;
-  const cameraStatus: TileStatus = indicators.camera;
-  const phoneStatus: TileStatus = indicators.phone ?? "off";
-
-  const strip = useRef<HTMLDivElement>(null);
-  const sessionWord = voiceFailed
-    ? t("health.voiceUnavailable")
-    : t(`connection.${connection === "off" ? "connected" : connection}`);
-  const status: StatusItem[] = [
-    {
-      key: "microphone",
-      label: `${t("health.microphone")}: ${t(`health.${indicators.microphone}`)}`,
-    },
-    {
-      key: "screen",
-      label: `${t("health.screen")}: ${t(`health.${indicators.screen}`)}`,
-    },
-    {
-      key: "face",
-      label: `${t("health.face")}: ${t(`health.${indicators.face}`)}`,
-    },
-    {
-      key: "session",
-      label: `${t("health.session")}: ${sessionWord}`,
-    },
-  ];
 
   return (
     <div className="stage">
@@ -130,9 +90,9 @@ export function InterviewStage({
         title={title}
         company={company}
         job={jobTitle}
-        status={status}
-        chip={statusChip(indicators, connection, voiceFailed)}
+        chip={statusChip(indicators, connection, lost !== null)}
         remaining={remaining}
+        support={support}
         onEnd={onEnd}
       />
 
@@ -145,65 +105,63 @@ export function InterviewStage({
         ]}
       />
 
-      <main
-        aria-labelledby={`${id}-title`}
-        className="stage-grid"
-        data-layout={layout}
-        data-compact={compact || undefined}
-      >
-        {layout !== "talk" ? (
-          <WorkspaceColumn kind={layout} question={line.kind === "question" ? line.text : ""}>
-            {workspace}
-            {answerBox}
-          </WorkspaceColumn>
-        ) : null}
-
-        <section
-          className="card centre-column"
-          aria-label={t("interviewer")}
-          data-voice={silent ? (voiceFailed ? "failed" : "text") : "on"}
-        >
-          <div className="orb-stage">
-            <VoiceOrb
-              state={orb}
+      <main aria-labelledby={`${id}-title`} className="stage-body" data-layout={layout}>
+        <div className="stage-main">
+          {layout === "code" && line.kind === "question" ? (
+            <section className="work" aria-labelledby={`${id}-question`}>
+              <h2 id={`${id}-question`} className="question-number">
+                {t("question.coding", { n: line.number })}
+              </h2>
+              <ScrollText
+                key={line.id}
+                className="work-question"
+                label={t("question.coding", { n: line.number })}
+              >
+                {line.text}
+              </ScrollText>
+              <div className="work-body">{work}</div>
+            </section>
+          ) : (
+            <QuestionCard line={line} />
+          )}
+          {lost ? (
+            <VoiceLost lost={lost} support={support} onRetry={onRetry} />
+          ) : (
+            <Voices
+              voice={voice}
+              connection={connection}
+              coding={layout === "code"}
+              lines={lines}
               interviewer={interviewerAudio}
               microphone={microphone}
-              onVoiced={onVoiced}
-              strip={strip}
+              candidateSpeaking={candidateSpeaking}
             />
-            <p className="orb-label" data-state={orb} aria-live="polite">
-              <span aria-hidden className="status-dot" />
-              {t(`orb.${orb}`)}
-            </p>
-            {compact && !silent ? <CaptionLine lines={lines} /> : null}
-          </div>
-          {layout === "talk" ? <QuestionCard line={line} /> : null}
-          {layout === "talk" && answerBox ? <div className="answer-pane">{answerBox}</div> : null}
-          {silent || compact ? null : (
-            <>
-              <Subtitles lines={lines} />
-              <VoiceStrip ref={strip} />
-              <Waves />
-            </>
           )}
-          {/* Said once to a screen reader, in every layout: the AI's whole turn, or in text mode
-              the question that arrived. */}
+          {/* Said once to a screen reader, in every layout: the interviewer's whole turn. */}
           <p className="sr-only" aria-live="polite">
-            {silent ? (line.kind === "question" ? line.text : "") : spokenTurn(lines)}
+            {spokenTurn(lines)}
           </p>
-        </section>
+        </div>
 
-        <section className="camera-column" aria-label={t("cameras.title")}>
+        <aside className="stage-side" aria-label={t("side")}>
           <CameraTile
             kind="main"
             source={camera}
-            status={cameraStatus}
-            note={cameraStatus === "problem" ? t("cameras.main.problem") : t("cameras.main.empty")}
+            status={indicators.camera}
+            note={t(
+              indicators.camera === "problem" ? "cameras.main.problem" : "cameras.main.empty",
+            )}
           />
           {phone !== undefined ? (
-            <CameraTile kind="side" source={phone} status={phoneStatus} note={phoneNote} />
+            <CameraTile
+              kind="side"
+              source={phone}
+              status={indicators.phone ?? "off"}
+              note={phoneNote}
+            />
           ) : null}
-        </section>
+          <SessionList indicators={indicators} connection={connection} />
+        </aside>
       </main>
     </div>
   );

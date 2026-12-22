@@ -1,4 +1,4 @@
-import { Label, NativeSelect, Textarea } from "@hirevion/ui";
+import { Label, NativeSelect } from "@hirevion/ui";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -19,6 +19,7 @@ import {
   MAX_CODE_BYTES,
   openingCode,
   questionSecondsLeft,
+  type RegisterFlush,
   type SaveStatus,
   switchLanguage,
 } from "../interview/coding";
@@ -30,9 +31,8 @@ import {
   isCommandError,
 } from "../native/commands";
 import { recordingCommands } from "../recording/native";
-import { Notice, PillButton } from "../ui/kit";
+import { Button, Notice, Spinner } from "../ui/kit";
 import { DraftStatus } from "./draft-status";
-import type { RegisterFlush } from "./notes-pad";
 import { ErrorText } from "./shell";
 
 /** In the question's last seconds the draft is saved every second, and once more at zero:
@@ -59,8 +59,14 @@ function submitError(failure: unknown): SubmitError {
     : "unknown";
 }
 
+/** "1\n2\n3": one number for each line of the code. */
+function lineNumbers(code: string): string {
+  return Array.from({ length: code.split("\n").length }, (_, n) => n + 1).join("\n");
+}
+
 /**
- * PRD §45, ADR-0033: the coding question's console. A plain text box (no IDE, nothing is run),
+ * PRD §45, ADR-0033: the coding question's console, the one place in the interview where the
+ * candidate types (ADR-0104); they talk it through at the same time. Plain text (nothing is run),
  * the language as a label, the code saved as a draft while the candidate types, and one
  * Submit. Its integrity events note typing, clipboard lengths and focus, never keys or text.
  */
@@ -83,6 +89,7 @@ export function CodingConsole({
   const t = useTranslations("coding");
   const id = useId();
   const box = useRef<HTMLTextAreaElement | null>(null);
+  const numbers = useRef<HTMLDivElement | null>(null);
   const [question, setQuestion] = useState<CodingQuestion | null>(null);
   const [language, setLanguage] = useState("");
   const [content, setContent] = useState("");
@@ -275,14 +282,15 @@ export function CodingConsole({
 
   if (question === null) {
     return error === "load" || error === "closed" ? (
-      <div className="grid gap-2">
+      <div className="grid content-start gap-3">
         <ErrorText>{t(`errors.${error}`)}</ErrorText>
-        <PillButton variant="secondary" className="w-fit" onClick={() => void load()}>
+        <Button variant="secondary" className="w-fit" onClick={() => void load()}>
           {t("retry")}
-        </PillButton>
+        </Button>
       </div>
     ) : (
-      <p role="status" className="text-muted-foreground text-sm">
+      <p role="status" className="flex items-start gap-3 text-muted-foreground">
+        <Spinner />
         {t("loading")}
       </p>
     );
@@ -293,38 +301,44 @@ export function CodingConsole({
   return (
     <section className="console" aria-labelledby={`${id}-title`}>
       <div className="console-bar">
-        <h2 id={`${id}-title`} className="font-semibold">
+        <h3 id={`${id}-title`} className="sr-only">
           {t("title")}
-        </h2>
+        </h3>
         <div className="flex items-center gap-2">
           <Label htmlFor={`${id}-language`} className="text-muted-foreground">
             {t("language")}
           </Label>
           <NativeSelect
             id={`${id}-language`}
-            className="w-40"
+            className="w-40 rounded-[4px] border-input"
             value={language}
             onChange={(event) => chooseLanguage(event.target.value)}
             options={question.languages.map((value) => ({ value, label: languageName(value) }))}
           />
         </div>
+        <p className="console-hint min-w-0 flex-1 basis-64">{t("howTo")}</p>
         {/* The interview has its own clock in the bar: this one says whose time it is. */}
         {secondsLeft !== null ? (
           <p className="console-clock">
-            <time>{formatClock(secondsLeft)}</time> {t("questionTimeLeft")}
+            <time className="console-time">{formatClock(secondsLeft)}</time> {t("questionTimeLeft")}
           </p>
         ) : null}
       </div>
-      <p className="console-note">{t("neverRun")}</p>
 
       <div className="console-field">
         <Label htmlFor={`${id}-code`} className="sr-only">
           {t("codeLabel")}
         </Label>
-        <Textarea
+        <div ref={numbers} aria-hidden className="console-lines">
+          {lineNumbers(content)}
+        </div>
+        <textarea
           id={`${id}-code`}
           ref={box}
-          className="console-text h-0 min-h-full resize-none rounded-[14px] px-4 py-3 font-mono text-[0.95rem] leading-[1.55]"
+          className="console-text"
+          onScroll={(event) => {
+            if (numbers.current) numbers.current.scrollTop = event.currentTarget.scrollTop;
+          }}
           value={content}
           spellCheck={false}
           autoCapitalize="off"
@@ -357,22 +371,18 @@ export function CodingConsole({
         {confirming ? (
           <>
             <p className="w-full font-medium">{t("submitWarning")}</p>
-            <PillButton disabled={submitting} onClick={() => void submit()}>
+            <Button disabled={submitting} onClick={() => void submit()}>
               {t("submitConfirm")}
-            </PillButton>
-            <PillButton
-              variant="secondary"
-              disabled={submitting}
-              onClick={() => setConfirming(false)}
-            >
+            </Button>
+            <Button variant="secondary" disabled={submitting} onClick={() => setConfirming(false)}>
               {t("keepEditing")}
-            </PillButton>
+            </Button>
           </>
         ) : (
           <>
-            <PillButton disabled={!canSubmit} onClick={() => setConfirming(true)}>
+            <Button disabled={!canSubmit} onClick={() => setConfirming(true)}>
               {t("submit")}
-            </PillButton>
+            </Button>
             <DraftStatus id={`${id}-status`} status={status} />
           </>
         )}

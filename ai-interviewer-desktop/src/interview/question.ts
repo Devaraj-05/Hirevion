@@ -9,24 +9,15 @@ import type { Question } from "../native/commands";
 export type QuestionLine =
   | { kind: "question"; id: string; number: number; text: string }
   /** Before the first question. */
-  | { kind: "starting" }
-  /** Typed answers only: the last question is closed and the next hasn't come. */
-  | { kind: "waiting" };
+  | { kind: "starting" };
 
 /**
- * `last` is the last question shown. The server clears the question once it's answered, so by
- * voice the last one stays pinned through the interviewer's reply and goodbye; with typed answers
- * it would invite an answer that can't be sent. The server counts questions from 0.
+ * `last` is the last question shown. The server clears the question once it's answered, so the
+ * last one stays pinned through the interviewer's reply and goodbye. The server counts questions
+ * from 0.
  */
-export function questionLine(
-  question: Question | null,
-  last: Question | null,
-  typed: boolean,
-): QuestionLine {
-  const open = question?.text.trim() ? question : null;
-  if (!open && !last) return { kind: "starting" };
-  if (!open && typed) return { kind: "waiting" };
-  const shown = open ?? last;
+export function questionLine(question: Question | null, last: Question | null): QuestionLine {
+  const shown = question?.text.trim() ? question : last;
   if (!shown) return { kind: "starting" };
   return { kind: "question", id: shown.id, number: shown.index + 1, text: shown.text };
 }

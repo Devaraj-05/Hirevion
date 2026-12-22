@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { LOOK_AWAY_MS, LookAway, lookOf, NUDGE_EVERY_MS } from "./look-away";
 
 describe("the look-away warning (C8-16, owner 2026-12-02)", () => {
-  it("waits 3 s of looking away, then warns until the candidate looks back", () => {
+  it("waits 10 s of looking away, as the server does (C8-43), then warns until the candidate looks back", () => {
     const rule = new LookAway();
+    expect(LOOK_AWAY_MS).toBe(10_000);
     expect(rule.update(0, "away")).toBeNull();
     expect(rule.update(LOOK_AWAY_MS - 1, "away")).toBeNull();
     expect(rule.update(LOOK_AWAY_MS, "away")).toBe("GAZE_DEVIATION");
@@ -22,12 +23,12 @@ describe("the look-away warning (C8-16, owner 2026-12-02)", () => {
     rule.update(0, "away");
     expect(rule.update(LOOK_AWAY_MS, "away")).toBe("GAZE_DEVIATION");
     rule.update(LOOK_AWAY_MS + 100, "ok");
-    rule.update(10_000, "away");
-    expect(rule.update(10_000 + LOOK_AWAY_MS, "away")).toBeNull();
+    rule.update(LOOK_AWAY_MS + 200, "away");
+    expect(rule.update(2 * LOOK_AWAY_MS + 200, "away")).toBeNull();
     expect(rule.update(LOOK_AWAY_MS + NUDGE_EVERY_MS, "away")).toBe("GAZE_DEVIATION");
   });
 
-  it("starts the 3 s again when the look changes", () => {
+  it("starts the 10 s again when the look changes", () => {
     const rule = new LookAway();
     rule.update(0, "away");
     rule.update(2_000, "ok");

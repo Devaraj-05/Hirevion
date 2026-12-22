@@ -1,10 +1,8 @@
-import { Label, Textarea } from "@hirevion/ui";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
-import { CircleCheck } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../checks/app-list";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
@@ -25,6 +23,7 @@ import {
 import type { StageNotice } from "../interview/notices";
 import { InterviewServices, type LocalTracks } from "../interview/services";
 import { mergeState, parseStateMessage, STATE_TOPIC } from "../interview/session";
+import type { Connection } from "../interview/speech";
 import {
   isFinalSegment,
   type Line,
@@ -33,23 +32,22 @@ import {
   TRANSCRIBED_TRACK,
   upsert,
 } from "../interview/transcript";
-import { typedAnswers, workspaceOf } from "../interview/workspace";
+import { interviewOver, retryDelay } from "../interview/voice-retry";
+import { layoutOf } from "../interview/workspace";
 import {
   CLOSE_REQUESTED_EVENT,
   commands,
   type InterviewState,
+  isCommandError,
   type StartResult,
 } from "../native/commands";
 import { holdCloseGuard, holdFullscreen } from "../native/hold";
 import { type LiveThirdEye, liveView } from "../third-eye/pairing";
-import { Panel, PillButton, ScreenTitle } from "../ui/kit";
 import { CodingConsole } from "./coding-console";
-import { type ErrorKey, errorKey } from "./errors";
 import { mediaSource, type VideoSource } from "./interview/camera-tile";
 import { EndDialog } from "./interview/end-dialog";
-import { type Connection, InterviewStage } from "./interview-stage";
-import { NotesPad } from "./notes-pad";
-import { ErrorText } from "./shell";
+import { type Lost, lostBecause } from "./interview/voice-lost";
+import { InterviewStage } from "./interview-stage";
 
 const CAPTION_TOPIC = "lk.transcription";
 /** How often the screen reads the third eye's status from Rust (its watcher reads every 5 s). */
@@ -62,29 +60,35 @@ const TIME_UP_GRACE_MS = 30_000;
 /**
  * PRD §32–33: the interview itself, in the whole window. The candidate talks with the
  * interviewer, reads the current question in full (C8-42) and both voices as they're spoken
- * (C8-12, owner 2026-11-22), and sees the time left, End interview and both cameras. A coding or
- * design question opens its workspace in the left column. Typed answers appear only where speech can't be used: an approved
- * text-answers accommodation, or no voice connection.
+ * (C8-12, owner 2026-11-22), and sees the time left, End interview and both cameras. Every answer
+ * is spoken (owner 2026-12-22, ADR-0104); a coding question also opens its console, the one place
+ * the candidate types. Without a voice connection there is no interview, so the app keeps making
+ * it again, here, with the question, the code and the clock still on the screen.
  */
 export function InterviewScreen({
   interviewId,
   start,
   company,
   jobTitle,
+  support,
+  onRestarted,
   onCompleted,
   onError,
 }: {
   interviewId: string;
+  /** The voice room to join. A new one joins again (`onRestarted`). */
   start: StartResult;
   /** The hiring company, by the name the candidate knows. */
   company?: string | undefined;
   jobTitle?: string | undefined;
+  /** Who to write to when something won't work. */
+  support: SupportContact | null;
+  /** The voice was lost and the server gave a new place in the room. */
+  onRestarted: (start: StartResult) => void;
   onCompleted: () => void;
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("interview");
-  const errors = useTranslations("errors");
-  const id = useId();
   const [state, setState] = useState<InterviewState>(start.state);
   const [remaining, setRemaining] = useState(start.state.remaining_seconds);
   const [lines, setLines] = useState<Line[]>([]);
@@ -92,13 +96,16 @@ export function InterviewScreen({
   const [phoneVideo, setPhoneVideo] = useState<VideoSource | null>(null);
   const [interviewerAudio, setInterviewerAudio] = useState<MediaStreamTrack | null>(null);
   const [microphone, setMicrophone] = useState<MediaStreamTrack | null>(null);
-  const [answer, setAnswer] = useState("");
   const [connection, setConnection] = useState<Connection>(
-    start.livekit_url ? "connecting" : "off",
+    start.livekit_url ? "connecting" : "connected",
   );
-  const [error, setError] = useState<ErrorKey | null>(null);
-  /** Why the last typed answer wasn't sent; it stays in the box. */
-  const [sendError, setSendError] = useState<ErrorKey | null>(null);
+  // No voice connection (null while there is one, or one is being made for the first time).
+  const [lost, setLost] = useState<Lost | null>(null);
+  // Joined, but the microphone didn't open: nobody can hear the candidate.
+  const [unheard, setUnheard] = useState(false);
+  // The app uses its own camera and microphone while there is no room to publish them in.
+  const [own, setOwn] = useState(!start.livekit_url);
+  const failures = useRef(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
   // Which parts of the monitoring and recording reported a problem; `null` until they first
@@ -109,11 +116,12 @@ export function InterviewScreen({
   const room = useRef<Room | null>(null);
   const speaker = useRef<HTMLDivElement>(null);
   const services = useRef<InterviewServices | null>(null);
-  // The candidate's look-away warning (C8-16): from the face module's frames, after 3 s.
+  // The candidate's look-away warning (C8-16): from the face module's frames, at the
+  // server's own 10 s and never before it (C8-43).
   const nudges = useTranslations("vision.nudges");
   const [lookNudge, setLookNudge] = useState<LookNudge | null>(null);
   const ended = useRef(false);
-  // The workspaces' unsaved text, saved before the interview ends (a save after `complete` is
+  // The console's unsaved code, saved before the interview ends (a save after `complete` is
   // refused).
   const flushers = useRef(new Set<() => Promise<void>>());
   const registerFlush = useCallback((flush: () => Promise<void>) => {
@@ -222,7 +230,7 @@ export function InterviewScreen({
     return () => window.clearTimeout(timer);
   }, [remaining, connection, interviewId, finish, adopt]);
 
-  // Text mode opens the camera and microphone itself; the screen shows the same tracks.
+  // Without a room the app opens the camera and microphone itself; the screen shows the same tracks.
   const openShown = useCallback(async (): Promise<LocalTracks> => {
     const tracks = await openLocalTracks();
     if (tracks.camera) setCamera(mediaSource(tracks.camera));
@@ -232,6 +240,7 @@ export function InterviewScreen({
 
   // The interview services (SP-08b): Rust's monitor, proctoring queue and recording, and the
   // webview's face module and camera/microphone recording that feed them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `start` marks each joining.
   useEffect(() => {
     const lookAway = new LookAway();
     let shown: LookNudge | null = null;
@@ -259,14 +268,53 @@ export function InterviewScreen({
       onReady: () => setProblems(new Set()),
     });
     services.current = created;
-    // Text mode has no room to wait for: the services start now, on a camera and microphone
-    // the app opens itself.
-    if (!start.livekit_url || !start.participant_token) void created.start(openShown);
+    // Without a room to wait for, the services start now, on a camera and microphone the app opens
+    // itself: a lost voice never stops the monitoring or the recording.
+    if (own) void created.start(openShown);
     return () => {
       created.dispose();
       if (services.current === created) services.current = null;
     };
-  }, [interviewId, start.livekit_url, start.participant_token, openShown]);
+    // A new place in the room (`start`) brings new tracks, so the services begin again on them.
+  }, [interviewId, start, own, openShown]);
+
+  // The voice couldn't connect, or it dropped and LiveKit gave up on it. The app joins again by
+  // itself (`retryDelay`), and "Try again" does it at once. The server decides whether there is
+  // still an interview to join (one reconnect within two minutes, C8-9).
+  const timer = useRef<number | undefined>(undefined);
+  const joining = useRef(false);
+  const rejoin = useRef<() => Promise<void>>(async () => undefined);
+  const loseVoice = useCallback((failure: unknown) => {
+    console.warn("interview: no voice connection", failure);
+    failures.current += 1;
+    const delay = retryDelay(failures.current);
+    setConnection("off");
+    setInterviewerAudio(null);
+    setLost(lostBecause(failure, delay !== null));
+    setOwn(true);
+    window.clearTimeout(timer.current);
+    if (delay !== null) timer.current = window.setTimeout(() => void rejoin.current(), delay);
+  }, []);
+  rejoin.current = async () => {
+    if (ended.current || joining.current) return;
+    joining.current = true;
+    window.clearTimeout(timer.current);
+    setLost((now) => now && { ...now, retrying: true });
+    try {
+      const next = await commands.start(interviewId);
+      if (ended.current) return;
+      adopt(next.state);
+      setOwn(!next.livekit_url);
+      onRestarted(next);
+    } catch (failure) {
+      onError(failure);
+      if (isCommandError(failure) && interviewOver(failure.code)) void finish("finished");
+      else loseVoice(failure);
+    } finally {
+      joining.current = false;
+    }
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   // Voice: join the room, publish the microphone and camera, hear the interviewer, and see the
   // phone's camera at its low layer (C8-12).
@@ -276,12 +324,19 @@ export function InterviewScreen({
     // adaptive stream on, LiveKit ignores a requested quality).
     const next = new Room({ adaptiveStream: false, dynacast: true });
     room.current = next;
+    // One loss per joining: a failed join also reports itself as disconnected.
+    let over = false;
+    const lose = (failure: unknown) => {
+      if (over || ended.current) return;
+      over = true;
+      loseVoice(failure);
+    };
     const stopAudio = speaker.current
       ? playInterviewerAudio(next as unknown as AudioRoom, speaker.current, (track) =>
           setPhoneVideo(track as unknown as VideoSource | null),
         )
       : () => undefined;
-    // The interviewer's voice also drives the orb.
+    // The interviewer's voice also drives its level meter.
     const heard = (track: RemoteTrack, _: unknown, from: { identity: string }) => {
       if (track.kind === "audio" && !isPhoneCamera("video", from.identity)) {
         setInterviewerAudio(track.mediaStreamTrack);
@@ -303,6 +358,8 @@ export function InterviewScreen({
     });
     next.on(RoomEvent.Reconnecting, () => setConnection("reconnecting"));
     next.on(RoomEvent.Reconnected, () => setConnection("connected"));
+    // LiveKit stopped trying (the screen used to say "reconnecting" for ever here).
+    next.on(RoomEvent.Disconnected, (reason) => lose({ code: "network", reason }));
     next.on(RoomEvent.AudioPlaybackStatusChanged, () => setSoundBlocked(!next.canPlaybackAudio));
     // Both voices, written as they're spoken: each utterance is a stream named by its segment.
     next.registerTextStreamHandler(CAPTION_TOPIC, async (reader, sender) => {
@@ -333,31 +390,31 @@ export function InterviewScreen({
       // Audio only (`playInterviewerAudio`): the phone's video stays out of the laptop's download.
       .connect(start.livekit_url, start.participant_token, { autoSubscribe: false })
       .then(async () => {
+        if (over) return;
+        failures.current = 0;
+        setLost(null);
         setConnection("connected");
-        await next.localParticipant.setMicrophoneEnabled(true);
-        await next.localParticipant.setCameraEnabled(true);
-        if (room.current !== next) return;
-        const own = next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-        setCamera(own ?? null);
+        // One that won't open is no reason to leave the room and spend the one reconnect.
+        const heard = await publish(next, "microphone");
+        await publish(next, "camera");
+        if (over || room.current !== next) return;
+        setUnheard(!heard);
+        const published = next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+        setCamera(published ?? null);
         setMicrophone(livekitTracks(next).mic);
         // The same camera and microphone tracks go to the face module and the recorder.
         void services.current?.start(async () => livekitTracks(next));
       })
-      .catch((failure: unknown) => {
-        console.warn("interview: the voice room failed", failure);
-        setConnection("off");
-        setError(errorKey(failure));
-        // The interview goes on with typed answers, and so does the monitoring.
-        if (room.current === next) void services.current?.start(openShown);
-      });
+      .catch(lose);
     return () => {
+      over = true;
       stopAudio();
       next.off(RoomEvent.TrackSubscribed, heard);
       next.off(RoomEvent.TrackUnsubscribed, gone);
       next.unregisterTextStreamHandler(CAPTION_TOPIC);
       void next.disconnect();
     };
-  }, [start.livekit_url, start.participant_token, openShown]);
+  }, [start, loseVoice]);
 
   // The phone's camera, as Rust's watcher reports it to the server (every 5 s).
   const usesPhone = state.third_eye !== undefined && state.third_eye !== "off";
@@ -398,29 +455,20 @@ export function InterviewScreen({
     try {
       adopt((await commands.session(interviewId)).state);
     } catch (failure) {
+      // The next state message puts the screen right.
       onError(failure);
-      setError(errorKey(failure));
     }
   }, [interviewId, onError, adopt]);
 
-  async function sendAnswer() {
-    if (!state.question || !answer.trim()) return;
-    const question = state.question;
-    setSendError(null);
-    try {
-      const next = await commands.answer(interviewId, question.id, answer.trim());
-      setAnswer("");
-      adopt(next.state);
-    } catch (failure) {
-      onError(failure);
-      setSendError(errorKey(failure));
-    }
+  /** Tries the microphone again, after the candidate connected or allowed one. */
+  async function openMicrophone() {
+    const joined = room.current;
+    if (!joined || !(await publish(joined, "microphone"))) return;
+    setUnheard(false);
+    setMicrophone(livekitTracks(joined).mic);
   }
 
   const question = state.question;
-  // A coding question is answered in its console (ADR-0033), a design question has its notes pad.
-  const workspace = workspaceOf(question);
-  const typed = typedAnswers(state.answer_mode, connection, workspace);
   const title = company && jobTitle ? t("barTitle", { company, job: jobTitle }) : t("title");
   const phoneView = phone ? liveView(phone) : null;
   const sideNote = t(`cameras.side.${phoneNote(phone)}`);
@@ -433,10 +481,11 @@ export function InterviewScreen({
       action: { label: t("turnOnSound"), run: () => void room.current?.startAudio() },
     });
   }
-  if (connection === "off" && state.answer_mode === "voice") {
+  if (unheard && !lost) {
     notices.push({
-      kind: "voice",
-      text: error ? `${t("voiceUnavailable")} ${errors(error)}` : t("voiceUnavailable"),
+      kind: "microphone",
+      text: t("unheard"),
+      action: { label: t("openMicrophone"), run: () => void openMicrophone() },
     });
   }
   if (phoneView?.alert) notices.push({ kind: "phone", text: t("phoneLost") });
@@ -446,48 +495,18 @@ export function InterviewScreen({
     notices.push({ kind: "nudge", text: notice.text ?? t("noticeFallback") });
   }
 
+  // A coding question is spoken about and written in its console (ADR-0033, ADR-0104).
   const work =
-    question && workspace ? (
-      workspace === "code" ? (
-        <CodingConsole
-          key={question.id}
-          interviewId={interviewId}
-          questionId={question.id}
-          onSubmitted={adopt}
-          registerFlush={registerFlush}
-          onClosed={() => void refresh()}
-        />
-      ) : (
-        <NotesPad
-          key={question.id}
-          interviewId={interviewId}
-          questionId={question.id}
-          registerFlush={registerFlush}
-        />
-      )
-    ) : null;
-
-  // The question is pinned above (C8-42); the box only takes the answer.
-  const answerBox = typed ? (
-    <div className="answer-box">
-      <Label htmlFor={`${id}-answer`}>{t("answerLabel")}</Label>
-      <Textarea
-        id={`${id}-answer`}
-        rows={4}
-        className="rounded-xl"
-        value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
+    question && layoutOf(question) === "code" ? (
+      <CodingConsole
+        key={question.id}
+        interviewId={interviewId}
+        questionId={question.id}
+        onSubmitted={adopt}
+        registerFlush={registerFlush}
+        onClosed={() => void refresh()}
       />
-      {sendError ? <ErrorText>{errors(sendError)}</ErrorText> : null}
-      <PillButton
-        className="w-fit"
-        disabled={!answer.trim() || !question}
-        onClick={() => void sendAnswer()}
-      >
-        {t("sendAnswer")}
-      </PillButton>
-    </div>
-  ) : null;
+    ) : null;
 
   return (
     <>
@@ -501,17 +520,17 @@ export function InterviewScreen({
         remaining={remaining}
         voice={state.voice}
         lines={lines}
-        workspaceKind={workspace}
-        workspace={work}
-        answerBox={answerBox}
+        console={work}
         camera={camera}
         phone={usesPhone ? phoneVideo : undefined}
         phoneNote={sideNote}
         interviewerAudio={interviewerAudio}
         microphone={microphone}
-        onEnd={() => setConfirmEnd(true)}
-        voiceFailed={connection === "off" && state.answer_mode === "voice"}
         notices={notices}
+        support={support}
+        lost={lost}
+        onRetry={() => void rejoin.current()}
+        onEnd={() => setConfirmEnd(true)}
       />
 
       {/* The interviewer's voice plays through here. */}
@@ -527,27 +546,14 @@ export function InterviewScreen({
   );
 }
 
-/**
- * The end of the interview. Nothing to wait for (owner, 2026-11-21: "candidates should not wait
- * after closing the interview"): every answer and event is saved as it happens, the recording
- * uploads during the interview (PRD §50), and what is left uploads in the background or at the
- * next launch (§51).
- */
-/** The interview is submitted (one attempt, C8-9): there is no way back into it, only out. */
-export function CompletedScreen() {
-  const t = useTranslations("completed");
-  return (
-    <section className="m-auto grid w-full max-w-xl gap-6" aria-labelledby="completed-title">
-      <Panel className="grid justify-items-center gap-5 p-10 text-center">
-        <CircleCheck className="size-12 text-success" strokeWidth={1.5} aria-hidden />
-        <ScreenTitle
-          id="completed-title"
-          title={t("title")}
-          lead={t("body")}
-          className="justify-items-center"
-        />
-        <PillButton onClick={() => void getCurrentWindow().destroy()}>{t("close")}</PillButton>
-      </Panel>
-    </section>
-  );
+/** Opens and publishes the candidate's microphone or camera; false when it didn't open. */
+async function publish(room: Room, kind: "microphone" | "camera"): Promise<boolean> {
+  try {
+    if (kind === "microphone") await room.localParticipant.setMicrophoneEnabled(true);
+    else await room.localParticipant.setCameraEnabled(true);
+    return true;
+  } catch (failure) {
+    console.warn(`interview: the ${kind} didn't open`, failure);
+    return false;
+  }
 }

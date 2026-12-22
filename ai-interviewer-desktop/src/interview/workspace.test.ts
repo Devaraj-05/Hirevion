@@ -1,27 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { layoutOf, typedAnswers, workspaceOf } from "./workspace";
-
-describe("the coding column (C8-12)", () => {
-  it("opens only for a coding or a design question", () => {
-    expect(workspaceOf({ workspace: "code" })).toBe("code");
-    expect(workspaceOf({ workspace: "whiteboard" })).toBe("notes");
-    expect(workspaceOf({ workspace: "none" })).toBeNull();
-    expect(workspaceOf(null)).toBeNull();
-    expect(workspaceOf(undefined)).toBeNull();
-  });
-
-  it("offers typed answers only where speech can't be used, never on the coding question", () => {
-    expect(typedAnswers("voice", "connected", null)).toBe(false);
-    expect(typedAnswers("text", "connected", null)).toBe(true);
-    expect(typedAnswers("voice", "off", "notes")).toBe(true);
-    expect(typedAnswers("text", "off", "code")).toBe(false);
-  });
-});
+import { layoutOf } from "./workspace";
 
 describe("layoutOf (C8-14, owner 2026-12-02)", () => {
-  it("shows the coding panel only for a question that needs it", () => {
+  it("opens the code area only for a coding question", () => {
+    expect(layoutOf({ workspace: "code" })).toBe("code");
+    expect(layoutOf({ workspace: "none" })).toBe("talk");
     expect(layoutOf(null)).toBe("talk");
-    expect(layoutOf("notes")).toBe("notes");
-    expect(layoutOf("code")).toBe("code");
+    expect(layoutOf(undefined)).toBe("talk");
+  });
+
+  it("has nowhere to type for any other question (ADR-0104)", () => {
+    // An older interview's design question, which once had a notes pad.
+    expect(layoutOf({ workspace: "whiteboard" })).toBe("talk");
   });
 });

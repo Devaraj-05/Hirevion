@@ -152,11 +152,6 @@ export const commands = {
     ),
   session: (interviewId: string) =>
     interviewRequest<{ state: InterviewState }>(interviewId, "session"),
-  answer: (interviewId: string, questionId: string, text: string) =>
-    interviewRequest<{ state: InterviewState }>(interviewId, "answer", {
-      question_id: questionId,
-      text,
-    }),
   complete: (interviewId: string, reason: "finished" | "candidate_ended") =>
     interviewRequest<{ status: string }>(interviewId, "complete", { reason }),
   /** The phone step's code: kept for a phone already in place unless `replace` (contract
@@ -182,18 +177,6 @@ export const commands = {
       question_id: questionId,
       kind: "code",
       language,
-      content,
-    }),
-  /** A question's last saved workspace, for the notes pad to restore (ADR-0041). */
-  workspaceDraft: (interviewId: string, questionId: string) =>
-    invoke<{ draft: WorkspaceDraft | null }>("workspace_draft", { interviewId, questionId }),
-  /** Saves a design question's notes pad as its draft (`POST /workspace`, kind `whiteboard`;
-   * ADR-0041). */
-  saveNotes: (interviewId: string, questionId: string, content: string) =>
-    interviewRequest<null>(interviewId, "workspace", {
-      question_id: questionId,
-      kind: "whiteboard",
-      language: null,
       content,
     }),
   /** The question's one submission; the answer carries the interview's next state. */
@@ -257,7 +240,6 @@ export type InterviewAction =
   | "accommodations"
   | "start"
   | "session"
-  | "answer"
   | "workspace"
   | "complete"
   | "coding"
@@ -284,7 +266,6 @@ export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 
 export const ACCOMMODATION_KINDS = [
   "extended_time",
-  "text_answers",
   "breaks",
   "assistive_technology",
   "relaxed_gaze",
@@ -300,7 +281,9 @@ export interface Briefing {
     items: { purpose: ConsentPurpose; text: string; required: boolean }[];
   };
   accommodations: { requested: string[]; approved: string[] };
-  answer_mode: "voice" | "text";
+  /** How many days the company keeps the recordings and the report (C8-43). Missing from an
+   * older server: the page then says nothing about it. */
+  kept_days?: { recordings: number; report: number };
   third_eye: "off" | "optional" | "required";
   /** The blocked and allowed app rules (proctoring.md), or null when apps aren't checked. */
   app_rules?: AppRules | null;
@@ -351,7 +334,7 @@ export interface Question {
   text: string;
   type: string;
   time_limit_seconds: number | null;
-  workspace: "none" | "code" | "whiteboard";
+  workspace: "none" | "code";
   languages: string[];
 }
 
@@ -367,7 +350,6 @@ export type VoiceState =
 export interface InterviewState {
   status: string;
   remaining_seconds: number;
-  answer_mode: "voice" | "text";
   question: Question | null;
   voice: VoiceState;
   stage: string;
@@ -433,14 +415,6 @@ export interface PairingView {
   link: string | null;
   expires_at: string | null;
   device: string | null;
-}
-
-/** `GET /interviews/{id}/workspace/{question_id}`'s draft. */
-export interface WorkspaceDraft {
-  kind: "code" | "whiteboard";
-  language: string | null;
-  content: string;
-  saved_at: string;
 }
 
 /** `POST /third-eye/pairings/{id}/preview`: watch `phone_identity`'s camera in the room. */

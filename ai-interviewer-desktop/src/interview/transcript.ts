@@ -118,15 +118,6 @@ export function spokenTurn(lines: readonly Line[]): string {
   return turn.every((line) => line.final) ? turn.map((line) => line.text).join(" ") : "";
 }
 
-/** The newest words of whoever spoke last, on one line, for a coding question's bar (C8-42). */
-export function latestCaption(
-  lines: readonly Line[],
-  max: number,
-): { speaker: Line["speaker"]; text: string } | null {
-  const last = lines.at(-1);
-  return last ? { speaker: last.speaker, text: tail(last.text, max) } : null;
-}
-
 export function isFinalSegment(attributes: Record<string, string> | undefined): boolean {
   return attributes?.[SEGMENT_FINAL] === "true";
 }

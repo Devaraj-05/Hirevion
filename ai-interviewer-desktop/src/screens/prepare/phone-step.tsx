@@ -1,5 +1,4 @@
 import { Checkbox, cn, Label } from "@hirevion/ui";
-import { BatteryCharging, Lightbulb, MonitorSmartphone, RotateCw, ScanEye } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SystemCheckPayload } from "../../checks/payload";
@@ -7,8 +6,9 @@ import { commands, isCommandError, type PairingView } from "../../native/command
 import { phoneState } from "../../third-eye/pairing";
 import { PhonePreview } from "../../third-eye/preview";
 import { checkMessage, type Verdict } from "../../third-eye/verdict";
-import { Notice, PillButton } from "../../ui/kit";
-import { showAboveBar } from "./step";
+import { Icon, type IconName } from "../../ui/icons";
+import { Button, Notice, TextButton } from "../../ui/kit";
+import { bringIntoView } from "./step";
 
 /** How often the step reads the pairing's status (contract third-eye.md: every 2 s). */
 const POLL_MS = 2_000;
@@ -29,15 +29,15 @@ function errorCode(failure: unknown): string {
 
 /** Where the phone goes, in the order the candidate does it (owner, 2026-11-15). */
 const PLACEMENT = [
-  { key: "side", icon: MonitorSmartphone },
-  { key: "sideways", icon: RotateCw },
-  { key: "frame", icon: ScanEye },
-  { key: "light", icon: Lightbulb },
-  { key: "steady", icon: BatteryCharging },
-] as const;
+  { key: "side", icon: "Phone" },
+  { key: "sideways", icon: "Rotate" },
+  { key: "frame", icon: "Laptop" },
+  { key: "light", icon: "Light" },
+  { key: "steady", icon: "Battery" },
+] as const satisfies readonly { key: string; icon: IconName }[];
 
 /**
- * Step 4, §6.4: the candidate scans a code with their phone, which becomes the interview's
+ * §6.4: the candidate scans a code with their phone, which becomes the interview's
  * second camera, places it, and confirms the picture once it is green (C8-3): them and their
  * whole laptop, nobody and no other laptop. Rust issues the code and reads the pairing (the
  * webview never holds a session token). A check that failed only on the third eye (`recheck`)
@@ -83,7 +83,7 @@ export function PhoneStep({
   useEffect(() => {
     if (!green) setConfirmed(false);
     // Green: bring the confirmation into view, above the Start bar.
-    else showAboveBar(confirm.current);
+    else bringIntoView(confirm.current);
   }, [green]);
 
   /** Done with the phone: the check that waited for it is sent again first. */
@@ -208,36 +208,30 @@ export function PhoneStep({
               green ? "text-success" : "text-warning",
             )}
           >
-            <span
-              aria-hidden
-              className={cn("size-2 rounded-full", green ? "bg-success" : "bg-warning")}
-            />
+            <Icon name={green ? "CheckCircle" : "Warning"} />
             {t(`check.${message}`)}
           </p>
-          <div
-            ref={confirm}
-            className="flex scroll-mb-28 items-start gap-3 rounded-2xl bg-surface-muted p-4"
-          >
+          <div ref={confirm} className="flex items-start gap-3">
             <Checkbox
               id={`${id}-confirm`}
-              className="mt-0.5 size-5 rounded-md"
+              className="mt-0.5 size-5"
               checked={confirmed}
               disabled={!green}
               onCheckedChange={(checked) => setConfirmed(checked === true)}
             />
             <div className="grid gap-1">
-              <Label htmlFor={`${id}-confirm`} className="font-medium text-[0.95rem]">
+              <Label htmlFor={`${id}-confirm`} className="font-medium text-base">
                 {t("check.confirm")}
               </Label>
               {!green ? (
-                <p className="text-[0.85rem] text-muted-foreground">{t("check.confirmHint")}</p>
+                <p className="text-[0.93rem] text-muted-foreground">{t("check.confirmHint")}</p>
               ) : null}
             </div>
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-[auto_minmax(0,1fr)]">
-          <figure className="grid h-fit justify-items-center gap-3 rounded-2xl border border-border/70 bg-white p-5 text-center text-[#1d1d1f]">
+        <div className="grid gap-8 md:grid-cols-[auto_minmax(0,1fr)]">
+          <figure className="grid h-fit justify-items-center gap-3 rounded-[6px] border border-border bg-white p-5 text-center text-[#1d1d1f]">
             {qr && phone === "waiting" ? (
               <svg
                 viewBox={`0 0 ${qr.size} ${qr.size}`}
@@ -249,41 +243,33 @@ export function PhoneStep({
                 <path d={qr.path} fill="#1d1d1f" />
               </svg>
             ) : (
-              <div className="grid size-48 place-items-center text-[0.9rem] text-[#63636a]">
+              <div className="grid size-48 place-items-center text-[0.93rem] text-[#525a68]">
                 {pairing ? t(`state.${phone}`, { device: device ?? t("yourPhone") }) : p("making")}
               </div>
             )}
-            <figcaption className="max-w-48 text-[0.85rem] text-[#63636a]">{p("scan")}</figcaption>
+            <figcaption className="max-w-48 text-[0.93rem] text-[#525a68]">{p("scan")}</figcaption>
           </figure>
           {/* min-w-0: a long link never widens the column past the card (owner, 2026-11-21). */}
           <div className="grid h-fit min-w-0 gap-4">
             <h3 className="font-semibold">{t("placement.title")}</h3>
             <ol className="grid gap-3">
-              {PLACEMENT.map(({ key, icon: Icon }) => (
+              {PLACEMENT.map(({ key, icon }) => (
                 <li key={key} className="flex items-start gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-subtle text-accent-subtle-foreground">
-                    <Icon className="size-4" aria-hidden />
-                  </span>
-                  <span className="min-w-0 pt-1 text-[0.92rem] leading-snug">
-                    {p(`placement.${key}`)}
-                  </span>
+                  <Icon name={icon} className="mt-0.5 text-muted-foreground" />
+                  <span className="min-w-0">{p(`placement.${key}`)}</span>
                 </li>
               ))}
             </ol>
             {link && phone === "waiting" ? (
-              <p className="grid min-w-0 justify-items-start gap-1.5 text-[0.85rem] text-muted-foreground">
+              <p className="grid min-w-0 justify-items-start gap-1.5 text-[0.93rem] text-muted-foreground">
                 {p("link")}
                 {/* The whole link, wrapped: a candidate may have to type it on the phone. */}
-                <code className="max-w-full break-all rounded-md bg-surface-sunken px-2 py-1 text-foreground">
+                <code className="max-w-full break-all rounded-[3px] bg-surface-sunken font-mono text-[0.9rem] px-2 py-1 text-foreground">
                   {link}
                 </code>
-                <button
-                  type="button"
-                  className="text-accent hover:underline"
-                  onClick={() => void copyLink(link)}
-                >
+                <TextButton onClick={() => void copyLink(link)}>
                   {copied ? t("copied") : t("copy")}
-                </button>
+                </TextButton>
               </p>
             ) : null}
           </div>
@@ -304,29 +290,29 @@ export function PhoneStep({
 
       <div className="flex flex-wrap items-center gap-2">
         {connected ? (
-          <PillButton disabled={working || !green || !confirmed} onClick={() => void placed()}>
+          <Button disabled={working || !green || !confirmed} onClick={() => void placed()}>
             {p("done")}
-          </PillButton>
+          </Button>
         ) : null}
         {pairing === null && error ? (
-          <PillButton variant="secondary" onClick={() => void pair(false)}>
+          <Button variant="secondary" onClick={() => void pair(false)}>
             {t("retry")}
-          </PillButton>
+          </Button>
         ) : null}
         {pairing !== null && !connected ? (
           // Also for a phone that scanned but never sent its camera: a new code replaces it.
-          <PillButton
-            variant={phone === "new-code" ? "primary" : "quiet"}
+          <Button
+            variant={phone === "new-code" ? "primary" : "secondary"}
             onClick={() => void pair(true)}
           >
             {t("newCode")}
-          </PillButton>
+          </Button>
         ) : null}
         {/* An optional phone never blocks the candidate, connected or not. */}
         {mode === "optional" ? (
-          <PillButton variant="quiet" disabled={working} onClick={() => void finish(true)}>
+          <Button variant="quiet" disabled={working} onClick={() => void finish(true)}>
             {t("skip")}
-          </PillButton>
+          </Button>
         ) : null}
       </div>
     </div>

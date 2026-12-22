@@ -1,8 +1,8 @@
 // The candidate's way to the interview, in the real app: launch → version ok → sign in →
-// interviews → the one page before the interview (camera and microphone, system check, Terms
-// and Conditions, phone as a third eye; owner, 2026-11-16) → start; then the interview's coding
+// interviews → the one page before the interview (Terms and Conditions, camera and
+// microphone, system check, phone as a third eye; owner, 2026-11-16, C8-43) → start; then the interview's coding
 // question (ADR-0033): code typed in the console is saved as a draft and submitted once, and
-// nothing runs it; then a design question's notes pad (ADR-0041). Run by `pnpm e2e`
+// nothing runs it; then a spoken question, with nowhere to type (ADR-0104). Run by `pnpm e2e`
 // (e2e/run.mjs), which starts tauri-driver and passes the debug build in HV_E2E_APP. The app
 // runs on its stub backend
 // (HV_DESKTOP_STUB=1: any email, password "stub") with fake camera/microphone devices and
@@ -22,7 +22,7 @@ const button = (text) => `//button[normalize-space()="${text}"]`;
 /** XPath for the page heading with exactly this text. */
 const heading = (text) => `//h1[normalize-space()="${text}"]`;
 
-/** The text box under the label with exactly this text. */
+/** The code area under the label with exactly this text. */
 const field = (label) => `//label[normalize-space()="${label}"]/following-sibling::textarea`;
 
 async function keepScreenshot(t, error, name) {
@@ -62,17 +62,28 @@ test("launch → ready", async (t) => {
     await session.waitFor(heading("Your interviews"));
     await session.click(button("Get ready"));
 
-    // Everything before the interview is one page of four steps, each opening after the last.
-    await session.waitFor(heading("Get ready for your interview"));
-    const start = await session.find(button("Start interview"));
+    // Everything before the interview is one page of steps, each opening after the last.
+    const start = await session.waitFor(button("Start interview"));
     assert.equal(await start.property("disabled"), true, "Start waits for every step");
 
-    // 1. Camera and microphone: allowed (fake devices), seen, then Continue.
-    await session.click(button("Allow access"));
+    // 1. The Terms come first (C8-43): the rules, every recorded item and how long it is kept are
+    // on the page, then one checkbox accepts them all (owner, 2026-11-15).
+    await session.waitFor(
+      `//label[starts-with(normalize-space(), "I have read and agree")]`,
+      30_000,
+    );
+    await session.find(`//h3[normalize-space()="The rules"]`);
+    await session.find(`//dl//dt[normalize-space()="Camera"]`);
+    const boxes = await session.findAll("button[role=checkbox]");
+    assert.equal(boxes.length, 1, "one checkbox, for the Terms and Conditions");
+    await boxes[0].click();
+
+    // 2. Camera and microphone: allowed (fake devices), seen, then Continue.
+    await (await session.waitFor(button("Allow access"), 20_000)).click();
     await session.waitFor(button("Continue"), 20_000);
     await session.click(button("Continue"));
 
-    // 2. The system check starts by itself: the native checks (canned), then the camera and
+    // 3. The system check starts by itself: the native checks (canned), then the camera and
     // microphone on the fake devices (the microphone listens for about three seconds), the
     // network, then it asks about the speaker.
     await session.waitFor(button("Yes, I heard it"), 60_000);
@@ -106,24 +117,13 @@ test("launch → ready", async (t) => {
       1,
       "only Check again: no Continue past open apps",
     );
-    const agreed = `//label[starts-with(normalize-space(), "I have read and agree")]`;
+    const phoneStep = `//h2[normalize-space()="Phone camera"]`;
     for (let look = 0; look < 4; look += 1) {
-      if ((await session.findAll(agreed)).length > 0) break;
+      if ((await session.findAll(phoneStep)).length > 0) break;
       const again = await session.findAll(button("Check again"));
       if (again.length > 0) await again[0].click();
       await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
-
-    // 3. One Terms and Conditions checkbox accepts every item (owner, 2026-11-15).
-    await session.waitFor(
-      `//label[starts-with(normalize-space(), "I have read and agree")]`,
-      30_000,
-    );
-    // A firm warning comes before the agreement (owner, 2026-11-21).
-    await session.find(`//p[normalize-space()="This interview is monitored"]`);
-    const boxes = await session.findAll("button[role=checkbox]");
-    assert.equal(boxes.length, 1, "one checkbox, for the Terms and Conditions");
-    await boxes[0].click();
 
     // 4. The phone as a third eye (the stub's interview needs one): a QR code beside where to
     // put the phone; the stub phone scans it and its camera connects within a few reads.
@@ -143,15 +143,14 @@ test("launch → ready", async (t) => {
 
     // 5. The eye check (C8-16, owner 2026-12-02): five points one at a time, top-left,
     // top-right, bottom-right, bottom-left, then the centre (the stub's camera "looks" at each).
-    await session.click(button("Start the eye check"));
+    await (await session.waitFor(button("Start the eye check"), 20_000)).click();
     for (let n = 1; n <= 5; n += 1) {
       const point = await session.waitFor(`//button[@aria-label="Point ${n}"]`, 20_000);
       await point.click();
     }
-    await session.waitFor(`//*[normalize-space()="Eye check done."]`, 20_000);
 
     // Every step done: Start opens.
-    await session.waitFor(`//*[normalize-space()="You're all set."]`);
+    await session.waitFor(`//h2[normalize-space()="You're ready to start"]`, 20_000);
     assert.equal(await (await session.find(button("Start interview"))).property("disabled"), false);
     ready = true;
   } catch (error) {
@@ -160,23 +159,18 @@ test("launch → ready", async (t) => {
   }
 });
 
-test("the coding console and the design notes pad keep the candidate's work", async (t) => {
+test("a coding question is written and submitted; a spoken one has nowhere to type", async (t) => {
   if (!ready) {
     t.skip('needs "launch → ready" to reach the Start button');
     return;
   }
   try {
-    // The stub's interview runs in text mode: no LiveKit, the answers go through the API.
+    // The stub's interview has no LiveKit room, so nobody speaks; everything else is as it is.
     await session.click(button("Start interview"));
     // The interview fills the window (C8-12): the bar names the interview and keeps the time and
     // End interview at the top right.
     await session.waitFor(button("End interview"), 60_000);
-    await session.waitFor(`//h1[normalize-space()="Acme Careers (stub) · Backend Engineer"]`);
-    // The question leads the screen, in full (C8-42).
-    await session.waitFor(`//h2[normalize-space()="Question 1"]`);
-    await session.waitFor(
-      `//p[normalize-space()="Tell me about a backend service you built and how you kept it reliable."]`,
-    );
+    await session.waitFor(`//h1[normalize-space()="Backend Engineer at Acme Careers (stub)"]`);
     assert.match(await (await session.find("header time")).text(), /^\d\d:\d\d$/);
 
     // End interview asks first; Continue keeps the interview going.
@@ -185,32 +179,17 @@ test("the coding console and the design notes pad keep the candidate's work", as
     await session.click(button("Continue interview"));
     await session.waitFor(button("End interview"));
 
-    // The cameras: the main one and the phone set up before the start, each with the mark.
+    // The cameras: the candidate's own and the phone set up before the start, with nothing written
+    // over either picture (C8-43).
     await session.waitFor(`//figure[@data-kind="main"]`);
     await session.waitFor(`//figure[@data-kind="side"][@data-status="ok"]`, 15_000);
-    assert.equal(
-      (await session.findAll(`//span[normalize-space()="Confidential • Interview session"]`))
-        .length,
-      2,
-    );
+    assert.equal((await session.findAll(`//*[contains(text(), "Confidential")]`)).length, 0);
 
-    // A spoken-style question shows the interviewer and the cameras only: the coding panel
-    // appears only for the coding question (C8-14, owner 2026-12-02).
-    await session.waitFor(`//main[@data-layout="talk"]`);
-    assert.equal((await session.findAll(`//section[@aria-label="Coding question"]`)).length, 0);
-
-    // Question 1 is spoken-style: answer it in the text box.
-    await (await session.waitFor(field("Your answer"))).type(
-      "I built an order service on a queue.",
-    );
-    await session.click(button("Send answer"));
-
-    // Question 2 is the coding question: the console opens on the starter code and takes the
-    // room (the AI has read the question and waits for Submit), while the interviewer's state
-    // stays on screen above it (C8-42).
-    await session.waitFor(`//h2[normalize-space()="Your code"]`);
+    // The coding question: the console opens on the starter code, under the question, with both
+    // voices still below it (it is talked through as well).
+    await session.waitFor(`//h2[normalize-space()="Question 1: code"]`);
     await session.waitFor(`//main[@data-layout="code"]`);
-    await session.waitFor(`//section[@aria-label="Interviewer"][not(@hidden)]//p[@data-state]`);
+    assert.equal((await session.findAll(`//section[@aria-label="Conversation"]/div`)).length, 2);
     const code = await session.waitFor(field("Code"));
     assert.match(await code.property("value"), /def two_sum/);
     await code.type("    seen = {}\n");
@@ -218,35 +197,21 @@ test("the coding console and the design notes pad keep the candidate's work", as
     // While typing, the draft is saved every 30 s (the server keeps it if time runs out).
     await session.waitFor(`//p[starts-with(normalize-space(), "Saved at")]`, 45_000);
 
-    // One Submit, confirmed; the interview moves on to question 3, answered in the text box.
+    // One Submit, confirmed; the interview moves on to a spoken question.
     await session.click(button("Submit code"));
     await session.click(button("Submit now"));
-    await session.waitFor(field("Your answer"), 20_000);
-    assert.equal((await session.findAll(`//h2[normalize-space()="Your code"]`)).length, 0);
+    await session.waitFor(`//h2[normalize-space()="Question 2"]`, 20_000);
     await session.waitFor(`//main[@data-layout="talk"]`);
+    assert.equal((await session.findAll("textarea")).length, 0, "every answer is spoken");
 
-    // Question 3 is answered in the text box; question 4 is a design question with the notes
-    // pad (ADR-0041).
-    await (await session.waitFor(field("Your answer"))).type("I would read traces and slow logs.");
-    await session.click(button("Send answer"));
-    await session.waitFor(`//h2[normalize-space()="Design notes"]`, 20_000);
-    // A design question is answered by voice: its notes pad sits beside the interviewer.
-    await session.waitFor(`//main[@data-layout="notes"]`);
-    await (await session.waitFor(field("Your design notes"))).type(
-      "Client -> API -> idempotency keys table -> payment provider",
-    );
-    // Leaving the pad saves the notes at once.
-    const answer = await session.find(field("Your answer"));
-    await answer.click();
-    await session.waitFor(`//p[starts-with(normalize-space(), "Saved at")]`, 15_000);
-    await answer.type("Every request carries an idempotency key the server remembers.");
-    await session.click(button("Send answer"));
-
-    // That was the last question.
-    await session.waitFor(heading("Thank you"), 30_000);
+    // The candidate ends it.
+    await session.click(button("End interview"));
+    await session.waitFor(`//h2[normalize-space()="End the interview?"]`);
+    await session.click(`//*[@role="dialog"]//button[normalize-space()="End interview"]`);
+    await session.waitFor(`//h1[starts-with(normalize-space(), "Thank you")]`, 30_000);
     // One attempt (C8-9): only a way out, never back into the interviews.
     assert.equal((await session.findAll(button("Close app"))).length, 1);
-    assert.equal((await session.findAll(button("Back to your interviews"))).length, 0);
+    assert.equal((await session.findAll(button("Your interviews"))).length, 0);
   } catch (error) {
     await keepScreenshot(t, error, "coding");
     throw error;

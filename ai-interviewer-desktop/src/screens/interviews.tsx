@@ -1,10 +1,13 @@
-import { CalendarClock, Clock3, Code2, Smartphone } from "lucide-react";
+import { Dialog, DialogContent } from "@hirevion/ui";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
+import { type SupportContact, supportContact } from "../checks/app-list";
 import { formatRejoin, listed, offerFor, rejoinSecondsLeft } from "../interview/attempt";
 import { organizationLabel } from "../native/brand";
 import { commands, type InterviewSummary, type Profile } from "../native/commands";
-import { Panel, PillButton } from "../ui/kit";
+import { Expectations, SupportLine } from "../ui/help";
+import { Button, Panel, ScreenTitle, TextButton } from "../ui/kit";
+import { AdjustmentForm } from "./adjustment";
 
 /** Whether an interview can be started now, and how long until it opens. */
 export function windowState(interview: InterviewSummary, nowMs: number) {
@@ -20,6 +23,7 @@ export function formatCountdown(ms: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = seconds % 60;
+  if (hours >= 48) return `${Math.round(seconds / 86_400)} days`;
   if (hours > 0) return `${hours} h ${String(minutes).padStart(2, "0")} min`;
   return `${minutes} min ${String(rest).padStart(2, "0")} s`;
 }
@@ -48,7 +52,6 @@ export function InterviewsScreen({
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("interviews");
-  const format = useFormatter();
   const now = useNow(1000);
   // The list is the server's every time it shows (C8-9): a submitted interview drops out of it.
   useEffect(() => {
@@ -66,80 +69,134 @@ export function InterviewsScreen({
     };
   }, [onProfile, onError]);
   const open = profile.interviews.filter((interview) => listed(interview, now));
-  const when = (iso: string) =>
-    format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
+
+  const company = organizationLabel(profile.organization);
+  const support = supportContact(profile.organization);
 
   return (
-    <section className="grid gap-8" aria-labelledby="interviews-title">
-      <div className="grid gap-2">
-        <p className="text-muted-foreground">{t("hello", { name: profile.candidate.name })}</p>
-        <h1 id="interviews-title" className="font-semibold text-[2rem] leading-tight">
-          {t("title")}
-        </h1>
-      </div>
+    <div className="grid gap-8">
+      <ScreenTitle
+        title={t("title")}
+        lead={t("lead", { name: profile.candidate.name, count: open.length })}
+      />
       {open.length === 0 ? (
-        <Panel className="grid justify-items-center gap-3 p-12 text-center shadow-none">
-          <CalendarClock className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        <Panel className="grid gap-1 p-6">
+          <h2 className="font-semibold">{t("emptyTitle")}</h2>
           <p className="text-muted-foreground">{t("empty")}</p>
+          <p className="text-muted-foreground">
+            <SupportLine support={support} />
+          </p>
         </Panel>
       ) : (
-        <ul className="grid gap-4">
-          {open.map((interview) => {
-            const window = windowState(interview, now);
-            return (
-              <li key={interview.id}>
-                <Panel className="grid gap-5 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                  <div className="grid gap-3">
-                    <div className="grid gap-1">
-                      <h2 className="font-semibold text-[1.2rem]">{interview.job_title}</h2>
-                      <p className="text-muted-foreground">
-                        {organizationLabel(profile.organization)}
-                      </p>
-                    </div>
-                    <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[0.9rem] text-muted-foreground">
-                      <li className="flex items-center gap-1.5">
-                        <Clock3 className="size-4" aria-hidden />
-                        {t("duration", { minutes: interview.duration_minutes })}
-                      </li>
-                      {interview.coding ? (
-                        <li className="flex items-center gap-1.5">
-                          <Code2 className="size-4" aria-hidden />
-                          {t("coding")}
-                        </li>
-                      ) : null}
-                      {interview.third_eye !== "off" ? (
-                        <li className="flex items-center gap-1.5">
-                          <Smartphone className="size-4" aria-hidden />
-                          {interview.third_eye === "required"
-                            ? t("thirdEyeRequired")
-                            : t("thirdEyeOptional")}
-                        </li>
-                      ) : null}
-                    </ul>
-                    <p className="text-[0.9rem] text-muted-foreground">
-                      {window.open
-                        ? t("closes", { date: when(interview.expires_at) })
-                        : t("opens", { date: when(interview.starts_at) })}
-                    </p>
-                  </div>
-                  <InterviewAction
-                    interview={interview}
-                    now={now}
-                    msUntilOpen={window.msUntilOpen}
-                    onStart={onStart}
-                    onRejoin={onRejoin}
-                  />
-                </Panel>
-              </li>
-            );
-          })}
-        </ul>
+        <Panel>
+          <ul className="divide-y divide-border">
+            {open.map((interview) => (
+              <InterviewRow
+                key={interview.id}
+                interview={interview}
+                company={company}
+                support={support}
+                now={now}
+                onStart={onStart}
+                onRejoin={onRejoin}
+                onError={onError}
+              />
+            ))}
+          </ul>
+        </Panel>
       )}
-    </section>
+      {open.length > 0 ? (
+        <section aria-labelledby="expect-title" className="grid gap-4">
+          <h2 id="expect-title" className="font-semibold text-[1.15rem]">
+            {t("expect")}
+          </h2>
+          <Expectations className="md:grid-cols-2 md:gap-x-10" />
+        </section>
+      ) : null}
+    </div>
   );
 }
 
-/** The card's action, from what the server allows (one attempt, C8-9). */
+/** One interview: what it is, when, what it needs, what the candidate may do now, and a way to ask
+ * for an adjustment before they prepare (C8-43). */
+function InterviewRow({
+  interview,
+  company,
+  support,
+  now,
+  onStart,
+  onRejoin,
+  onError,
+}: {
+  interview: InterviewSummary;
+  company: string;
+  support: SupportContact | null;
+  now: number;
+  onStart: (interviewId: string) => void;
+  onRejoin: (interviewId: string) => void;
+  onError: (error: unknown) => void;
+}) {
+  const t = useTranslations("interviews");
+  const format = useFormatter();
+  const [asking, setAsking] = useState(false);
+  const window = windowState(interview, now);
+  const offer = offerFor(interview, now);
+  const when = (iso: string) =>
+    format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
+  const facts = [
+    company,
+    t("duration", { minutes: interview.duration_minutes }),
+    interview.coding ? t("coding") : null,
+    interview.third_eye === "required" ? t("thirdEyeRequired") : null,
+    interview.third_eye === "optional" ? t("thirdEyeOptional") : null,
+  ].filter((fact) => fact !== null);
+  return (
+    <li className="grid gap-5 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+      <div className="grid gap-2.5">
+        <h2 className="font-semibold text-[1.2rem] leading-snug">{interview.job_title}</h2>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+        <p>
+          {window.open
+            ? t("closes", { date: when(interview.expires_at) })
+            : t("opens", { date: when(interview.starts_at) })}
+        </p>
+        {offer === "start" || offer === "wait" ? (
+          <TextButton onClick={() => setAsking(true)}>{t("adjust")}</TextButton>
+        ) : null}
+      </div>
+      <InterviewAction
+        interview={interview}
+        now={now}
+        msUntilOpen={window.msUntilOpen}
+        onStart={onStart}
+        onRejoin={onRejoin}
+      />
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent
+          title={t("adjustTitle")}
+          description={t("adjustLead", { company })}
+          closeLabel={t("closeDialog")}
+        >
+          {/* The request goes with the interview's own session, which exists only once its
+              window is open; before that the company is a message away. */}
+          {offer === "start" ? (
+            <AdjustmentForm interviewId={interview.id} onError={onError} />
+          ) : (
+            <p>
+              {t("adjustLater")} <SupportLine support={support} />
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </li>
+  );
+}
+
+/** The row's action, from what the server allows (one attempt, C8-9). */
 function InterviewAction({
   interview,
   now,
@@ -157,20 +214,20 @@ function InterviewAction({
   const offer = offerFor(interview, now);
   if (offer === "start") {
     return (
-      <PillButton size="lg" onClick={() => onStart(interview.id)}>
+      <Button size="lg" onClick={() => onStart(interview.id)}>
         {t("start")}
-      </PillButton>
+      </Button>
     );
   }
   if (offer === "rejoin") {
     const left = rejoinSecondsLeft(interview, now);
     return (
       <div className="grid justify-items-end gap-1.5">
-        <PillButton size="lg" onClick={() => onRejoin(interview.id)}>
+        <Button size="lg" onClick={() => onRejoin(interview.id)}>
           {t("rejoin")}
-        </PillButton>
+        </Button>
         {left !== null ? (
-          <p className="text-[0.9rem] text-muted-foreground tabular-nums" aria-live="polite">
+          <p className="text-muted-foreground tabular-nums" aria-live="polite">
             {t("rejoinWithin", { time: formatRejoin(left) })}
           </p>
         ) : null}

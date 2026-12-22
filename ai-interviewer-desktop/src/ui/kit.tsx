@@ -1,46 +1,59 @@
-import { Button, cn } from "@hirevion/ui";
+import { cn, Button as KitButton } from "@hirevion/ui";
 import type { ComponentProps, ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
 
 /**
- * The candidate app's shared pieces (product owner, 2026-11-16: a calm, Apple-like look). They
- * sit on the design system's components and tokens and set this app's shape: pill buttons,
- * 20 px panels, 12 px fields.
+ * The candidate app's shared pieces (ADR-0104): the design system's components with this app's
+ * shape. Flat, hairline edges, 4 px corners on what can be pressed and 6 px on panels.
  */
 
-type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
+type Tone = "success" | "warning" | "danger" | "accent";
 
-const PILL_SIZES = {
-  sm: "h-8 px-4 text-[0.9rem]",
-  md: "h-10 px-5 text-[0.95rem]",
-  lg: "h-12 px-7 text-base",
+const SIZES = {
+  sm: "h-8 px-3 text-[0.9rem]",
+  md: "h-10 px-4 text-[0.95rem]",
+  lg: "h-11 px-6 text-base",
 } as const;
-const PILL_VARIANTS = {
-  // Solid Interviewer Blue, and ink on the interview screen, where blue means the interviewer
-  // (C8-42; DESIGN.md's Ink Action Rule, in styles.css). The brand's gradient is the mark's.
-  primary: "shadow-sm",
-  secondary: "border-border bg-surface shadow-sm",
+const VARIANTS = {
+  primary: "",
+  secondary: "border-input",
   quiet: "text-accent hover:bg-accent-subtle",
   danger: "",
+  /** Ends something, but isn't the last word on it: the solid red is in the confirmation. */
+  "danger-outline":
+    "border border-danger/60 bg-surface text-danger hover:border-danger hover:bg-danger-subtle",
 } as const;
 
-/** The app's button: a pill that presses in at once (feedback on pointer-down). */
-export function PillButton({
+/** Plainly grey, not a washed-out version of itself: a pale blue button still looks pressable. */
+const DISABLED =
+  "disabled:border-transparent disabled:bg-surface-sunken disabled:text-muted-foreground disabled:opacity-100";
+
+export function Button({
   variant = "primary",
   size = "md",
   className,
   ...props
-}: Omit<ComponentProps<typeof Button>, "variant" | "size"> & {
-  variant?: keyof typeof PILL_VARIANTS;
-  size?: keyof typeof PILL_SIZES;
+}: Omit<ComponentProps<typeof KitButton>, "variant" | "size"> & {
+  variant?: keyof typeof VARIANTS;
+  size?: keyof typeof SIZES;
 }) {
-  const kit = variant === "quiet" ? "ghost" : variant;
+  const kit = variant === "quiet" || variant === "danger-outline" ? "ghost" : variant;
   return (
-    <Button
+    <KitButton
       variant={kit}
+      className={cn("rounded-[4px]", DISABLED, SIZES[size], VARIANTS[variant], className)}
+      {...props}
+    />
+  );
+}
+
+/** Text that acts, inside a sentence or under a field. */
+export function TextButton({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
       className={cn(
-        "rounded-full font-medium transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
-        PILL_SIZES[size],
-        PILL_VARIANTS[variant],
+        "w-fit rounded-[2px] text-left text-[0.93rem] text-accent underline decoration-accent/40 underline-offset-[3px] hover:decoration-accent",
         className,
       )}
       {...props}
@@ -51,13 +64,7 @@ export function PillButton({
 /** A surface that groups one task. */
 export function Panel({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div
-      className={cn(
-        "rounded-[22px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)]",
-        className,
-      )}
-      {...props}
-    />
+    <div className={cn("rounded-[6px] border border-border bg-surface", className)} {...props} />
   );
 }
 
@@ -74,68 +81,65 @@ export function ScreenTitle({
   className?: string;
 }) {
   return (
-    <div className={cn("grid gap-2", className)}>
-      <h1 id={id} className="font-semibold text-[1.75rem] text-[var(--heading-ink)] leading-tight">
+    <div className={cn("grid gap-1.5", className)}>
+      <h1 id={id} className="font-semibold text-[1.6rem] leading-tight tracking-[-0.01em]">
         {title}
       </h1>
-      {lead ? <p className="max-w-[60ch] text-muted-foreground leading-relaxed">{lead}</p> : null}
+      {lead ? <p className="max-w-[62ch] text-muted-foreground">{lead}</p> : null}
     </div>
   );
 }
 
-const PILL_TONES: Record<Tone, string> = {
-  neutral: "bg-surface-sunken text-muted-foreground",
-  success: "bg-success-subtle text-success",
-  warning: "bg-warning-subtle text-warning",
-  danger: "bg-danger-subtle text-danger",
-  accent: "bg-accent-subtle text-accent-subtle-foreground",
+const TONES: Record<Tone, string> = {
+  success: "border-success/30 bg-success-subtle text-success",
+  warning: "border-warning/30 bg-warning-subtle text-warning",
+  danger: "border-danger/30 bg-danger-subtle text-danger",
+  accent: "border-accent/25 bg-accent-subtle text-accent-subtle-foreground",
 };
-const DOT_TONES: Record<Tone, string> = {
-  neutral: "bg-muted-foreground",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-danger",
-  accent: "bg-accent",
+const TONE_ICONS: Record<Tone, IconName> = {
+  success: "CheckCircle",
+  warning: "Warning",
+  danger: "ErrorCircle",
+  accent: "Info",
 };
-
-/** A live state in a few words (connected, recording): the dot carries the state's colour, the
- * words carry its meaning. */
-export function StatusPill({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 font-medium text-[0.8rem]",
-        PILL_TONES[tone],
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full", DOT_TONES[tone])} aria-hidden />
-      {children}
-    </span>
-  );
-}
 
 /** Something the candidate should know or do, said once and plainly. */
 export function Notice({
   tone = "warning",
   role = "status",
   className,
+  action,
   children,
 }: {
-  tone?: Exclude<Tone, "neutral">;
+  tone?: Tone;
   role?: "status" | "alert";
   className?: string;
+  /** A button at the end of the line. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <p
+    <div
       role={role}
       className={cn(
-        "fade-in rounded-2xl px-4 py-3 text-[0.9rem] leading-snug",
-        PILL_TONES[tone],
+        "fade-in flex items-start gap-2.5 rounded-[4px] border px-3.5 py-2.5 text-[0.93rem] leading-snug",
+        TONES[tone],
         className,
       )}
     >
-      {children}
-    </p>
+      <Icon name={TONE_ICONS[tone]} className="mt-px size-[1.15rem]" />
+      <span className="min-w-0 flex-1 text-foreground">{children}</span>
+      {action}
+    </div>
+  );
+}
+
+/** Wait: a plain ring, for the few moments the app itself needs. */
+export function Spinner() {
+  return (
+    <span
+      aria-hidden
+      className="size-5 animate-spin rounded-full border-2 border-surface-sunken border-t-accent motion-reduce:animate-none"
+    />
   );
 }

@@ -86,7 +86,7 @@ export function livekitTracks(room: Room): LocalTracks {
   };
 }
 
-/** Text mode has no room, so the app opens the camera and microphone itself. */
+/** Without a voice room the app opens the camera and microphone itself. */
 export async function openLocalTracks(): Promise<LocalTracks> {
   const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
   return {

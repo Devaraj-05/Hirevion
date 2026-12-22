@@ -1,6 +1,6 @@
 import { Dialog, DialogContent } from "@hirevion/ui";
 import { useTranslations } from "use-intl";
-import { PillButton } from "../../ui/kit";
+import { Button } from "../../ui/kit";
 
 /**
  * End interview, confirmed (C8-12; one attempt, C8-9): the screen's only destructive action,
@@ -26,21 +26,20 @@ export function EndDialog({
         title={t("title")}
         description={t("body")}
         closeLabel={t("continue")}
-        className="rounded-[20px]"
         footer={
           <>
             {/* The safe choice takes the focus. */}
-            <PillButton
+            <Button
               variant="secondary"
               autoFocus
               disabled={ending}
               onClick={() => onOpenChange(false)}
             >
               {t("continue")}
-            </PillButton>
-            <PillButton variant="danger" disabled={ending} aria-busy={ending} onClick={onEnd}>
+            </Button>
+            <Button variant="danger" disabled={ending} aria-busy={ending} onClick={onEnd}>
               {ending ? t("ending") : t("end")}
-            </PillButton>
+            </Button>
           </>
         }
       />
