@@ -26,6 +26,7 @@ import secrets
 import sys
 from collections import Counter, defaultdict
 from datetime import timedelta
+from itertools import pairwise
 from typing import Any
 from uuid import UUID
 
@@ -144,11 +145,17 @@ async def abandon(interview_id: str) -> dict[str, Any]:
     return {"interview_id": interview_id, "before": before, "status": interview.status}
 
 
-def _missing(seqs: list[int], acknowledged: set[int]) -> list[int]:
-    """Every number below the highest acknowledged one that isn't acknowledged."""
-    if not acknowledged:
-        return sorted(set(seqs))
-    return [seq for seq in range(max(acknowledged) + 1) if seq not in acknowledged]
+def _skipped(segments: list[tuple[int, Any, int]]) -> list[dict[str, float]]:
+    """Where the numbers jump, and the seconds without footage there. A recording that starts
+    again goes on one number further for each ten-second window that passed (ADR-0110), so a
+    number no segment ever had isn't a lost one; the judge compares it with the time."""
+    ordered = sorted(segments)
+    return [
+        {"after": seq, "numbers": later - seq - 1, "seconds": (at - ended).total_seconds()}
+        for (seq, began, ms), (later, at, _) in pairwise(ordered)
+        if later - seq > 1
+        for ended in (began + timedelta(milliseconds=ms),)
+    ]
 
 
 async def verify(interview_id: str) -> dict[str, Any]:
@@ -221,7 +228,8 @@ async def verify(interview_id: str) -> dict[str, Any]:
                 for at, ms in sorted((at, ms) for (t, _, _, at, ms) in segments if t == track)
             ],
             "acknowledged": len(acknowledged),
-            "missing": _missing(found["seqs"], acknowledged),
+            "missing": sorted(set(found["seqs"]) - acknowledged),
+            "skipped": _skipped([(seq, at, ms) for (t, seq, _, at, ms) in segments if t == track]),
             "states": dict(found["states"]),
         }
     client_seqs = [seq for (_, origin, seq) in events if origin == "client" and seq is not None]

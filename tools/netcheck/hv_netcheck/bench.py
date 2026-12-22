@@ -35,6 +35,7 @@ LIVEKIT = (
 )
 # Away from the local stack's LiveKit (7880-7882), which this test never touches.
 SIGNAL_PORT, UDP_PORT, SINK_PORT = 17980, 17982, 17984
+NO_STUN_PORT = 17986
 VOICE_SECONDS = 18
 FRAME = RATE // 100
 OUTAGE_AT = 6
@@ -94,7 +95,9 @@ class Net:
                     "node_ip": here,
                     "use_external_ip": False,
                     # Without one it would send people to a public server to learn their address.
-                    "stun_servers": [f"{here}:{UDP_PORT}"],
+                    # Nothing answers there, and nothing must: WebRTC takes everything from its
+                    # STUN server's address for an answer to that, and drops the call's packets.
+                    "stun_servers": [f"127.0.0.1:{NO_STUN_PORT}"],
                 },
                 "keys": {self.key: self.secret},
                 "logging": {"level": "warn"},

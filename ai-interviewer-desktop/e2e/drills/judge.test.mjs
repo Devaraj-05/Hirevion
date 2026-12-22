@@ -38,6 +38,18 @@ describe("recordingsComplete", () => {
         .problems,
     ).toEqual(["camera: 7 of 9 acknowledged, missing 3"]);
   });
+
+  it("lets a restarted recording skip as many numbers as the time it stood still", () => {
+    const jump = (numbers, seconds) => ({
+      ...complete,
+      camera: { ...complete.camera, skipped: [{ after: 4, numbers, seconds }] },
+    });
+    expect(recordingsComplete(jump(18, 178)).ok).toBe(true);
+    expect(recordingsComplete(jump(1, 0.4)).ok).toBe(true); // the window it stopped in
+    expect(recordingsComplete(jump(3, 0.4)).problems).toEqual([
+      "camera: 3 numbers after 4 for 0 s",
+    ]);
+  });
 });
 
 describe("coverage", () => {

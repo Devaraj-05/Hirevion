@@ -8,7 +8,11 @@ export const TRACKS = ["camera", "mic", "screen-1"];
 /** The statuses of an interview that ended (it is evaluated afterwards). */
 const ENDED = ["completed", "evaluating", "evaluated"];
 
-/** Every wanted track has segments, all of them acknowledged, with no number skipped. */
+/** A recording that starts again skips one number for each window of this length (ADR-0110). */
+const WINDOW_SECONDS = 10;
+
+/** Every wanted track has segments, all of them acknowledged. Numbers may be skipped where the
+ * recording stood still for as long; more than that would be footage that was lost. */
 export function recordingsComplete(recordings) {
   const problems = [];
   for (const track of TRACKS) {
@@ -18,6 +22,11 @@ export function recordingsComplete(recordings) {
     } else if (found.acknowledged !== found.segments || found.missing.length > 0) {
       const missing = found.missing.length ? `, missing ${found.missing.join(" ")}` : "";
       problems.push(`${track}: ${found.acknowledged} of ${found.segments} acknowledged${missing}`);
+    }
+    for (const { after, numbers, seconds } of found?.skipped ?? []) {
+      if (numbers > Math.ceil(Math.max(0, seconds) / WINDOW_SECONDS) + 1) {
+        problems.push(`${track}: ${numbers} numbers after ${after} for ${Math.round(seconds)} s`);
+      }
     }
   }
   return { ok: problems.length === 0, problems };
