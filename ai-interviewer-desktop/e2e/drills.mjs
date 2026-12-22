@@ -167,6 +167,7 @@ const DRILLS = {
     allowed: ["SCREEN_CAPTURE_STOPPED"], // no screen segments arrive during the outage either
     async run(drill) {
       await drill.candidate.answer(ANSWERS[0]);
+      await settled(drill);
       drill.from();
       drill.proxies.api.set("drop");
       drill.proxies.storage.set("drop");
@@ -188,6 +189,7 @@ const DRILLS = {
     allowed: ["SCREEN_CAPTURE_STOPPED"], // no screen segments arrive during the outage either
     async run(drill) {
       await drill.candidate.answer(ANSWERS[0]);
+      await settled(drill);
       drill.from();
       drill.proxies.api.set("stall");
       drill.proxies.storage.set("stall");
@@ -231,6 +233,11 @@ function unplugDrill(device, events) {
       await drill.candidate.answer(ANSWERS[1]);
     },
   };
+}
+
+/** Monitoring and recording take some seconds to start: a mid-interview fault waits for them. */
+async function settled(drill) {
+  await pause(Math.max(0, drill.startedMs + 20_000 - Date.now()));
 }
 
 async function runDrill(name, nativeDriver, proxies) {

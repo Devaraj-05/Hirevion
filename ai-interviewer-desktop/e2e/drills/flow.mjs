@@ -136,7 +136,12 @@ export class Candidate {
     await s.click("button[role=checkbox][aria-checked=false]");
 
     // The phone is optional for the test interview.
-    await s.click(button("Continue without a phone"), 30_000);
+    // The QR code can arrive as it is pressed and move the button away: press it again.
+    for (let press = 0; press < 5; press += 1) {
+      await s.click(button("Continue without a phone"), 30_000);
+      await pause(1_500);
+      if (await this.shows(button("Start the eye check"))) break;
+    }
 
     await s.click(button("Start the eye check"), 30_000);
     for (let point = 1; point <= 5; point += 1) {
