@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { clicked, eyeResult, NO_POINTS, withoutPoints } from "../../interview/eye-check";
 import { type EyeCheck, eyeChecks } from "../../interview/eye-check-store";
 import { startFaceOnCamera } from "../../interview/native-services";
 import { commands } from "../../native/commands";
 import { holdFullscreen } from "../../native/hold";
 import { PillButton } from "../../ui/kit";
-import { AFTER_CLICK_MS, judge, ReadingWindow } from "../../vision/calibration";
+import { AFTER_CLICK_MS, ReadingWindow } from "../../vision/calibration";
 import type { GazeReading } from "../../vision/gaze";
 
 /** Where the five points are (C8-16, owner 2026-12-02): 1 top-left, 2 top-right, 3 bottom-right,
@@ -22,6 +23,9 @@ const PLACES = [
  * answers can trail the frame by a few hundred milliseconds on a busy computer. */
 const LATE_READING_MS = 1_000;
 
+/** Each new point takes the focus once, so the keyboard can do the check too. */
+const takeFocus = (point: HTMLElement | null) => point?.focus();
+
 /** What the stub's camera "sees" at each point (debug-only `HV_DESKTOP_STUB`): a candidate who
  * looks at every point, as the phone preview's stub picture shows a well-placed phone. */
 const STUB_LOOKS: readonly GazeReading[] = [
@@ -33,54 +37,86 @@ const STUB_LOOKS: readonly GazeReading[] = [
 ].map(([h = 0, v = 0]) => ({ yaw: h * 0.12, pitch: 0.5 + v * 0.1, eyeX: 0, eyeY: 0 }));
 
 /**
- * The last step before Start: the eye check. It is taken once; its verdict isn't shown to the
- * candidate. A failed check is flagged for the recruiter, and the interview starts either way.
+ * The last step before Start: the eye check. Its verdict isn't shown to the candidate; a failed
+ * or skipped check is flagged for the recruiter, and the interview starts either way. It always
+ * has a way out (owner, 2026-12-18; ADR-0104): a point missed twice is accepted and flagged, and
+ * "Skip for now" (or Esc) leaves the check, which can still be done before Start.
  */
-export function EyeStep({ interviewId, onDone }: { interviewId: string; onDone: () => void }) {
+export function EyeStep({
+  interviewId,
+  onDone,
+}: {
+  interviewId: string;
+  onDone: (skipped: boolean) => void;
+}) {
   const t = useTranslations("prepare.eyes");
   const [running, setRunning] = useState(false);
-  const [finished, setFinished] = useState(false);
 
-  if (finished) return <p className="text-[0.92rem] text-muted-foreground">{t("summary")}</p>;
+  function finish(check: EyeCheck) {
+    eyeChecks.save(interviewId, check);
+    setRunning(false);
+    onDone(check.reason === "skipped");
+  }
+  const skip = () => finish(withoutPoints("skipped", new Date().toISOString()));
+
   return (
     <div className="grid gap-3">
       <p className="max-w-[60ch] text-[0.92rem] text-muted-foreground leading-relaxed">
         {t("explain")}
       </p>
-      <PillButton className="w-fit" onClick={() => setRunning(true)} disabled={running}>
-        {t("begin")}
-      </PillButton>
-      {running ? (
-        <EyeCheckOverlay
-          onFinished={(check) => {
-            eyeChecks.save(interviewId, check);
-            setRunning(false);
-            setFinished(true);
-            onDone();
-          }}
-        />
-      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <PillButton onClick={() => setRunning(true)} disabled={running}>
+          {t("begin")}
+        </PillButton>
+        <PillButton variant="quiet" onClick={skip} disabled={running}>
+          {t("skip")}
+        </PillButton>
+      </div>
+      {running ? <EyeCheckOverlay onFinished={finish} onSkip={skip} /> : null}
     </div>
   );
 }
 
-function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void }) {
+function EyeCheckOverlay({
+  onFinished,
+  onSkip,
+}: {
+  onFinished: (check: EyeCheck) => void;
+  onSkip: () => void;
+}) {
   const t = useTranslations("prepare.eyes");
   const id = useId();
   const [index, setIndex] = useState(0);
   const [ready, setReady] = useState(false);
-  const [missed, setMissed] = useState(false);
+  // What the last click came to, when it had no clear reading.
+  const [miss, setMiss] = useState<"again" | "accepted" | null>(null);
   const [busy, setBusy] = useState(false);
   const readings = useRef(new ReadingWindow());
   // What the face module has handed over, for the log when a click finds nothing (numbers only).
   const seen = useRef({ readings: 0, noReading: 0, noFace: 0, faces: 0, lastAt: 0 });
-  const taken = useRef<GazeReading[]>([]);
+  const points = useRef(NO_POINTS);
   const at = useRef(0);
+  // Skipped or closed: a click still waiting for its reading must not finish the check.
+  const closed = useRef(false);
   const finish = useRef(onFinished);
   finish.current = onFinished;
 
   // The whole screen, as in the interview: the corners are the same corners.
   useEffect(() => holdFullscreen(), []);
+
+  const skip = useRef(onSkip);
+  skip.current = onSkip;
+  useEffect(() => {
+    closed.current = false;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") skip.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      closed.current = true;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -92,13 +128,7 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
       else cleanup.push(stop);
     };
     const unavailable = () =>
-      finish.current({
-        verdict: "failed",
-        reason: "unavailable",
-        corners: null,
-        centre: null,
-        at: new Date().toISOString(),
-      });
+      finish.current(withoutPoints("unavailable", new Date().toISOString()));
     void (async () => {
       const info = await commands.appInfo().catch(() => null);
       if (stopped) return;
@@ -160,9 +190,9 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
       await new Promise((resolve) => setTimeout(resolve, 100));
       reading = readings.current.median(clickedAt);
     }
+    if (closed.current) return;
     setBusy(false);
     if (!reading) {
-      // Only a clear reading counts: the same point stays (owner: "capture 5 clicks perfectly").
       const counts = seen.current;
       console.warn(
         `eye check: no clear reading for point ${at.current + 1}: ${counts.readings} readings, ` +
@@ -170,25 +200,17 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
           `${counts.faces} with several faces; the last ${Math.round(clickedAt - counts.lastAt)} ms ` +
           "before the click",
       );
-      setMissed(true);
+    }
+    // The first miss keeps the point; the second accepts it, flagged (ADR-0104).
+    points.current = clicked(points.current, reading);
+    const { taken, misses } = points.current;
+    setMiss(reading ? null : misses > 0 ? "again" : "accepted");
+    if (taken.length < PLACES.length) {
+      at.current = taken.length;
+      setIndex(taken.length);
       return;
     }
-    setMissed(false);
-    taken.current.push(reading);
-    if (taken.current.length < PLACES.length) {
-      at.current = taken.current.length;
-      setIndex(taken.current.length);
-      return;
-    }
-    const [topLeft, topRight, bottomRight, bottomLeft, centre] = taken.current as [
-      GazeReading,
-      GazeReading,
-      GazeReading,
-      GazeReading,
-      GazeReading,
-    ];
-    const corners = { topLeft, topRight, bottomRight, bottomLeft };
-    finish.current({ ...judge(corners, centre), corners, centre, at: new Date().toISOString() });
+    finish.current(eyeResult(taken, new Date().toISOString()));
   }
 
   const n = index + 1;
@@ -205,13 +227,20 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
         </h2>
         <p className="text-muted-foreground">{ready ? t("instruction") : t("starting")}</p>
         <p className="text-[0.85rem] text-muted-foreground tabular-nums">{t("progress", { n })}</p>
-        <p role="status" aria-live="polite" className="min-h-6 text-[0.92rem] text-danger">
-          {missed ? t("missed", { n }) : ""}
+        <p role="status" aria-live="polite" className="min-h-6 text-[0.92rem] text-warning">
+          {miss === "again" ? t("missed", { n }) : miss === "accepted" ? t("accepted", { n }) : ""}
         </p>
+      </div>
+      <div className="absolute inset-x-0 bottom-8 mx-auto grid w-fit max-w-[60vw] justify-items-center gap-2 text-center">
+        <p className="text-[0.92rem] text-muted-foreground">{t("canStart")}</p>
+        <PillButton variant="secondary" onClick={onSkip}>
+          {t("skip")}
+        </PillButton>
       </div>
       {ready ? (
         <button
           key={index}
+          ref={takeFocus}
           type="button"
           onClick={() => void click()}
           aria-label={t("target", { n })}

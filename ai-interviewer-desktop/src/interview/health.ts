@@ -58,10 +58,21 @@ export function phoneNote(phone: LiveThirdEye | null): PhoneNote {
   }
 }
 
-/** The notice under the interviewer: which words, or none when every part works. */
-export function noticeKey(
-  problems: Set<ServicePart> | null,
-): "faceProblem" | "servicesProblem" | null {
-  if (!problems || problems.size === 0) return null;
-  return problems.size === 1 && problems.has("vision") ? "faceProblem" : "servicesProblem";
+/** What can go wrong during the interview, as the candidate reads it. */
+export type ProblemKey = "voice" | "phone" | "recording" | "checks" | "face";
+
+/** The open problems, the ones the candidate can act on first (ADR-0104): said in words in the
+ * top bar and under it. */
+export function problemsOf(
+  parts: Set<ServicePart> | null,
+  { phoneLost, voiceFailed }: { phoneLost: boolean; voiceFailed: boolean },
+): ProblemKey[] {
+  const open: [ProblemKey, boolean | undefined][] = [
+    ["voice", voiceFailed],
+    ["phone", phoneLost],
+    ["recording", parts?.has("recording")],
+    ["checks", parts?.has("proctoring")],
+    ["face", parts?.has("vision")],
+  ];
+  return open.filter(([, wrong]) => wrong).map(([key]) => key);
 }

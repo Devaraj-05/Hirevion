@@ -9,12 +9,7 @@ import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../intervie
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
 import { eyeChecks } from "../interview/eye-check-store";
-import {
-  indicators,
-  phoneNote,
-  type ServicePart,
-  noticeKey as servicesNoticeKey,
-} from "../interview/health";
+import { indicators, phoneNote, problemsOf, type ServicePart } from "../interview/health";
 import { LookAway, type LookNudge, lookOf } from "../interview/look-away";
 import {
   livekitTracks,
@@ -22,6 +17,7 @@ import {
   nativeOptions,
   openLocalTracks,
 } from "../interview/native-services";
+import { pinned } from "../interview/question";
 import { InterviewServices, type LocalTracks } from "../interview/services";
 import { mergeState, parseStateMessage, STATE_TOPIC } from "../interview/session";
 import {
@@ -37,6 +33,7 @@ import {
   CLOSE_REQUESTED_EVENT,
   commands,
   type InterviewState,
+  type Question,
   type StartResult,
 } from "../native/commands";
 import { holdCloseGuard, holdFullscreen } from "../native/hold";
@@ -59,9 +56,9 @@ const TIME_UP_GRACE_MS = 30_000;
 
 /**
  * PRD §32–33: the interview itself, in the whole window. The candidate talks with the
- * interviewer and sees both voices written as they're spoken (C8-12, owner 2026-11-22), the
- * time left, End interview, and both cameras. A coding or design question opens its workspace in
- * the left column. Typed answers appear only where speech can't be used: an approved
+ * interviewer and sees the current question in full (ADR-0104), both voices written as they're
+ * spoken (C8-12, owner 2026-11-22), the time left, End interview, and both cameras. A coding or
+ * design question opens its workspace in the left column. Typed answers appear only where speech can't be used: an approved
  * text-answers accommodation, or no voice connection.
  */
 export function InterviewScreen({
@@ -398,30 +395,12 @@ export function InterviewScreen({
     }
   }, [interviewId, onError, adopt]);
 
-  // Text mode has no voice transcript: its questions and typed answers are written there instead.
-  const typedMode = connection === "off";
-  const asked = state.question;
-  useEffect(() => {
-    if (!typedMode || !asked?.text) return;
-    setLines((now) =>
-      upsert(now, { id: `q-${asked.id}`, speaker: "interviewer", text: asked.text, final: true }),
-    );
-  }, [typedMode, asked?.id, asked?.text]);
-
   async function sendAnswer() {
     if (!state.question || !answer.trim()) return;
     const question = state.question;
     const typedAnswer = answer.trim();
     try {
       const next = await commands.answer(interviewId, question.id, typedAnswer);
-      setLines((now) =>
-        upsert(now, {
-          id: `a-${question.id}`,
-          speaker: "candidate",
-          text: typedAnswer,
-          final: true,
-        }),
-      );
       setAnswer("");
       adopt(next.state);
     } catch (failure) {
@@ -431,43 +410,45 @@ export function InterviewScreen({
   }
 
   const question = state.question;
+  // The question on screen stays until the next one is asked.
+  const lastAsked = useRef<Question | null>(null);
+  lastAsked.current = pinned(lastAsked.current, question);
   // A coding question is answered in its console (ADR-0033), a design question has its notes pad.
   const workspace = workspaceOf(question);
   const typed = typedAnswers(state.answer_mode, connection, workspace);
   const title =
     candidateName && jobTitle ? t("barTitle", { name: candidateName, job: jobTitle }) : t("title");
-  const phoneView = phone ? liveView(phone) : null;
+  const voiceFailed = connection === "off" && state.answer_mode === "voice";
+  const open = problemsOf(problems, {
+    phoneLost: phone ? liveView(phone).alert : false,
+    voiceFailed,
+  });
   const sideNote = t(`cameras.side.${phoneNote(phone)}`);
-  const servicesNotice = servicesNoticeKey(problems);
 
   const work =
     question && workspace ? (
-      <>
-        <p className="workspace-question">{question.text}</p>
-        {workspace === "code" ? (
-          <CodingConsole
-            key={question.id}
-            interviewId={interviewId}
-            questionId={question.id}
-            onSubmitted={adopt}
-            registerFlush={registerFlush}
-            onClosed={() => void refresh()}
-          />
-        ) : (
-          <NotesPad
-            key={question.id}
-            interviewId={interviewId}
-            questionId={question.id}
-            registerFlush={registerFlush}
-          />
-        )}
-      </>
+      workspace === "code" ? (
+        <CodingConsole
+          key={question.id}
+          interviewId={interviewId}
+          questionId={question.id}
+          onSubmitted={adopt}
+          registerFlush={registerFlush}
+          onClosed={() => void refresh()}
+        />
+      ) : (
+        <NotesPad
+          key={question.id}
+          interviewId={interviewId}
+          questionId={question.id}
+          registerFlush={registerFlush}
+        />
+      )
     ) : null;
 
-  // The question itself is in the transcript; the box only takes the answer.
+  // The stage pins the question itself; the box only takes the answer.
   const answerBox = typed ? (
     <div className="grid gap-2">
-      {!question ? <p className="text-muted-foreground">{t("waitingForQuestion")}</p> : null}
       <Label htmlFor={`${id}-answer`}>{t("answerLabel")}</Label>
       <Textarea
         id={`${id}-answer`}
@@ -494,8 +475,12 @@ export function InterviewScreen({
         jobTitle={jobTitle}
         connection={connection}
         indicators={indicators(problems, phone)}
+        problems={open.map((key) =>
+          key === "voice" && error ? { key, more: errors(error) } : { key },
+        )}
         remaining={remaining}
         voice={state.voice}
+        question={lastAsked.current}
         lines={lines}
         workspaceKind={workspace}
         workspace={work}
@@ -506,7 +491,6 @@ export function InterviewScreen({
         interviewerAudio={interviewerAudio}
         microphone={microphone}
         onEnd={() => setConfirmEnd(true)}
-        voiceFailed={connection === "off" && state.answer_mode === "voice"}
         notices={
           <>
             {soundBlocked ? (
@@ -517,14 +501,6 @@ export function InterviewScreen({
                 </PillButton>
               </div>
             ) : null}
-            {connection === "off" && state.answer_mode === "voice" ? (
-              <Notice role="alert">
-                {t("voiceUnavailable")}
-                {error ? ` ${errors(error)}` : ""}
-              </Notice>
-            ) : null}
-            {phoneView?.alert ? <Notice role="alert">{t("phoneLost")}</Notice> : null}
-            {servicesNotice ? <Notice>{t(servicesNotice)}</Notice> : null}
             {lookNudge ? <Notice role="status">{nudges(lookNudge)}</Notice> : null}
             {notice && noticeShown ? (
               <Notice role="alert">{notice.text ?? t("noticeFallback")}</Notice>

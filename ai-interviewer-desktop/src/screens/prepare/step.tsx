@@ -91,10 +91,13 @@ export function Step({
 export function ResultLine({
   tone,
   label,
+  word,
   detail,
 }: {
   tone: "pass" | "warn" | "fail" | "pending";
   label: string;
+  /** The result in a word, so its dot's colour never says it alone. */
+  word: string;
   detail?: string | null;
 }) {
   return (
@@ -110,7 +113,20 @@ export function ResultLine({
         )}
       />
       <span className="grid min-w-0 gap-0.5">
-        <span className="font-medium text-[0.95rem]">{label}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2 text-[0.95rem]">
+          <span className="font-medium">{label}</span>{" "}
+          <span
+            className={cn(
+              "text-[0.85rem]",
+              tone === "pass" && "text-success",
+              tone === "warn" && "text-warning",
+              tone === "fail" && "font-medium text-danger",
+              tone === "pending" && "text-muted-foreground",
+            )}
+          >
+            {word}
+          </span>
+        </span>
         {detail ? (
           <span className="text-[0.85rem] text-muted-foreground leading-snug">{detail}</span>
         ) : null}

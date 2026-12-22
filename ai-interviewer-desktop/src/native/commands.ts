@@ -326,11 +326,12 @@ export interface AppToClose {
 }
 
 export interface AppsToClose {
-  /** Blocked by the interview's policy and showing a window: Start waits until they are closed. */
+  /** Every app in the three lists holds Start back (ADR-0074) and is named to the candidate
+   * (ADR-0104). Blocked by the interview's policy and showing a window. */
   blocked: AppToClose[];
-  /** Blocked but without a window (a service, a tray app): reported, never a gate. */
+  /** Blocked but without a window (a service, a tray app). */
   background: AppToClose[];
-  /** Other apps with a window: closing them is advised. */
+  /** Other apps with a window. */
   open: AppToClose[];
 }
 

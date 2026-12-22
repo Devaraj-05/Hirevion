@@ -4,6 +4,7 @@ import {
   type Line,
   SUBTITLE_MAX,
   speakerOf,
+  spokenTurn,
   subtitles,
   TRANSCRIPT_MAX,
   tail,
@@ -115,6 +116,16 @@ describe("subtitles (C8-14, owner 2026-12-02: no scrolling, only the latest word
 
   it("leaves short text alone", () => {
     expect(tail("Short answer.", 50)).toBe("Short answer.");
+  });
+
+  it("gives screen readers the interviewer's whole turn, once it is final (ADR-0104)", () => {
+    const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+    const lines = [you("c0", "Hello."), ai("a1", "Thanks."), ai("a2", long)];
+    expect(subtitles(lines).interviewer?.text.startsWith("…")).toBe(true);
+    expect(spokenTurn(lines)).toBe(`Thanks. ${long}`);
+    expect(spokenTurn([...lines, you("c1", "Well,", false)])).toBe(`Thanks. ${long}`);
+    expect(spokenTurn([ai("a1", "What is", false)])).toBe("");
+    expect(spokenTurn([])).toBe("");
   });
 
   it("is empty before anyone speaks", () => {

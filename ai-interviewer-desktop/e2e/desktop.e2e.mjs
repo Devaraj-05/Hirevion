@@ -85,13 +85,30 @@ test("launch → ready", async (t) => {
       assert.ok(shown[index]?.trim().startsWith(name), `row ${index + 1} is ${shown[index]}`);
     });
     assert.ok(!shown.some((row) => row.trim().startsWith("Processor")), "a passing check shows");
+    // Each row says its result in a word, not only with its dot (ADR-0104).
+    assert.ok(
+      shown.every((row) => /Passed|Warning|Failed|Skipped/.test(row)),
+      `a row has no result: ${shown}`,
+    );
     await session.click(button("Yes, I heard it"));
 
-    // Then the running apps (C8-17, owner 2026-12-02): one warning and no app names, and no way
-    // on while any app runs. The stub's candidate closes them over the next two looks.
-    const appsTitle = "Close all background apps before you start";
+    // Then the running apps (C8-17; ADR-0104, owner 2026-12-18): each one that holds Start is
+    // named with how to quit it, whether it has a window or runs in the background, and there is
+    // no way on while any runs. The stub's candidate closes them over the next two looks.
+    const appsTitle = "Close these apps before you start";
     await session.waitFor(`//p[normalize-space()="${appsTitle}"]`, 30_000);
-    assert.equal((await session.findAll(`//*[contains(normalize-space(), "ChatGPT")]`)).length, 0);
+    const panel = await (await session.find(`//section[@aria-label="${appsTitle}"]`)).text();
+    for (const words of [
+      "Open windows",
+      "chrome",
+      "Running in the background",
+      "AnyDesk",
+      "Task Manager",
+      "help@acme.example.test",
+    ]) {
+      assert.ok(panel.includes(words), `the apps to close don't say "${words}": ${panel}`);
+    }
+    assert.ok(!panel.includes("remote_access"), "the blocklist's categories stay private");
     assert.equal(
       (await session.findAll(`//section[@aria-label="${appsTitle}"]//button`)).length,
       1,
@@ -134,6 +151,15 @@ test("launch → ready", async (t) => {
 
     // 5. The eye check (C8-16, owner 2026-12-02): five points one at a time, top-left,
     // top-right, bottom-right, bottom-left, then the centre (the stub's camera "looks" at each).
+    // It says up front that the interview can still start, and it always has a way out
+    // (ADR-0104): skipped, the step is done and can still be taken before Start.
+    await session.click(button("Start the eye check"));
+    await session.waitFor(
+      `//p[normalize-space()="If this doesn't work, you can still start your interview."]`,
+    );
+    await session.click(`//div[@role="dialog"]${button("Skip for now")}`);
+    await session.waitFor(`//*[normalize-space()="You're all set."]`);
+    await session.click(button("Do the eye check now"));
     await session.click(button("Start the eye check"));
     for (let n = 1; n <= 5; n += 1) {
       const point = await session.waitFor(`//button[@aria-label="Point ${n}"]`, 20_000);
@@ -185,16 +211,21 @@ test("the coding console and the design notes pad keep the candidate's work", as
     await session.waitFor(`//main[@data-layout="talk"]`);
     assert.equal((await session.findAll(`//section[@aria-label="Coding question"]`)).length, 0);
 
-    // Question 1 is spoken-style: answer it in the text box.
+    // Question 1 is spoken-style: it is pinned in full (ADR-0104); answer it in the text box.
+    const pinned = `//section[.//h2[normalize-space()="Current question"]]//p`;
+    const first = (await (await session.waitFor(pinned)).text()).trim();
+    assert.ok(first.length > 0 && !first.startsWith("…"), `the question is cut: ${first}`);
     await (await session.waitFor(field("Your answer"))).type(
       "I built an order service on a queue.",
     );
     await session.click(button("Send answer"));
 
-    // Question 2 is the coding question: the console opens on the starter code, in the
-    // interviewer's place (the AI has read the question and waits for Submit).
+    // Question 2 is the coding question: the console opens on the starter code under the pinned
+    // question; the interviewer stays, small, over the cameras (ADR-0104).
     await session.waitFor(`//h2[normalize-space()="Your code"]`);
     await session.waitFor(`//main[@data-layout="code"]`);
+    await session.find(`//section[@aria-label="Interviewer"]`);
+    assert.notEqual((await (await session.find(pinned)).text()).trim(), first);
     const code = await session.waitFor(field("Code"));
     assert.match(await code.property("value"), /def two_sum/);
     await code.type("    seen = {}\n");

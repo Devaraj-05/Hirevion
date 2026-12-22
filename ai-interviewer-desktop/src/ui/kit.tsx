@@ -11,9 +11,8 @@ type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
 
 const PILL_SIZES = { md: "h-10 px-5 text-[0.95rem]", lg: "h-12 px-7 text-base" } as const;
 const PILL_VARIANTS = {
-  // The brand, as on the interview screen (one theme, 2026-11-26).
-  primary:
-    "bg-[image:linear-gradient(135deg,var(--brand-solid-from),var(--brand-solid-to))] text-white shadow-[var(--brand-shadow)] hover:brightness-110",
+  // One solid fill (ADR-0104): the accent, or ink on the interview stage (styles.css).
+  primary: "",
   secondary: "border-border bg-surface shadow-sm",
   quiet: "text-accent hover:bg-accent-subtle",
   danger: "",

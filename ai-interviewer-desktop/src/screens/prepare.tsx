@@ -1,9 +1,12 @@
 import { Skeleton } from "@hirevion/ui";
 import { ArrowLeft, Clock3 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { appsVerdict } from "../checks/apps";
 import type { SystemCheckPayload } from "../checks/payload";
+import type { Support } from "../native/brand";
 import {
+  type AppsToClose,
   type Briefing,
   commands,
   type InterviewSummary,
@@ -12,12 +15,13 @@ import {
 } from "../native/commands";
 import { type Done, type PhoneMode, readyToStart, type StepId, steps } from "../prepare/steps";
 import { Notice, Panel, PillButton } from "../ui/kit";
+import { AppsToQuit, useCheckOnReturn } from "./apps-to-quit";
 import { type ErrorKey, errorKey } from "./errors";
 import { ChecksStep } from "./prepare/checks-step";
 import { DevicesStep } from "./prepare/devices-step";
 import { EyeStep } from "./prepare/eye-step";
 import { PhoneStep } from "./prepare/phone-step";
-import { Step } from "./prepare/step";
+import { Step, showAboveBar } from "./prepare/step";
 import { TermsStep } from "./prepare/terms-step";
 
 const START_ERRORS = [
@@ -39,12 +43,15 @@ const START_ERRORS = [
 export function PrepareScreen({
   interviewId,
   summary,
+  support,
   onStarted,
   onBack,
   onError,
 }: {
   interviewId: string;
   summary: InterviewSummary | undefined;
+  /** Whom to ask about an app that can't be stopped. */
+  support: Support;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
@@ -67,6 +74,11 @@ export function PrepareScreen({
   const [recheck, setRecheck] = useState<SystemCheckPayload | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  // Start looks at the running apps once more and refuses while any runs: they are named here.
+  const [startApps, setStartApps] = useState<AppsToClose | null>(null);
+  const [lookingAgain, setLookingAgain] = useState(false);
+  const startPanel = useRef<HTMLElement>(null);
+  const [eyesSkipped, setEyesSkipped] = useState(false);
 
   useEffect(() => {
     commands
@@ -83,9 +95,29 @@ export function PrepareScreen({
 
   const finished = useCallback((step: StepId) => setDone((now) => ({ ...now, [step]: true })), []);
 
+  const lookAtStartApps = useCallback(async () => {
+    const rules = briefing?.app_rules;
+    if (!rules) return false;
+    setLookingAgain(true);
+    const found = await commands.appsToClose(rules).catch(() => null);
+    setLookingAgain(false);
+    const holding = appsVerdict(found) === "close";
+    setStartApps(holding ? found : null);
+    return holding;
+  }, [briefing]);
+  // Back from closing them: look again; with none left, Start is ready.
+  const checkStartApps = useCallback(async () => {
+    if (!(await lookAtStartApps())) setStartError(null);
+  }, [lookAtStartApps]);
+  useCheckOnReturn(() => void checkStartApps(), startApps !== null && !lookingAgain && !starting);
+  useEffect(() => {
+    if (startApps) showAboveBar(startPanel.current);
+  }, [startApps]);
+
   async function start() {
     setStarting(true);
     setStartError(null);
+    setStartApps(null);
     try {
       onStarted(await commands.start(interviewId, checkId, consentId));
     } catch (failure) {
@@ -97,6 +129,7 @@ export function PrepareScreen({
         setDone((now) => ({ ...now, phone: false }));
       }
       setStartError(START_ERRORS.includes(code) ? code : "unknown");
+      if (code === "apps-open") await lookAtStartApps();
     } finally {
       setStarting(false);
     }
@@ -155,6 +188,7 @@ export function PrepareScreen({
                   thirdEye={phoneMode}
                   appRules={briefing.app_rules ?? null}
                   openApps={briefing.open_apps ?? "close"}
+                  support={support}
                   onPassed={(id, payload, waitingForPhone) => {
                     setCheckId(id);
                     setRecheck(waitingForPhone ? payload : null);
@@ -210,9 +244,30 @@ export function PrepareScreen({
                 state={state("eyes")}
                 title={t("eyes.title")}
                 lead={t("eyes.lead")}
-                summary={t("eyes.summary")}
+                summary={
+                  eyesSkipped ? (
+                    <>
+                      {t("eyes.skipped")}{" "}
+                      <button
+                        type="button"
+                        className="text-accent hover:underline"
+                        onClick={() => setDone((now) => ({ ...now, eyes: false }))}
+                      >
+                        {t("eyes.doNow")}
+                      </button>
+                    </>
+                  ) : (
+                    t("eyes.summary")
+                  )
+                }
               >
-                <EyeStep interviewId={interviewId} onDone={() => finished("eyes")} />
+                <EyeStep
+                  interviewId={interviewId}
+                  onDone={(skipped) => {
+                    setEyesSkipped(skipped);
+                    finished("eyes");
+                  }}
+                />
               </Step>
             </>
           ) : loadError ? null : (
@@ -249,6 +304,25 @@ export function PrepareScreen({
           ) : null}
         </Panel>
       </div>
+
+      {startApps ? (
+        <section
+          ref={startPanel}
+          aria-label={t("checks.appsCloseTitle")}
+          className="grid scroll-mb-28 gap-4 rounded-[20px] border border-border/70 bg-surface p-6"
+        >
+          <h2 className="font-semibold text-danger">{t("checks.appsCloseTitle")}</h2>
+          <AppsToQuit apps={startApps} support={support} />
+          <PillButton
+            variant="secondary"
+            className="w-fit"
+            aria-busy={lookingAgain}
+            onClick={() => void checkStartApps()}
+          >
+            {lookingAgain ? t("checks.appsCheckingShort") : t("checks.appsAgain")}
+          </PillButton>
+        </section>
+      ) : null}
 
       <div className="chrome sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-full border border-border/70 py-2 pr-2 pl-6 shadow-[var(--shadow-md)]">
         <p role="status" aria-live="polite" className="text-[0.92rem]">

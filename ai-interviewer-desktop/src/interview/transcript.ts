@@ -86,10 +86,24 @@ function row(run: readonly Line[], max: number): Subtitle | null {
   };
 }
 
+/** The AI's latest turn: its lines since the candidate last spoke. */
+function latestTurn(lines: readonly Line[]): readonly Line[] {
+  const lastAi = lines.findLastIndex((line) => line.speaker === "interviewer");
+  let start = lastAi;
+  while (start > 0 && lines[start - 1]?.speaker === "interviewer") start -= 1;
+  return lastAi >= 0 ? lines.slice(start, lastAi + 1) : [];
+}
+
+/** The AI's latest turn in full once its words are final, for screen readers; "" until then. */
+export function spokenTurn(lines: readonly Line[]): string {
+  const turn = latestTurn(lines);
+  return turn.every((line) => line.final) ? turn.map((line) => line.text).join(" ") : "";
+}
+
 /**
- * The two subtitle rows (C8-14, owner 2026-12-02: "like subtitles, no more scrolling"): the AI's
- * latest turn, kept while the candidate answers so the question can be read again, and the
- * candidate's words since, cleared when the AI speaks next.
+ * The two caption rows (C8-14, owner 2026-12-02: "like subtitles, no more scrolling"): the AI's
+ * latest turn, and the candidate's words since, cleared when the AI speaks next. The question
+ * itself is pinned apart from them (ADR-0104).
  */
 export function subtitles(lines: readonly Line[]): {
   interviewer: Subtitle | null;
@@ -97,11 +111,8 @@ export function subtitles(lines: readonly Line[]): {
 } {
   const lastAi = lines.findLastIndex((line) => line.speaker === "interviewer");
   const candidate = lines.slice(lastAi + 1).filter((line) => line.speaker === "candidate");
-  let start = lastAi;
-  while (start > 0 && lines[start - 1]?.speaker === "interviewer") start -= 1;
-  const interviewer = lastAi >= 0 ? lines.slice(start, lastAi + 1) : [];
   return {
-    interviewer: row(interviewer, SUBTITLE_MAX.interviewer),
+    interviewer: row(latestTurn(lines), SUBTITLE_MAX.interviewer),
     candidate: row(candidate, SUBTITLE_MAX.candidate),
   };
 }

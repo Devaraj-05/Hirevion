@@ -12,3 +12,13 @@ export function organizationLogo(organization: Organization): string | null {
   const data = organization.logo_data;
   return data && LOGO.test(data) ? data : null;
 }
+
+/** Whom the candidate can ask for help: the company that invited them. */
+export interface Support {
+  company: string;
+  email: string | null;
+}
+
+export function supportOf(organization: Organization): Support {
+  return { company: organizationLabel(organization), email: organization.support_email };
+}

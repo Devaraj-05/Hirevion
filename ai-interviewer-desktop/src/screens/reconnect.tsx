@@ -3,13 +3,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { appsVerdict } from "../checks/apps";
 import { formatRejoin, rejoinSecondsLeft } from "../interview/attempt";
+import type { Support } from "../native/brand";
 import {
+  type AppsToClose,
+  type Briefing,
   commands,
   type InterviewSummary,
   isCommandError,
   type StartResult,
 } from "../native/commands";
-import { Notice, Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { AppsToQuit, useCheckOnReturn } from "./apps-to-quit";
 
 /** The refusals a rejoin can meet, each with its own message. */
 const REJOIN_ERRORS = [
@@ -40,25 +44,29 @@ function rejoinError(failure: unknown): RejoinError {
 /**
  * One attempt (C8-9, product owner 2026-11-22): after a crash or a lost connection the
  * candidate rejoins once, within 2 minutes, from this laptop. Nothing is asked again (the
- * checks and the Terms were given at the start): only the apps the interview forbids must be
- * closed, then the interview carries on where it was, its clock never stopped.
+ * checks and the Terms were given at the start): only the running apps must be closed, each named
+ * with how to quit it (ADR-0104), then the interview carries on where it was, its clock never
+ * stopped.
  */
 export function ReconnectScreen({
   interviewId,
   summary,
+  support,
   onStarted,
   onBack,
   onError,
 }: {
   interviewId: string;
   summary: InterviewSummary | undefined;
+  /** Whom to ask about an app that can't be stopped. */
+  support: Support;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("reconnect");
-  // Apps still running hold the rejoin back too (C8-17); their names aren't shown.
-  const [appsOpen, setAppsOpen] = useState(false);
+  // Apps still running hold the rejoin back too (C8-17).
+  const [holding, setHolding] = useState<AppsToClose | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RejoinError | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -74,19 +82,26 @@ export function ReconnectScreen({
   const rejoin = useCallback(async () => {
     setBusy(true);
     setFailure(null);
+    let briefing: Briefing | null = null;
     try {
-      const briefing = await commands.briefing(interviewId);
+      briefing = await commands.briefing(interviewId);
       // A test server lets the candidate rejoin with apps open (C8-29).
       if (briefing.app_rules && briefing.open_apps !== "allow") {
         const apps = await commands.appsToClose(briefing.app_rules);
         const closeFirst = appsVerdict(apps) === "close";
-        setAppsOpen(closeFirst);
+        setHolding(closeFirst ? apps : null);
         if (closeFirst) return; // the candidate closes them, then tries again
       }
       onStarted(await commands.start(interviewId));
     } catch (error) {
       onError(error);
-      setFailure(rejoinError(error));
+      const reason = rejoinError(error);
+      setFailure(reason);
+      // One opened between our look and the native one: name it as well.
+      if (reason === "apps-open" && briefing?.app_rules) {
+        const apps = await commands.appsToClose(briefing.app_rules).catch(() => null);
+        setHolding(appsVerdict(apps) === "close" ? apps : null);
+      }
     } finally {
       setBusy(false);
     }
@@ -100,6 +115,8 @@ export function ReconnectScreen({
   }, [rejoin]);
 
   const over = failure !== null && (FINAL as readonly string[]).includes(failure);
+  // Back from closing them: try again at once, the two minutes are running.
+  useCheckOnReturn(() => void rejoin(), holding !== null && !busy && !over);
   return (
     <section className="m-auto grid w-full max-w-xl gap-6" aria-labelledby="reconnect-title">
       <Panel className="grid justify-items-center gap-5 p-10 text-center">
@@ -115,12 +132,16 @@ export function ReconnectScreen({
             {t("timeLeft", { time: formatRejoin(left) })}
           </p>
         ) : null}
-        {appsOpen && !over ? (
-          <Notice tone="warning" className="w-full text-left">
-            <p className="font-medium">{t("closeApps")}</p>
-          </Notice>
+        {holding && !over ? (
+          <section
+            aria-label={t("closeApps")}
+            className="grid w-full gap-4 rounded-2xl bg-surface-muted p-4 text-left"
+          >
+            <h2 className="font-semibold text-danger">{t("closeApps")}</h2>
+            <AppsToQuit apps={holding} support={support} />
+          </section>
         ) : null}
-        {failure ? (
+        {failure && !(holding && failure === "apps-open") ? (
           <p className="text-danger" role="alert">
             {t(`errors.${failure}`)}
           </p>

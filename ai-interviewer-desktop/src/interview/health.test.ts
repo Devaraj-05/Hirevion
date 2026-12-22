@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indicators, noticeKey, phoneNote } from "./health";
+import { indicators, phoneNote, problemsOf } from "./health";
 
 describe("PRD §32's status strip during the interview", () => {
   it("says starting until the services first all start", () => {
@@ -50,12 +50,23 @@ describe("what the side camera's tile says (C8-15)", () => {
   });
 });
 
-describe("the notice about the checks (C8-15)", () => {
-  it("names face tracking when it is the only part down, and says nothing when all work", () => {
-    expect(noticeKey(null)).toBeNull();
-    expect(noticeKey(new Set())).toBeNull();
-    expect(noticeKey(new Set(["vision"]))).toBe("faceProblem");
-    expect(noticeKey(new Set(["vision", "recording"]))).toBe("servicesProblem");
-    expect(noticeKey(new Set(["proctoring"]))).toBe("servicesProblem");
+describe("what is wrong, for the candidate to read (ADR-0104)", () => {
+  const none = { phoneLost: false, voiceFailed: false };
+
+  it("says nothing while the services start or when all of them work", () => {
+    expect(problemsOf(null, none)).toEqual([]);
+    expect(problemsOf(new Set(), none)).toEqual([]);
+  });
+
+  it("names each problem once, the ones the candidate can act on first", () => {
+    expect(problemsOf(new Set(["vision"]), none)).toEqual(["face"]);
+    // One failed recorder is one problem, though it touches the camera, microphone and screen.
+    expect(problemsOf(new Set(["recording"]), none)).toEqual(["recording"]);
+    expect(
+      problemsOf(new Set(["vision", "proctoring", "recording"]), {
+        phoneLost: true,
+        voiceFailed: true,
+      }),
+    ).toEqual(["voice", "phone", "recording", "checks", "face"]);
   });
 });
