@@ -51,6 +51,8 @@ class DesktopClient:
         self.base_url = base_url.rstrip("/")
         self.app_version = app_version
         self.device_name = device_name
+        # As the desktop app's device key: DPoP's ES256 is P-256.
+        # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         self.key = ec.generate_private_key(ec.SECP256R1())
         numbers = self.key.public_key().public_numbers()
         self.jwk = {

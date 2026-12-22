@@ -33,6 +33,8 @@ class FakeAuthenticator:
         backed_up: bool = False,
         counts: bool = True,
     ) -> None:
+        # A pretend authenticator, for tests: WebAuthn's ES256 is P-256.
+        # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.credential_id = os.urandom(16)
         self.origin = origin

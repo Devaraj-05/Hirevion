@@ -46,9 +46,7 @@
                   {
                     "evaluator": {
                       "type": "lt",
-                      "params": [
-                        1
-                      ]
+                      "params": [1]
                     }
                   }
                 ]
@@ -106,9 +104,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        200
-                      ]
+                      "params": [200]
                     }
                   }
                 ]
@@ -166,9 +162,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        5
-                      ]
+                      "params": [5]
                     }
                   }
                 ]
@@ -226,9 +220,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        4000
-                      ]
+                      "params": [4000]
                     }
                   }
                 ]
@@ -286,9 +278,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        1.0
-                      ]
+                      "params": [1.0]
                     }
                   }
                 ]
@@ -346,9 +336,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        1.0
-                      ]
+                      "params": [1.0]
                     }
                   }
                 ]
@@ -406,9 +394,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        5
-                      ]
+                      "params": [5]
                     }
                   }
                 ]
@@ -466,9 +452,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        3
-                      ]
+                      "params": [3]
                     }
                   }
                 ]
@@ -526,9 +510,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        5
-                      ]
+                      "params": [5]
                     }
                   }
                 ]
@@ -586,9 +568,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        0.2
-                      ]
+                      "params": [0.2]
                     }
                   }
                 ]
@@ -646,9 +626,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        60
-                      ]
+                      "params": [60]
                     }
                   }
                 ]
@@ -706,9 +684,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        0
-                      ]
+                      "params": [0]
                     }
                   }
                 ]
@@ -766,9 +742,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        536870912
-                      ]
+                      "params": [536870912]
                     }
                   }
                 ]
@@ -826,9 +800,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        0.05
-                      ]
+                      "params": [0.05]
                     }
                   }
                 ]
@@ -886,9 +858,7 @@
                   {
                     "evaluator": {
                       "type": "gt",
-                      "params": [
-                        0
-                      ]
+                      "params": [0]
                     }
                   }
                 ]
