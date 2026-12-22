@@ -1,5 +1,6 @@
 import { Toaster } from "@hirevion/ui";
 import { lazy, Suspense, useCallback, useEffect, useReducer, useState } from "react";
+import { supportContact } from "./checks/app-list";
 import { type FlowEvent, initialState, transition } from "./flow/flow";
 import { I18nProvider, type Locale, pickLocale } from "./i18n/i18n";
 import { rejoinable } from "./interview/attempt";
@@ -160,6 +161,7 @@ function CandidateApp() {
           <PrepareScreen
             interviewId={state.interviewId}
             summary={state.profile.interviews.find((one) => one.id === state.interviewId)}
+            support={supportContact(state.profile.organization)}
             onStarted={onStarted}
             onBack={() => send({ type: "back" })}
             onError={lost}
@@ -169,6 +171,7 @@ function CandidateApp() {
           <ReconnectScreen
             interviewId={state.interviewId}
             summary={state.profile.interviews.find((one) => one.id === state.interviewId)}
+            support={supportContact(state.profile.organization)}
             onStarted={onStarted}
             onBack={() => send({ type: "back" })}
             onError={lost}

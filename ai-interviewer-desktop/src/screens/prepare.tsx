@@ -1,9 +1,13 @@
 import { Skeleton } from "@hirevion/ui";
 import { ArrowLeft, Clock3 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../checks/app-list";
+import { appsVerdict } from "../checks/apps";
 import type { SystemCheckPayload } from "../checks/payload";
+import { useAppsRecheck } from "../checks/use-apps-recheck";
 import {
+  type AppsToClose,
   type Briefing,
   commands,
   type InterviewSummary,
@@ -13,11 +17,12 @@ import {
 import { type Done, type PhoneMode, readyToStart, type StepId, steps } from "../prepare/steps";
 import { Notice, Panel, PillButton } from "../ui/kit";
 import { type ErrorKey, errorKey } from "./errors";
+import { AppsPanel } from "./prepare/apps-panel";
 import { ChecksStep } from "./prepare/checks-step";
 import { DevicesStep } from "./prepare/devices-step";
 import { EyeStep } from "./prepare/eye-step";
 import { PhoneStep } from "./prepare/phone-step";
-import { Step } from "./prepare/step";
+import { Step, showAboveBar } from "./prepare/step";
 import { TermsStep } from "./prepare/terms-step";
 
 const START_ERRORS = [
@@ -39,12 +44,15 @@ const START_ERRORS = [
 export function PrepareScreen({
   interviewId,
   summary,
+  support,
   onStarted,
   onBack,
   onError,
 }: {
   interviewId: string;
   summary: InterviewSummary | undefined;
+  /** Who to write to when an app won't close. */
+  support: SupportContact | null;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
@@ -67,6 +75,14 @@ export function PrepareScreen({
   const [recheck, setRecheck] = useState<SystemCheckPayload | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  // Apps opened after the system check, found when Start was refused (C8-42): named here.
+  const [startApps, setStartApps] = useState<AppsToClose | null>(null);
+  const [lookingAgain, setLookingAgain] = useState(false);
+  const startAppsPanel = useRef<HTMLElement>(null);
+  const appsShown = startApps !== null;
+  useEffect(() => {
+    if (appsShown) showAboveBar(startAppsPanel.current);
+  }, [appsShown]);
 
   useEffect(() => {
     commands
@@ -97,8 +113,38 @@ export function PrepareScreen({
         setDone((now) => ({ ...now, phone: false }));
       }
       setStartError(START_ERRORS.includes(code) ? code : "unknown");
+      if (code === "apps-open") await lookAtStartApps();
     } finally {
       setStarting(false);
+    }
+  }
+
+  /** The apps that held Start back, to name them above the Start bar; once they're closed the
+   * panel goes and the candidate presses Start again. */
+  async function lookAtStartApps() {
+    const rules = briefing?.app_rules;
+    if (!rules) return;
+    try {
+      const found = await commands.appsToClose(rules);
+      if (appsVerdict(found) === "clear") {
+        setStartApps(null);
+        setStartError(null);
+      } else {
+        setStartApps(found);
+      }
+    } catch (failure) {
+      console.warn("prepare: the running apps couldn't be checked", failure);
+    }
+  }
+
+  useAppsRecheck(startApps !== null, lookAtStartApps);
+
+  async function checkStartAppsAgain() {
+    setLookingAgain(true);
+    try {
+      await lookAtStartApps();
+    } finally {
+      setLookingAgain(false);
     }
   }
 
@@ -155,6 +201,7 @@ export function PrepareScreen({
                   thirdEye={phoneMode}
                   appRules={briefing.app_rules ?? null}
                   openApps={briefing.open_apps ?? "close"}
+                  support={support}
                   onPassed={(id, payload, waitingForPhone) => {
                     setCheckId(id);
                     setRecheck(waitingForPhone ? payload : null);
@@ -249,6 +296,17 @@ export function PrepareScreen({
           ) : null}
         </Panel>
       </div>
+
+      {startApps ? (
+        <AppsPanel
+          ref={startAppsPanel}
+          apps={startApps}
+          checking={lookingAgain}
+          onCheckAgain={() => void checkStartAppsAgain()}
+          support={support}
+          className="border border-border/70 bg-surface shadow-[var(--shadow-md)] lg:mr-[19rem]"
+        />
+      ) : null}
 
       <div className="chrome sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-full border border-border/70 py-2 pr-2 pl-6 shadow-[var(--shadow-md)]">
         <p role="status" aria-live="polite" className="text-[0.92rem]">

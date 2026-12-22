@@ -87,13 +87,22 @@ test("launch → ready", async (t) => {
     assert.ok(!shown.some((row) => row.trim().startsWith("Processor")), "a passing check shows");
     await session.click(button("Yes, I heard it"));
 
-    // Then the running apps (C8-17, owner 2026-12-02): one warning and no app names, and no way
-    // on while any app runs. The stub's candidate closes them over the next two looks.
-    const appsTitle = "Close all background apps before you start";
-    await session.waitFor(`//p[normalize-space()="${appsTitle}"]`, 30_000);
-    assert.equal((await session.findAll(`//*[contains(normalize-space(), "ChatGPT")]`)).length, 0);
+    // Then the running apps (C8-17, owner 2026-12-02): no way on while any app runs, and each one
+    // is named with how to quit it (C8-42, owner 2026-12-18). The stub's candidate closes them
+    // over the next looks, which the page takes by itself every few seconds.
+    const appsTitle = "Close these apps to start your interview";
+    await session.waitFor(`//h3[normalize-space()="${appsTitle}"]`, 30_000);
+    const panel = `//section[.//h3[normalize-space()="${appsTitle}"]]`;
+    // The windowless one (AnyDesk) is in the first two looks, under its own heading.
+    await session.find(`${panel}//h4[normalize-space()="Running in the background"]`);
+    await session.find(`${panel}//li[contains(normalize-space(), "AnyDesk")]`);
     assert.equal(
-      (await session.findAll(`//section[@aria-label="${appsTitle}"]//button`)).length,
+      (await session.findAll(`//*[contains(normalize-space(), "remote_access")]`)).length,
+      0,
+      "the policy's categories are never shown",
+    );
+    assert.equal(
+      (await session.findAll(`${panel}//button`)).length,
       1,
       "only Check again: no Continue past open apps",
     );

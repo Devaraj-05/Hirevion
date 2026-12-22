@@ -1,6 +1,7 @@
 import { Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../../checks/app-list";
 import { appsVerdict, continueAnyway } from "../../checks/apps";
 import { checkCamera } from "../../checks/camera";
 import { checkMicrophone } from "../../checks/microphone";
@@ -11,10 +12,12 @@ import { shownToCandidate } from "../../checks/shown";
 import { playTestTone, speakerResult } from "../../checks/speaker";
 import { webview2Result } from "../../checks/thresholds";
 import type { CheckResult } from "../../checks/types";
+import { useAppsRecheck } from "../../checks/use-apps-recheck";
 import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
 import { onlyThirdEyeFailed, type ThirdEyeMode } from "../../third-eye/pairing";
 import { Notice, PillButton } from "../../ui/kit";
 import { type ErrorKey, errorKey } from "../errors";
+import { AppsPanel } from "./apps-panel";
 import { ResultLine, showAboveBar } from "./step";
 
 type Phase = "running" | "speaker" | "submitting" | "apps" | "failed" | "error";
@@ -55,15 +58,17 @@ async function lookAtApps(rules: AppRules | null): Promise<AppsLook> {
  * Step 2, PRD §29: the native checks run in Rust while the webview checks the camera, the
  * microphone (the candidate says a few words) and the network; the candidate confirms the
  * test sound; the API decides from the interview's policy whether the computer passes.
- * Then the running apps (ADR-0046): one the policy blocks must be closed before the step is
- * done; other open apps are advised closed. The look starts with the check, so its few
- * seconds pass while the candidate answers the sound question.
+ * Then the running apps (ADR-0046, C8-17): every app found holds the step back until it is
+ * closed, and each is named with how to quit it (C8-42). The page looks again by itself while
+ * the panel shows, and moves on once they're gone. The first look starts with the check, so its
+ * few seconds pass while the candidate answers the sound question.
  */
 export function ChecksStep({
   interviewId,
   thirdEye,
   appRules,
   openApps,
+  support,
   onPassed,
   onError,
 }: {
@@ -73,6 +78,8 @@ export function ChecksStep({
   /** The server's word on open apps (C8-29): `allow` (a test server) lets the candidate go on
    * with them open; the native start command follows the same briefing. */
   openApps: OpenApps;
+  /** Who to write to when an app won't close. */
+  support: SupportContact | null;
   /** `waitingForPhone`: it failed only on a required third eye, which the phone step sets up
    * and then sends this check again. */
   onPassed: (systemCheckId: string, payload: SystemCheckPayload, waitingForPhone: boolean) => void;
@@ -94,6 +101,8 @@ export function ChecksStep({
   const passed = useRef<{ id: string; payload: SystemCheckPayload; phone: boolean } | null>(null);
   const [apps, setApps] = useState<AppsLook>(null);
   const [checkingApps, setCheckingApps] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const finished = useRef(false);
   // The sound question and the apps to close appear under the results: bring them into view.
   useEffect(() => {
     if (phase === "speaker") showAboveBar(question.current);
@@ -185,16 +194,27 @@ export function ChecksStep({
   }
 
   async function checkAppsAgain() {
-    setCheckingApps(true);
-    showApps(await lookAtApps(appRules));
+    setRechecking(true);
+    try {
+      showApps(await lookAtApps(appRules));
+    } finally {
+      setRechecking(false);
+    }
   }
 
   function done() {
     const result = passed.current;
-    if (result) onPassed(result.id, result.payload, result.phone);
+    if (!result || finished.current) return;
+    finished.current = true;
+    onPassed(result.id, result.payload, result.phone);
   }
 
   const verdict = appsVerdict(apps);
+  // While apps hold the step back, look again by itself; a look that fails keeps the list shown.
+  useAppsRecheck(phase === "apps" && !checkingApps && verdict === "close", async () => {
+    const found = await lookAtApps(appRules);
+    if (found !== "failed") showApps(found);
+  });
   const shown = shownToCandidate(
     buildPayload({ appVersion: "", native: results, web: [] }).results,
   );
@@ -247,38 +267,16 @@ export function ChecksStep({
         </p>
       ) : null}
 
-      {phase === "apps" && !checkingApps && verdict !== "clear" ? (
-        <section
+      {phase === "apps" && !checkingApps && apps !== null && verdict !== "clear" ? (
+        <AppsPanel
           ref={appsPanel}
-          aria-label={verdict === "close" ? p("appsCloseTitle") : p("appsAdviseTitle")}
-          className="grid scroll-mb-28 gap-3 rounded-2xl bg-surface-muted p-4"
-        >
-          <div className="grid gap-1">
-            <p className={verdict === "close" ? "font-semibold text-danger" : "font-semibold"}>
-              {verdict === "close" ? p("appsCloseTitle") : p("appsAdviseTitle")}
-            </p>
-            <p className="text-[0.9rem] text-muted-foreground">
-              {apps === "failed"
-                ? p("appsFailed")
-                : verdict === "close"
-                  ? p("appsCloseLead")
-                  : p("appsAdviseLead")}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <PillButton onClick={() => void checkAppsAgain()}>{p("appsAgain")}</PillButton>
-            {verdict === "advise" ? (
-              <PillButton variant="secondary" onClick={done}>
-                {p("appsContinue")}
-              </PillButton>
-            ) : null}
-            {continueAnyway(verdict, openApps) ? (
-              <PillButton variant="quiet" onClick={done}>
-                {p("appsContinueTest")}
-              </PillButton>
-            ) : null}
-          </div>
-        </section>
+          apps={apps}
+          checking={rechecking}
+          onCheckAgain={() => void checkAppsAgain()}
+          onContinue={verdict === "advise" ? done : undefined}
+          onContinueTest={continueAnyway(verdict, openApps) ? done : undefined}
+          support={support}
+        />
       ) : null}
 
       {phase === "failed" || phase === "error" ? (

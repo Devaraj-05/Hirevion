@@ -1,15 +1,20 @@
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import type { SupportContact } from "../checks/app-list";
 import { appsVerdict } from "../checks/apps";
+import { useAppsRecheck } from "../checks/use-apps-recheck";
 import { formatRejoin, rejoinSecondsLeft } from "../interview/attempt";
 import {
+  type AppRules,
+  type AppsToClose,
   commands,
   type InterviewSummary,
   isCommandError,
   type StartResult,
 } from "../native/commands";
-import { Notice, Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { Panel, PillButton, ScreenTitle } from "../ui/kit";
+import { AppsPanel } from "./prepare/apps-panel";
 
 /** The refusals a rejoin can meet, each with its own message. */
 const REJOIN_ERRORS = [
@@ -41,24 +46,30 @@ function rejoinError(failure: unknown): RejoinError {
  * One attempt (C8-9, product owner 2026-11-22): after a crash or a lost connection the
  * candidate rejoins once, within 2 minutes, from this laptop. Nothing is asked again (the
  * checks and the Terms were given at the start): only the apps the interview forbids must be
- * closed, then the interview carries on where it was, its clock never stopped.
+ * closed, then the interview carries on where it was, its clock never stopped. Apps still
+ * running hold the rejoin back (C8-17): they're named (C8-42), looked at again by themselves,
+ * and the rejoin goes on as soon as they're closed, because the minutes are short.
  */
 export function ReconnectScreen({
   interviewId,
   summary,
+  support,
   onStarted,
   onBack,
   onError,
 }: {
   interviewId: string;
   summary: InterviewSummary | undefined;
+  /** Who to write to when an app won't close. */
+  support: SupportContact | null;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("reconnect");
-  // Apps still running hold the rejoin back too (C8-17); their names aren't shown.
-  const [appsOpen, setAppsOpen] = useState(false);
+  const [apps, setApps] = useState<AppsToClose | null>(null);
+  const rules = useRef<AppRules | null>(null);
+  const [lookingAgain, setLookingAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RejoinError | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -78,19 +89,44 @@ export function ReconnectScreen({
       const briefing = await commands.briefing(interviewId);
       // A test server lets the candidate rejoin with apps open (C8-29).
       if (briefing.app_rules && briefing.open_apps !== "allow") {
-        const apps = await commands.appsToClose(briefing.app_rules);
-        const closeFirst = appsVerdict(apps) === "close";
-        setAppsOpen(closeFirst);
-        if (closeFirst) return; // the candidate closes them, then tries again
+        rules.current = briefing.app_rules;
+        const found = await commands.appsToClose(briefing.app_rules);
+        const closeFirst = appsVerdict(found) === "close";
+        setApps(closeFirst ? found : null);
+        if (closeFirst) return; // the candidate closes them; the page notices and rejoins
       }
       onStarted(await commands.start(interviewId));
     } catch (error) {
       onError(error);
-      setFailure(rejoinError(error));
+      const code = rejoinError(error);
+      setFailure(code);
+      // Start looked again and found an app opened meanwhile: name it too.
+      if (code === "apps-open" && rules.current) {
+        const found = await commands.appsToClose(rules.current).catch(() => null);
+        if (found && appsVerdict(found) === "close") setApps(found);
+      }
     } finally {
       setBusy(false);
     }
   }, [interviewId, onError, onStarted]);
+
+  /** Looks at the apps again; once they're all closed, rejoins at once. */
+  const lookAgain = useCallback(async () => {
+    if (!rules.current) return;
+    try {
+      const found = await commands.appsToClose(rules.current);
+      if (appsVerdict(found) === "clear") {
+        setApps(null);
+        await rejoin();
+      } else {
+        setApps(found);
+      }
+    } catch (failure) {
+      console.warn("rejoin: the running apps couldn't be checked", failure);
+    }
+  }, [rejoin]);
+
+  useAppsRecheck(apps !== null && !busy, lookAgain);
 
   // Rejoining is what the candidate came back for: try at once.
   useEffect(() => {
@@ -110,20 +146,26 @@ export function ReconnectScreen({
           lead={over ? t("overBody") : t("lead", { job: summary?.job_title ?? "" })}
           className="justify-items-center"
         />
+        {/* Not a live region: a countdown read out every second would drown everything else. */}
         {!over && left !== null ? (
-          <p className="font-medium tabular-nums" aria-live="polite">
-            {t("timeLeft", { time: formatRejoin(left) })}
-          </p>
-        ) : null}
-        {appsOpen && !over ? (
-          <Notice tone="warning" className="w-full text-left">
-            <p className="font-medium">{t("closeApps")}</p>
-          </Notice>
+          <p className="font-medium tabular-nums">{t("timeLeft", { time: formatRejoin(left) })}</p>
         ) : null}
         {failure ? (
           <p className="text-danger" role="alert">
             {t(`errors.${failure}`)}
           </p>
+        ) : null}
+        {apps && !over ? (
+          <AppsPanel
+            apps={apps}
+            checking={lookingAgain}
+            onCheckAgain={() => {
+              setLookingAgain(true);
+              void lookAgain().finally(() => setLookingAgain(false));
+            }}
+            support={support}
+            className="w-full"
+          />
         ) : null}
         {over ? (
           <PillButton onClick={onBack}>{t("back")}</PillButton>
