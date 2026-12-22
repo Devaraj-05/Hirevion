@@ -84,7 +84,13 @@ class Element {
     return this.session.request(method, `/element/${this.id}${path}`, body);
   }
 
-  click() {
+  /** Scrolls the element to the middle first, as a person would: WebDriver leaves one alone that
+   * is on screen but under the page's sticky bar, and then refuses the click. */
+  async click() {
+    await this.session.request("POST", "/execute/sync", {
+      script: "arguments[0].scrollIntoView({ block: 'center', behavior: 'instant' })",
+      args: [{ [ELEMENT]: this.id }],
+    });
     return this.request("POST", "/click", {});
   }
 
