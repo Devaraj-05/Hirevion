@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Done, readyToStart, steps } from "./steps";
+import { type Done, eyeCheckAsked, readyToStart, steps } from "./steps";
 
 const none: Done = { devices: false, checks: false, terms: false, phone: false, eyes: false };
 
@@ -28,6 +28,17 @@ describe("the steps on the one page before the interview (owner, 2026-11-16)", (
     expect(readyToStart({ ...all, eyes: false }, "off")).toBe(false);
     expect(readyToStart({ ...all, phone: false }, "off")).toBe(true);
     expect(readyToStart(all, "optional")).toBe(true);
+  });
+
+  it("has no eye check for an approved relaxed-gaze or assistive-technology need (C8-42)", () => {
+    expect(steps(none, "off", false).map((s) => s.id)).toEqual(["devices", "checks", "terms"]);
+    const rest: Done = { devices: true, checks: true, terms: true, phone: true, eyes: false };
+    expect(readyToStart(rest, "required", false)).toBe(true);
+    expect(readyToStart(rest, "required")).toBe(false);
+    expect(eyeCheckAsked([])).toBe(true);
+    expect(eyeCheckAsked(["extended_time", "text_answers"])).toBe(true);
+    expect(eyeCheckAsked(["relaxed_gaze"])).toBe(false);
+    expect(eyeCheckAsked(["breaks", "assistive_technology"])).toBe(false);
   });
 
   it("keeps a later step locked while an earlier one is undone again", () => {

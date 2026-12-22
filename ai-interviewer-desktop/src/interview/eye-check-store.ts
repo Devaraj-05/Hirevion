@@ -9,9 +9,10 @@ import type { ProctoringEventDraft } from "../vision/types";
  */
 export interface EyeCheck {
   verdict: "passed" | "failed";
-  /** Why it failed: the centre wasn't looked at, the corners weren't, or no reading could be
-   * taken (the camera or face tracking didn't start). */
-  reason?: "not_centred" | "corners_too_close" | "unavailable";
+  /** Why it failed: the centre wasn't looked at, the corners weren't, no reading could be
+   * taken (the camera or face tracking didn't start), a point couldn't be read after two tries,
+   * or the candidate skipped it (C8-42). */
+  reason?: "not_centred" | "corners_too_close" | "unavailable" | "unclear" | "skipped";
   corners: Targets | null;
   centre: GazeReading | null;
   /** When it was taken (server time). */

@@ -485,13 +485,16 @@
       "title": "Eye check",
       "lead": "Look at five points on your screen, so the interview knows where your screen is.",
       "summary": "Eye check done.",
-      "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the center. Look at each number and click it. It takes about half a minute and can be done once.",
+      "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the center. Look at each number and click it. It takes about 20 seconds. If it doesn't work, you can still start your interview.",
       "begin": "Start the eye check",
       "instruction": "Look at the number and click it.",
       "progress": "{n} of 5",
       "target": "Point {n}",
-      "missed": "We couldn't see your face clearly. Keep your face in view and click {n}.",
-      "starting": "Starting your camera…"
+      "missed": "We couldn't see your eyes clearly. Look at the number, then click it again.",
+      "starting": "Starting your camera…",
+      "movedOn": "Moving on to the next number.",
+      "skip": "Skip the eye check",
+      "leave": "Press Esc to go back."
     },
     "apps": {
       "title": "Close these apps to start your interview",

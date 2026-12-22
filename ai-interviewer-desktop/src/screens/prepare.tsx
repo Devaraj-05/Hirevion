@@ -14,7 +14,14 @@ import {
   isCommandError,
   type StartResult,
 } from "../native/commands";
-import { type Done, type PhoneMode, readyToStart, type StepId, steps } from "../prepare/steps";
+import {
+  type Done,
+  eyeCheckAsked,
+  type PhoneMode,
+  readyToStart,
+  type StepId,
+  steps,
+} from "../prepare/steps";
 import { Notice, Panel, PillButton } from "../ui/kit";
 import { type ErrorKey, errorKey } from "./errors";
 import { AppsPanel } from "./prepare/apps-panel";
@@ -148,9 +155,11 @@ export function PrepareScreen({
     }
   }
 
-  const order = steps(done, phoneMode);
+  // An approved relaxed-gaze or assistive-technology need takes the eye check away (C8-42).
+  const eyes = briefing ? eyeCheckAsked(briefing.accommodations.approved) : true;
+  const order = steps(done, phoneMode, eyes);
   const state = (id: StepId) => order.find((step) => step.id === id)?.state ?? "locked";
-  const ready = readyToStart(done, phoneMode);
+  const ready = readyToStart(done, phoneMode, eyes);
   const count = order.filter((step) => step.state === "done").length;
 
   return (
@@ -252,15 +261,17 @@ export function PrepareScreen({
                   />
                 </Step>
               ) : null}
-              <Step
-                number={phoneMode !== "off" ? 5 : 4}
-                state={state("eyes")}
-                title={t("eyes.title")}
-                lead={t("eyes.lead")}
-                summary={t("eyes.summary")}
-              >
-                <EyeStep interviewId={interviewId} onDone={() => finished("eyes")} />
-              </Step>
+              {eyes ? (
+                <Step
+                  number={phoneMode !== "off" ? 5 : 4}
+                  state={state("eyes")}
+                  title={t("eyes.title")}
+                  lead={t("eyes.lead")}
+                  summary={t("eyes.summary")}
+                >
+                  <EyeStep interviewId={interviewId} onDone={() => finished("eyes")} />
+                </Step>
+              ) : null}
             </>
           ) : loadError ? null : (
             <>
