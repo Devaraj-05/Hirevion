@@ -1687,7 +1687,8 @@ export interface paths {
         };
         /**
          * List Interviews
-         * @description Interviews the reader reaches; upcoming ones soonest first, the others latest first.
+         * @description Interviews the reader reaches; upcoming ones soonest first, those awaiting a decision
+         *     longest waiting first, the others latest first.
          */
         get: operations["list_interviews"];
         put?: never;
@@ -17551,8 +17552,8 @@ export interface operations {
     list_interviews: {
         parameters: {
             query?: {
-                /** @description Upcoming, live, completed (over, however it ended) or finished (held). */
-                status_group?: ("upcoming" | "live" | "completed" | "finished") | null;
+                /** @description Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held, with no decision yet; needs `reports.interview.view`). */
+                status_group?: ("upcoming" | "live" | "completed" | "finished" | "awaiting") | null;
                 status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
                 job_id?: string | null;
                 candidate_id?: string | null;

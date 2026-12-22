@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.scope import ResourceScope, job_scope_clause
-from hirevion_core.hiring.workflow import FINISHED, allowed_targets
+from hirevion_core.hiring.workflow import AWAITING, FINISHED, allowed_targets
 from hirevion_core.interviews.assignment import InterviewFilters, interviews_statement
 from hirevion_core.models import (
     Application,
@@ -37,8 +37,6 @@ from hirevion_core.storage.service import StorageService
 
 log = logging.getLogger(__name__)
 
-AWAITING = ("interview_completed", "additional_review")
-"""Hiring statuses of an application whose interview is done and that no one has decided yet."""
 PER_COLUMN = 50
 QUEUE_LIMIT = 100
 MAP_MAX_BYTES = 1_000_000

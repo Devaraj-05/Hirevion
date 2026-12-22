@@ -24,7 +24,7 @@ InterviewStatus = Literal[
     "cancelled",
     "abandoned",
 ]
-StatusGroup = Literal["upcoming", "live", "completed", "finished"]
+StatusGroup = Literal["upcoming", "live", "completed", "finished", "awaiting"]
 
 
 class CodingChoiceBody(BaseModel):

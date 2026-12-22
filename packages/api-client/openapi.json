@@ -29717,11 +29717,11 @@
     },
     "/api/v1/interviews": {
       "get": {
-        "description": "Interviews the reader reaches; upcoming ones soonest first, the others latest first.",
+        "description": "Interviews the reader reaches; upcoming ones soonest first, those awaiting a decision\nlongest waiting first, the others latest first.",
         "operationId": "list_interviews",
         "parameters": [
           {
-            "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+            "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held, with no decision yet; needs `reports.interview.view`).",
             "in": "query",
             "name": "status_group",
             "required": false,
@@ -29732,7 +29732,8 @@
                     "upcoming",
                     "live",
                     "completed",
-                    "finished"
+                    "finished",
+                    "awaiting"
                   ],
                   "type": "string"
                 },
@@ -29740,7 +29741,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+              "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held, with no decision yet; needs `reports.interview.view`).",
               "title": "Status Group"
             }
           },
