@@ -235,6 +235,36 @@ impl Uploader {
         Ok(summary)
     }
 
+    /// The first segment number no track has used, for a recording that starts (0) or goes on
+    /// after the app was restarted: numbers only ever increase, and a used one is refused. This
+    /// PC's store knows what it recorded, uploaded or not; the server is asked too, for up to
+    /// five seconds, since the store may be gone.
+    pub async fn next_seq(&self, interview_id: &str) -> Result<u64, UploadError> {
+        let local = self
+            .store
+            .all(interview_id)?
+            .iter()
+            .map(|segment| segment.seq + 1)
+            .max()
+            .unwrap_or(0);
+        let held = async {
+            let token = self.session.token().await?;
+            api::listing(self.session.api(), &token, interview_id).await
+        };
+        let server = match tokio::time::timeout(Duration::from_secs(5), held).await {
+            Ok(Ok(listing)) => listing
+                .tracks
+                .values()
+                .filter_map(|track| track.acknowledged_through)
+                .filter_map(|through| u64::try_from(through).ok())
+                .map(|through| through + 1)
+                .max()
+                .unwrap_or(0),
+            Ok(Err(_)) | Err(_) => 0,
+        };
+        Ok(local.max(server))
+    }
+
     /// Recovers, then uploads until nothing of the interview is pending (waiting out
     /// backoffs). For the end of an interview and the next launch after a crash.
     pub async fn drain(&self, interview_id: &str) -> Result<(), UploadError> {

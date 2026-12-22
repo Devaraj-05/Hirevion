@@ -1,7 +1,7 @@
 // What makes a chaos drill pass (B5, ADR-0103): the interview ended, an answer came after the
 // fault, every track is complete, the fault's events are there and no event came twice.
 import { describe, expect, it } from "vitest";
-import { judge, recordingsComplete } from "./judge.mjs";
+import { coverage, judge, recordingsComplete } from "./judge.mjs";
 
 const complete = {
   camera: { segments: 9, acknowledged: 9, missing: [] },
@@ -37,6 +37,32 @@ describe("recordingsComplete", () => {
       recordingsComplete({ ...complete, camera: { segments: 9, acknowledged: 7, missing: [3] } })
         .problems,
     ).toEqual(["camera: 7 of 9 acknowledged, missing 3"]);
+  });
+});
+
+describe("coverage", () => {
+  const interview = { started_at: "2026-12-22T10:00:00Z", completed_at: "2026-12-22T10:06:00Z" };
+  const track = (...spans) => ({
+    ...complete.camera,
+    spans: spans.map((span) => span.map((time) => `2026-12-22T10:${time}Z`)),
+  });
+  const all = (one) => ({ camera: one, mic: one, "screen-1": one });
+
+  it("accepts one that runs from start to end, but for a hole at the fault", () => {
+    const whole = track(["00:05", "01:02"], ["04:06", "05:58"]);
+    expect(coverage(all(whole), interview, fault)).toEqual([]);
+  });
+
+  it("finds one that stops early, starts late or has another hole", () => {
+    expect(coverage(all(track(["00:05", "03:00"])), interview, fault)[0]).toBe(
+      "camera: stops 180 s before the end",
+    );
+    expect(coverage(all(track(["02:00", "05:58"])), interview, fault)[0]).toBe(
+      "camera: starts 120 s late",
+    );
+    expect(coverage(all(track(["00:05", "04:30"], ["05:30", "05:58"])), interview, fault)[0]).toBe(
+      "camera: 60 s missing at 10:04:30",
+    );
   });
 });
 

@@ -24,6 +24,7 @@ import os
 import secrets
 import sys
 from collections import Counter, defaultdict
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -148,7 +149,8 @@ async def verify(interview_id: str) -> dict[str, Any]:
             segments = (
                 await session.execute(
                     text(
-                        "SELECT track, seq, state FROM recording_segments "
+                        "SELECT track, seq, state, started_at, duration_ms "
+                        "FROM recording_segments "
                         "WHERE interview_id = :i ORDER BY track, seq"
                     ),
                     {"i": wanted},
@@ -175,16 +177,21 @@ async def verify(interview_id: str) -> dict[str, Any]:
     finally:
         await database.dispose()
     tracks: dict[str, dict[str, Any]] = defaultdict(lambda: {"seqs": [], "states": Counter()})
-    for track, seq, state in segments:
+    for track, seq, state, _, _ in segments:
         tracks[track]["seqs"].append(seq)
         tracks[track]["states"][state] += 1
     recordings = {}
     for track, found in tracks.items():
         acknowledged = {
-            seq for (t, seq, state) in segments if t == track and state == "acknowledged"
+            seq for (t, seq, state, _, _) in segments if t == track and state == "acknowledged"
         }
         recordings[track] = {
             "segments": len(found["seqs"]),
+            # What each segment covers, in order: shows a recording that stopped or has a hole.
+            "spans": [
+                [at.isoformat(), (at + timedelta(milliseconds=ms)).isoformat()]
+                for at, ms in sorted((at, ms) for (t, _, _, at, ms) in segments if t == track)
+            ],
             "acknowledged": len(acknowledged),
             "missing": _missing(found["seqs"], acknowledged),
             "states": dict(found["states"]),
@@ -195,6 +202,8 @@ async def verify(interview_id: str) -> dict[str, Any]:
         "status": interview.status,
         "started": interview.started_at is not None,
         "completed": interview.completed_at is not None,
+        "started_at": interview.started_at.isoformat() if interview.started_at else None,
+        "completed_at": interview.completed_at.isoformat() if interview.completed_at else None,
         "questions": [
             {
                 "position": position,
