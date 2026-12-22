@@ -49,6 +49,7 @@ from livekit.agents.voice.events import (
     UserInputTranscribedEvent,
     UserStateChangedEvent,
 )
+from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins import deepgram
 from redis.asyncio import Redis
 
@@ -72,6 +73,7 @@ from .bridge import (
     relay_nudges,
     state_message,
 )
+from .heard import heard_enough
 from .latency import LatencyCollector, TurnLatency
 from .load import session_load
 from .lock import AgentLock
@@ -181,6 +183,10 @@ class Speaker:
         self._acks = acks
         self._speech = SpeechWindow()
         self._turn = 0
+        # The last turn's text and its playout, to know whether the candidate heard it.
+        self._last: tuple[str, SpeechHandle] | None = None
+        # One answer at a time: the next one may end while the last is still being worked on.
+        self._answering = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
         self.completed = asyncio.Event()
 
@@ -204,6 +210,7 @@ class Speaker:
         await self.publish(spoken.state)
         if spoken.text:
             handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
+            self._last = (spoken.text, handle)
             if spoken.completed:
                 await handle.wait_for_playout()
         if spoken.completed:
@@ -237,6 +244,37 @@ class Speaker:
     async def answered(self, text: str, confidence: float | None) -> None:
         # From the answer's first speech to its last; speech from here on is the next answer's.
         started_at, ended_at = self._speech.take(datetime.now(UTC))
+        async with self._answering:
+            await self._answer(text, confidence, started_at, ended_at)
+
+    def _question_heard(self) -> bool:
+        """Whether the last thing said was heard; what is left of it is dropped if not."""
+        if self._last is None:
+            return True
+        said, handle = self._last
+        if handle.done() and not handle.interrupted:
+            return True
+        spoken = " ".join(getattr(item, "text_content", None) or "" for item in handle.chat_items)
+        if heard_enough(said, spoken):
+            return True
+        if not handle.interrupted:
+            handle.interrupt()
+        return False
+
+    async def _answer(
+        self,
+        text: str,
+        confidence: float | None,
+        started_at: datetime | None,
+        ended_at: datetime,
+    ) -> None:
+        if not self._question_heard():
+            await self.say(
+                await self._bridge.unheard(
+                    text, started_at=started_at, ended_at=ended_at, confidence=confidence
+                )
+            )
+            return
         # A short acknowledgement covers an answer's analysis (master plan §6.8's latency path).
         # Someone thinking aloud while they code is left to it (ADR-0104).
         acknowledged = self._bridge.coding is None and acknowledges(text)
