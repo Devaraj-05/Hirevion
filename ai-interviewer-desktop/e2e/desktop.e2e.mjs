@@ -211,14 +211,13 @@ test("the coding console and the design notes pad keep the candidate's work", as
     await session.waitFor(`//main[@data-layout="talk"]`);
     assert.equal((await session.findAll(`//section[@aria-label="Coding question"]`)).length, 0);
 
-    // Question 1 is spoken-style: it is pinned in full (ADR-0104); answer it in the text box.
+    // Question 1 is spoken-style: it is pinned in full (ADR-0104); the test answers it through the debug hook.
     const pinned = `//section[.//h2[normalize-space()="Current question"]]//p`;
     const first = (await (await session.waitFor(pinned)).text()).trim();
     assert.ok(first.length > 0 && !first.startsWith("…"), `the question is cut: ${first}`);
-    await (await session.waitFor(field("Your answer"))).type(
-      "I built an order service on a queue.",
-    );
-    await session.click(button("Send answer"));
+    // Answers are only spoken: no box to type one in (owner, 2026-12-22).
+    assert.equal((await session.findAll("textarea")).length, 0);
+    await session.answer("I built an order service on a queue.");
 
     // Question 2 is the coding question: the console opens on the starter code under the pinned
     // question; the interviewer stays, small, over the cameras (ADR-0104).
@@ -233,17 +232,15 @@ test("the coding console and the design notes pad keep the candidate's work", as
     // While typing, the draft is saved every 30 s (the server keeps it if time runs out).
     await session.waitFor(`//p[starts-with(normalize-space(), "Saved at")]`, 45_000);
 
-    // One Submit, confirmed; the interview moves on to question 3, answered in the text box.
+    // One Submit, confirmed; the interview moves on to question 3, answered through the debug hook.
     await session.click(button("Submit code"));
     await session.click(button("Submit now"));
-    await session.waitFor(field("Your answer"), 20_000);
-    assert.equal((await session.findAll(`//h2[normalize-space()="Your code"]`)).length, 0);
     await session.waitFor(`//main[@data-layout="talk"]`);
+    assert.equal((await session.findAll(`//h2[normalize-space()="Your code"]`)).length, 0);
 
-    // Question 3 is answered in the text box; question 4 is a design question with the notes
+    // Question 3 is answered through the debug hook; question 4 is a design question with the notes
     // pad (ADR-0041).
-    await (await session.waitFor(field("Your answer"))).type("I would read traces and slow logs.");
-    await session.click(button("Send answer"));
+    await session.answer("I would read traces and slow logs.");
     await session.waitFor(`//h2[normalize-space()="Design notes"]`, 20_000);
     // A design question is answered by voice: its notes pad sits beside the interviewer.
     await session.waitFor(`//main[@data-layout="notes"]`);
@@ -251,11 +248,9 @@ test("the coding console and the design notes pad keep the candidate's work", as
       "Client -> API -> idempotency keys table -> payment provider",
     );
     // Leaving the pad saves the notes at once.
-    const answer = await session.find(field("Your answer"));
-    await answer.click();
+    await session.click(pinned);
     await session.waitFor(`//p[starts-with(normalize-space(), "Saved at")]`, 15_000);
-    await answer.type("Every request carries an idempotency key the server remembers.");
-    await session.click(button("Send answer"));
+    await session.answer("Every request carries an idempotency key the server remembers.");
 
     // That was the last question.
     await session.waitFor(heading("Thank you"), 30_000);

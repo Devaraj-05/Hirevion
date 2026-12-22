@@ -2,8 +2,9 @@
 //   pnpm --filter @hirevion/ai-interviewer-desktop check-installer [-- --target x64|arm64|all]
 //
 // For each target:
-// - the app inside is built for it (its PE machine), and the app and installer are signed
-//   (Authenticode; the self-signed development certificate unless HV_SIGN_THUMBPRINT is set);
+// - the app inside is built for it (its PE machine), and the installer and the app it installs
+//   are signed (Authenticode; the self-signed development certificate unless
+//   HV_SIGN_THUMBPRINT is set);
 // - the updater signature (`-setup.exe.sig`) verifies against tauri.conf.json's public key;
 // - the installer runs silently for this user into a temporary folder. On a PC of its own
 //   architecture the app must then launch to its window, and the uninstaller must remove the
@@ -25,6 +26,7 @@ const config = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"
 const TRIPLES = { x64: "x86_64-pc-windows-msvc", arm64: "aarch64-pc-windows-msvc" };
 const BINARY = `${config.mainBinaryName}.exe`;
 const PRODUCT = config.productName;
+const WINDOW = config.app.windows[0].title;
 const START_MENU = join(
   process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"),
   "Microsoft",
@@ -103,13 +105,11 @@ async function checkTarget(name) {
   const machine = existsSync(app) ? peMachine(readFileSync(app)) : "missing";
   check("app built for the target", machine === name, `${BINARY}: ${machine}`);
   check("installer stub", true, `${peMachine(readFileSync(installer))} (NSIS)`);
-  for (const [what, file] of [
-    ["app signed", app],
-    ["installer signed", installer],
-  ]) {
+  const signed = (what, file) => {
     const status = authenticodeStatus(file);
     check(what, /^(Valid|UnknownError) CN=/.test(status), status);
-  }
+  };
+  signed("installer signed", installer);
   const signature = `${installer}.sig`;
   const verified = existsSync(signature)
     ? verifyMinisign(
@@ -143,6 +143,8 @@ async function checkTarget(name) {
     ran.status === 0 && existsSync(installed) && entries.length === 1,
     `exit ${ran.status}; ${existsSync(installed) ? installed : "no app"}; ${entries.length} entry`,
   );
+  // The bundler signs the copy it packs, not the one it leaves in target/.
+  if (existsSync(installed)) signed("installed app signed", installed);
   check("Start menu entry", existsSync(START_MENU), START_MENU);
 
   if (existsSync(installed)) {
@@ -150,9 +152,10 @@ async function checkTarget(name) {
     let title = "";
     await until(() => {
       title = windowTitle(child.pid);
-      return title !== "";
-    }, 30_000);
-    check("launches to its window", title !== "", title || "no window in 30 s");
+      return title === WINDOW;
+    }, 60_000);
+    // By its title: a hidden helper window (the single-instance one) can come first.
+    check("launches to its window", title === WINDOW, title || "no window in 60 s");
     spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     await pause(2_000);
   }

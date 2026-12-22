@@ -8,7 +8,6 @@ export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const button = (text) => `//button[normalize-space()="${text}"]`;
 const heading = (text) => `//h1[normalize-space()="${text}"]`;
-const ANSWER = `//label[normalize-space()="Your answer"]/following-sibling::textarea`;
 const AGREE = `//label[starts-with(normalize-space(), "I have read and agree")]`;
 const NEEDS_ATTENTION = `//*[starts-with(normalize-space(), "These need attention")]`;
 
@@ -159,29 +158,23 @@ export class Candidate {
     await s.waitFor(button("End Interview"), 90_000);
   }
 
-  /** Types `text` as the answer (unless it is there already) and presses Send once. True when
-   * the answer went: the box empties. */
+  /** Sends `text` as the answer; false when it didn't go within `timeout`. */
   async send(text, timeout = 60_000) {
-    const box = await this.session.waitFor(ANSWER, 90_000);
-    if (!(await box.property("value"))) await box.type(text);
-    const send = await this.session.waitFor(button("Send answer"), 30_000);
-    const deadline = Date.now() + 90_000;
-    while ((await send.property("disabled")) && Date.now() < deadline) await pause(500);
-    await send.click();
-    const until = Date.now() + timeout;
-    while (Date.now() < until) {
-      if (!(await (await this.session.find(ANSWER)).property("value"))) return true;
-      await pause(500);
-    }
-    return false;
+    return within(this.session.answer(text, timeout), timeout + 5_000, "answering").then(
+      () => true,
+      (error) => {
+        this.log(error.message);
+        return false;
+      },
+    );
   }
 
-  /** Sends `text`, pressing Send again every `every` ms until it goes or `timeout` passes. */
+  /** Sends `text`, again every few seconds until it goes or `timeout` passes. */
   async answer(text, { timeout = 180_000, every = 15_000 } = {}) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       if (await this.send(text, every)) return;
-      this.log("the answer didn't go; sending again");
+      await pause(5_000);
     }
     throw new Error(`the answer wasn't accepted within ${timeout} ms`);
   }

@@ -22,7 +22,8 @@ export const REQUEST_KINDS = [
   "consent_withdrawal",
 ] as const satisfies readonly RequestKind[];
 
-const ACCOMMODATIONS = ACCOMMODATION_KINDS;
+/** What can be asked for: answers are only spoken (owner, 2026-12-22), so never typed ones. */
+const ACCOMMODATIONS = ACCOMMODATION_KINDS.filter((kind) => kind !== "text_answers");
 const PURPOSES = DISCLOSURES;
 const NEEDS_INTERVIEW = new Set<RequestKind>(["reschedule", "accommodation"]);
 const NEEDS_MESSAGE = new Set<RequestKind>([

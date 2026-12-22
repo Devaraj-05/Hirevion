@@ -792,16 +792,6 @@
     display: none;
   }
 
-  .answer-pane {
-    position: relative;
-    z-index: 1;
-    margin: 0 1.4rem 0.75rem;
-    padding: 1rem 1.15rem 1.15rem;
-    border: 1px solid var(--card-border);
-    border-radius: 16px;
-    background: var(--surface);
-  }
-
   /* The waveform at the bottom of the interviewer's card, moving with the same level. */
   .voice-strip {
     position: relative;

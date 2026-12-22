@@ -83,7 +83,6 @@ interface Look {
   services?: Partial<Record<"camera" | "face" | "microphone" | "screen", Health>>;
   problems?: ProblemKey[];
   notice?: string;
-  typed?: boolean;
   dialog?: boolean;
 }
 
@@ -174,7 +173,6 @@ const LOOKS: Record<string, Look> = {
     remaining: 1400,
     question: "Tell me about a time a database migration went wrong. What did you change after?",
     lines: [],
-    typed: true,
     phone: "none",
   },
   "end-dialog": {
@@ -349,15 +347,6 @@ export function Gallery() {
         lines={lines}
         workspaceKind={look.workspace ?? null}
         workspace={look.workspace ? <Workspace kind={look.workspace} /> : null}
-        answerBox={
-          look.typed ? (
-            <div className="grid gap-2">
-              <Label htmlFor="gallery-answer">Your answer</Label>
-              <Textarea id="gallery-answer" rows={4} className="rounded-xl" />
-              <PillButton className="w-fit">Send answer</PillButton>
-            </div>
-          ) : null
-        }
         camera={camera}
         phone={look.phone === "none" ? undefined : look.phone === "missing" ? null : side}
         phoneNote="Your phone isn't connected. Keep its page open."

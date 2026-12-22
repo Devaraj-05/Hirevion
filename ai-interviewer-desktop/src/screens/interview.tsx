@@ -1,9 +1,8 @@
-import { Label, Textarea } from "@hirevion/ui";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
 import { CircleCheck } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
@@ -20,6 +19,7 @@ import {
 import { pinned } from "../interview/question";
 import { InterviewServices, type LocalTracks } from "../interview/services";
 import { mergeState, parseStateMessage, STATE_TOPIC } from "../interview/session";
+import { useTestAnswers } from "../interview/test-answers";
 import {
   isFinalSegment,
   type Line,
@@ -28,7 +28,7 @@ import {
   TRANSCRIBED_TRACK,
   upsert,
 } from "../interview/transcript";
-import { typedAnswers, workspaceOf } from "../interview/workspace";
+import { workspaceOf } from "../interview/workspace";
 import {
   CLOSE_REQUESTED_EVENT,
   commands,
@@ -53,13 +53,16 @@ const PHONE_POLL_MS = 5_000;
 const NOTICE_MS = 12_000;
 /** How long after the clock reaches zero the app submits an interview the server hasn't. */
 const TIME_UP_GRACE_MS = 30_000;
+/** How long after a failed join the voice room is tried again. */
+const VOICE_RETRY_MS = 10_000;
 
 /**
  * PRD §32–33: the interview itself, in the whole window. The candidate talks with the
  * interviewer and sees the current question in full (ADR-0104), both voices written as they're
  * spoken (C8-12, owner 2026-11-22), the time left, End interview, and both cameras. A coding or
- * design question opens its workspace in the left column. Typed answers appear only where speech can't be used: an approved
- * text-answers accommodation, or no voice connection.
+ * design question opens its workspace in the left column. Answers are only spoken:
+ * there is no box to type them in (owner, 2026-12-22), and a voice connection that fails is
+ * tried again until it holds.
  */
 export function InterviewScreen({
   interviewId,
@@ -78,7 +81,6 @@ export function InterviewScreen({
 }) {
   const t = useTranslations("interview");
   const errors = useTranslations("errors");
-  const id = useId();
   const [state, setState] = useState<InterviewState>(start.state);
   const [remaining, setRemaining] = useState(start.state.remaining_seconds);
   const [lines, setLines] = useState<Line[]>([]);
@@ -86,7 +88,8 @@ export function InterviewScreen({
   const [phoneVideo, setPhoneVideo] = useState<VideoSource | null>(null);
   const [interviewerAudio, setInterviewerAudio] = useState<MediaStreamTrack | null>(null);
   const [microphone, setMicrophone] = useState<MediaStreamTrack | null>(null);
-  const [answer, setAnswer] = useState("");
+  // Counts the tries to join the voice room: a failed one is made again.
+  const [joining, setJoining] = useState(0);
   const [connection, setConnection] = useState<Connection>(
     start.livekit_url ? "connecting" : "off",
   );
@@ -262,6 +265,7 @@ export function InterviewScreen({
 
   // Voice: join the room, publish the microphone and camera, hear the interviewer, and see the
   // phone's camera at its low layer (C8-12).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: joining asks for another try.
   useEffect(() => {
     if (!start.livekit_url || !start.participant_token) return;
     // No adaptive stream: the only video taken is the phone's, at the layer asked for (with
@@ -326,6 +330,7 @@ export function InterviewScreen({
       .connect(start.livekit_url, start.participant_token, { autoSubscribe: false })
       .then(async () => {
         setConnection("connected");
+        setError(null);
         await next.localParticipant.setMicrophoneEnabled(true);
         await next.localParticipant.setCameraEnabled(true);
         if (room.current !== next) return;
@@ -339,7 +344,7 @@ export function InterviewScreen({
         console.warn("interview: the voice room failed", failure);
         setConnection("off");
         setError(errorKey(failure));
-        // The interview goes on with typed answers, and so does the monitoring.
+        // The monitoring and the recording don't wait for the voice.
         if (room.current === next) void services.current?.start(openShown);
       });
     return () => {
@@ -349,7 +354,19 @@ export function InterviewScreen({
       next.unregisterTextStreamHandler(CAPTION_TOPIC);
       void next.disconnect();
     };
-  }, [start.livekit_url, start.participant_token, openShown]);
+  }, [start.livekit_url, start.participant_token, openShown, joining]);
+
+  // Without the voice there is no interview: try again by itself, or when the candidate asks.
+  const voiceFailed = connection === "off" && state.answer_mode === "voice";
+  const joinAgain = useCallback(() => {
+    setConnection("connecting");
+    setJoining((tries) => tries + 1);
+  }, []);
+  useEffect(() => {
+    if (!voiceFailed) return;
+    const timer = window.setTimeout(joinAgain, VOICE_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [voiceFailed, joinAgain]);
 
   // The phone's camera, as Rust's watcher reports it to the server (every 5 s).
   const usesPhone = state.third_eye !== undefined && state.third_eye !== "off";
@@ -395,19 +412,7 @@ export function InterviewScreen({
     }
   }, [interviewId, onError, adopt]);
 
-  async function sendAnswer() {
-    if (!state.question || !answer.trim()) return;
-    const question = state.question;
-    const typedAnswer = answer.trim();
-    try {
-      const next = await commands.answer(interviewId, question.id, typedAnswer);
-      setAnswer("");
-      adopt(next.state);
-    } catch (failure) {
-      onError(failure);
-      setError(errorKey(failure));
-    }
-  }
+  useTestAnswers(interviewId, state.question?.id, adopt);
 
   const question = state.question;
   // The question on screen stays until the next one is asked.
@@ -415,10 +420,8 @@ export function InterviewScreen({
   lastAsked.current = pinned(lastAsked.current, question);
   // A coding question is answered in its console (ADR-0033), a design question has its notes pad.
   const workspace = workspaceOf(question);
-  const typed = typedAnswers(state.answer_mode, connection, workspace);
   const title =
     candidateName && jobTitle ? t("barTitle", { name: candidateName, job: jobTitle }) : t("title");
-  const voiceFailed = connection === "off" && state.answer_mode === "voice";
   const open = problemsOf(problems, {
     phoneLost: phone ? liveView(phone).alert : false,
     voiceFailed,
@@ -446,27 +449,6 @@ export function InterviewScreen({
       )
     ) : null;
 
-  // The stage pins the question itself; the box only takes the answer.
-  const answerBox = typed ? (
-    <div className="grid gap-2">
-      <Label htmlFor={`${id}-answer`}>{t("answerLabel")}</Label>
-      <Textarea
-        id={`${id}-answer`}
-        rows={4}
-        className="rounded-xl"
-        value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
-      />
-      <PillButton
-        className="w-fit"
-        disabled={!answer.trim() || !question}
-        onClick={() => void sendAnswer()}
-      >
-        {t("sendAnswer")}
-      </PillButton>
-    </div>
-  ) : null;
-
   return (
     <>
       <InterviewStage
@@ -484,7 +466,6 @@ export function InterviewScreen({
         lines={lines}
         workspaceKind={workspace}
         workspace={work}
-        answerBox={answerBox}
         camera={camera}
         phone={usesPhone ? phoneVideo : undefined}
         phoneNote={sideNote}
@@ -493,6 +474,11 @@ export function InterviewScreen({
         onEnd={() => setConfirmEnd(true)}
         notices={
           <>
+            {voiceFailed ? (
+              <PillButton className="h-8 w-fit px-4" onClick={joinAgain}>
+                {t("voiceAgain")}
+              </PillButton>
+            ) : null}
             {soundBlocked ? (
               <div className="flex items-center gap-3 rounded-full bg-warning-subtle py-2 pr-2 pl-4 text-[0.9rem] text-warning">
                 {t("soundBlocked")}

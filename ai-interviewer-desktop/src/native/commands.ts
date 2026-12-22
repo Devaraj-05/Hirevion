@@ -287,7 +287,6 @@ export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 
 export const ACCOMMODATION_KINDS = [
   "extended_time",
-  "text_answers",
   "breaks",
   "assistive_technology",
   "relaxed_gaze",

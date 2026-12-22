@@ -65,6 +65,23 @@ export class Session {
     await (await this.waitFor(selector, timeout)).click();
   }
 
+  /** Answers the current question through the debug build's test hook (test-answers.ts): there
+   * is no box to type in. Waits for a question, and rejects when the API refuses. */
+  async answer(text, timeout = 60_000) {
+    const failure = await this.request("POST", "/execute/async", {
+      script: `const [text, timeout, done] = arguments;
+        const until = Date.now() + timeout;
+        (function look() {
+          if (window.hvTestAnswer) {
+            window.hvTestAnswer(text).then(() => done(null), (e) => done(JSON.stringify(e) ?? String(e)));
+          } else if (Date.now() > until) done("no question to answer");
+          else setTimeout(look, 250);
+        })();`,
+      args: [text, timeout],
+    });
+    if (failure) throw new WebDriverError(`the answer didn't go: ${failure}`);
+  }
+
   async screenshot() {
     return Buffer.from(await this.request("GET", "/screenshot"), "base64");
   }

@@ -21,7 +21,6 @@ const BASE: Props = {
   lines: [{ id: "1", speaker: "interviewer", text: "Take your time.", final: true }],
   workspaceKind: null,
   workspace: null,
-  answerBox: null,
   camera: null,
   phone: undefined,
   phoneNote: "",

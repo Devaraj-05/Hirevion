@@ -245,7 +245,6 @@
     "accommodationIntro": "Tell the company what you need. A recruiter reviews your request before the interview.",
     "kinds": {
       "extended_time": "Extra time",
-      "text_answers": "Answer in writing",
       "breaks": "Breaks during the interview",
       "assistive_technology": "Assistive technology (screen reader, magnifier)",
       "relaxed_gaze": "Relaxed face and gaze rules",
@@ -270,15 +269,12 @@
       "reconnecting": "Reconnecting",
       "off": "Text mode"
     },
-    "answerLabel": "Your answer",
-    "sendAnswer": "Send answer",
     "phone": {
       "not_paired": "Phone camera: not connected",
       "connecting": "Phone camera: connecting",
       "connected": "Phone camera: connected",
       "disconnected": "Phone camera: disconnected"
     },
-    "waitingForQuestion": "The next question appears here.",
     "soundBlocked": "Your sound is off.",
     "turnOnSound": "Turn on sound",
     "noticeFallback": "Please stay in view of your camera, on this window.",
@@ -306,7 +302,7 @@
       "thinking": "Thinking…",
       "connecting": "Connecting…",
       "reconnecting": "Reconnecting. Stay on this screen.",
-      "off": "Voice is off: type your answers",
+      "off": "Voice isn't connected",
       "resting": "Waiting…"
     },
     "transcript": {
@@ -357,11 +353,13 @@
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
     "barTitleRich": "<b>{name}</b> – {job} – Interview",
     "questionLabel": "Current question",
+    "voiceAgain": "Try again",
+    "waitingForQuestion": "The next question appears here.",
     "problems": {
       "count": "{count} problems",
       "voice": {
         "short": "Voice unavailable",
-        "what": "We couldn't connect your voice, so type your answers instead."
+        "what": "We couldn't connect your voice. We're trying again; check your internet connection."
       },
       "phone": {
         "short": "Phone disconnected",

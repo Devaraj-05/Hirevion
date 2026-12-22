@@ -49,7 +49,6 @@ export function InterviewStage({
   lines,
   workspaceKind,
   workspace,
-  answerBox,
   camera,
   phone,
   phoneNote,
@@ -75,7 +74,6 @@ export function InterviewStage({
   workspaceKind: Workspace;
   workspace: ReactNode | null;
   /** Typed answers, where speech can't be used. */
-  answerBox: ReactNode | null;
   camera: VideoSource | null;
   /** The phone's camera; `undefined` when the interview doesn't use one. */
   phone: VideoSource | null | undefined;
@@ -106,7 +104,7 @@ export function InterviewStage({
   const words = question?.text ?? "";
   useEffect(() => setAnnounced(spoken ? "" : words), [spoken, words]);
   // The orb gives way first when the question, the answer box or a workspace needs the room.
-  const compact = layout !== "talk" || answerBox !== null || words.length > LONG_QUESTION;
+  const compact = layout !== "talk" || words.length > LONG_QUESTION;
   const [problem] = problems;
   const status: StatusItem[] = [
     {
@@ -194,7 +192,6 @@ export function InterviewStage({
             </p>
           </div>
           {spoken ? <Subtitles lines={lines} /> : null}
-          {answerBox ? <div className="answer-pane">{answerBox}</div> : null}
           {compact ? null : <VoiceStrip ref={strip} />}
           <Waves />
         </section>

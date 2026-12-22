@@ -309,7 +309,7 @@ Cool greys and heading ink, two speaker hues, one blue-to-violet brand gradient 
 - **Card Glass** (`card-glass`, `card-edge`, `card-rule`): cards, panels and bars, their 1px edge, and the rule under a card header and under the pinned question. Turns solid `surface` under reduced transparency.
 - **Pill Grey** (`pill-grey`): the clock pill, a card's pill, quiet orb states.
 - **Heading Ink** (`heading-ink`): titles, the question, the interviewer's captions.
-- **Surface White** (`surface`): preparation steps, fields, the brand tile, the typed-answer pane, the lists of apps to close.
+- **Surface White** (`surface`): preparation steps, fields, the brand tile, the lists of apps to close.
 - **Muted Surface / Sunken Surface** (`surface-muted`, `surface-sunken`): inset blocks in the preparation steps, neutral pills.
 - **Hairline** (`hairline`) edges steps and lists. **Field Stroke** (`field-stroke`) edges inputs.
 - **Ink / Muted Ink** (`ink`, `muted-ink`): text and secondary text. Ink also fills the stage's action buttons.
@@ -355,7 +355,7 @@ Cool greys and heading ink, two speaker hues, one blue-to-violet brand gradient 
 
 The window is a fixed frame that never scrolls. The interview stage is three rows: the floating top bar (4.75rem tall, inset 1.25rem), the notices (no height when there are none), and the cards, with 1.1rem gaps and 1.1rem 1.25rem 1.25rem padding.
 
-**Talking** (`1.25fr 0.85fr`): the interviewer's card on the left, one card per camera on the right. The interviewer's card stacks, top to bottom: the pinned question over a card rule, the orb and its state pill, the live captions, the typed-answer pane in text mode, the voice strip and the waves.
+**Talking** (`1.25fr 0.85fr`): the interviewer's card on the left, one card per camera on the right. The interviewer's card stacks, top to bottom: the pinned question over a card rule, the orb and its state pill, the live captions, the voice strip and the waves.
 
 **A design question** (`1.4fr 1fr 0.8fr`): the notes pad's card, the interviewer, the cameras. **A coding question** (`1.55fr 0.8fr`): the console's card on the left; on the right the interviewer, small, over the cameras. In both the question is pinned at the top of the work's card (at most 34vh) and only the work scrolls under it. The work's card slides in 16px from the left over 420ms.
 
@@ -388,7 +388,7 @@ Primary buttons and End Interview are flat.
 
 ## Shapes
 
-Soft corners that tighten as elements get smaller: 22px for cards, panels and the stage's bar; 20px for preparation steps, the lighter bar and dialogs; 16px for notices, the typed-answer pane and inset blocks; 14px for camera frames and the brand tile; 12px for fields and lists; 8px for the watermark chip; full pills for buttons, state pills, the clock, the problem chip and dots. The emblem is five rounded bars on a 24-unit grid with a dot over the centre bar. Two soft waves run along the bottom of the work's card and the interviewer's. Icons are lucide, at 1.75 to 2 stroke.
+Soft corners that tighten as elements get smaller: 22px for cards, panels and the stage's bar; 20px for preparation steps, the lighter bar and dialogs; 16px for notices and inset blocks; 14px for camera frames and the brand tile; 12px for fields and lists; 8px for the watermark chip; full pills for buttons, state pills, the clock, the problem chip and dots. The emblem is five rounded bars on a 24-unit grid with a dot over the centre bar. Two soft waves run along the bottom of the work's card and the interviewer's. Icons are lucide, at 1.75 to 2 stroke.
 
 ## Components
 

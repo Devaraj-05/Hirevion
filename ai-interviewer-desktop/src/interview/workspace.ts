@@ -1,4 +1,3 @@
-import type { Connection } from "./orb-state";
 
 /**
  * The interview screen's left column (C8-12): empty until a question needs somewhere to work. A
@@ -22,13 +21,4 @@ export type Layout = "talk" | "notes" | "code";
 
 export function layoutOf(workspace: Workspace): Layout {
   return workspace ?? "talk";
-}
-
-/** Typed answers only where speech can't be used; a coding question is answered in its console. */
-export function typedAnswers(
-  answerMode: string | undefined,
-  connection: Connection,
-  workspace: Workspace,
-): boolean {
-  return (answerMode === "text" || connection === "off") && workspace !== "code";
 }
