@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 import { type QuestionLine, questionSize } from "../../interview/question";
+import { ScrollText } from "../../ui/scroll-text";
 
 /**
  * The question being answered, the largest words on the screen (C8-42, owner 2026-12-18): in
@@ -22,9 +23,14 @@ export function QuestionCard({ line }: { line: QuestionLine }) {
         {t("number", { n: line.number })}
       </h2>
       {/* Keyed by the question, so a new one starts at its first line. */}
-      <p key={line.id} className="question-text" data-size={questionSize(line.text)}>
+      <ScrollText
+        key={line.id}
+        className="question-text"
+        label={t("number", { n: line.number })}
+        data-size={questionSize(line.text)}
+      >
         {line.text}
-      </p>
+      </ScrollText>
     </section>
   );
 }

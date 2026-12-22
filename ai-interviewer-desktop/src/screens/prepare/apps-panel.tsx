@@ -9,10 +9,12 @@ import { PillButton } from "../../ui/kit";
  * The apps that hold Start back, by name (C8-42, owner 2026-12-18), with how to quit each kind.
  * The page looks again by itself every few seconds, so the candidate only closes them; "Check
  * again" stays for the keyboard. Used before Start, when Start is refused, and on rejoin.
+ * On rejoin the words say so: the candidate's two minutes are running.
  * `"failed"`: the look didn't work, so the candidate is asked to close everything themselves.
  */
 export function AppsPanel({
   apps,
+  rejoining = false,
   checking,
   onCheckAgain,
   onContinue,
@@ -22,6 +24,7 @@ export function AppsPanel({
   ref,
 }: {
   apps: AppsToClose | "failed";
+  rejoining?: boolean;
   /** A "Check again" the candidate asked for is running. */
   checking: boolean;
   onCheckAgain: () => void;
@@ -49,10 +52,10 @@ export function AppsPanel({
     >
       <div className="grid gap-1">
         <h3 id={`${id}-title`} className="font-semibold text-[1rem] leading-snug">
-          {list ? t("title") : t("failedTitle")}
+          {list ? t(rejoining ? "rejoinTitle" : "title") : t("failedTitle")}
         </h3>
         <p className="text-[0.9rem] text-muted-foreground leading-relaxed">
-          {list ? t("lead") : t("failedLead")}
+          {list ? t(rejoining ? "rejoinLead" : "lead") : t("failedLead")}
         </p>
       </div>
 

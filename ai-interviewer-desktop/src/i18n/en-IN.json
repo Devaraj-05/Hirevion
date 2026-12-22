@@ -482,7 +482,8 @@
         "frame": "Check that it shows you and your whole laptop, keyboard included.",
         "light": "Choose a well-lit spot, with no bright window behind you.",
         "steady": "Keep it still and plugged in, with its screen on, for the whole interview."
-      }
+      },
+      "skipped": "You chose to continue without a phone."
     },
     "startErrors": {
       "third-eye-required": "Your phone's camera isn't connected yet. Set it up in the last step.",
@@ -510,7 +511,8 @@
       "starting": "Starting your camera…",
       "movedOn": "Moving on to the next number.",
       "skip": "Skip the eye check",
-      "leave": "Press Esc to go back."
+      "leave": "Press Esc to go back.",
+      "skipped": "You skipped the eye check. You can still start."
     },
     "apps": {
       "title": "Close these apps to start your interview",
@@ -526,7 +528,9 @@
       "failedTitle": "Close your other apps",
       "failedLead": "We couldn't check the apps on your computer. Close every other app before you start: anything left open is recorded and can be reported to the hiring team.",
       "continue": "Continue",
-      "continueTest": "Continue anyway (test server)"
+      "continueTest": "Continue anyway (test server)",
+      "rejoinTitle": "Close these apps to rejoin",
+      "rejoinLead": "We look again every few seconds, and you rejoin as soon as they're closed."
     }
   },
   "reconnect": {

@@ -1,6 +1,7 @@
 import { CodeXml, NotebookPen } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { ScrollText } from "../../ui/scroll-text";
 
 /**
  * The question's workspace card (C8-12; C8-14, owner 2026-12-02: shown only while a coding or
@@ -31,7 +32,13 @@ export function WorkspaceColumn({
           {kind === "code" ? t("waitingForCode") : t("inProgress")}
         </span>
       </header>
-      <p className="workspace-question">{question}</p>
+      <ScrollText
+        key={question}
+        className="workspace-question"
+        label={kind === "code" ? t("label") : t("notesLabel")}
+      >
+        {question}
+      </ScrollText>
       <div className="workspace-scroll">{children}</div>
     </section>
   );

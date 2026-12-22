@@ -18,6 +18,8 @@ The candidate desktop app's live interview screen (`InterviewScreen` and `Interv
 
 ## Direction contract
 
+> **Amended 2026-12-22 (C8-42, ADR-0103; owner, 2026-12-18): the question leads.** Where the contract below disagrees, this wins. The interviewer's card holds a small orb (88px) beside its state, then the current question in full as the largest text on the screen, then captions of both voices. The cameras take a slim column. Notices have one place under the bar in every layout. A coding question's console takes the room under a slim interviewer bar. The bar names the company and the job.
+
 THESIS: A quiet stage where the conversation is the interface. The interviewer is a living sphere that answers to real sound, and both voices are written down beside it. It refuses the video-call default of a grid of faces with a control bar of round icons.
 
 OWN-WORLD: The ground is cool paper (`#f4f6f9`), with white panes of 20px radius on hairline borders (`#e1e5eb`) and ink at `#1d1d1f`. Blue (`#0068d6`) is the interviewer. One desaturated violet (`#6e5ce6`) is the candidate's own voice; focus rings stay blue. The orb is a pearl lit from the upper left, with soft concentric rings and no neon. The emblem is five rounded bars topped by a dot. End Interview is the only solid red. Figures are tabular, captions small and tracked in caps.

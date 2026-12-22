@@ -46,7 +46,13 @@ const STUB_LOOKS: readonly GazeReading[] = [
  * Esc goes back to the page. A failed or skipped check is flagged for the recruiter, and the
  * interview starts either way.
  */
-export function EyeStep({ interviewId, onDone }: { interviewId: string; onDone: () => void }) {
+export function EyeStep({
+  interviewId,
+  onDone,
+}: {
+  interviewId: string;
+  onDone: (skipped: boolean) => void;
+}) {
   const t = useTranslations("prepare.eyes");
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -67,7 +73,7 @@ export function EyeStep({ interviewId, onDone }: { interviewId: string; onDone: 
             eyeChecks.save(interviewId, check);
             setRunning(false);
             setFinished(true);
-            onDone();
+            onDone(check.reason === "skipped");
           }}
           onLeave={() => {
             setRunning(false);

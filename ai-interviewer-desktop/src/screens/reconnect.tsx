@@ -158,6 +158,7 @@ export function ReconnectScreen({
         {apps && !over ? (
           <AppsPanel
             apps={apps}
+            rejoining
             checking={lookingAgain}
             onCheckAgain={() => {
               setLookingAgain(true);

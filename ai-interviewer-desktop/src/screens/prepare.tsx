@@ -75,6 +75,8 @@ export function PrepareScreen({
     phone: false,
     eyes: false,
   });
+  // What the candidate chose to go without: the folded step says so, never "in place" or "done".
+  const [skipped, setSkipped] = useState({ phone: false, eyes: false });
   const [phoneMode, setPhoneMode] = useState<PhoneMode>("off");
   const [checkId, setCheckId] = useState("");
   const [consentId, setConsentId] = useState("");
@@ -244,13 +246,14 @@ export function PrepareScreen({
                   lead={
                     phoneMode === "required" ? t("phone.leadRequired") : t("phone.leadOptional")
                   }
-                  summary={t("phone.summary")}
+                  summary={t(skipped.phone ? "phone.skipped" : "phone.summary")}
                 >
                   <PhoneStep
                     interviewId={interviewId}
                     mode={phoneMode}
                     recheck={recheck}
-                    onDone={(id) => {
+                    onDone={(id, without) => {
+                      setSkipped((now) => ({ ...now, phone: without }));
                       if (id) {
                         setCheckId(id);
                         setRecheck(null);
@@ -267,9 +270,15 @@ export function PrepareScreen({
                   state={state("eyes")}
                   title={t("eyes.title")}
                   lead={t("eyes.lead")}
-                  summary={t("eyes.summary")}
+                  summary={t(skipped.eyes ? "eyes.skipped" : "eyes.summary")}
                 >
-                  <EyeStep interviewId={interviewId} onDone={() => finished("eyes")} />
+                  <EyeStep
+                    interviewId={interviewId}
+                    onDone={(without) => {
+                      setSkipped((now) => ({ ...now, eyes: without }));
+                      finished("eyes");
+                    }}
+                  />
                 </Step>
               ) : null}
             </>

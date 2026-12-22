@@ -188,6 +188,15 @@ const LOOKS: Record<string, Look> = {
     question: DESIGN,
     workspace: "notes",
   },
+  // More words than the card's share of the window: the question scrolls, the code stays usable.
+  "long-coding": {
+    voice: "waiting",
+    connection: "connected",
+    remaining: 1100,
+    lines: CONVERSATION,
+    question: { ...CODE, text: `${CODE.text}\n\n${LONG_QUESTION.text}` },
+    workspace: "code",
+  },
   "long-question": {
     voice: "listening",
     connection: "connected",

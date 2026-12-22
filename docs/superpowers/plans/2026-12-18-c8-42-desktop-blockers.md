@@ -33,19 +33,19 @@
 
 ## Checklist
 
-- [ ] **1. The apps gate names every app holding Start.**
+- [x] **1. The apps gate names every app holding Start.**
   - `src/checks/app-list.ts`: `displayName`, `appList` (open windows = blocked + open, merged; background) and `supportContact`, with tests.
   - `src/checks/use-apps-recheck.ts`: every 4 s and on window focus.
   - `src/screens/prepare/apps-panel.tsx`, wired into `checks-step.tsx`, `reconnect.tsx` (re-check, then rejoin by itself once clear) and `prepare.tsx` (the `apps-open` refusal).
   - `App.tsx` passes the support contact down.
   - Copy in both locales; `e2e/desktop.e2e.mjs` now expects the names.
-- [ ] **2. The eye check always finishes.**
+- [x] **2. The eye check always finishes.**
   - `src/prepare/eye-points.ts`, a state machine with tests: two misses accept a point; `skip`; the verdict.
   - Overlay: an always-visible Skip, Esc leaves, muted miss copy.
   - `steps()` gains an `eyes` flag; Prepare drops the step for approved `relaxed_gaze` or `assistive_technology`.
   - The `EyeCheck.reason` union gains `unclear` and `skipped`.
   - Copy; the backend label "Eye check failed or skipped" and its test; the proctoring contract.
-- [ ] **3. The question-first stage.**
+- [x] **3. The question-first stage.**
   - `src/interview/question.ts` (question label logic, with tests) and `question-card.tsx`.
   - `src/interview/notices.ts` (order and cap of two, with tests) and `stage-notices.tsx`, in every layout.
   - A compact interviewer bar while coding.
@@ -54,24 +54,32 @@
   - Text mode without voice decoration.
   - A camera column of `clamp(240px, 26vw, 340px)`, and the 800×600 fixes.
   - Gallery looks with questions.
-- [ ] **4. Problems in words.**
+- [x] **4. Problems in words.**
   - `src/interview/status-chip.ts`: the worst item and "+n more", with tests.
   - `top-bar.tsx` shows the chip.
   - `ResultLine` shows Passed, Needs attention or Failed.
-- [ ] **5. Buttons and type follow DESIGN.md.**
+- [x] **5. Buttons and type follow DESIGN.md.**
   - `PillButton` is solid Interviewer Blue outside the stage and ink on the stage.
   - End interview is `#c62828`, with the label "End interview".
   - No tracked capitals and nothing below 12 px.
-- [ ] **6. Visual check.**
+- [x] **6. Visual check.**
   - Gallery states at 1280×800, 800×600 and in dark.
   - The mocked flow's apps panel and eye check.
   - Fix what one look shows, then look once more.
-- [ ] **7. Documents.**
+- [x] **7. Documents.**
   - ADR-0103 and the ADR index.
   - The desktop DESIGN.md, including The Question Holds Still Rule.
   - `docs/api/contracts/proctoring.md`.
   - `PENDING_TASKS.md`: C8-42 done, C8-43 open.
   - `docs/STATUS.md`.
-- [ ] **8. Finish.**
+- [x] **8. Finish.**
   - Typecheck, biome, the changed tests and the Python label test.
   - Commit, push the branch, fast-forward `main` and push it.
+
+## What changed while building
+
+- **The microphone chip's words.** The design's "the interviewer may not hear you" would have been false: that icon follows the recording. The chip says "Recording problem" (ADR-0103, decision 5).
+- **The question's size** follows its length, and it sits a little above the middle of its space, so a short one leads and a long one fits.
+- **An unread or skipped eye check** sends no readings: the event's corners need all four.
+- **Also fixed:** a failed typed answer was silent in text mode; a skipped phone said "in place"; the code box's Submit was below the fold; the gallery drew its own console.
+- **Checked by a sweep** of 64 screens and a walk through the steps before the interview (STATUS has the numbers), not by the desktop e2e.

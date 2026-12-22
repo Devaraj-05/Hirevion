@@ -53,8 +53,9 @@ export function PhoneStep({
   interviewId: string;
   mode: "optional" | "required";
   recheck: SystemCheckPayload | null;
-  /** The phone is in place (or skipped); a new passing system check's id when one was sent. */
-  onDone: (systemCheckId: string | null) => void;
+  /** The phone is in place, or `skipped` (an optional one); a new passing system check's id when
+   * one was sent. */
+  onDone: (systemCheckId: string | null, skipped: boolean) => void;
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("thirdEye");
@@ -86,25 +87,28 @@ export function PhoneStep({
   }, [green]);
 
   /** Done with the phone: the check that waited for it is sent again first. */
-  const finish = useCallback(async () => {
-    const waiting = latest.current.recheck;
-    if (waiting === null) {
-      latest.current.onDone(null);
-      return;
-    }
-    setWorking(true);
-    setError(null);
-    try {
-      const submitted = await commands.submitChecks(interviewId, waiting);
-      if (submitted.passed) latest.current.onDone(submitted.id);
-      else setError("check-failed");
-    } catch (failure) {
-      latest.current.onError(failure);
-      setError(errorCode(failure));
-    } finally {
-      setWorking(false);
-    }
-  }, [interviewId]);
+  const finish = useCallback(
+    async (skipped = false) => {
+      const waiting = latest.current.recheck;
+      if (waiting === null) {
+        latest.current.onDone(null, skipped);
+        return;
+      }
+      setWorking(true);
+      setError(null);
+      try {
+        const submitted = await commands.submitChecks(interviewId, waiting);
+        if (submitted.passed) latest.current.onDone(submitted.id, skipped);
+        else setError("check-failed");
+      } catch (failure) {
+        latest.current.onError(failure);
+        setError(errorCode(failure));
+      } finally {
+        setWorking(false);
+      }
+    },
+    [interviewId],
+  );
 
   const pair = useCallback(
     async (replace: boolean) => {
@@ -320,7 +324,7 @@ export function PhoneStep({
         ) : null}
         {/* An optional phone never blocks the candidate, connected or not. */}
         {mode === "optional" ? (
-          <PillButton variant="quiet" disabled={working} onClick={() => void finish()}>
+          <PillButton variant="quiet" disabled={working} onClick={() => void finish(true)}>
             {t("skip")}
           </PillButton>
         ) : null}

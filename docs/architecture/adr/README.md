@@ -88,5 +88,6 @@
 | [0044](0044-one-page-preparation-and-voice-only-interview.md) | One page before the interview, a voice-only interview screen that plays the interviewer and shows its words, and interviews that last their set time | Accepted; interview screen superseded by 0052 |
 | [0043](0043-third-eye-vision-agent.md) | A server vision agent watches the third eye for a second person and phones, with a snapshot and a warning | Accepted |
 | [0042](0042-third-eye-placement-check.md) | The third eye's placement check: the desktop shows the phone's picture and turns green only with the candidate and the whole laptop in view | Accepted |
+| [0103](0103-question-first-interview-and-gates-that-let-candidates-through.md) | The question leads the interview screen, in full, in every layout; the apps check names every app that holds Start (blocking unchanged); the eye check always ends (two misses, Skip, Esc); problems said in true words | Accepted; amends 0052, 0073 and 0074 |
 
 New decisions copy [0000-template.md](0000-template.md) and take the next number.
