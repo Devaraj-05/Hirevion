@@ -1370,6 +1370,56 @@ def voice_check(
     raise typer.Exit(code=done.returncode)
 
 
+@app.command("voice-sheet")
+def voice_sheet(
+    yes: Annotated[bool, typer.Option("--yes", help="Speak: this is a paid service.")] = False,
+    backup: Annotated[bool, typer.Option(help="The backup vendor's voice.")] = False,
+    group: Annotated[
+        str | None, typer.Option(help="Only the groups whose name holds this.")
+    ] = None,
+    results: Annotated[
+        list[Path] | None, typer.Option(help="A listener's results file; give one or two.")
+    ] = None,
+    apply: Annotated[bool, typer.Option(help="Write the corrections to the word list.")] = False,
+) -> None:
+    """Make a page to check by ear how the voice says technical terms, and read its results.
+
+    Without --yes it only says how many characters it would take."""
+    command = [sys.executable, "-m", "hirevion_interview_agent.voice_sheet"]
+    command += ["--yes"] if yes else []
+    command += ["--backup"] if backup else []
+    command += ["--group", group] if group else []
+    for path in results or []:
+        command += ["--results", str(path)]
+    command += ["--apply"] if apply else []
+    done = subprocess.run(command, check=False)  # noqa: S603 - our own module
+    raise typer.Exit(code=done.returncode)
+
+
+@app.command("eval-stt")
+def eval_stt(
+    recordings: Annotated[
+        Path | None, typer.Option("--set", help="The folder of recordings with its set.json.")
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Send them: this is a paid service.")] = False,
+    backup: Annotated[bool, typer.Option(help="Measure the backup recogniser too.")] = True,
+    report: Annotated[Path | None, typer.Option(help="Also write the results here.")] = None,
+    script: Annotated[
+        Path | None, typer.Option(help="Write the reading script for the speakers here, and stop.")
+    ] = None,
+) -> None:
+    """Measure speech recognition on your own recordings: words and technical terms wrong, by
+    accent, microphone and noise. Without --yes it only says how long and how much."""
+    command = [sys.executable, "-m", "hirevion_voice_bench.stt_eval"]
+    command += ["--set", str(recordings)] if recordings else []
+    command += ["--yes"] if yes else []
+    command += [] if backup else ["--no-backup"]
+    command += ["--report", str(report)] if report else []
+    command += ["--script", str(script)] if script else []
+    done = subprocess.run(command, check=False)  # noqa: S603 - our own module
+    raise typer.Exit(code=done.returncode)
+
+
 @app.command()
 def hosts() -> None:
     """Point *.hirevion.localhost at this PC in the Windows hosts file (asks for admin)."""

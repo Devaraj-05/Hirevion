@@ -303,6 +303,26 @@ async def test_the_pipelines_recogniser_is_listened_in_on_and_left_alone(
     assert said.started_at is not None
 
 
+async def test_the_voice_is_given_respelled_terms_however_the_text_is_cut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    speaker, _, _ = speaker_for(Bridge(view_of("q2", asked_at=NOW)))
+    interviewer = Interviewer(speaker._bridge, speaker, names=["RAVI"])
+    given: list[str] = []
+
+    async def written() -> AsyncIterator[str]:
+        for piece in ("Thanks, RA", "VI. Why Postgre", "SQL, and not Node", ".js?"):
+            yield piece
+
+    async def voice(_agent: Any, text: Any, _settings: Any) -> AsyncIterator[Any]:
+        given.extend([piece async for piece in text])
+        yield rtc.AudioFrame(b"\0\0" * 240, 24_000, 1, 240)
+
+    monkeypatch.setattr(Agent.default, "tts_node", voice)
+    assert len([f async for f in interviewer.tts_node(written(), ModelSettings())]) == 1
+    assert "".join(given) == "Thanks, Ravi. Why Postgres Q L, and not Node J S?"
+
+
 async def test_what_was_said_into_a_dead_line_is_said_again() -> None:
     bridge = Bridge(view_of("q2", asked_at=NOW))
     speaker, session, _ = speaker_for(bridge)
@@ -359,8 +379,7 @@ async def test_a_voice_that_breaks_off_in_the_middle_asks_again(
             yield f"frame {index}"
 
     monkeypatch.setattr(Agent.default, "tts_node", frames)
-    interviewer = Interviewer.__new__(Interviewer)
-    interviewer._speaker = speaker
+    interviewer = Interviewer(speaker._bridge, speaker)
 
     async def words() -> AsyncIterator[str]:
         yield "How does a pool work?"
@@ -402,8 +421,7 @@ async def test_a_late_transcript_joins_its_answer_without_cutting_off_the_questi
     monkeypatch.setattr(
         AudioTimeline, "at", lambda _self, position: NOW - timedelta(seconds=5 - position)
     )
-    interviewer = Interviewer.__new__(Interviewer)
-    interviewer._speaker = speaker
+    interviewer = Interviewer(speaker._bridge, speaker)
     passed = [e.type async for e in interviewer.stt_node(audio(), ModelSettings())]
     for task in list(speaker._tasks):
         await task

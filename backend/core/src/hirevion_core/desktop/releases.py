@@ -29,6 +29,7 @@ from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.models import DesktopChannel, DesktopRelease
 from hirevion_core.models.desktop_release import DESKTOP_ARCHES, DESKTOP_CHANNELS
 
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]{1,40}))?")
 # Tauri's architecture names for ours.
 TAURI_ARCHES = {"x86_64": "x64", "aarch64": "arm64"}
@@ -182,6 +183,7 @@ class NewRelease:
     arch: str
     url: str
     signature: str
+    executable_sha256: str | None = None
     notes: str = ""
     rollout_percent: int = 100
 
@@ -191,6 +193,19 @@ def _url(value: str) -> str:
     if parts.scheme != "https" or not parts.netloc:
         raise Invalid("invalid-url", "Use an https:// download address", field="url")
     return value.strip()
+
+
+def _fingerprint(value: str | None) -> str | None:
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    if _SHA256.fullmatch(text) is None:
+        raise Invalid(
+            "invalid-fingerprint",
+            "Paste the program file's SHA-256: 64 characters from 0 to 9 and a to f",
+            field="executable_sha256",
+        )
+    return text
 
 
 def _percent(value: int) -> int:
@@ -218,6 +233,7 @@ async def create_release(session: AsyncSession, actor: Actor, new: NewRelease) -
         arch=_arch_name(new.arch),
         url=_url(new.url),
         signature=new.signature.strip(),
+        executable_sha256=_fingerprint(new.executable_sha256),
         notes=new.notes.strip()[:5000],
         status="draft",
         rollout_percent=_percent(new.rollout_percent),
@@ -250,6 +266,7 @@ async def update_release(
     status: str | None = None,
     rollout_percent: int | None = None,
     notes: str | None = None,
+    executable_sha256: str | None = None,
 ) -> DesktopRelease:
     release = await session.get(DesktopRelease, release_id)
     if release is None:
@@ -268,6 +285,18 @@ async def update_release(
     if notes is not None and notes.strip() != release.notes:
         release.notes = notes.strip()[:5000]
         changed["notes"] = True
+    if executable_sha256 is not None:
+        fingerprint = _fingerprint(executable_sha256)
+        if fingerprint != release.executable_sha256:
+            if release.executable_sha256 is not None and release.status == "published":
+                # Apps already installed would turn into "altered" copies, or a changed one into
+                # a released one: a published build's fingerprint is final.
+                raise Conflict(
+                    "fingerprint-final",
+                    "A published release keeps its fingerprint. Register a new version instead",
+                )
+            release.executable_sha256 = fingerprint
+            changed["executable_sha256"] = fingerprint
     if changed:
         await session.flush()
         await record(

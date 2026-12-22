@@ -207,6 +207,12 @@ without using credits; `uv run hv voice-check` says one sentence into a WAV file
 spoke, how soon, and the characters used (`--backup` for Deepgram's voice). When ElevenLabs can't
 speak the agent's log says why, for example "the plan's credits are used up", and Deepgram speaks.
 
+**How the voice says a term** is in `backend/core/src/hirevion_core/engine/pronunciation.yaml`; try
+one with `uv run hv voice-check --text "Why Redis, and not PostgreSQL?"`. `uv run hv voice-sheet`
+makes a page to check all of them by ear (`docs/evals/voice-terms.md`), and `uv run hv eval-stt`
+measures the recogniser on your own recordings (`docs/evals/stt-guide.md`). Both say what it costs
+first, and spend nothing without `--yes`.
+
 **The third eye's vision agent (C7-1, ADR-0043):** `uv run python -m hirevion_vision_agent.agent dev`
 beside the interview agent. The API dispatches it when an interview with a third eye starts;
 it watches the phone's picture for a second person or a phone, and records each as a

@@ -2,13 +2,11 @@
 and resume questions, follow-up and clarification templates, guardrail answers, recaps and the
 close. Deterministic, so the plan never waits on a model and every fallback reads naturally.
 
-Also the speech helpers: a pronunciation lexicon applied before text-to-speech (§42; captions
-keep the written form) and the key terms that prime speech-to-text.
+Also the key terms that prime speech-to-text; how the voice says them is `pronunciation.py`'s.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from hirevion_core.engine.skills import snippet
@@ -102,50 +100,6 @@ DEEPER_OPEN: dict[str, str] = {
     "scale": "What would have to change if there were a hundred times more of it?",
 }
 """The same, when nothing they named is on our lists."""
-
-LEXICON: dict[str, str] = {
-    "PostgreSQL": "Postgres Q L",
-    "MySQL": "My S Q L",
-    "NoSQL": "No sequel",
-    "GraphQL": "Graph Q L",
-    "nginx": "engine X",
-    "NGINX": "engine X",
-    "kubectl": "kube control",
-    "k8s": "Kubernetes",
-    "FastAPI": "Fast A P I",
-    "gRPC": "G R P C",
-    "CI/CD": "C I C D",
-    "OAuth": "Oh Auth",
-    "JWT": "J W T",
-    "JSON": "Jason",
-    "YAML": "Yamel",
-    "SaaS": "Sass",
-    "Django": "Jango",
-    "PyTorch": "Pie Torch",
-    "NumPy": "Num Pie",
-    "C#": "C sharp",
-    "C++": "C plus plus",
-    "F#": "F sharp",
-    ".NET": "dot net",
-    "Node.js": "Node J S",
-    "Next.js": "Next J S",
-    "Vue.js": "View J S",
-    "Vue": "View",
-    "SQL": "S Q L",
-    "AWS": "A W S",
-    "GCP": "G C P",
-    "SRE": "S R E",
-    "regex": "rej ex",
-}
-_LEXICON = sorted(LEXICON, key=len, reverse=True)
-_LEXICON_PATTERN = re.compile(
-    "|".join(rf"(?<![\w.#+]){re.escape(term)}(?![\w#+])" for term in _LEXICON)
-)
-
-
-def pronounce(text: str) -> str:
-    """`text` with technical terms spelled the way text-to-speech should say them."""
-    return _LEXICON_PATTERN.sub(lambda match: LEXICON[match.group(0)], text)
 
 
 def keyterms(state: InterviewState, limit: int = 50) -> list[str]:

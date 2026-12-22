@@ -35,6 +35,7 @@ class ReleaseResponse(BaseModel):
     notes: str
     url: str
     signature: str
+    executable_sha256: str | None
     status: Literal["draft", "published", "withdrawn"]
     rollout_percent: int
     published_at: datetime | None
@@ -50,6 +51,12 @@ class ReleaseCreate(BaseModel):
     arch: Literal["x64", "arm64"] = "x64"
     url: str = Field(max_length=500)
     signature: str = Field(max_length=2000)
+    executable_sha256: str | None = Field(
+        None,
+        max_length=80,
+        description="The installed program file's SHA-256, after signing. Without it the server "
+        "can't tell this release from a changed copy.",
+    )
     notes: str = Field("", max_length=5000)
     rollout_percent: int = Field(100, ge=0, le=100)
 
@@ -60,6 +67,7 @@ class ReleaseUpdate(BaseModel):
     status: Literal["draft", "published", "withdrawn"] | None = None
     rollout_percent: int | None = Field(None, ge=0, le=100)
     notes: str | None = Field(None, max_length=5000)
+    executable_sha256: str | None = Field(None, max_length=80)
 
 
 class ChannelResponse(BaseModel):
@@ -114,6 +122,7 @@ async def create_desktop_release(
                 arch=body.arch,
                 url=body.url,
                 signature=body.signature,
+                executable_sha256=body.executable_sha256,
                 notes=body.notes,
                 rollout_percent=body.rollout_percent,
             ),
@@ -136,6 +145,7 @@ async def update_desktop_release(
             status=body.status,
             rollout_percent=body.rollout_percent,
             notes=body.notes,
+            executable_sha256=body.executable_sha256,
         )
         await session.flush()
         await session.refresh(row)

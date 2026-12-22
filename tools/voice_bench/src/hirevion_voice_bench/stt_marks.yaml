@@ -1,0 +1,30 @@
+# What `hv eval-stt` holds the interview's recogniser to, and why (ADR-0114). They were set before
+# anything was measured. Change one only with its reason, never because a result missed it.
+
+speakers:
+  at_least: 20
+  reason: With fewer, one person who is hard to hear moves the average by several points.
+
+word_errors:
+  at_most: 0.12
+  reason: >
+    About one word in eight. For Indian-accented English (the Svarah benchmark) a model card on
+    Hugging Face, which we haven't checked, lists 9% for Whisper Large and 15% for NVIDIA's
+    Conformer, both with the whole recording at hand; a live recogniser has less to go on. The
+    evaluator reads for meaning and copes with a wrong small word; above this, whole phrases go
+    missing and an answer reads as confused when it wasn't.
+
+term_errors:
+  at_most: 0.10
+  reason: >
+    Technical terms carry the score: "Kafka" written as "cafe" is a point not given. One in ten is
+    the most we accept, because the interview flags answers the recogniser was unsure of, and
+    a person listens to those.
+
+group_gap:
+  at_most: 0.05
+  speakers_in_group: 3
+  reason: >
+    Nobody's score may depend on where they come from. If a region, a gender or a cheap microphone
+    has five more words in a hundred wrong than the average, the scores of that group aren't
+    comparable with the others', whatever the average says.

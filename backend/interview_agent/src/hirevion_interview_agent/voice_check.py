@@ -25,6 +25,7 @@ from livekit.agents.metrics import TTSMetrics
 from pydantic import SecretStr
 
 from hirevion_core.ai.prices import PriceBook
+from hirevion_core.engine.pronunciation import pronounce
 
 from .settings import AgentSettings
 from .speech import CONNECT, LIVE, Vendors, build_voice, why
@@ -56,7 +57,8 @@ class Checked:
 async def say(
     settings: AgentSettings, text: str, out: Path, *, backup: bool = False, at: Vendors = LIVE
 ) -> Checked:
-    """Speaks `text` and writes it to `out`; raises when neither vendor could."""
+    """Speaks `text`, respelled as in an interview (ADR-0114), and writes it to `out`; raises when
+    neither vendor could."""
     if backup:
         settings = settings.model_copy(update={"hv_tts_provider": "deepgram"})
     used: list[TTSMetrics] = []
@@ -71,7 +73,7 @@ async def say(
         sound = bytearray()
         try:
             async with voice.stream(conn_options=CONNECT.tts_conn_options) as stream:
-                stream.push_text(text)
+                stream.push_text(pronounce(text))
                 stream.end_input()
                 async for piece in stream:
                     first = first if first is not None else perf_counter() - began
@@ -109,7 +111,7 @@ def main() -> None:
     parser.add_argument("--backup", action="store_true", help="Only the backup vendor speaks.")
     args = parser.parse_args()
     text = " ".join(str(args.text).split())
-    if not text or len(text) > LONGEST:
+    if not text or len(pronounce(text)) > LONGEST:
         raise SystemExit(f"Give 1 to {LONGEST} characters: this is a paid service.")
     settings = VoiceOnly(_env_file=repo_env_file())  # type: ignore[call-arg]
     try:

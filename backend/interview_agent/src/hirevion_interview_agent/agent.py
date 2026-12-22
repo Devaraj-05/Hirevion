@@ -25,7 +25,7 @@ import contextlib
 import json
 import logging
 import os
-from collections.abc import AsyncIterable, AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -65,7 +65,8 @@ from hirevion_core.ai.settings import load_ai_settings
 from hirevion_core.db.session import create_database
 from hirevion_core.engine.integrity import pace_of
 from hirevion_core.engine.pace import SILENCE_SECONDS
-from hirevion_core.engine.phrasing import keyterms, pronounce
+from hirevion_core.engine.phrasing import keyterms
+from hirevion_core.engine.pronunciation import Pronouncer
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import candidate_identity
 from hirevion_core.observability import signals
@@ -155,12 +156,15 @@ def job_ids(metadata: str) -> tuple[UUID, UUID]:
 class Interviewer(Agent):
     """Hands every finished candidate turn to the engine, and never lets a model reply."""
 
-    def __init__(self, bridge: InterviewBridge, speaker: Speaker) -> None:
+    def __init__(
+        self, bridge: InterviewBridge, speaker: Speaker, names: Sequence[str] = ()
+    ) -> None:
         super().__init__(
             instructions="You are Hirevion's interviewer. The engine writes every reply."
         )
         self._bridge = bridge
         self._speaker = speaker
+        self._names = names
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -193,13 +197,17 @@ class Interviewer(Agent):
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
     ) -> AsyncIterator[rtc.AudioFrame]:
-        """Technical terms are spoken from the lexicon; captions keep the written text. A voice
+        """Technical terms are respelled for the voice; captions keep the written text. A voice
         that breaks off after it has begun leaves the rest unsaid: the other vendor speaks only
         from the next thing on, so the question is asked again."""
 
         async def spoken() -> AsyncIterable[str]:
+            voice = Pronouncer(self._names)
             async for chunk in text:
-                yield pronounce(chunk)
+                if said := voice.feed(chunk):
+                    yield said
+            if rest := voice.finish():
+                yield rest
 
         watch = self._speaker.watch
         failures: int | None = None
@@ -654,7 +662,7 @@ async def entrypoint(ctx: JobContext) -> None:
             speaker.background(speaker.recap())
 
     await session.start(
-        agent=Interviewer(bridge, speaker),
+        agent=Interviewer(bridge, speaker, names=[state.candidate.first_name]),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             participant_identity=candidate_identity(UUID(state.candidate.id)),

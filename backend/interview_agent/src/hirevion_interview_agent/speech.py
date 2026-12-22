@@ -100,14 +100,14 @@ def build_voice(
     return tts.FallbackAdapter([first, aura], max_retry_per_tts=0)
 
 
-def build_hearing(
+def build_nova(
     settings: AgentSettings,
     terms: Sequence[str],
     http_session: Any = None,
     at: Vendors = LIVE,
 ) -> stt.STT[Any]:
-    """The interviewer's hearing: Deepgram, with ElevenLabs' realtime recogniser behind it."""
-    nova = deepgram.STT(
+    """Deepgram, which listens first. `terms`: the words of this job, which it then expects."""
+    return deepgram.STT(
         model=settings.hv_stt_model,
         language=settings.hv_stt_language,
         api_key=settings.deepgram_api_key.get_secret_value(),
@@ -117,9 +117,16 @@ def build_hearing(
         base_url=f"{at.deepgram}/listen",
         http_session=http_session,
     )
-    if not settings.hearing_backup:
-        return nova
-    scribe = elevenlabs.STT(
+
+
+def build_scribe(
+    settings: AgentSettings,
+    terms: Sequence[str] = (),
+    http_session: Any = None,
+    at: Vendors = LIVE,
+) -> stt.STT[Any]:
+    """ElevenLabs' realtime recogniser, the backup. It takes no key terms."""
+    return elevenlabs.STT(
         model="scribe_v2_realtime",
         language_code=settings.hv_stt_language,
         api_key=settings.elevenlabs_api_key.get_secret_value(),
@@ -130,8 +137,20 @@ def build_hearing(
         base_url=at.elevenlabs,
         http_session=http_session,
     )
+
+
+def build_hearing(
+    settings: AgentSettings,
+    terms: Sequence[str],
+    http_session: Any = None,
+    at: Vendors = LIVE,
+) -> stt.STT[Any]:
+    """The interviewer's hearing: Deepgram, with ElevenLabs' realtime recogniser behind it."""
+    nova = build_nova(settings, terms, http_session, at)
+    if not settings.hearing_backup:
+        return nova
     return stt.FallbackAdapter(
-        [nova, scribe],
+        [nova, build_scribe(settings, terms, http_session, at)],
         attempt_timeout=HEARING_TIMEOUT_SECONDS,
         max_retry_per_stt=1,
         retry_interval=0.5,

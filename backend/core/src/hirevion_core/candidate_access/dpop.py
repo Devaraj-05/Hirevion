@@ -128,7 +128,8 @@ def _finite_time(value: Any) -> float | None:
     return seconds if math.isfinite(seconds) else None
 
 
-def _public_p256(jwk: Any) -> dict[str, str]:
+def public_p256(jwk: Any) -> dict[str, str]:
+    """The public P-256 key in a JOSE header; anything else is refused."""
     if not isinstance(jwk, dict) or any(not isinstance(jwk.get(k), str) for k in _REQUIRED_JWK):
         raise DpopError("jwk: missing or malformed")
     if "d" in jwk:
@@ -158,7 +159,7 @@ async def check_proof(
         raise DpopError("typ: not dpop+jwt")
     if header.get("alg") != "ES256":
         raise DpopError("alg: only ES256")
-    jwk = _public_p256(header.get("jwk"))
+    jwk = public_p256(header.get("jwk"))
     try:
         key = ECAlgorithm.from_jwk(json.dumps(jwk))
         claims = jwt.decode(

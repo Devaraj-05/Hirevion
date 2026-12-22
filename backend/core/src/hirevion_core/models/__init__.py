@@ -15,7 +15,7 @@ from hirevion_core.models.candidate_device import (
 from hirevion_core.models.candidate_portal import CandidateRequest, CandidateWebSession
 from hirevion_core.models.coding import CodingSubmission, CodingTelemetry
 from hirevion_core.models.department import Department
-from hirevion_core.models.desktop_release import DesktopChannel, DesktopRelease
+from hirevion_core.models.desktop_release import AppCheck, DesktopChannel, DesktopRelease
 from hirevion_core.models.document import Document
 from hirevion_core.models.evaluation import (
     Evaluation,
@@ -97,6 +97,7 @@ __all__ = [
     "AiInvocation",
     "ApiKey",
     "AppCategory",
+    "AppCheck",
     "AppRule",
     "Application",
     "ApplicationHistory",

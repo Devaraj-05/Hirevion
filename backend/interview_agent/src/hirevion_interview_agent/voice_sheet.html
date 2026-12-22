@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening sheet</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dae1, #3a424d); --soft: light-dark(#5a6472, #a3adba);
+    --page: light-dark(#fff, #14181d); --bar: light-dark(#f5f7f9, #1c2229); --accent: light-dark(#1f5fbf, #8ab4f8);
+    --bad: light-dark(#b3261e, #ff9d94); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; background: var(--page); color: light-dark(#1b2129, #e8ecf1); }
+  header { position: sticky; top: 0; background: var(--bar); border-bottom: 1px solid var(--line); padding: 12px 24px; z-index: 1; }
+  header div, main { max-width: 900px; margin: 0 auto; }
+  header div { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
+  main { padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 36px 0 4px; }
+  p { margin: 0 0 12px; max-width: 70ch; }
+  .soft { color: var(--soft); }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #10151b); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  section { border-bottom: 1px solid var(--line); padding: 14px 0; }
+  .line { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: start; }
+  .line p { margin: 6px 0 8px; }
+  fieldset { border: 0; margin: 0; padding: 4px 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+  legend { float: left; width: 190px; padding: 0; font-weight: 600; }
+  .wrong legend { color: var(--bad); }
+  .better { display: none; }
+  .wrong .better { display: inline-flex; }
+  output { font-variant-numeric: tabular-nums; }
+  @media (max-width: 600px) { .line { grid-template-columns: 1fr; gap: 4px; } legend { width: 100%; float: none; } }
+</style>
+</head>
+<body>
+<header><div>
+  <label>Your name <input type="text" id="listener" autocomplete="off"></label>
+  <output id="progress" aria-live="polite"></output>
+  <button type="button" class="main" id="save">Save results</button>
+</div></header>
+<main>
+  <h1>Does the interviewer say these words right?</h1>
+  <p>Play each sentence and mark every word in it. Mark on your own, without the other listener. A
+  word is right if a colleague would say it that way. If it is wrong, you can type how it should
+  sound, in plain letters: <i>Jango</i> for Django.</p>
+  <p class="soft" id="voice"></p>
+  <p id="message" role="status"></p>
+  <div id="sheet"></div>
+</main>
+<script>
+"use strict";
+const sheet = /*SHEET*/null;
+const key = `voice-sheet ${sheet.voice}`;
+const kept = JSON.parse(localStorage.getItem(key) ?? '{"listener":"","marks":{}}');
+const byId = (id) => document.getElementById(id);
+const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
+const count = sheet.lines.reduce((sum, line) => sum + line.terms.length, 0);
+const player = new Audio();
+
+function keep() {
+  localStorage.setItem(key, JSON.stringify(kept));
+  byId("progress").textContent = `${Object.keys(kept.marks).length} of ${count} words marked`;
+}
+function word(term, number) {
+  const row = make("fieldset", "");
+  row.append(make("legend", term.written));
+  const mark = kept.marks[term.written];
+  for (const [text, right] of [["Right", true], ["Wrong", false]]) {
+    const label = make("label", "");
+    const input = make("input", "", { type: "radio", name: `term-${number}`, checked: mark?.right === right });
+    input.addEventListener("change", () => {
+      kept.marks[term.written] = { ...kept.marks[term.written], right };
+      row.classList.toggle("wrong", !right);
+      keep();
+    });
+    label.append(input, text);
+    row.append(label);
+  }
+  row.classList.toggle("wrong", mark?.right === false);
+  const better = make("label", "Should sound like ", { className: "better" });
+  const typed = make("input", "", { type: "text", value: mark?.better ?? "", placeholder: term.spoken });
+  typed.addEventListener("input", () => { kept.marks[term.written].better = typed.value; keep(); });
+  better.append(typed);
+  row.append(better);
+  return row;
+}
+
+let group = "", number = 0;
+for (const line of sheet.lines) {
+  if (line.group !== group) byId("sheet").append(make("h2", (group = line.group)));
+  const row = make("section", "", { className: "line" });
+  const play = make("button", "Play", { type: "button" });
+  play.setAttribute("aria-label", `Play: ${line.text}`);
+  play.addEventListener("click", () => {
+    player.src = line.file;
+    player.play().catch(() => { byId("message").textContent = `The sound ${line.file} is missing.`; });
+  });
+  const words = make("div", "");
+  words.append(make("p", line.text), ...line.terms.map((term) => word(term, number++)));
+  row.append(play, words);
+  byId("sheet").append(row);
+}
+byId("voice").textContent = `Voice: ${sheet.voice}. Your marks stay in this browser until you save them.`;
+byId("listener").value = kept.listener;
+byId("listener").addEventListener("input", (event) => { kept.listener = event.target.value; keep(); });
+byId("save").addEventListener("click", () => {
+  const listener = kept.listener.trim();
+  if (!listener) {
+    byId("message").textContent = "Type your name first.";
+    byId("listener").focus();
+    return;
+  }
+  const result = { voice: sheet.voice, listener, marks: kept.marks };
+  const link = make("a", "", {
+    href: URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" })),
+    download: `voice-sheet-${listener.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`,
+  });
+  link.click();
+  URL.revokeObjectURL(link.href);
+  byId("message").textContent = "Saved to your downloads folder.";
+});
+keep();
+</script>
+</body>
+</html>

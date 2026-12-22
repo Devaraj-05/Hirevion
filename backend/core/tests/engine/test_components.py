@@ -651,15 +651,10 @@ def test_the_closing_never_asks_the_candidate_to_wait_for_uploads() -> None:
         assert "close the app" not in text
 
 
-def test_the_lexicon_spells_terms_for_speech_and_keyterms_prime_stt() -> None:
-    assert phrasing.pronounce("Use PostgreSQL with SQL and Node.js") == (
-        "Use Postgres Q L with S Q L and Node J S"
-    )
-    assert phrasing.pronounce("MySQLdb") == "MySQLdb"
+def test_keyterms_prime_stt() -> None:
     state = make_state(make_context(profile=PROFILE))
     terms = phrasing.keyterms(state)
     assert {"Python", "PostgreSQL", "Backend Engineer"} <= set(terms)
-    assert phrasing.pronounce("C++ and C#") == "C plus plus and C sharp"
 
 
 def test_the_coding_languages_prime_stt_only_when_there_is_a_coding_question() -> None:

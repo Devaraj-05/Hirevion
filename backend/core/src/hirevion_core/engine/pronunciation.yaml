@@ -1,0 +1,390 @@
+# How the interviewer's voice says technical terms (ADR-0114). Captions always show the written
+# form; this is only what is sent to text-to-speech.
+#
+# Plain respelling is the one thing both voices take: ElevenLabs' eleven_flash_v2_5 has no phoneme
+# tags, and Deepgram's Aura takes its own phonetic notation that ElevenLabs would read out. Spaced
+# capitals are said as letters.
+#
+#   say         matched whatever the capitals: `postgresql` is PostgreSQL
+#   exact       only as written here, because in other capitals it is an ordinary word (rest, soap)
+#   as_written  sent unchanged; on the listening sheet, so that a person checks the voice knows it
+#
+# `uv run hv voice-sheet` makes the listening sheet; `--results <file> --apply` writes what the
+# listeners corrected back here.
+
+Languages:
+  say:
+    "C#": C sharp
+    "C++": C plus plus
+    "F#": F sharp
+    "Objective-C": Objective C
+    "VB.NET": V B dot net
+    "ECMAScript": Ekma Script
+    "MATLAB": Mat Lab
+    "PL/SQL": P L S Q L
+    "T-SQL": T S Q L
+    "SQL": S Q L
+    "HTML5": H T M L 5
+    "HTML": H T M L
+    "CSS3": C S S 3
+    "CSS": C S S
+    "SCSS": S C S S
+    "XML": X M L
+    "XPath": X path
+    "WASM": Wazm
+    "regex": rej ex
+    "regexp": rej exp
+    "ABAP": Ah bap
+    "PHP": P H P
+  exact:
+  as_written: [Python, Java, JavaScript, Go, Rust, Swift, Ruby, Scala, Perl, Julia, C, R, Bash, PowerShell, TypeScript, COBOL, Kotlin, Clojure, Erlang, Elixir, Haskell, Solidity, Dart]
+
+Web and mobile:
+  say:
+    "Node.js": Node J S
+    "NodeJS": Node J S
+    "Next.js": Next J S
+    "Nuxt.js": Nuxt J S
+    "Vue.js": View J S
+    "Express.js": Express J S
+    "Three.js": Three J S
+    "D3.js": D 3 J S
+    "Nginx": engine X
+    "Vuex": View X
+    "RxJS": R X J S
+    "NgRx": N G R X
+    "jQuery": jay query
+    "Svelte": Svelt
+    "Vite": Veet
+    "Vitest": Vee test
+    "npm": N P M
+    "pnpm": P N P M
+    "npx": N P X
+    "ESLint": E S lint
+    "JSX": J S X
+    "TSX": T S X
+    "DOM": Dom
+    "SSR": S S R
+    "SEO": S E O
+    "WebRTC": Web R T C
+    "WCAG": W C A G
+    "a11y": accessibility
+    "i18n": internationalisation
+    "l10n": localisation
+    "UI/UX": U I and U X
+    "iOS": eye O S
+    "macOS": mac O S
+    "iPadOS": eye pad O S
+    "Xcode": X code
+    "SwiftUI": Swift U I
+    "UIKit": U I kit
+    "Tauri": Tow ree
+  exact:
+    "Vue": View
+    "CORS": Cores
+    "PWA": P W A
+    "SPA": S P A
+  as_written: [React, Angular, Tailwind, Flutter, Electron, Android, GraphiQL, Redux, Webpack, Ionic, Figma]
+
+Frameworks and libraries:
+  say:
+    ".NET": dot net
+    "ASP.NET": A S P dot net
+    "Django": Jango
+    "FastAPI": Fast API
+    "NestJS": Nest J S
+    "SQLAlchemy": S Q L Alchemy
+    "SQLite": S Q L lite
+    "Pydantic": Pie dantic
+    "pytest": pie test
+    "PyPI": Pie P I
+    "asyncio": async I O
+    "NumPy": Num Pie
+    "SciPy": Sigh Pie
+    "PyTorch": Pie Torch
+    "PySpark": Pie Spark
+    "scikit-learn": sigh kit learn
+    "sklearn": S K learn
+    "XGBoost": X G Boost
+    "LightGBM": Light G B M
+    "OpenCV": Open C V
+    "Matplotlib": Mat plot lib
+    "JUnit": J Unit
+    "TestNG": Test N G
+    "JPA": J P A
+    "JDBC": J D B C
+    "JVM": J V M
+    "JDK": J D K
+    "WPF": W P F
+    "LINQ": Link
+    "MAUI": Mow ee
+    "gRPC": G R P C
+    "tRPC": T R P C
+    "Protobuf": Proto buff
+  as_written: [Spring Boot, Hibernate, Laravel, Flask, pandas, TensorFlow, Selenium, Playwright, Cypress, Keras, LangChain, LlamaIndex, Celery]
+
+Databases and data:
+  say:
+    "PostgreSQL": Postgres Q L
+    "MySQL": My S Q L
+    "MSSQL": M S S Q L
+    "NoSQL": No sequel
+    "MongoDB": Mongo D B
+    "DynamoDB": Dynamo D B
+    "CockroachDB": Cockroach D B
+    "MariaDB": Maria D B
+    "Neo4j": Neo four J
+    "Memcached": Mem cash dee
+    "pgvector": P G vector
+    "PgBouncer": P G Bouncer
+    "Kibana": Kee bah na
+    "RabbitMQ": Rabbit M Q
+    "ZeroMQ": Zero M Q
+    "dbt": D B T
+    "ETL": E T L
+    "OLTP": O L T P
+    "OLAP": Oh lap
+    "ORM": O R M
+    "MVCC": M V C C
+    "CDC": C D C
+    "Parquet": Par kay
+    "HDFS": H D F S
+    "CSV": C S V
+    "JSON": Jason
+    "JSONB": Jason B
+    "YAML": Yamel
+    "TOML": Tom ul
+    "UUID": U U I D
+    "tuple": tupple
+  exact:
+    "ACID": Acid
+    "BASE": Base
+    "CAP": Cap
+    "B+ tree": B plus tree
+    "B-tree": B tree
+  as_written: [Oracle, Snowflake, Kafka, Airflow, Spark, Tableau, Power BI, PostGIS, Redis, ClickHouse, BigQuery, Cassandra, Elasticsearch, Databricks, CRUD, Avro, Hadoop]
+
+Cloud and operations:
+  say:
+    "GCP": G C P
+    "EC2": E C 2
+    "ECS": E C S
+    "EKS": E K S
+    "GKE": G K E
+    "AKS": A K S
+    "RDS": R D S
+    "SQS": S Q S
+    "SNS": S N S
+    "IAM": I A M
+    "VPC": V P C
+    "CDN": C D N
+    "k8s": Kubernetes
+    "k3s": K 3 S
+    "kubectl": kube control
+    "etcd": et see dee
+    "Istio": Iss tee oh
+    "Traefik": Traffic
+    "OTel": Oh Tell
+    "CI/CD": C I C D
+    "ArgoCD": Argo C D
+    "SRE": S R E
+    "SLA": S L A
+    "SLO": S L O
+    "SLI": S L I
+    "IaC": infrastructure as code
+    "SaaS": Sass
+    "PaaS": platform as a service
+    "IaaS": infrastructure as a service
+    "CentOS": Cent O S
+    "RHEL": Rell
+    "systemd": system D
+    "cron": kron
+    "sudo": soo doo
+    "chmod": change mod
+    "chown": change own
+    "stdin": standard in
+    "stdout": standard out
+    "stderr": standard error
+  exact:
+    "S3": S 3
+  as_written: [AWS, Azure, Docker, Jenkins, Linux, Lambda, Cloudflare, Vercel, Kubernetes, Envoy, Terraform, OpenTofu, Ansible, Prometheus, Grafana, OpenTelemetry, Datadog, GitOps, GitHub, GitLab, DevSecOps, Ubuntu, Debian, localhost, Helm]
+
+Protocols and security:
+  say:
+    "HTTPS": H T T P S
+    "HTTP/2": H T T P 2
+    "HTTP/3": H T T P 3
+    "HTTP": H T T P
+    "TCP/IP": T C P I P
+    "TCP": T C P
+    "UDP": U D P
+    "DNS": D N S
+    "SSH": S S H
+    "SSL": S S L
+    "TLS": T L S
+    "mTLS": mutual T L S
+    "SMTP": S M T P
+    "MQTT": M Q T T
+    "OAuth": Oh Auth
+    "OAuth2": Oh Auth 2
+    "OIDC": O I D C
+    "SAML": Sam ul
+    "SCIM": Skim
+    "SSO": S S O
+    "TOTP": T O T P
+    "JWT": J W T
+    "RBAC": R back
+    "LDAP": L dap
+    "CSRF": C S R F
+    "XSS": X S S
+    "SSRF": S S R F
+    "OWASP": Oh wasp
+    "bcrypt": B crypt
+    "Argon2": Argon 2
+    "SHA-256": Shah 2 56
+    "HMAC": H mac
+    "GDPR": G D P R
+    "DPDP": D P D P
+    "GraphQL": Graph Q L
+    "SSE": S S E
+  exact:
+    "REST": Rest
+    "RESTful": Restful
+    "SOAP": Soap
+    "MFA": M F A
+  as_written: [WebSocket, webhook, OpenSSL, firewall, OpenAPI]
+
+Computer science and AI:
+  say:
+    "OOP": O O P
+    "SOLID principles": Solid principles
+    "TDD": T D D
+    "BDD": B D D
+    "DDD": D D D
+    "MVC": M V C
+    "MVVM": M V V M
+    "FIFO": Fye foe
+    "LIFO": Lye foe
+    "LRU": L R U
+    "LFU": L F U
+    "BFS": B F S
+    "DFS": D F S
+    "Dijkstra": Dike struh
+    "deque": deck
+    "dequeue": dee queue
+    "memoization": memo ization
+    "char": car
+    "varchar": var car
+    "enum": ee num
+    "ASCII": Askee
+    "UTF-8": U T F 8
+    "GPU": G P U
+    "CPU": C P U
+    "CUDA": Kooda
+    "NVIDIA": En vidia
+    "NLP": N L P
+    "LLM": L L M
+    "GPT-4": G P T 4
+    "GPT": G P T
+    "LoRA": Laura
+    "CNN": C N N
+    "RNN": R N N
+    "LSTM": L S T M
+    "SVM": S V M
+    "k-NN": K N N
+    "KNN": K N N
+    "PCA": P C A
+    "ReLU": Ray loo
+    "MLOps": M L Ops
+  exact:
+    "DRY": Dry
+    "KISS": Kiss
+    "YAGNI": Yag nee
+  as_written: [Big O, algorithm, heap, queue, cache, thread, API, AI, ML, mutex, semaphore, enqueue, idempotent, idempotency, RAG, BERT, softmax, epoch, Naive Bayes, Bayesian, Hugging Face]
+
+Tools and business systems:
+  say:
+    "JIRA": Jeera
+    "VS Code": V S Code
+    "IntelliJ": Intelly Jay
+    "CRM": C R M
+    "ERP": E R P
+    "KPI": K P I
+    "UAT": U A T
+    "SDLC": S D L C
+    "B2B": B to B
+    "B2C": B to C
+    "PoC": P O C
+    "MVP": M V P
+    "VLOOKUP": V look up
+    "WYSIWYG": Wizzy wig
+  exact:
+    "SAP": S A P
+    "QA": Q A
+    "IT": I T
+  as_written: [Postman, Confluence, Slack, Excel, Scrum, Kanban, Vim, Salesforce, ServiceNow, SharePoint, GIF]
+
+Indian degrees, employers and places:
+  say:
+    "B.Tech": B Tech
+    "BTech": B Tech
+    "M.Tech": M Tech
+    "MTech": M Tech
+    "B.Sc": B S C
+    "M.Sc": M S C
+    "B.Com": B Com
+    "M.Com": M Com
+    "BCA": B C A
+    "MCA": M C A
+    "MBA": M B A
+    "Ph.D": P H D
+    "PhD": P H D
+    "CGPA": C G P A
+    "SGPA": S G P A
+    "LPA": lakhs per annum
+    "CTC": C T C
+    "IIT": I I T
+    "IIIT": triple I T
+    "IISc": I I S C
+    "NPTEL": N P tell
+    "TCS": T C S
+    "HCL": H C L
+    "HCLTech": H C L Tech
+    "LTIMindtree": L T I Mindtree
+    "L&T": L and T
+    "UPI": U P I
+    "NPCI": N P C I
+    "HDFC": H D F C
+    "ICICI": I C I C I
+    "PhonePe": Phone Pay
+    "Paytm": Pay T M
+  exact:
+    "B.E.": B E
+    "M.E.": M E
+    "NIT": N I T
+    "BITS": Bits
+    "GATE": Gate
+  as_written:
+    - Razorpay
+    - Flipkart
+    - Freshworks
+    - Infosys
+    - Wipro
+    - Cognizant
+    - Zoho
+    - Swiggy
+    - Zomato
+    - Bengaluru
+    - Hyderabad
+    - Chennai
+    - Pune
+    - Kochi
+    - Coimbatore
+    - Visakhapatnam
+    - Thiruvananthapuram
+    - Gurugram
+    - Noida
+    - Tiruchirappalli
+    - Vijayawada
+    - lakh
+    - crore
