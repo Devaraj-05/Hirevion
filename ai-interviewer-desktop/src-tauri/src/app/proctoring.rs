@@ -126,7 +126,8 @@ pub struct StatusSnapshot {
     pub mic_on: Option<bool>,
     /// When the session opened: devices not reported within `DEVICES_GRACE` are off.
     pub opened: Instant,
-    pub screen_capturing: bool,
+    /// Whether the screen is recorded; `None` until the recorder has started or failed.
+    pub screen_capturing: Option<bool>,
     pub displays: u32,
     /// The heartbeat's third eye: `not_required`, `not_paired`, `connecting`, `connected` or
     /// `disconnected`, kept current by the interview's third-eye watcher.
@@ -139,7 +140,7 @@ impl Default for StatusSnapshot {
             camera_on: None,
             mic_on: None,
             opened: Instant::now(),
-            screen_capturing: false,
+            screen_capturing: None,
             displays: 1,
             third_eye: "not_required",
         }
@@ -165,10 +166,10 @@ pub fn heartbeat_status(snapshot: &StatusSnapshot) -> DeviceStatus {
     DeviceStatus {
         camera: on_off(snapshot.camera_on),
         mic: on_off(snapshot.mic_on),
-        screen: if snapshot.screen_capturing {
-            "capturing"
-        } else {
-            "stopped"
+        screen: match snapshot.screen_capturing {
+            Some(true) => "capturing",
+            None if starting => "starting",
+            Some(false) | None => "stopped",
         }
         .to_owned(),
         third_eye: snapshot.third_eye.to_owned(),
@@ -357,7 +358,7 @@ mod tests {
         let status = heartbeat_status(&StatusSnapshot {
             camera_on: Some(true),
             mic_on: Some(false),
-            screen_capturing: true,
+            screen_capturing: Some(true),
             displays: 2,
             third_eye: "connected",
             ..StatusSnapshot::default()
@@ -375,7 +376,7 @@ mod tests {
                 idle.screen.as_str(),
                 idle.third_eye.as_str()
             ),
-            ("starting", "stopped", "not_required")
+            ("starting", "starting", "not_required")
         );
         // Devices that never open are off once the grace is over.
         let late = heartbeat_status(&StatusSnapshot {
@@ -385,6 +386,7 @@ mod tests {
             ..StatusSnapshot::default()
         });
         assert_eq!((late.camera.as_str(), late.mic.as_str()), ("off", "off"));
+        assert_eq!(late.screen, "stopped");
         assert_eq!(idle.displays, 1);
     }
 }
