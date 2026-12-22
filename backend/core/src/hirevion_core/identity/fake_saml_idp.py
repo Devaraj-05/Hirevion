@@ -52,6 +52,8 @@ def key_and_certificate(
     common_name: str, *, valid_from: datetime | None = None, days: int = 365
 ) -> tuple[RSAPrivateKey, str]:
     """A new RSA key and a self-signed certificate for it, as PEM."""
+    # A pretend provider's throwaway key, for tests and local runs.
+    # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size  # noqa: E501
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     start = valid_from or datetime.now(UTC) - timedelta(days=1)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])

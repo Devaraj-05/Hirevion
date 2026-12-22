@@ -1,9 +1,7 @@
 {
   "uid": "hirevion-signals",
   "title": "Hirevion signals (PRD §96)",
-  "tags": [
-    "hirevion"
-  ],
+  "tags": ["hirevion"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
