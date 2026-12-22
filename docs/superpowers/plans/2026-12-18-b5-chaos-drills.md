@@ -1,6 +1,6 @@
 # B5: Windows golden path, chaos drills and the installers
 
-The last part of lane B (MASTER §16 "Chaos drills", PRD §95). Its ADR is ADR-0103.
+The last part of lane B (MASTER §16 "Chaos drills", PRD §95). Its ADR is ADR-0106.
 
 **Unblocked** on 2026-12-18 by reinstalling Visual Studio 2022 Build Tools (the C++ workload and the MSVC ARM64 tools) and adding Rust's `aarch64-pc-windows-msvc` target. The owner asked for it.
 
@@ -56,4 +56,4 @@ The last part of lane B (MASTER §16 "Chaos drills", PRD §95). Its ADR is ADR-0
 4. Build the drill runner `e2e/drills.mjs`: it seeds the interview, runs the app to the interview, injects the fault, recovers, answers, ends, then verifies through a small Python reader of the database (`e2e/drills/verify.py`). It writes `e2e/output/drills.json`.
 5. Run every drill live; fix what they find.
 6. Build and check the installers, x64 and ARM64.
-7. Docs: ADR-0103, the runbook, the drill report (`docs/drills/2026-12-b5.md`), STATUS and PENDING B5.
+7. Docs: ADR-0106, the runbook, the drill report (`docs/drills/2026-12-b5.md`), STATUS and PENDING B5.

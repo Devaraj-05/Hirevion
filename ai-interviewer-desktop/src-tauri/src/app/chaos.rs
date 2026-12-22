@@ -1,4 +1,4 @@
-//! Chaos drills (B5, ADR-0103), compiled into debug builds only.
+//! Chaos drills (B5, ADR-0106), compiled into debug builds only.
 //!
 //! `HV_CHAOS_UNPLUG=<camera|microphone>:<after s>:<for s>` "unplugs" the device the interview
 //! uses `after` seconds into the proctor session, and plugs it back `for` seconds later. Windows'

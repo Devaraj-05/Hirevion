@@ -1,10 +1,10 @@
 // `node e2e/drills.mjs [--skip-build] [--only kill,drop] [--drop-seconds 300]`
 //
-// The chaos drills (B5, ADR-0103, MASTER §16): the real debug app against the real local stack
-// (`hv up`), one fault per drill, each on a fresh text-answer interview of the test candidate:
+// The chaos drills (B5, ADR-0106, MASTER §16): the real debug app against the real local stack
+// (`hv up`), one fault per drill, each on a fresh interview of the test candidate:
 //   kill          the app is killed mid-interview, relaunched and the interview rejoined;
-//   drop          the network to the API and to blob storage is gone (5 minutes, as SP-12's exit
-//                 asks), an answer sent into it, and sent again once it is back;
+//   drop          the network to the API and to blob storage is gone for 5 minutes, as SP-12's
+//                 exit asks;
 //   stall         the server stops answering for a minute (a server timeout);
 //   fail-uploads  every segment upload is refused for two minutes;
 //   unplug-camera / unplug-mic
@@ -150,7 +150,7 @@ const DRILLS = {
     // The silence between the kill and LiveKit's word that the candidate left.
     allowed: ["TELEMETRY_GAP", "SCREEN_CAPTURE_STOPPED"],
     async run(drill) {
-      await drill.candidate.answer(ANSWERS[0]);
+      await drill.say(ANSWERS[0]);
       await pause(15_000); // a few segments uploaded, the next one part-recorded
       drill.from();
       drill.note.killed = killApp();
@@ -160,20 +160,20 @@ const DRILLS = {
       drill.candidate = await Candidate.launch(SERVER, application, log);
       drill.note.rejoinAttempts = await drill.candidate.rejoin(drill.credentials, drill.title);
       drill.to();
-      await drill.candidate.answer(ANSWERS[1]);
+      await drill.say(ANSWERS[1]);
     },
   },
   drop: {
     events: ["TELEMETRY_GAP"],
     allowed: ["SCREEN_CAPTURE_STOPPED"], // no screen segments arrive during the outage either
     async run(drill) {
-      await drill.candidate.answer(ANSWERS[0]);
+      await drill.say(ANSWERS[0]);
       await settled(drill);
       drill.from();
       drill.proxies.api.set("drop");
       drill.proxies.storage.set("drop");
-      // Mid-answer: the candidate presses Send into the outage; the answer must survive it.
-      drill.note.sentDuringFault = await drill.candidate.send(ANSWERS[1], 20_000);
+      // The voice goes its own way (LiveKit): the interview hears the candidate all along.
+      await drill.say(ANSWERS[1]);
       while (Date.now() - drill.fromMs < DROP_SECONDS * 1000) {
         log(`during the outage: ${await drill.candidate.glance()}`);
         await pause(10_000);
@@ -181,39 +181,38 @@ const DRILLS = {
       drill.proxies.api.set("pass");
       drill.proxies.storage.set("pass");
       drill.to();
-      await drill.candidate.answer(ANSWERS[1]);
-      await drill.candidate.answer(ANSWERS[2]);
+      await drill.say(ANSWERS[2]);
     },
   },
   stall: {
     events: ["TELEMETRY_GAP"],
     allowed: ["SCREEN_CAPTURE_STOPPED"], // no screen segments arrive during the outage either
     async run(drill) {
-      await drill.candidate.answer(ANSWERS[0]);
+      await drill.say(ANSWERS[0]);
       await settled(drill);
       drill.from();
       drill.proxies.api.set("stall");
       drill.proxies.storage.set("stall");
-      drill.note.sentDuringFault = await drill.candidate.send(ANSWERS[1], 20_000);
+      // The voice goes its own way (LiveKit): the interview hears the candidate all along.
+      await drill.say(ANSWERS[1]);
       await pause(Math.max(0, STALL_SECONDS * 1000 - (Date.now() - drill.fromMs)));
       drill.proxies.api.set("pass");
       drill.proxies.storage.set("pass");
       drill.to();
-      await drill.candidate.answer(ANSWERS[1]);
-      await drill.candidate.answer(ANSWERS[2]);
+      await drill.say(ANSWERS[2]);
     },
   },
   "fail-uploads": {
     events: [],
     async run(drill) {
-      await drill.candidate.answer(ANSWERS[0]);
+      await drill.say(ANSWERS[0]);
       drill.from();
       drill.proxies.storage.set("fail-uploads");
-      await drill.candidate.answer(ANSWERS[1]);
+      await drill.say(ANSWERS[1]);
       await pause(Math.max(0, FAIL_SECONDS * 1000 - (Date.now() - drill.fromMs)));
       drill.proxies.storage.set("pass");
       drill.to();
-      await drill.candidate.answer(ANSWERS[2]);
+      await drill.say(ANSWERS[2]);
     },
   },
   "unplug-camera": unplugDrill("camera", ["CAMERA_DISCONNECTED", "CAMERA_RECONNECTED"]),
@@ -227,11 +226,11 @@ function unplugDrill(device, events) {
     async run(drill) {
       // The unplug is timed from the start of proctoring, which is the start of the interview.
       drill.from(drill.startedMs + UNPLUG.after * 1000);
-      await drill.candidate.answer(ANSWERS[0]);
+      await drill.say(ANSWERS[0]);
       const back = drill.startedMs + (UNPLUG.after + UNPLUG.lasting + 5) * 1000;
       await pause(Math.max(0, back - Date.now()));
       drill.to(drill.startedMs + (UNPLUG.after + UNPLUG.lasting) * 1000);
-      await drill.candidate.answer(ANSWERS[1]);
+      await drill.say(ANSWERS[1]);
     },
   };
 }
@@ -259,6 +258,8 @@ async function runDrill(name, nativeDriver, proxies) {
     credentials: { email: seeded.email, password: seeded.password },
     proxies,
     note: {},
+    /** What the candidate says, as the voice agent would hear it. */
+    say: (words) => stack("say", seeded.interview_id, words),
     candidate: null,
     from(at = Date.now()) {
       this.fromMs = at;

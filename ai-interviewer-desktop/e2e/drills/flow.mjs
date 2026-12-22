@@ -1,5 +1,5 @@
 // The candidate's way through the real app against the real API, for the chaos drills (B5,
-// ADR-0103): sign in, take the drill's interview, get ready, start, answer, end, and rejoin after
+// ADR-0106): sign in, take the drill's interview, get ready, start, end, and rejoin after
 // a restart. The labels are the app's English text. The eye check reads canned looks
 // (`HV_DESKTOP_STUB_GAZE=1`), because WebView2's fake camera shows no face.
 import { startWithFakeMedia } from "../harness.mjs";
@@ -8,8 +8,9 @@ export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const button = (text) => `//button[normalize-space()="${text}"]`;
 const heading = (text) => `//h1[normalize-space()="${text}"]`;
-const ANSWER = `//label[normalize-space()="Your answer"]/following-sibling::textarea`;
 const AGREE = `//label[starts-with(normalize-space(), "I have read and agree")]`;
+/** The interview screen's clock: no other screen has one. */
+const IN_INTERVIEW = "//header//time";
 const NEEDS_ATTENTION = `//*[starts-with(normalize-space(), "These need attention")]`;
 
 /** A promise that gives up after `ms`, so a dead app can't hang the drill. */
@@ -96,44 +97,37 @@ export class Candidate {
     return "list";
   }
 
-  /** The preparation page (camera, system check, apps, Terms, phone, eye check), then Start. */
+  /** The preparation page (Terms, camera, system check, apps, phone, eye check), then Start. */
   async getReady(title) {
     const s = this.session;
     await s.click(this.card(title, "Get ready"), 30_000);
-    await s.waitFor(heading("Get ready for your interview"), 30_000);
+
+    await s.waitFor(AGREE, 30_000);
+    await s.click("button[role=checkbox][aria-checked=false]");
 
     await s.click(button("Allow access"), 30_000);
     await s.click(button("Continue"), 30_000);
 
     // The system check, with this PC's real native checks; a failed one is run again (the
-    // microphone check can miss the fake device's tone while the PC is busy).
+    // microphone check can miss the fake device's tone while the PC is busy). Then open apps:
+    // the test server lets Start go on with them open (ADR-0088).
     for (let attempt = 1; ; attempt += 1) {
       await s.click(button("Yes, I heard it"), 120_000);
       const next = await this.first(
         {
           attention: NEEDS_ATTENTION,
-          agree: AGREE,
+          phone: button("Continue without a phone"),
           apps: button("Continue anyway (test server)"),
-          appsAgain: button("Check again"),
         },
         60_000,
       );
+      if (next === "apps") await s.click(button("Continue anyway (test server)"));
       if (next !== "attention") break;
       const problem = await (await s.find(NEEDS_ATTENTION)).text();
       if (attempt === 3) throw new Error(`the system check keeps failing: ${problem}`);
       this.log(`system check: ${problem} Checking again.`);
       await s.click(button("Check again"));
     }
-
-    // Open apps: the test server lets Start go on with them open (ADR-0088).
-    const apps = await this.first(
-      { agree: AGREE, apps: button("Continue anyway (test server)") },
-      60_000,
-    );
-    if (apps === "apps") await s.click(button("Continue anyway (test server)"));
-
-    await s.waitFor(AGREE, 30_000);
-    await s.click("button[role=checkbox][aria-checked=false]");
 
     // The phone is optional for the test interview.
     // The QR code can arrive as it is pressed and move the button away: press it again.
@@ -152,44 +146,19 @@ export class Candidate {
         await pause(1_500);
       }
     }
-    await s.waitFor(`//*[normalize-space()="Eye check done."]`, 30_000);
 
-    await s.waitFor(`//*[normalize-space()="You're all set."]`, 30_000);
+    await s.waitFor(`//h2[normalize-space()="You're ready to start"]`, 30_000);
     await s.click(button("Start interview"));
-    await s.waitFor(button("End Interview"), 90_000);
-  }
-
-  /** Types `text` as the answer (unless it is there already) and presses Send once. True when
-   * the answer went: the box empties. */
-  async send(text, timeout = 60_000) {
-    const box = await this.session.waitFor(ANSWER, 90_000);
-    if (!(await box.property("value"))) await box.type(text);
-    const send = await this.session.waitFor(button("Send answer"), 30_000);
-    const deadline = Date.now() + 90_000;
-    while ((await send.property("disabled")) && Date.now() < deadline) await pause(500);
-    await send.click();
-    const until = Date.now() + timeout;
-    while (Date.now() < until) {
-      if (!(await (await this.session.find(ANSWER)).property("value"))) return true;
-      await pause(500);
-    }
-    return false;
-  }
-
-  /** Sends `text`, pressing Send again every `every` ms until it goes or `timeout` passes. */
-  async answer(text, { timeout = 180_000, every = 15_000 } = {}) {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
-      if (await this.send(text, every)) return;
-      this.log("the answer didn't go; sending again");
-    }
-    throw new Error(`the answer wasn't accepted within ${timeout} ms`);
+    await s.waitFor(IN_INTERVIEW, 90_000);
   }
 
   async end() {
-    await this.session.click(button("End Interview"), 30_000);
     await this.session.click(button("End interview"), 30_000);
-    await this.session.waitFor(heading("Thank you"), 90_000);
+    await this.session.click(
+      `//*[@role="dialog" or @role="alertdialog"]${button("End interview")}`,
+      30_000,
+    );
+    await this.session.waitFor(`//h1[starts-with(normalize-space(), "Thank you")]`, 90_000);
   }
 
   /** After a restart: the saved session's rejoin screen (or the list's Rejoin), then Rejoin now,
@@ -201,13 +170,13 @@ export class Candidate {
     for (let attempt = 1; attempt <= 6; attempt += 1) {
       // The app rejoins by itself when nothing is in the way; the button is for when it can't.
       const now = await this.first(
-        { interview: button("End Interview"), press: button("Rejoin now") },
+        { interview: IN_INTERVIEW, press: button("Rejoin now") },
         60_000,
       );
       if (now === "interview") return attempt;
       await this.session.click(button("Rejoin now"), 5_000).catch(() => undefined);
       const next = await this.first(
-        { interview: button("End Interview"), again: button("Rejoin now") },
+        { interview: IN_INTERVIEW, again: button("Rejoin now") },
         45_000,
       ).catch(() => "none");
       if (next === "interview") return attempt;

@@ -1,4 +1,4 @@
-// What the installer checks read from the built files (B5, ADR-0103): the machine a PE image runs
+// What the installer checks read from the built files (B5, ADR-0106): the machine a PE image runs
 // on, and whether a minisign signature (the updater's `.sig`) was made by the key whose public
 // half is in tauri.conf.json (`plugins.updater.pubkey`).
 import { createHash, createPublicKey, verify } from "node:crypto";

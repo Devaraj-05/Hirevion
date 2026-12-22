@@ -150,7 +150,7 @@ impl ProctoringShared {
         self.append(drafts);
     }
 
-    /// The device of `kind` the interview uses, for the chaos drills (ADR-0103).
+    /// The device of `kind` the interview uses, for the chaos drills (ADR-0106).
     #[cfg(debug_assertions)]
     fn active_device(&self, kind: hv_monitor::DeviceKind) -> Option<String> {
         lock(&self.rules).active_device(kind).map(str::to_owned)
@@ -261,7 +261,7 @@ struct ProctoringRun {
     third_eye: tauri::async_runtime::JoinHandle<()>,
     monitor: Option<(MonitorHandle, ThreadHandle<()>)>,
     clock: Clock,
-    /// A chaos drill's unplug (debug builds, `HV_CHAOS_UNPLUG`; ADR-0103), cancelled on drop.
+    /// A chaos drill's unplug (debug builds, `HV_CHAOS_UNPLUG`; ADR-0106), cancelled on drop.
     #[cfg(debug_assertions)]
     #[allow(dead_code)]
     chaos: Option<super::chaos::Unplug>,

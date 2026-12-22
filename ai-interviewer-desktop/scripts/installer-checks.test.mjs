@@ -1,4 +1,4 @@
-// The installer checks' pure parts (B5, ADR-0103): a PE file's machine, and a minisign signature
+// The installer checks' pure parts (B5, ADR-0106): a PE file's machine, and a minisign signature
 // (the updater's) verified against the public key in tauri.conf.json.
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";

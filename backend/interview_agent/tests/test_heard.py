@@ -51,6 +51,7 @@ class Session:
 class Bridge:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.coding = None
 
     async def heard(self, text: str, **_: Any) -> Spoken:
         self.calls.append(("answer", text))

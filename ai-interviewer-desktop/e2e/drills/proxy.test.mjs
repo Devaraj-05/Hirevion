@@ -1,4 +1,4 @@
-// The chaos drills' proxy (B5, ADR-0103): each mode does to the app what the drill claims.
+// The chaos drills' proxy (B5, ADR-0106): each mode does to the app what the drill claims.
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { FaultProxy } from "./proxy.mjs";

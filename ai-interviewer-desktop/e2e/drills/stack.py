@@ -1,14 +1,15 @@
-"""The chaos drills' side of the stack (B5, ADR-0103): a fresh interview for the desktop app,
+"""The chaos drills' side of the stack (B5, ADR-0106): a fresh interview for the desktop app,
 and what the server holds afterwards. Development only; it refuses production.
 
     uv run python ai-interviewer-desktop/e2e/drills/stack.py config
     uv run python ai-interviewer-desktop/e2e/drills/stack.py seed <label>
     uv run python ai-interviewer-desktop/e2e/drills/stack.py verify <interview id>
     uv run python ai-interviewer-desktop/e2e/drills/stack.py abandon <interview id>
+    uv run python ai-interviewer-desktop/e2e/drills/stack.py say <interview id> <words>
 
 Each prints one JSON object. `config` names the blob storage account and where the server
-reaches it, for the drill's storage proxy. `seed` makes the test candidate's text-answer
-interview (`hv test-interview --text --no-coding`) and gives its job a unique title, so the
+reaches it, for the drill's storage proxy. `seed` makes the test candidate's
+interview (`hv test-interview --no-coding`) and gives its job a unique title, so the
 app's list shows which one the drill takes; it also lists the candidate's interviews still
 running, since the app rejoins the first of them after a restart. `verify` reads the
 interview's status, its questions and answers, every recording track's segments (what is
@@ -28,7 +29,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 RUNNING = ("in_progress", "interrupted")
 
@@ -57,7 +58,7 @@ async def seed(label: str) -> dict[str, Any]:
         seed_test_interview,
     )
 
-    interview_id = await seed_test_interview(coding=False, text_answers=True)
+    interview_id = await seed_test_interview(coding=False)
     title = f"Drill {label} {secrets.token_hex(3)}"
     database = _admin()
     try:
@@ -89,6 +90,33 @@ async def seed(label: str) -> dict[str, Any]:
         "password": TEST_CANDIDATE_PASSWORD,
         "running": [str(found) for found in running],
     }
+
+
+async def say(interview_id: str, text_: str) -> dict[str, Any]:
+    """Speaks for the candidate, as the voice agent would hear it: no agent runs in a drill
+    (ADR-0104: every answer is spoken). The first words are met by the greeting."""
+    from hirevion_core.models import InterviewQuestion
+    from hirevion_devcli.interview_sim import interviewer
+
+    wanted = UUID(interview_id)
+    database = _admin()
+    try:
+        async with database.unscoped() as session:
+            organization_id = await session.scalar(
+                text("SELECT organization_id FROM interviews WHERE id = :i"), {"i": wanted}
+            )
+            asked = await session.scalar(
+                select(InterviewQuestion.id)
+                .where(InterviewQuestion.interview_id == wanted)
+                .limit(1)
+            )
+    finally:
+        await database.dispose()
+    async with interviewer(organization_id, wanted) as room:
+        if asked is None:
+            await room.begin()
+        await room.hears(text_)
+    return {"interview_id": interview_id, "said": len(text_)}
 
 
 async def abandon(interview_id: str) -> dict[str, Any]:
@@ -238,6 +266,9 @@ def main(argv: list[str]) -> int:
         return 1
     if argv[1:] == ["config"]:
         print(json.dumps(config()))
+        return 0
+    if len(argv) == 4 and argv[1] == "say":
+        print(json.dumps(asyncio.run(say(argv[2], argv[3]))))
         return 0
     if len(argv) != 3 or argv[1] not in COMMANDS:
         print(__doc__)

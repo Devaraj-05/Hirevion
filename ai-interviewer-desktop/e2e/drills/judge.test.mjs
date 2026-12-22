@@ -1,4 +1,4 @@
-// What makes a chaos drill pass (B5, ADR-0103): the interview ended, an answer came after the
+// What makes a chaos drill pass (B5, ADR-0106): the interview ended, an answer came after the
 // fault, every track is complete, the fault's events are there and no event came twice.
 import { describe, expect, it } from "vitest";
 import { coverage, judge, recordingsComplete } from "./judge.mjs";
@@ -111,6 +111,8 @@ describe("judge", () => {
   });
 
   it("counts an evaluated interview as ended", () => {
-    expect(failed(judge(verified({ status: "evaluated" }), { events: [] }, fault))).toEqual([]);
+    expect(
+      failed(judge(verified({ status: "evaluated", events: {} }), { events: [] }, fault)),
+    ).toEqual([]);
   });
 });

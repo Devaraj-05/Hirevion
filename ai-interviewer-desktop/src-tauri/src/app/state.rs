@@ -71,7 +71,7 @@ pub fn api_url() -> Result<Url, String> {
 
 /// Whether the eye check reads canned looks instead of the camera: the stub backend, or
 /// `HV_DESKTOP_STUB_GAZE=1` (the chaos drills run the real API on WebView2's fake camera, which
-/// shows no face; B5, ADR-0103). Never in a release build.
+/// shows no face; B5, ADR-0106). Never in a release build.
 fn canned_gaze(debug: bool, stub: bool, gaze: Option<&str>) -> bool {
     debug && (stub || gaze == Some("1"))
 }

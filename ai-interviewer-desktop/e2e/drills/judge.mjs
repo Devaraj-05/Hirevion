@@ -1,4 +1,4 @@
-// What makes a chaos drill pass (B5, ADR-0103, MASTER §16): it ends with complete recordings, the
+// What makes a chaos drill pass (B5, ADR-0106, MASTER §16): it ends with complete recordings, the
 // right events and the interview resumed. `verified` is `stack.py verify`'s answer.
 
 /** The tracks every drill's interview records (the test interview records screen, camera and

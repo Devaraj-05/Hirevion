@@ -1,4 +1,4 @@
-// A fault-injecting HTTP proxy for the chaos drills (B5, ADR-0103). The app reaches the API and
+// A fault-injecting HTTP proxy for the chaos drills (B5, ADR-0106). The app reaches the API and
 // the blob store through one each, so a drill can take the network away or make the server stall
 // without touching the computer's own network.
 //
