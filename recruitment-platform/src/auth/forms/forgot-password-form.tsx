@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input } from "@hirevion/ui";
+import { Form, FormField, Input, SubmitButton } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
@@ -51,9 +51,7 @@ export function ForgotPasswordForm() {
         label={t("email")}
         render={(field) => <Input type="email" autoComplete="username" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
-        {t("submit")}
-      </Button>
+      <SubmitButton disabled={form.formState.isSubmitting}>{t("submit")}</SubmitButton>
     </Form>
   );
 }

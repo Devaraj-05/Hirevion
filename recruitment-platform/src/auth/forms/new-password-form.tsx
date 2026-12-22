@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input } from "@hirevion/ui";
+import { Form, FormField, Input, SubmitButton } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -94,9 +94,9 @@ export function NewPasswordForm({ token, mode, onDone = navigate }: NewPasswordF
         label={t("confirmation")}
         render={(field) => <Input type="password" autoComplete="new-password" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
+      <SubmitButton disabled={form.formState.isSubmitting}>
         {mode === "reset" ? t("saveReset") : t("saveSet")}
-      </Button>
+      </SubmitButton>
     </Form>
   );
 }
