@@ -300,14 +300,18 @@ async function runDrill(name, nativeDriver, proxies) {
           await drill.candidate.end();
           log("interview ended; waiting for the uploads to drain");
           // The app keeps uploading after the end: it stays open until every track is in.
+          let whole = 0;
           await until(
             async () => {
               // Complete, and up to the end: the last segments may not be announced yet.
               const seen = await stack("verify", seeded.interview_id);
-              return (
+              const done =
                 recordingsComplete(seen.recordings).ok &&
-                coverage(seen.recordings, seen, drill.fault).length === 0
-              );
+                coverage(seen.recordings, seen, drill.fault).length === 0;
+              // Three looks in a row: closing the app would cut a last segment short.
+              whole = done ? whole + 1 : 0;
+              if (done) await pause(5_000);
+              return whole === 3;
             },
             300_000,
             "the recordings weren't complete",
