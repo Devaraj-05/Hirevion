@@ -205,6 +205,7 @@ function ChangeDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent title={t("changeTitle")} description={t("changeHint")} closeLabel={t("close")}>
         <form
+          method="post"
           noValidate
           className="grid gap-3"
           onSubmit={(event) => {

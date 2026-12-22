@@ -266,7 +266,12 @@ export function UploadJobsSheet() {
               onFiles={(files) => void send(files)}
             />
           ) : (
-            <form noValidate onSubmit={(event) => void sendText(event)} className="grid gap-3">
+            <form
+              method="post"
+              noValidate
+              onSubmit={(event) => void sendText(event)}
+              className="grid gap-3"
+            >
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-text`}>{t("text")}</Label>
                 <Textarea

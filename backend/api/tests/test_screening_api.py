@@ -156,6 +156,29 @@ async def test_results_are_ranked_and_explained(
     assert [h["to_stage"] for h in detail["history"]] == ["screened", "ranked"]
 
 
+async def test_a_ranked_candidate_is_found_by_name_and_their_resume_opens(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    """C8-44: a list of hundreds is searched, and the sheet leads to the resume itself."""
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    await screen(recruiter, app_db, acme, job_id)
+    url = f"/api/v1/jobs/{job_id}/screening-results"
+
+    async def names(**query: str) -> list[str]:
+        found = (await recruiter.get(url, params=query)).json()["items"]
+        return [item["candidate"]["name"] for item in found]
+
+    assert await names(q="kumar") == ["Ravi Kumar"]
+    assert await names(q="  RAVI ", sort="score") == ["Ravi Kumar"]
+    assert await names(q="%") == []  # a wildcard is only a character
+    assert await names(q="kumar", bucket="eligible") == await names(q="kumar")
+    [row] = (await recruiter.get(url, params={"q": "kumar"})).json()["items"]
+    detail = await recruiter.get(f"/api/v1/applications/{row['application_id']}/screening")
+    resume = detail.json()["resume"]
+    # These test resumes have no stored file: the sheet names the resume and offers no link.
+    assert (UUID(resume["id"]), resume["filename"], resume["can_open"])[1:] == (None, False)
+
+
 async def test_actions_single_bulk_and_the_prd_endpoints(
     recruiter: AsyncClient, app_db: Database, acme: UUID
 ) -> None:

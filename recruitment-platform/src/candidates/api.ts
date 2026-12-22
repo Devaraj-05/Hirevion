@@ -117,7 +117,8 @@ export async function getCandidate(id: string): Promise<Candidate> {
   );
 }
 
-/** Same-origin: the API answers with a short-lived link to the file, and audits it. */
-export function downloadHref(documentId: string): string {
-  return `/api/v1/documents/${documentId}/download`;
+/** Opens a file in the browser when it can be shown there, else downloads it. Same-origin: the
+ * API answers with a short-lived link to the file, and audits it. */
+export function viewHref(documentId: string): string {
+  return `/api/v1/documents/${encodeURIComponent(documentId)}/download?view=true`;
 }

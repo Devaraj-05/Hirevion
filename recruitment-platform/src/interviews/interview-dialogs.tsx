@@ -49,7 +49,7 @@ export function RescheduleDialog({
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
       <DialogContent title={t("rescheduleTitle")} closeLabel={t("close")}>
-        <form noValidate onSubmit={submit} className="grid gap-3">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-starts`}>{t("startsAt")}</Label>
@@ -119,7 +119,7 @@ export function CancelDialog({
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
       <DialogContent title={t("cancelTitle")} description={t("cancelHint")} closeLabel={t("close")}>
-        <form noValidate onSubmit={submit} className="grid gap-3">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-reason`}>{t("reason")}</Label>
             <Textarea

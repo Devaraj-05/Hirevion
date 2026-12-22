@@ -52,7 +52,7 @@ describe("JobPage", () => {
     expect(await screen.findByRole("heading", { name: "Backend Engineer" })).toBeInTheDocument();
     expect(screen.getByText("JOB-0001")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open job" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive…" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Pause" }));
     await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "paused"));
@@ -85,18 +85,37 @@ describe("JobPage", () => {
     expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
   });
 
+  it("asks before closing, which cannot be undone", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getJob).mockResolvedValue(job({ status: "open" }));
+    vi.mocked(api.setJobStatus)
+      .mockReset()
+      .mockResolvedValue(job({ status: "closed" }));
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Close job…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Close Backend Engineer?" });
+    expect(dialog).toHaveTextContent("can't be reopened");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(api.setJobStatus).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Close job…" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Close job" }),
+    );
+    await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "closed"));
+  });
+
   it("asks before archiving, which cannot be undone", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getJob).mockResolvedValue(job({ status: "closed" }));
     vi.mocked(api.setJobStatus).mockResolvedValue(job({ status: "archived" }));
     renderAdmin(<JobPage id="j-1" canEdit />);
-    await user.click(await screen.findByRole("button", { name: "Archive" }));
-    const dialog = await screen.findByRole("dialog", { name: "Archive this job?" });
+    await user.click(await screen.findByRole("button", { name: "Archive…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Archive Backend Engineer?" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(api.setJobStatus).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Archive" }));
+    await user.click(screen.getByRole("button", { name: "Archive…" }));
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive job" }),
     );
     await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "archived"));
   });

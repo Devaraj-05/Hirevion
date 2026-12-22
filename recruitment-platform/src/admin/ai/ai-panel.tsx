@@ -121,6 +121,7 @@ export function AiPanel() {
             </div>
           </div>
           <form
+            method="post"
             className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
               event.preventDefault();

@@ -53,7 +53,8 @@ export function JobPage({
   const search = useSearchParams();
   const job = useJob(id);
   const [incomplete, setIncomplete] = useState(false);
-  const [archiving, setArchiving] = useState(false);
+  // The move waiting to be confirmed: neither closing nor archiving can be undone.
+  const [asking, setAsking] = useState<"close" | "archive" | null>(null);
   const [editing, setEditing] = useState(false);
 
   const tabs = TABS.filter((tab) =>
@@ -152,7 +153,9 @@ export function JobPage({
                   key={action}
                   variant={action === "open" || action === "resume" ? "primary" : "secondary"}
                   disabled={move.isPending}
-                  onClick={() => (action === "archive" ? setArchiving(true) : move.mutate(to))}
+                  onClick={() =>
+                    action === "archive" || action === "close" ? setAsking(action) : move.mutate(to)
+                  }
                 >
                   {t(`actions.${action}`)}
                 </Button>
@@ -209,22 +212,26 @@ export function JobPage({
           ))}
       </div>
       {canEdit ? <EditSheet job={current} open={editing} onOpenChange={setEditing} /> : null}
-      {archiving ? (
-        <Dialog open onOpenChange={(open) => (open ? undefined : setArchiving(false))}>
-          <DialogContent title={t("archiveConfirm.title")} closeLabel={t("archiveConfirm.close")}>
-            <p className="text-sm">{t("archiveConfirm.body")}</p>
+      {asking ? (
+        <Dialog open onOpenChange={(open) => (open ? undefined : setAsking(null))}>
+          <DialogContent
+            title={t(`${asking}Confirm.title`, { title: current.title })}
+            closeLabel={t("page.dismiss")}
+          >
+            <p className="text-sm">{t(`${asking}Confirm.body`, { status: current.status })}</p>
             <div className="mt-4 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setArchiving(false)}>
-                {t("archiveConfirm.cancel")}
+              <Button variant="ghost" onClick={() => setAsking(null)}>
+                {t("page.cancel")}
               </Button>
               <Button
+                variant="danger"
                 disabled={move.isPending}
                 onClick={() => {
-                  setArchiving(false);
-                  move.mutate("archived");
+                  setAsking(null);
+                  move.mutate(asking === "close" ? "closed" : "archived");
                 }}
               >
-                {t("archiveConfirm.confirm")}
+                {t(`${asking}Confirm.confirm`)}
               </Button>
             </div>
           </DialogContent>

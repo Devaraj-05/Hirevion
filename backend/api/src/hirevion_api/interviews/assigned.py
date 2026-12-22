@@ -268,7 +268,10 @@ async def list_interviews(
     page: Pages,
     status_group: Annotated[
         StatusGroup | None,
-        Query(description="Upcoming, live, completed (over, however it ended) or finished (held)."),
+        Query(
+            description="Upcoming, live, completed (over, however it ended), finished (held) or "
+            "awaiting (held and not decided yet)."
+        ),
     ] = None,
     status: InterviewStatus | None = None,
     job_id: UUID | None = None,
@@ -278,7 +281,8 @@ async def list_interviews(
         Query(max_length=200, description="Part of the candidate's name or the job, or IV-42."),
     ] = None,
 ) -> Page[InterviewSummary]:
-    """Interviews the reader reaches; upcoming ones soonest first, the others latest first."""
+    """Interviews the reader reaches; upcoming ones soonest first and those awaiting a decision
+    longest waiting first, the others latest first."""
     filters = InterviewFilters(
         status_group=status_group, status=status, job_id=job_id, candidate_id=candidate_id, query=q
     )
@@ -290,7 +294,7 @@ async def list_interviews(
             assignment.interviews_statement(scope, filters, reviewer_only=principal.reviewer_only),
             [Interview.starts_at if upcoming else Interview.updated_at, Interview.id],
             page,
-            descending=not upcoming,
+            descending=status_group not in ("upcoming", "awaiting"),
         )
         return Page(items=await _summaries(session, principal, list(rows)), next_cursor=next_cursor)
 

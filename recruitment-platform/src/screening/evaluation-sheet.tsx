@@ -17,6 +17,7 @@ import { CalendarPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { OpenFile } from "@/candidates/open-file";
 import { QueryFailed } from "@/data/query-failed";
 import {
   type ApplicationAction,
@@ -260,6 +261,11 @@ export function EvaluationSheet({
           ) : undefined
         }
       >
+        {detail.data?.resume?.can_open ? (
+          <p className="mb-5 text-sm">
+            <OpenFile documentId={detail.data.resume.id}>{t("sheet.openResume")}</OpenFile>
+          </p>
+        ) : null}
         {detail.isPending ? (
           <Skeleton className="h-64 w-full" />
         ) : detail.isError ? (
@@ -671,6 +677,7 @@ function RequirementRow({
       ) : null}
       {asking ? (
         <form
+          method="post"
           noValidate
           className="grid gap-2"
           onSubmit={(event) => {
@@ -776,6 +783,7 @@ function Decide({
       </div>
       {asking ? (
         <form
+          method="post"
           noValidate
           className="grid gap-2"
           onSubmit={(event) => {
@@ -843,6 +851,7 @@ function Notes({ candidateId }: { candidateId: string }) {
   return (
     <Section title={t("notes")}>
       <form
+        method="post"
         noValidate
         className="grid gap-2"
         onSubmit={(event) => {

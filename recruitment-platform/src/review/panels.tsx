@@ -344,6 +344,7 @@ export function NotesPanel({ id, offset }: { id: string; offset: number }) {
       </CardHeader>
       <CardContent className="grid gap-3">
         <form
+          method="post"
           noValidate
           className="grid gap-2"
           onSubmit={(event) => {

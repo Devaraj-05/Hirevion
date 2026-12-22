@@ -18,6 +18,7 @@ import { MediaPlayer } from "@/review/player";
 import { ScoresPanel } from "@/review/scores-panel";
 import { timelineEnd } from "@/review/sync";
 import { evaluationHref } from "./api";
+import { DecisionQueue } from "./decision-queue";
 import type { EvaluationAccess } from "./evaluation-page";
 import { heldAt } from "./finished-interviews";
 import { ProctoringTab } from "./proctoring";
@@ -73,7 +74,10 @@ export function InterviewEvaluation({
   return (
     <EvidenceJumpContext.Provider value={listen}>
       <div className="grid gap-6">
-        <Header interview={interview} canOpenJob={access.pickJob} />
+        <div className="grid gap-3">
+          {interview.hiring_status ? <DecisionQueue interviewId={interview.id} /> : null}
+          <Header interview={interview} canOpenJob={access.pickJob} />
+        </div>
         <div>
           <SectionTabs
             label={t("tabs.label", { name: interview.candidate.name })}

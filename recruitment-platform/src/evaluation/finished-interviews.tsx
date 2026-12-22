@@ -26,13 +26,16 @@ export function heldAt(interview: Pick<InterviewSummary, "started_at" | "starts_
  * The interviews that were held (completed, being evaluated, evaluated; C8-27), each opening its
  * evaluation: the candidate, the date, the AI's score in words and the Result. For one job (the
  * job's Evaluation tab and the Evaluation page once a job is chosen) or, without `jobId`, every
- * one the reader reaches, with the job.
+ * one the reader reaches, with the job. `awaiting` keeps those no one has decided yet, longest
+ * waiting first (C8-44).
  */
 export function FinishedInterviews({
   jobId,
+  awaiting = false,
   active = true,
 }: {
   jobId?: string | undefined;
+  awaiting?: boolean;
   /** False while the tab is kept mounted behind another. */
   active?: boolean;
 }) {
@@ -40,7 +43,10 @@ export function FinishedInterviews({
   const format = useFormatter();
   const queryClient = useQueryClient();
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
-  const filter = { ...(jobId ? { job_id: jobId } : {}), status_group: "finished" as const };
+  const filter = {
+    ...(jobId ? { job_id: jobId } : {}),
+    status_group: awaiting ? ("awaiting" as const) : ("finished" as const),
+  };
   const page = useCursorPage(
     [...interviewKeys.list, filter, pageSize],
     (cursor) => listInterviews({ ...filter, cursor, limit: pageSize }),
@@ -84,7 +90,8 @@ export function FinishedInterviews({
     {
       id: "date",
       header: t("date"),
-      className: "whitespace-nowrap",
+      // With the job shown too, a narrow window keeps the score and the result instead.
+      className: jobId ? "whitespace-nowrap" : "hidden whitespace-nowrap xl:table-cell",
       cell: (row) => format.dateTime(heldAt(row), { dateStyle: "medium", timeStyle: "short" }),
     },
     {
@@ -105,7 +112,7 @@ export function FinishedInterviews({
   if (page.error && rows.length === 0) return <QueryFailed onRetry={page.refetch} />;
   return (
     <GroupedTable
-      caption={jobId ? t("caption") : t("captionAll")}
+      caption={awaiting ? t("captionAwaiting") : jobId ? t("caption") : t("captionAll")}
       columns={columns}
       rows={rows}
       getRowId={(row) => row.id}
@@ -114,8 +121,8 @@ export function FinishedInterviews({
         <EmptyState
           className="border-0 py-6"
           icon={<ClipboardCheck />}
-          title={t("emptyTitle")}
-          description={t("empty")}
+          title={awaiting ? t("emptyAwaitingTitle") : t("emptyTitle")}
+          description={awaiting ? t("emptyAwaiting") : t("empty")}
         />
       }
       footer={

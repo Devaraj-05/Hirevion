@@ -71,7 +71,7 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
   // Schedule the interview from the ranking: 45 minutes, no coding, invitations now.
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
-  await page.getByRole("button", { name: "Rank", exact: true }).click();
+  await page.getByRole("button", { name: "Rank all 1" }).click();
   await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
   await page.getByLabel(`Select ${CANDIDATE}`).check();
   await page.getByRole("button", { name: "Schedule interviews" }).click();
@@ -105,6 +105,8 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
     .getByRole("button", { name: new RegExp(job) })
     .click();
   await expect(page.getByLabel("Interviews at a glance")).toContainText("Scheduled1");
+  // The page opens on those awaiting a decision (C8-44); this one is still to come.
+  await page.getByRole("button", { name: "All interviews" }).click();
   await expect(page.getByRole("row", { name: new RegExp(CANDIDATE) })).toContainText("Invited");
   await noAxeViolations(page);
 

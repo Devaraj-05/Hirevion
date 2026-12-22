@@ -1,21 +1,24 @@
 "use client";
 
+import { isApiProblem } from "@hirevion/api-client";
 import {
   Badge,
   Button,
   Checkbox,
   cn,
   EmptyState,
+  Input,
   Label,
   NativeSelect,
   Skeleton,
   Switch,
+  toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CircleCheck, ListOrdered } from "lucide-react";
+import { CalendarPlus, ChevronRight, CircleCheck, ListOrdered } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FlagBadges } from "@/candidates/flags";
 import { QueryFailed } from "@/data/query-failed";
@@ -26,7 +29,9 @@ import type { JobStatus } from "@/jobs/api";
 import { Figures } from "@/ui/figures";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { Segmented } from "@/ui/segmented";
 import {
+  actOnApplications,
   type Bucket,
   getScreeningSummary,
   listScreeningResults,
@@ -34,10 +39,12 @@ import {
   type MatchCategory,
   type RankedApplication,
   type ResultSort,
+  rankNext,
   rankResumes,
   type ScreeningSummary,
   type UnrankedApplication,
 } from "./api";
+import { DecideDialog } from "./decide-dialog";
 import { CATEGORY_TONES, ELIGIBILITY_TONES, EvaluationSheet } from "./evaluation-sheet";
 import { keys } from "./keys";
 
@@ -45,6 +52,11 @@ const POLL_MS = 2_000;
 const DASH = "—";
 /** The most resumes one Rank takes: what the API accepts at once. */
 const RANK_MAX = 500;
+/** How many at a time Rank offers to take without ticking each. */
+const NEXT = [25, 50, 100, 250, 500] as const;
+/** The most the API schedules, and decides on, in one request. */
+const SCHEDULE_MAX = 200;
+const DECIDE_MAX = 500;
 /** The lists a ranking falls into (C8-39), in the order the ranking puts them. */
 const BUCKETS = ["eligible", "review", "not_eligible"] as const satisfies readonly Bucket[];
 const CATEGORIES = [
@@ -69,9 +81,10 @@ interface View {
   bucket: Bucket | null;
   order: ResultSort;
   suggested: boolean;
+  q: string | null;
   candidate: string | null;
 }
-const VIEW_KEYS = ["bucket", "order", "suggested", "candidate"] as const;
+const VIEW_KEYS = ["bucket", "order", "suggested", "q", "candidate"] as const;
 
 function readView(search: URLSearchParams): View {
   const bucket = search.get("bucket") ?? "";
@@ -80,6 +93,7 @@ function readView(search: URLSearchParams): View {
     bucket: (BUCKETS as readonly string[]).includes(bucket) ? (bucket as Bucket) : null,
     order: (SORTS as readonly string[]).includes(order) ? (order as ResultSort) : "rank",
     suggested: search.get("suggested") === "1",
+    q: search.get("q")?.trim() || null,
     candidate: search.get("candidate") || null,
   };
 }
@@ -108,6 +122,7 @@ function useRankingView() {
     put("bucket", merged.bucket);
     put("order", merged.order === "rank" ? null : merged.order);
     put("suggested", merged.suggested ? "1" : null);
+    put("q", merged.q);
     put("candidate", merged.candidate);
     const text = query.toString();
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
@@ -181,6 +196,32 @@ export function RankingTab({
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [scheduling, setScheduling] = useState<ReadonlyMap<string, string> | null>(null);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const canChoose = canSchedule || canRank;
+  const problems = useAdminProblem();
+  // The decision on those chosen that waits for its reason.
+  const [asking, setAsking] = useState<"shortlist" | "reject" | null>(null);
+  const decide = useMutation({
+    mutationFn: (input: { ids: string[]; action: "shortlist" | "reject"; reason?: string }) =>
+      actOnApplications(jobId, {
+        application_ids: input.ids,
+        action: input.action,
+        ...(input.reason ? { reason: input.reason } : {}),
+      }),
+    onSuccess: (_, { ids, action }) => {
+      setAsking(null);
+      setSelected(new Map());
+      toast.success(t(`decide.${action}.done`, { count: ids.length }), {});
+      void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
+      void queryClient.invalidateQueries({ queryKey: keys.summary(jobId) });
+      for (const id of ids) {
+        void queryClient.invalidateQueries({ queryKey: keys.application(id) });
+      }
+    },
+    onError: (error, { action }) => {
+      if (isApiProblem(error) && error.code === "reason-required") setAsking(action);
+      else problems.show(error);
+    },
+  });
 
   const summary = useQuery({
     queryKey: keys.summary(jobId),
@@ -191,23 +232,26 @@ export function RankingTab({
     bucket: view.bucket ?? undefined,
     sort: view.order === "rank" ? undefined : view.order,
     suggested: view.suggested || undefined,
+    q: view.q ?? undefined,
   };
   const page = useCursorPage([...keys.results(jobId), pageSize, filter], (cursor) =>
     listScreeningResults(jobId, { ...filter, cursor, limit: pageSize }),
   );
   const current = summary.data;
   const done = run && current ? progress(run, current) : 0;
-  const filtered = view.bucket !== null || view.suggested;
-  // How many the list shown holds: the suggested shortlist is eligible by definition.
-  const total = !current
-    ? undefined
-    : view.suggested
-      ? view.bucket === null || view.bucket === "eligible"
-        ? current.suggested
-        : 0
-      : view.bucket
-        ? (current.buckets?.[view.bucket] ?? 0)
-        : current.screened;
+  const filtered = view.bucket !== null || view.suggested || view.q !== null;
+  // How many the list shown holds: the suggested shortlist is eligible by definition. Nothing
+  // counts what a search finds.
+  const total =
+    !current || view.q
+      ? undefined
+      : view.suggested
+        ? view.bucket === null || view.bucket === "eligible"
+          ? current.suggested
+          : 0
+        : view.bucket
+          ? (current.buckets?.[view.bucket] ?? 0)
+          : current.screened;
 
   // Each new reading during a run reads the ranked list again, and the run ends once every
   // resume it took is done.
@@ -249,7 +293,7 @@ export function RankingTab({
   const dash = <span className="text-muted-foreground">{DASH}</span>;
 
   const columns: GroupedColumn<RankedApplication>[] = [
-    ...(canSchedule
+    ...(canChoose
       ? [
           {
             id: "select",
@@ -281,7 +325,7 @@ export function RankingTab({
       id: "candidate",
       header: t("candidate"),
       cell: (row) => (
-        <div className="grid min-w-0 gap-1">
+        <div className="grid min-w-44 gap-1">
           <button
             type="button"
             onClick={() => change({ candidate: row.application_id })}
@@ -342,7 +386,7 @@ export function RankingTab({
     {
       id: "experience",
       header: t("experience"),
-      className: "w-32",
+      className: "hidden w-32 xl:table-cell",
       cell: (row) =>
         row.total_months != null ? (
           <div className="grid gap-0.5 tabular-nums">
@@ -358,7 +402,7 @@ export function RankingTab({
     {
       id: "skills",
       header: t("skills"),
-      className: "w-56",
+      className: "hidden w-56 min-[1400px]:table-cell",
       cell: (row) => {
         if (row.scoring_version === 2) {
           const shown = row.top_skills ?? [];
@@ -479,26 +523,6 @@ export function RankingTab({
         />
       ) : null}
 
-      {canSchedule && selected.size > 0 ? (
-        <section
-          aria-label={t("selected", { count: selected.size })}
-          className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-        >
-          <span className="font-medium text-sm tabular-nums">
-            {t("selected", { count: selected.size })}
-          </span>
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Map())}>
-              {t("clear")}
-            </Button>
-            <Button size="sm" onClick={() => setScheduling(new Map(selected))}>
-              <CalendarPlus className="size-4" aria-hidden />
-              {t("schedule")}
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
       <section aria-labelledby={rankedId} className="grid gap-3">
         <div className="grid gap-0.5">
           <h2 id={rankedId} className="font-semibold text-[0.9375rem]">
@@ -509,11 +533,12 @@ export function RankingTab({
         {current?.screened === 0 && !filtered ? null : (
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
             <BucketControl
-              summary={current}
+              summary={view.q ? undefined : current}
               value={view.bucket}
               onChange={(bucket) => change({ bucket })}
             />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <RankedSearch key={view.q ?? ""} value={view.q} onSearch={(q) => change({ q })} />
               <div className="flex items-center gap-2">
                 <Switch
                   id={suggestedId}
@@ -553,8 +578,8 @@ export function RankingTab({
                 <EmptyState
                   className="border-0 py-6"
                   icon={<ListOrdered />}
-                  title={t("emptyFilteredTitle")}
-                  description={t("emptyFiltered")}
+                  title={view.q ? t("emptySearchTitle", { text: view.q }) : t("emptyFilteredTitle")}
+                  description={view.q ? t("emptySearch") : t("emptyFiltered")}
                 />
               ) : (
                 <EmptyState
@@ -580,8 +605,79 @@ export function RankingTab({
             }
           />
         )}
+        {/* Said once as the choice changes; the bar itself comes and goes. */}
+        <p className="sr-only" aria-live="polite">
+          {selected.size > 0 ? t("selected", { count: selected.size }) : ""}
+        </p>
+        {canChoose && selected.size > 0 ? (
+          <section
+            aria-label={t("selected", { count: selected.size })}
+            className="chrome sticky bottom-4 z-10 grid gap-2 rounded-[0.875rem] border border-border px-4 py-2.5 shadow-[var(--shadow-md)]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-sm tabular-nums">
+                  {t("selected", { count: selected.size })}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Map())}>
+                  {t("clear")}
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {canRank ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={decide.isPending || selected.size > DECIDE_MAX}
+                      onClick={() => setAsking("reject")}
+                    >
+                      {t("decide.rejectButton")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={decide.isPending || selected.size > DECIDE_MAX}
+                      onClick={() =>
+                        decide.mutate({ ids: [...selected.keys()], action: "shortlist" })
+                      }
+                    >
+                      {t("decide.shortlistButton")}
+                    </Button>
+                  </>
+                ) : null}
+                {canSchedule ? (
+                  <Button
+                    size="sm"
+                    disabled={selected.size > SCHEDULE_MAX}
+                    onClick={() => setScheduling(new Map(selected))}
+                  >
+                    <CalendarPlus className="size-4" aria-hidden />
+                    {t("schedule")}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            {canSchedule && selected.size > SCHEDULE_MAX ? (
+              <p className="text-muted-foreground text-xs">
+                {t("scheduleMax", { max: SCHEDULE_MAX })}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
       </section>
 
+      {asking ? (
+        <DecideDialog
+          action={asking}
+          names={[...selected.values()]}
+          pending={decide.isPending}
+          onDecide={(reason) =>
+            decide.mutate({ ids: [...selected.keys()], action: asking, reason })
+          }
+          onCancel={() => setAsking(null)}
+        />
+      ) : null}
       {view.candidate ? (
         <EvaluationSheet
           key={view.candidate}
@@ -624,6 +720,38 @@ function flagged(row: RankedApplication): boolean {
   return row.scoring_version !== 2 && row.knockouts.length > 0;
 }
 
+/** Finds a ranked candidate by name or email, on Enter like the jobs' search. Emptying the box
+ * shows everyone again. */
+function RankedSearch({
+  value,
+  onSearch,
+}: {
+  value: string | null;
+  onSearch: (q: string | null) => void;
+}) {
+  const t = useTranslations("screening.ranking");
+  const [text, setText] = useState(value ?? "");
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSearch(text.trim() || null);
+  }
+  return (
+    <form method="post" onSubmit={submit} className="w-56">
+      <Input
+        type="search"
+        aria-label={t("search")}
+        placeholder={t("searchHint")}
+        maxLength={200}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          if (event.target.value === "" && value) onSearch(null);
+        }}
+      />
+    </form>
+  );
+}
+
 /** The ranked lists as a segmented control: all, or eligible, to review or not eligible alone,
  * each with how many it holds. */
 function BucketControl({
@@ -636,46 +764,20 @@ function BucketControl({
   onChange: (bucket: Bucket | null) => void;
 }) {
   const t = useTranslations("screening.ranking.buckets");
-  const format = useFormatter();
-  const options: { key: Bucket | null; label: string; count: number | undefined }[] = [
-    { key: null, label: t("all"), count: summary?.screened },
-    ...BUCKETS.map((bucket) => ({
-      key: bucket,
-      label: t(bucket),
-      count: summary ? (summary.buckets?.[bucket] ?? 0) : undefined,
-    })),
-  ];
   return (
-    <fieldset className="m-0 inline-flex min-w-0 max-w-full gap-0.5 overflow-x-auto rounded-[0.625rem] border-0 bg-surface-sunken p-0.5">
-      <legend className="sr-only">{t("label")}</legend>
-      {options.map((option) => {
-        const on = option.key === value;
-        return (
-          <button
-            key={option.key ?? "all"}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(option.key)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 font-medium text-[0.8125rem] transition-[background-color,box-shadow,color] duration-200",
-              on
-                ? "bg-surface text-foreground shadow-[var(--shadow-sm)] ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
-                : "text-foreground/80 hover:text-foreground",
-            )}
-          >
-            {option.label}
-            {option.count === undefined ? null : (
-              <>
-                {" "}
-                <span className="text-muted-foreground tabular-nums">
-                  {format.number(option.count)}
-                </span>
-              </>
-            )}
-          </button>
-        );
-      })}
-    </fieldset>
+    <Segmented
+      label={t("label")}
+      value={value ?? "all"}
+      onChange={(next) => onChange(next === "all" ? null : next)}
+      options={[
+        { value: "all", label: t("all"), count: summary?.screened },
+        ...BUCKETS.map((bucket) => ({
+          value: bucket,
+          label: t(bucket),
+          count: summary ? (summary.buckets?.[bucket] ?? 0) : undefined,
+        })),
+      ]}
+    />
   );
 }
 
@@ -801,6 +903,10 @@ function UnrankedList({
   const problems = useAdminProblem();
   const headingId = useId();
   const [chosen, setChosen] = useState<ReadonlyMap<string, string>>(new Map());
+  // Once some are ranked, those are what the page is for: the resumes left to rank stay folded
+  // away above them until asked for, however many there are.
+  const listId = useId();
+  const [listed, setListed] = useState(summary.screened === 0);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const page = useCursorPage([...keys.unranked(jobId), pageSize], (cursor) =>
     listUnranked(jobId, { cursor, limit: pageSize }),
@@ -813,6 +919,22 @@ function UnrankedList({
     },
     onError: problems.show,
   });
+
+  const next = useMutation({
+    mutationFn: (input: { count: number; base: ScreeningSummary }) => rankNext(jobId, input.count),
+    onSuccess: (queued, { base }) => onQueued(queued, base),
+    onError: problems.show,
+  });
+  // The steps smaller than what's left, then all of it. It starts at 50.
+  const left = summary.unranked;
+  const steps = NEXT.filter((step) => step < left);
+  const [asked, setAsked] = useState<number | null>(null);
+  const batch =
+    asked !== null && steps.some((step) => step === asked)
+      ? asked
+      : asked === null && left > 50
+        ? 50
+        : left;
 
   const rows = page.rows;
   const pageChosen = rows.length > 0 && rows.every((row) => chosen.has(row.id));
@@ -870,7 +992,7 @@ function UnrankedList({
     {
       id: "skills",
       header: t("skills"),
-      className: "w-56",
+      className: "hidden w-56 lg:table-cell",
       cell: (row) =>
         row.candidate.skills.length > 0 ? (
           <span className="block truncate text-xs">
@@ -897,13 +1019,47 @@ function UnrankedList({
           </h2>
           <p className="text-muted-foreground text-xs">{t("lead")}</p>
         </div>
-        <Button
-          onClick={() => rank.mutate({ ids: [...chosen.keys()], base: summary })}
-          disabled={chosen.size === 0 || tooMany || rank.isPending}
-        >
-          <ListOrdered className="size-4" aria-hidden />
-          {t("rank", { count: chosen.size })}
-        </Button>
+        {chosen.size > 0 ? (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => setChosen(new Map())}>
+              {t("clear")}
+            </Button>
+            <Button
+              onClick={() => rank.mutate({ ids: [...chosen.keys()], base: summary })}
+              disabled={tooMany || rank.isPending}
+            >
+              <ListOrdered className="size-4" aria-hidden />
+              {t("rank", { count: chosen.size })}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            {steps.length > 0 ? (
+              <NativeSelect
+                aria-label={t("howMany")}
+                className="w-32"
+                value={String(batch)}
+                onChange={(event) => setAsked(Number(event.target.value))}
+                options={[
+                  ...steps.map((step) => ({
+                    value: String(step),
+                    label: t("next", { count: step }),
+                  })),
+                  { value: String(left), label: t("allOf", { count: left }) },
+                ]}
+              />
+            ) : null}
+            <Button
+              // Once some are ranked, the page's one primary button is Schedule interviews.
+              variant={summary.screened > 0 ? "secondary" : "primary"}
+              onClick={() => next.mutate({ count: batch, base: summary })}
+              disabled={next.isPending}
+            >
+              <ListOrdered className="size-4" aria-hidden />
+              {batch === left ? t("rankAll", { count: left }) : t("rankNext", { count: batch })}
+            </Button>
+          </div>
+        )}
       </div>
       {outcome}
       {tooMany ? (
@@ -911,38 +1067,56 @@ function UnrankedList({
           {t("tooMany", { max: RANK_MAX })}
         </p>
       ) : null}
-      {page.error && rows.length === 0 ? (
-        <QueryFailed onRetry={page.refetch} />
-      ) : (
-        <GroupedTable
-          caption={t("caption")}
-          columns={columns}
-          rows={rows}
-          getRowId={(row) => row.id}
-          loading={page.isLoading}
-          empty={
-            <EmptyState
-              className="border-0 py-6"
-              icon={<ListOrdered />}
-              title={t("emptyTitle")}
-              description={t("empty")}
-            />
-          }
-          footer={
-            <PageControls
-              pageIndex={page.pageIndex}
-              pageSize={pageSize}
-              rowsOnPage={rows.length}
-              total={summary.unranked}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={page.previousPage}
-              onNext={page.nextPage}
-              onPageSize={setPageSize}
-            />
-          }
-        />
-      )}
+      {summary.screened > 0 ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 w-fit"
+          aria-expanded={listed}
+          aria-controls={listId}
+          onClick={() => setListed((now) => !now)}
+        >
+          <ChevronRight
+            className={cn("size-4 transition-transform duration-200", listed && "rotate-90")}
+            aria-hidden
+          />
+          {listed ? t("hideList") : t("showList")}
+        </Button>
+      ) : null}
+      <div id={listId} hidden={!listed}>
+        {page.error && rows.length === 0 ? (
+          <QueryFailed onRetry={page.refetch} />
+        ) : (
+          <GroupedTable
+            caption={t("caption")}
+            columns={columns}
+            rows={rows}
+            getRowId={(row) => row.id}
+            loading={page.isLoading}
+            empty={
+              <EmptyState
+                className="border-0 py-6"
+                icon={<ListOrdered />}
+                title={t("emptyTitle")}
+                description={t("empty")}
+              />
+            }
+            footer={
+              <PageControls
+                pageIndex={page.pageIndex}
+                pageSize={pageSize}
+                rowsOnPage={rows.length}
+                total={summary.unranked}
+                hasPrevious={page.hasPrevious}
+                hasNext={page.hasNext}
+                onPrevious={page.previousPage}
+                onNext={page.nextPage}
+                onPageSize={setPageSize}
+              />
+            }
+          />
+        )}
+      </div>
       {notes}
     </section>
   );

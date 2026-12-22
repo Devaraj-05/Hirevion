@@ -129,7 +129,7 @@ export function AuditLogPanel({ platform = false }: { platform?: boolean }) {
       {platform ? <OrganizationPicker value={organization} onChange={setOrganization} /> : null}
       <Card>
         <CardContent className="grid gap-4 pt-6">
-          <form className="grid gap-3 sm:grid-cols-3" onSubmit={apply}>
+          <form method="post" className="grid gap-3 sm:grid-cols-3" onSubmit={apply}>
             {field("action")}
             {field("actor")}
             {field("resourceType")}
@@ -222,6 +222,7 @@ function OrganizationPicker({
   return (
     <div className="flex flex-wrap items-end gap-3">
       <form
+        method="post"
         className="grid min-w-56 gap-1"
         onSubmit={(event) => {
           event.preventDefault();

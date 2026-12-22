@@ -26,6 +26,7 @@ export function Form<T extends FieldValues>({ form, onSubmit, children, classNam
   return (
     <FormProvider {...form}>
       <form
+        method="post"
         noValidate
         onSubmit={form.handleSubmit(onSubmit)}
         className={cn("grid gap-4", className)}

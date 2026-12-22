@@ -18,6 +18,24 @@ test("a recruiter signs in, comes back to the page they wanted, and signs out", 
   await expect(page).toHaveURL(/\/login\?next=%2Finterviews$/);
 });
 
+test("a sign-in sent before the page's scripts load keeps the password out of the address", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  const urls: string[] = [];
+  page.on("request", (request) => urls.push(request.url()));
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("someone@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("made-up-secret");
+  await Promise.all([
+    page.waitForRequest((request) => request.method() === "POST"),
+    page.getByRole("button", { name: "Sign in", exact: true }).click(),
+  ]);
+  expect(urls.filter((url) => url.includes("made-up-secret"))).toEqual([]);
+  await context.close();
+});
+
 test("a wrong password is refused without saying which part was wrong", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, RECRUITER, "not the right password at all");

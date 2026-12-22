@@ -196,7 +196,7 @@ function ChannelCard({
         <CardTitle>{t("channelTitle", { channel: channel.channel })}</CardTitle>
       </CardHeader>
       <CardContent>
-        <form noValidate onSubmit={submit} className="grid gap-3">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-minimum`}>{t("minimum")}</Label>
             <Input
@@ -273,7 +273,7 @@ function AddReleaseDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent title={t("addTitle")} description={t("addHint")} closeLabel={t("cancel")}>
-        <form noValidate onSubmit={submit} className="grid gap-3">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           {field("version", t("columns.version"))}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="grid gap-1.5">

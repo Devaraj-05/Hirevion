@@ -52,7 +52,11 @@ STATUS_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     # Interviews that took place: the ones with something to evaluate (C8-27).
     "finished": ("completed", "evaluating", "evaluated"),
+    # Those among them that no one has decided yet (C8-44); `AWAITING` says which.
+    "awaiting": ("completed", "evaluating", "evaluated"),
 }
+AWAITING = ("interview_completed", "additional_review")
+"""Hiring statuses of an application whose interview is done and that no one has decided yet."""
 # Domain events for SP-18's webhooks (PRD §77), queued when an interview reaches a status.
 WEBHOOK_TOPICS = {
     "in_progress": "interview.started",
@@ -230,6 +234,7 @@ def reference(number: int) -> str:
 
 
 __all__ = [
+    "AWAITING",
     "EVALUATION_TOPIC",
     "STATUS_GROUPS",
     "TRANSITIONS",

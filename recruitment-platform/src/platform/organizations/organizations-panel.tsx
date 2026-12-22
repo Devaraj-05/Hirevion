@@ -180,7 +180,7 @@ export function OrganizationsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <form onSubmit={submitSearch} className="min-w-56 flex-1">
+        <form method="post" onSubmit={submitSearch} className="min-w-56 flex-1">
           <Input
             type="search"
             aria-label={t("search")}

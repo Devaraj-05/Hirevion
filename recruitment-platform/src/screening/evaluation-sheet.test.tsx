@@ -374,6 +374,27 @@ describe("EvaluationSheet", () => {
     );
   });
 
+  it("opens the resume the ranking was made from", async () => {
+    vi.mocked(api.getApplicationScreening).mockResolvedValue({
+      ...screening(),
+      resume: { id: "doc-1", filename: "asha.pdf", can_open: true },
+    });
+    open();
+    const link = await screen.findByRole("link", { name: "Open resume (opens in a new tab)" });
+    expect(link).toHaveAttribute("href", "/api/v1/documents/doc-1/download?view=true");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("offers no resume that can't be opened", async () => {
+    vi.mocked(api.getApplicationScreening).mockResolvedValue({
+      ...screening(),
+      resume: { id: "doc-1", filename: "asha.pdf", can_open: false },
+    });
+    open();
+    await screen.findByText("Overall");
+    expect(screen.queryByRole("link", { name: /Open resume/ })).toBeNull();
+  });
+
   it("offers no decisions or verification to a reader who may only look", async () => {
     open({ canManage: false });
     await screen.findByRole("region", { name: "Education and requirements" });

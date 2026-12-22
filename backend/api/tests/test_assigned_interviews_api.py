@@ -508,6 +508,15 @@ async def test_after_the_interview_the_list_has_the_latest_score_and_every_resul
     assert row["started_at"] is not None and row["ended_at"] is not None
     upcoming = await client.get("/api/v1/interviews", params={"status_group": "upcoming"})
     assert upcoming.json()["items"] == []
+    # The queue a recruiter decides from (C8-44): held, and no one has decided yet.
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE applications SET hiring_status = 'interview_completed' WHERE id = :id"),
+            {"id": scene.hiring.application_id},
+        )
+    waiting = {"status_group": "awaiting"}
+    queue = (await client.get("/api/v1/interviews", params=waiting)).json()["items"]
+    assert [item["id"] for item in queue] == [row["id"]]
 
     decided = await client.post(
         f"/api/v1/applications/{scene.hiring.application_id}/hiring-status",
@@ -516,6 +525,7 @@ async def test_after_the_interview_the_list_has_the_latest_score_and_every_resul
     assert decided.status_code == 200, decided.text
     [row] = (await client.get("/api/v1/interviews")).json()["items"]
     assert row["hiring_status"] == "rejected"
+    assert (await client.get("/api/v1/interviews", params=waiting)).json()["items"] == []
     assert row["result_choices"] == ["selected", "on_hold", "additional_review"]
     figures = (await client.get("/api/v1/dashboard")).json()
     assert (figures["selected"], figures["rejected"]) == (0, 1)

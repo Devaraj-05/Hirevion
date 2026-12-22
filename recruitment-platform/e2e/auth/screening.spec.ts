@@ -40,8 +40,7 @@ test("a recruiter ranks a job's resumes and reads why one ranks first", async ({
   await expect(page.getByText("Meera Iyer")).toBeVisible({ timeout: 90_000 });
 
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
-  await expect(page.getByLabel("Resumes to rank")).toHaveValue("1");
-  await page.getByRole("button", { name: "Rank", exact: true }).click();
+  await page.getByRole("button", { name: "Rank all 1" }).click();
   await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Every read resume is ranked.")).toBeVisible();
   const explain = page.getByRole("button", { name: /Meera Iyer.*Explain the ranking/ });

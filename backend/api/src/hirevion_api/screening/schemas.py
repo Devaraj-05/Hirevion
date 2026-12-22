@@ -263,12 +263,21 @@ class HistoryEntry(BaseModel):
     created_at: datetime
 
 
+class ResumeFile(BaseModel):
+    """The resume the application was made from (C8-44), to open beside the AI's reading of it."""
+
+    id: UUID
+    filename: str | None
+    can_open: bool
+
+
 class ApplicationScreening(BaseModel):
     application_id: UUID
     job_id: UUID
     stage: Stage
     rank: int | None
     candidate: CandidateBrief
+    resume: ResumeFile | None = None
     result: ScreeningResultResponse | None
     history: list[HistoryEntry]
 

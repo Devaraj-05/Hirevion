@@ -454,7 +454,7 @@ function SubmitPanel({
           {cancel ? <div>{cancel}</div> : null}
         </>
       ) : (
-        <form noValidate onSubmit={submit} className="grid gap-4">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-text`}>{t("text")}</Label>
             <Textarea
@@ -581,6 +581,7 @@ function ReviewForm({ job, document }: { job: Job; document: JobDescription }) {
 
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-4 surface-card p-5"
       onSubmit={(event) => {

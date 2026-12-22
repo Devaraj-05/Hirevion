@@ -170,6 +170,7 @@ function NewCategory({
   const [severity, setSeverity] = useState("WARNING");
   return (
     <form
+      method="post"
       className="grid gap-3 border-border/70 border-t pt-4 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { getResumeSummary, listResumes, type ResumeDocument, uploadResume } from "@/candidates/api";
 import { FlagBadges } from "@/candidates/flags";
+import { OpenFile } from "@/candidates/open-file";
 import { keys as candidateKeys } from "@/candidates/queries";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
@@ -178,6 +179,20 @@ export function ResumesTab({
 
   const columns: GroupedColumn<Row>[] = [
     {
+      id: "candidate",
+      header: t("candidate"),
+      cell: ({ document }) => (
+        <div className="grid gap-1">
+          {document.candidate ? (
+            <span className="font-medium">{document.candidate.name}</span>
+          ) : (
+            <span className="text-muted-foreground">{"—"}</span>
+          )}
+          <FlagBadges flags={document.flags} />
+        </div>
+      ),
+    },
+    {
       id: "file",
       header: t("file"),
       cell: ({ document, nested }) => {
@@ -192,8 +207,12 @@ export function ResumesTab({
                 aria-hidden
               />
             ) : null}
-            <div className="grid min-w-0 gap-0.5">
-              <span className="truncate font-medium">{document.filename ?? "—"}</span>
+            <div className="grid w-full min-w-36 gap-0.5">
+              {document.can_open ? (
+                <OpenFile documentId={document.id}>{document.filename ?? t("file")}</OpenFile>
+              ) : (
+                <span className="truncate">{document.filename ?? "—"}</span>
+              )}
               {entries !== undefined ? (
                 <span className="text-muted-foreground text-xs">
                   {t("entries", { count: entries })}
@@ -222,19 +241,9 @@ export function ResumesTab({
       ),
     },
     {
-      id: "candidate",
-      header: t("candidate"),
-      cell: ({ document }) => (
-        <div className="grid gap-1">
-          {document.candidate ? <span>{document.candidate.name}</span> : "—"}
-          <FlagBadges flags={document.flags} />
-        </div>
-      ),
-    },
-    {
       id: "uploaded",
       header: t("uploaded"),
-      className: "hidden whitespace-nowrap text-muted-foreground lg:table-cell",
+      className: "hidden whitespace-nowrap text-muted-foreground xl:table-cell",
       cell: ({ document }) =>
         format.dateTime(new Date(document.created_at), { dateStyle: "medium", timeStyle: "short" }),
     },

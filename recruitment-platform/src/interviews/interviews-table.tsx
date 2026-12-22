@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
+import { evaluationHref } from "@/evaluation/api";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
 import {
@@ -97,7 +98,16 @@ export function InterviewsTable({
       header: t("candidate"),
       cell: (row) => (
         <div className="grid min-w-48">
-          <span className="truncate font-medium">{row.candidate.name}</span>
+          {canReview && FINISHED.has(row.status) ? (
+            <Link
+              href={evaluationHref({ job: row.job_id, interview: row.id })}
+              className="w-fit max-w-full truncate font-medium text-accent hover:underline"
+            >
+              {row.candidate.name}
+            </Link>
+          ) : (
+            <span className="truncate font-medium">{row.candidate.name}</span>
+          )}
           <span className="truncate text-muted-foreground text-xs">
             {row.candidate_email ?? row.reference}
           </span>
@@ -110,13 +120,16 @@ export function InterviewsTable({
           {
             id: "job",
             header: t("job"),
-            className: "max-w-56 truncate",
+            className: "max-w-40 truncate xl:max-w-56",
             cell: (row: InterviewSummary) => row.job_title,
           },
         ]),
     {
       id: "window",
       header: t("window"),
+      // With the job shown too, a narrow window keeps the status and the result: the score is one click
+      // away, in the evaluation.
+      className: jobId ? "" : "hidden xl:table-cell",
       cell: (row) =>
         format.dateTimeRange(new Date(row.starts_at), new Date(row.expires_at), {
           dateStyle: "medium",
@@ -131,7 +144,7 @@ export function InterviewsTable({
     {
       id: "score",
       header: t("score"),
-      className: "whitespace-nowrap",
+      className: jobId ? "whitespace-nowrap" : "hidden whitespace-nowrap xl:table-cell",
       cell: (row) => {
         const band = scoreBand(row.overall_score);
         if (row.overall_score === null || row.overall_score === undefined || !band) return DASH;
@@ -270,9 +283,7 @@ function RowMenu({
         ) : null}
         {evaluate ? (
           <DropdownMenuItem asChild>
-            <Link
-              href={`/evaluation?job=${encodeURIComponent(interview.job_id)}&interview=${encodeURIComponent(interview.id)}`}
-            >
+            <Link href={evaluationHref({ job: interview.job_id, interview: interview.id })}>
               {t("openEvaluation")}
             </Link>
           </DropdownMenuItem>

@@ -193,7 +193,7 @@ export function RequestForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
+    <form method="post" onSubmit={submit} noValidate className="grid gap-4">
       {outcome ? (
         <p
           role={outcome.ok ? "status" : "alert"}

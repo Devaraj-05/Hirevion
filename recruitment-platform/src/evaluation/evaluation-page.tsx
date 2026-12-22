@@ -3,7 +3,7 @@
 import { isApiProblem } from "@hirevion/api-client";
 import { EmptyState, Skeleton } from "@hirevion/ui";
 import { useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness, SearchX } from "lucide-react";
+import { SearchX } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
@@ -30,8 +30,8 @@ export interface EvaluationAccess {
 }
 
 /**
- * The Evaluation page (C8-27, owner 2026-12-05): choose a job, then one of its candidates whose
- * interview has ended, and study that interview: the summary, the conversation, the proctoring
+ * The Evaluation page (C8-27, owner 2026-12-05): the interviews that were held, for every job or
+ * the chosen one; open one and study it: the summary, the conversation, the proctoring
  * and the code. All of it is kept in the address (`?job=&interview=&tab=&t=`), so a link from
  * the Interviews table or the job's Evaluation tab opens the same view.
  */
@@ -72,17 +72,6 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
         />
       );
     }
-  } else if (access.pickJob && !jobId) {
-    body = (
-      <div className="surface-card px-6 py-10">
-        <EmptyState
-          className="border-0 py-6"
-          icon={<BriefcaseBusiness />}
-          title={t("chooseJob")}
-          description={t("chooseJobHint")}
-        />
-      </div>
-    );
   } else {
     body = <FinishedInterviews jobId={jobId} />;
   }
@@ -92,16 +81,14 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
       <fieldset className="flex min-w-0 flex-wrap items-center gap-3">
         <legend className="sr-only">{t("pickers")}</legend>
         {access.pickJob ? (
-          <JobPicker jobId={jobId} onChoose={(next) => go({ job: next ?? undefined })} />
+          <JobPicker jobId={jobId} allJobs onChoose={(next) => go({ job: next ?? undefined })} />
         ) : null}
-        {!access.pickJob || jobId ? (
-          <CandidatePicker
-            jobId={jobId}
-            interviewId={interviewId}
-            name={interview.data?.candidate.name}
-            onChoose={(chosen) => go({ job: jobId ?? chosen.job_id, interview: chosen.id })}
-          />
-        ) : null}
+        <CandidatePicker
+          jobId={jobId}
+          interviewId={interviewId}
+          name={interview.data?.candidate.name}
+          onChoose={(chosen) => go({ job: jobId ?? chosen.job_id, interview: chosen.id })}
+        />
       </fieldset>
       {body}
     </div>

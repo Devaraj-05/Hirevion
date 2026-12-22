@@ -1562,6 +1562,16 @@
               }
             ]
           },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stage": {
             "enum": [
               "uploaded",
@@ -18012,6 +18022,11 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "can_open": {
+            "default": false,
+            "title": "Can Open",
+            "type": "boolean"
+          },
           "candidate": {
             "anyOf": [
               {
@@ -18130,6 +18145,38 @@
           "updated_at"
         ],
         "title": "ResumeDocumentResponse",
+        "type": "object"
+      },
+      "ResumeFile": {
+        "description": "The resume the application was made from (C8-44), to open beside the AI's reading of it.",
+        "properties": {
+          "can_open": {
+            "title": "Can Open",
+            "type": "boolean"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "can_open"
+        ],
+        "title": "ResumeFile",
         "type": "object"
       },
       "ResumeSummary": {
@@ -28756,6 +28803,18 @@
               "title": "Document Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Show it in the browser when it can (PDF, picture, plain text).",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Show it in the browser when it can (PDF, picture, plain text).",
+              "title": "View",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -29638,11 +29697,11 @@
     },
     "/api/v1/interviews": {
       "get": {
-        "description": "Interviews the reader reaches; upcoming ones soonest first, the others latest first.",
+        "description": "Interviews the reader reaches; upcoming ones soonest first and those awaiting a decision\nlongest waiting first, the others latest first.",
         "operationId": "list_interviews",
         "parameters": [
           {
-            "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+            "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held and not decided yet).",
             "in": "query",
             "name": "status_group",
             "required": false,
@@ -29653,7 +29712,8 @@
                     "upcoming",
                     "live",
                     "completed",
-                    "finished"
+                    "finished",
+                    "awaiting"
                   ],
                   "type": "string"
                 },
@@ -29661,7 +29721,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+              "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held and not decided yet).",
               "title": "Status Group"
             }
           },
@@ -33866,6 +33926,25 @@
               ],
               "title": "Sort",
               "type": "string"
+            }
+          },
+          {
+            "description": "Part of the candidate's name or email.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the candidate's name or email.",
+              "title": "Q"
             }
           },
           {

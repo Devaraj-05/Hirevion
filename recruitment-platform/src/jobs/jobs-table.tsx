@@ -73,7 +73,7 @@ export function JobsTable({
         <div className="grid min-w-0 gap-0.5">
           <Link
             href={`/jobs/${job.id}`}
-            className="truncate font-medium hover:underline focus-visible:underline"
+            className="line-clamp-2 font-medium hover:underline focus-visible:underline"
           >
             {job.title}
           </Link>
@@ -101,7 +101,7 @@ export function JobsTable({
     {
       id: "pipeline",
       header: t("pipeline"),
-      className: "w-[20rem]",
+      className: "w-[22rem]",
       cell: (job) => <PipelineStrip counts={job} compact />,
     },
     {
@@ -116,7 +116,7 @@ export function JobsTable({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <form onSubmit={submitSearch} className="min-w-56 max-w-md flex-1">
+        <form method="post" onSubmit={submitSearch} className="min-w-56 max-w-md flex-1">
           <Input
             type="search"
             aria-label={t("search")}

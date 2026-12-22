@@ -221,7 +221,7 @@ export function RecruitersOverview() {
       ) : null}
       <div className="grid gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <form onSubmit={submitSearch} className="min-w-56 max-w-md flex-1">
+          <form method="post" onSubmit={submitSearch} className="min-w-56 max-w-md flex-1">
             <Input
               type="search"
               aria-label={t("search")}
@@ -349,7 +349,7 @@ function InviteSheet() {
   return (
     <Sheet open={sheet.isOpen} onOpenChange={(open) => (open ? undefined : close())}>
       <SheetContent title={t("title")} description={t("description")} closeLabel={t("close")}>
-        <form noValidate onSubmit={submit} className="grid gap-4">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1.5">
             <Label htmlFor={nameId}>{t("name")}</Label>
             <Input

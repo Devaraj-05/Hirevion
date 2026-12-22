@@ -1,20 +1,22 @@
 "use client";
 
-import { EmptyState, Skeleton } from "@hirevion/ui";
+import { Skeleton } from "@hirevion/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { JobPicker } from "@/jobs/job-picker";
 import { Figures } from "@/ui/figures";
+import { Segmented } from "@/ui/segmented";
 import { getDashboard, interviewKeys } from "./assigned-api";
 import { InterviewsTable } from "./interviews-table";
 
 /**
  * The Interviews page (C8-26): how the reader's interviews stand (Scheduled, In progress,
- * Completed, Selected, Rejected) for all their jobs or the chosen one, then that job's
- * candidates. The job is kept in the address (`?job=`). A reader who can't list jobs (an
- * interviewer) gets every interview they review instead.
+ * Completed, Selected, Rejected) for all their jobs or the chosen one, then the interviews. It
+ * opens on those awaiting a decision (C8-44), longest waiting first: deciding is what a recruiter
+ * comes back for. The job and the view are kept in the address (`?job=&view=all`). A reader who
+ * can't list jobs (an interviewer) gets every interview they review instead.
  */
 export function InterviewsOverview({
   canSeeFigures,
@@ -28,9 +30,20 @@ export function InterviewsOverview({
   canReview: boolean;
 }) {
   const t = useTranslations("interviews.overview");
-  const jobId = useSearchParams().get("job") || undefined;
+  const search = useSearchParams();
+  const jobId = search.get("job") || undefined;
+  // Only a reader who may open evaluations has something to decide from.
+  const view = canReview && search.get("view") !== "all" ? "awaiting" : "all";
   const router = useRouter();
   const pathname = usePathname();
+  const go = (job: string | undefined, next: "awaiting" | "all") => {
+    const query = new URLSearchParams();
+    if (job) query.set("job", job);
+    if (next === "all" && canReview) query.set("view", "all");
+    const text = query.toString();
+    router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
+  };
+  const waiting = useDashboard(jobId, canSeeFigures).data?.pending_reviews;
 
   return (
     <div className="grid gap-6">
@@ -38,27 +51,23 @@ export function InterviewsOverview({
       {canPickJob ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <JobPicker
-              jobId={jobId}
-              allJobs
-              onChoose={(next) =>
-                router.replace(next ? `${pathname}?job=${encodeURIComponent(next)}` : pathname, {
-                  scroll: false,
-                })
-              }
-            />
-          </div>
-          {jobId ? (
-            <InterviewsTable jobId={jobId} canManage={canManage} canReview={canReview} />
-          ) : (
-            <div className="surface-card px-6 py-10">
-              <EmptyState
-                className="border-0 py-6"
-                icon={<BriefcaseBusiness />}
-                title={t("choose")}
-                description={t("chooseHint")}
+            <JobPicker jobId={jobId} allJobs onChoose={(next) => go(next ?? undefined, view)} />
+            {canReview ? (
+              <Segmented
+                label={t("view")}
+                value={view}
+                onChange={(next) => go(jobId, next)}
+                options={[
+                  { value: "awaiting", label: t("awaiting"), count: waiting },
+                  { value: "all", label: t("all") },
+                ]}
               />
-            </div>
+            ) : null}
+          </div>
+          {view === "awaiting" ? (
+            <FinishedInterviews jobId={jobId} awaiting />
+          ) : (
+            <InterviewsTable jobId={jobId} canManage={canManage} canReview={canReview} />
           )}
         </>
       ) : (
@@ -68,14 +77,19 @@ export function InterviewsOverview({
   );
 }
 
-function InterviewFigures({ jobId }: { jobId: string | undefined }) {
-  const t = useTranslations("interviews.overview");
+function useDashboard(jobId: string | undefined, enabled = true) {
   const query = jobId ? { job: jobId } : {};
-  const figures = useQuery({
+  return useQuery({
     queryKey: [...interviewKeys.dashboard, query],
     queryFn: () => getDashboard(query),
     placeholderData: keepPreviousData,
+    enabled,
   });
+}
+
+function InterviewFigures({ jobId }: { jobId: string | undefined }) {
+  const t = useTranslations("interviews.overview");
+  const figures = useDashboard(jobId);
   const data = figures.data;
   if (!data) return figures.isError ? null : <Skeleton className="h-[4.25rem] w-full" />;
   return (

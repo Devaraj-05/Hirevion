@@ -52,8 +52,9 @@ export function shownResult(interview: Pick<InterviewSummary, "hiring_status">):
 
 /**
  * The candidate's result after an interview (PRD §72, C8-26). A button shows it; it opens the
- * results this reader may give (the API's `result_choices`), and each asks why in one line, as
- * the audit rule wants. With nothing to choose it is plain text.
+ * results this reader may give (the API's `result_choices`). Choosing one asks for it as a
+ * deliberate act (C8-44): who, for which job, what happens next, and why in one line, as the
+ * audit rule wants. With nothing to choose it is plain text.
  */
 export function ResultControl({
   interview,
@@ -124,7 +125,7 @@ export function ResultControl({
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1.5">
+      <PopoverContent align="end" className="w-80 p-1.5">
         {choice === null ? (
           <fieldset className="grid min-w-0">
             <legend className="sr-only">{t("resultFor", { name })}</legend>
@@ -141,8 +142,14 @@ export function ResultControl({
             ))}
           </fieldset>
         ) : (
-          <form noValidate onSubmit={submit} className="grid gap-2 p-1.5">
-            <Label htmlFor={`${id}-reason`}>{t(`whys.${choice}`)}</Label>
+          <form method="post" noValidate onSubmit={submit} className="grid gap-2 p-1.5">
+            <p className="font-semibold text-sm">
+              {t(`asks.${choice}`, { name, job: interview.job_title })}
+            </p>
+            <p className="text-muted-foreground text-xs">{t("consequence", { name })}</p>
+            <Label htmlFor={`${id}-reason`} className="mt-1">
+              {t(`whys.${choice}`)}
+            </Label>
             <Input
               ref={field}
               id={`${id}-reason`}
@@ -166,7 +173,7 @@ export function ResultControl({
                 {t("back")}
               </Button>
               <Button type="submit" size="sm" disabled={save.isPending}>
-                {t("save")}
+                {t(`confirm.${choice}`)}
               </Button>
             </div>
           </form>

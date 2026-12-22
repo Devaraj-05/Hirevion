@@ -50,6 +50,16 @@ export async function rankResumes(jobId: string, applicationIds: string[]): Prom
   return required(data).queued;
 }
 
+/** Ranks the next `count` of the job's unranked resumes, oldest first (C8-44): hundreds aren't
+ * ticked one by one. Answers how many it queued. */
+export async function rankNext(jobId: string, count: number): Promise<number> {
+  const { data } = await apiClient().POST("/api/v1/jobs/{job_id}/screen", {
+    params: job(jobId),
+    body: { count },
+  });
+  return required(data).queued;
+}
+
 /** The job's read resumes that aren't ranked yet, newest first, a page at a time. */
 export async function listUnranked(
   jobId: string,
@@ -83,6 +93,8 @@ export interface ResultQuery {
   category?: MatchCategory | undefined;
   suggested?: boolean | undefined;
   sort?: ResultSort | undefined;
+  /** Part of the candidate's name or email. */
+  q?: string | undefined;
   cursor?: string | null | undefined;
   limit?: number;
 }

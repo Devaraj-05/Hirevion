@@ -1687,7 +1687,8 @@ export interface paths {
         };
         /**
          * List Interviews
-         * @description Interviews the reader reaches; upcoming ones soonest first, the others latest first.
+         * @description Interviews the reader reaches; upcoming ones soonest first and those awaiting a decision
+         *     longest waiting first, the others latest first.
          */
         get: operations["list_interviews"];
         put?: never;
@@ -5768,6 +5769,7 @@ export interface components {
             /** Rank */
             rank: number | null;
             result: components["schemas"]["ScreeningResultResponse"] | null;
+            resume?: components["schemas"]["ResumeFile"] | null;
             /**
              * Stage
              * @enum {string}
@@ -11627,6 +11629,11 @@ export interface components {
         ResumeDocumentResponse: {
             /** Attempts */
             attempts: number;
+            /**
+             * Can Open
+             * @default false
+             */
+            can_open: boolean;
             candidate: components["schemas"]["CandidateRef"] | null;
             /** Content Type */
             content_type: string | null;
@@ -11667,6 +11674,21 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * ResumeFile
+         * @description The resume the application was made from (C8-44), to open beside the AI's reading of it.
+         */
+        ResumeFile: {
+            /** Can Open */
+            can_open: boolean;
+            /** Filename */
+            filename: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /**
          * ResumeSummary
@@ -16826,7 +16848,10 @@ export interface operations {
     };
     download_document: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Show it in the browser when it can (PDF, picture, plain text). */
+                view?: boolean;
+            };
             header?: never;
             path: {
                 document_id: string;
@@ -17478,8 +17503,8 @@ export interface operations {
     list_interviews: {
         parameters: {
             query?: {
-                /** @description Upcoming, live, completed (over, however it ended) or finished (held). */
-                status_group?: ("upcoming" | "live" | "completed" | "finished") | null;
+                /** @description Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held and not decided yet). */
+                status_group?: ("upcoming" | "live" | "completed" | "finished" | "awaiting") | null;
                 status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
                 job_id?: string | null;
                 candidate_id?: string | null;
@@ -20163,6 +20188,8 @@ export interface operations {
                 category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
                 suggested?: boolean;
                 sort?: "rank" | "score" | "must_have" | "relevant_experience" | "responsibilities" | "required_coverage";
+                /** @description Part of the candidate's name or email. */
+                q?: string | null;
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */

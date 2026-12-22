@@ -86,6 +86,32 @@ describe("ScheduleDialog", () => {
     expect(Date.parse(sent?.expires_at ?? "")).toBeGreaterThan(Date.parse(sent?.starts_at ?? ""));
   });
 
+  it("names everyone it will schedule and lets one be left out", async () => {
+    vi.mocked(api.assignInterviews).mockReset().mockResolvedValue({ created: [], skipped: [] });
+    open(["a-1", "a-2"]);
+    const list = await screen.findByRole("list", { name: "Candidates" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Asha Rao", "Ravi Kumar"]);
+    await userEvent.click(within(list).getByRole("button", { name: "Leave out Asha Rao" }));
+    const dialog = screen.getByRole("dialog", { name: "Schedule an interview" });
+    // The last one stays: leaving everyone out is Cancel.
+    expect(within(dialog).queryByRole("button", { name: /Leave out/ })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() =>
+      expect(api.assignInterviews).toHaveBeenCalledWith(
+        expect.objectContaining({ application_ids: ["a-2"] }),
+      ),
+    );
+  });
+
+  it("says which time zone the window is in", async () => {
+    open();
+    expect(await screen.findByText(/^Times are in .+\.$/)).toBeVisible();
+  });
+
   it("starts at 45 minutes when the default isn't a length it offers", async () => {
     vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
       duration_minutes: 120,

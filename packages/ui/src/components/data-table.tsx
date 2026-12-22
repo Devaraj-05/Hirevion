@@ -359,7 +359,11 @@ function SavedViews<TData>({ tableId, store, labels, current, onApply }: SavedVi
             ))}
           </ul>
         )}
-        <form onSubmit={save} className="flex items-end gap-2 border-border border-t pt-3">
+        <form
+          method="post"
+          onSubmit={save}
+          className="flex items-end gap-2 border-border border-t pt-3"
+        >
           <div className="flex flex-1 flex-col gap-1">
             <Label htmlFor={inputId}>{labels.viewName}</Label>
             <Input

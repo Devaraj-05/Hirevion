@@ -137,16 +137,19 @@ beforeEach(() => {
 });
 
 describe("EvaluationOverview: choosing", () => {
-  it("asks for a job first", async () => {
+  it("lists the finished interviews of every job until one is chosen", async () => {
     resetNavigation("/evaluation", "");
     show();
-    expect(await screen.findByText("Choose a job to see its evaluations")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Job: Choose a job" })).toBeVisible();
-    expect(interviews.listInterviews).not.toHaveBeenCalled();
-    // No "All jobs" here: an evaluation is one candidate's, in one job.
-    await userEvent.click(screen.getByRole("button", { name: "Job: Choose a job" }));
+    await waitFor(() =>
+      expect(interviews.listInterviews).toHaveBeenCalledWith({
+        status_group: "finished",
+        cursor: null,
+        limit: 25,
+      }),
+    );
+    expect(await screen.findByRole("link", { name: "Ravi Kumar" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Job: All jobs" }));
     const options = await screen.findByRole("group", { name: "Jobs" });
-    expect(screen.queryByRole("button", { name: "All jobs" })).toBeNull();
     await userEvent.click(within(options).getByRole("button", { name: /Backend Engineer/ }));
     expect(router.replace).toHaveBeenCalledWith("/evaluation?job=j-1", { scroll: false });
   });

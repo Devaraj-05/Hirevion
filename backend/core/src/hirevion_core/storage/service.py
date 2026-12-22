@@ -286,10 +286,13 @@ class StorageService:
         path: BlobPath,
         expires: timedelta = DOWNLOAD_TTL,
         filename: str | None = None,
+        inline: bool = False,
     ) -> str:
-        """A URL that can read this one blob until `expires`; `filename` makes it a download."""
+        """A URL that can read this one blob until `expires`; `filename` makes it a download, or
+        with `inline` names what the browser shows."""
+        how = "inline" if inline else "attachment"
         disposition = (
-            f'attachment; filename="{safe_filename(filename)}"' if filename is not None else None
+            f'{how}; filename="{safe_filename(filename)}"' if filename is not None else None
         )
         return self._signed_url(
             organization_id,

@@ -223,7 +223,7 @@ function ScoringSheet({
         closeLabel={t("sheet.close")}
         className="w-[min(36rem,100vw)]"
       >
-        <form noValidate onSubmit={submit} className="grid gap-6 text-sm">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-6 text-sm">
           <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0">
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t("weights")}</legend>
             <div className="grid gap-3 sm:grid-cols-2">

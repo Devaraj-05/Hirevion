@@ -43,6 +43,8 @@ class ResumeDocumentResponse(BaseModel):
     attempts: int
     parent_id: UUID | None
     flags: dict[str, Any]
+    can_open: bool = False
+    """Whether the original file can be opened: stored, scanned and clean (C8-44)."""
     candidate: CandidateRef | None
     created_at: datetime
     updated_at: datetime

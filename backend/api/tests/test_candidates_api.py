@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from hirevion_api.candidates.files import opens_inline
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.mock import MockLLM
 from hirevion_core.ai.settings import AiSettings
@@ -73,11 +74,17 @@ class MemoryBlobs:
         self.blobs.pop(str(path), None)
 
     def download_url(
-        self, organization_id: UUID, path: BlobPath, expires: Any = None, filename: Any = None
+        self,
+        organization_id: UUID,
+        path: BlobPath,
+        expires: Any = None,
+        filename: Any = None,
+        inline: bool = False,
     ) -> str:
         if filename is not None:
             safe_filename(filename)  # the real service refuses a name it can't put in a header
-        return f"https://storage.test/{path}?download={filename}"
+        shown = "&inline=True" if inline else ""
+        return f"https://storage.test/{path}?download={filename}{shown}"
 
 
 @pytest.fixture
@@ -217,6 +224,46 @@ async def test_a_resume_with_an_ordinary_file_name_downloads(
     )
     assert answer_.status_code == 307
     assert answer_.headers["location"].endswith(f"download={offered}")
+
+
+async def test_a_resume_opens_in_the_browser_when_it_can_show_it(
+    recruiter: AsyncClient, services: DocumentServices, acme: UUID, admin_engine: AsyncEngine
+) -> None:
+    """C8-44: a recruiter reads the resume itself, not only what the AI took from it."""
+    job_id = await new_job(recruiter)
+    document = await upload(recruiter, job_id, "asha.txt", ASHA.encode())
+    url = f"/api/v1/jobs/{job_id}/resumes"
+    [waiting] = (await recruiter.get(url)).json()["items"]
+    assert waiting["can_open"] is False  # not scanned yet
+    await process_document(services, acme, UUID(document["id"]))
+    [ready] = (await recruiter.get(url)).json()["items"]
+    assert ready["can_open"] is True
+
+    opened = await recruiter.get(
+        f"/api/v1/documents/{document['id']}/download",
+        params={"view": "true"},
+        follow_redirects=False,
+    )
+    assert opened.status_code == 307
+    assert opened.headers["location"].endswith("asha.txt&inline=True")
+    async with admin_engine.connect() as conn:
+        details = await conn.scalar(
+            text(
+                "SELECT details FROM audit_logs WHERE organization_id = :org "
+                "AND action = 'candidate.resume_downloaded'"
+            ),
+            {"org": acme},
+        )
+    assert details["view"] is True
+
+
+def test_only_files_a_browser_shows_safely_open_in_it() -> None:
+    assert opens_inline("application/pdf") and opens_inline("image/png")
+    assert not opens_inline("text/html") and not opens_inline("image/svg+xml")
+    assert not opens_inline(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    assert not opens_inline(None)
 
 
 async def test_a_file_that_has_not_been_scanned_cannot_be_downloaded(

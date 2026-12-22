@@ -149,7 +149,7 @@ function EditForm({ job, onDone }: { job: Job; onDone: () => void }) {
     ) : null;
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-5">
+    <form method="post" noValidate onSubmit={submit} className="grid gap-5">
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-title`}>{form("title")}</Label>
         <Input

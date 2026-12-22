@@ -291,7 +291,7 @@ function CriteriaSheet({
         closeLabel={t("sheet.close")}
         className="w-[min(40rem,100vw)]"
       >
-        <form noValidate onSubmit={submit} className="grid gap-6 text-sm">
+        <form method="post" noValidate onSubmit={submit} className="grid gap-6 text-sm">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-seniority`}>{t("seniority")}</Label>

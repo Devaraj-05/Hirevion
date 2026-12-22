@@ -33,6 +33,7 @@ export function RuleForm({
   const matchOptions = MATCHES.map((m) => ({ value: m, label: t(`matches.${m}`) }));
   return (
     <form
+      method="post"
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();

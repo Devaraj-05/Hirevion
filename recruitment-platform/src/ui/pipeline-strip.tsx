@@ -39,7 +39,7 @@ export function PipelineStrip({
     // A named group (the legend) around the counts, so a screen reader says what they are.
     <fieldset className="min-w-0">
       <legend className="sr-only">{label ?? t("label")}</legend>
-      <dl className={cn("grid grid-cols-5", compact ? "w-[18.5rem] gap-1.5" : "gap-0")}>
+      <dl className={cn("grid grid-cols-5", compact ? "w-[20rem] gap-1" : "gap-0")}>
         {STAGES.map(([key, label], index) => {
           const reached = index <= furthest;
           return (
@@ -52,7 +52,7 @@ export function PipelineStrip({
               <dt
                 className={cn(
                   "truncate text-muted-foreground",
-                  compact ? "text-[0.6875rem] leading-4" : "text-xs",
+                  compact ? "text-xs leading-4" : "text-xs",
                 )}
               >
                 {t(label)}

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import idempotency_scope, own_tenant
 from hirevion_api.authz import Principal, requires
+from hirevion_api.candidates.files import can_open, opens_inline, scanned
 from hirevion_api.candidates.schemas import (
     ApplicationResponse,
     CandidateApplication,
@@ -56,7 +57,12 @@ SUMMARY_SKILLS = 5
 
 class SignsUrls(Protocol):
     def download_url(
-        self, organization_id: UUID, path: BlobPath, *, filename: str | None = None
+        self,
+        organization_id: UUID,
+        path: BlobPath,
+        *,
+        filename: str | None = None,
+        inline: bool = False,
     ) -> str: ...
 
 
@@ -105,6 +111,7 @@ def _resume_response(document: Document, candidate: Candidate | None) -> ResumeD
         attempts=document.attempts,
         parent_id=document.parent_id,
         flags=document.flags,
+        can_open=can_open(document),
         candidate=CandidateRef(id=candidate.id, name=candidate.name) if candidate else None,
         created_at=document.created_at,
         updated_at=document.updated_at,
@@ -346,25 +353,15 @@ async def get_candidate(
 
 # Downloads
 
-# Statuses a document reaches only after its file was scanned and found clean.
-_AFTER_THE_SCAN = frozenset({"extracting", "ocr", "parsing", "parsed"})
-# Why a document fails before the scan finished: the scanner was down for good.
-_BEFORE_THE_SCAN = frozenset({"retries-exhausted"})
-
-
-def scanned(document: Document) -> bool:
-    """Whether the file was scanned and found clean. An archive is opened, never scanned whole
-    (its entries are, one by one), so only the entries can be downloaded."""
-    if document.kind == "archive":
-        return False
-    if document.status in _AFTER_THE_SCAN:
-        return True
-    return document.status == "failed" and document.error_code not in _BEFORE_THE_SCAN | {None}
-
 
 @router.get("/documents/{document_id}/download", status_code=307)
 async def download_document(
-    document_id: UUID, request: Request, principal: ViewsDocuments
+    document_id: UUID,
+    request: Request,
+    principal: ViewsDocuments,
+    view: Annotated[
+        bool, Query(description="Show it in the browser when it can (PDF, picture, plain text).")
+    ] = False,
 ) -> RedirectResponse:
     """A 5-minute link to the original file (audited for resumes)."""
     async with own_tenant(request, principal) as session:
@@ -389,7 +386,8 @@ async def download_document(
                 "document",
                 document.id,
                 details={
-                    "candidate_id": str(document.candidate_id) if document.candidate_id else None
+                    "candidate_id": str(document.candidate_id) if document.candidate_id else None,
+                    "view": view,
                 },
             )
         signer = cast(SignsUrls, get_storage(request))
@@ -399,5 +397,6 @@ async def download_document(
             filename=download_name(
                 document.filename, "description" if document.kind == "jd" else "resume"
             ),
+            inline=view and opens_inline(document.content_type),
         )
     return RedirectResponse(url, status_code=307)

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
+from hirevion_api.candidates.files import can_open
 from hirevion_api.jobs.routes import reference
 from hirevion_api.pagination import (
     Page,
@@ -43,6 +44,7 @@ from hirevion_api.screening.schemas import (
     MatchCategory,
     RankedApplication,
     ResultSort,
+    ResumeFile,
     ScreenAccepted,
     ScreeningConfigResponse,
     ScreeningConfigUpdate,
@@ -55,11 +57,13 @@ from hirevion_core.access import UNSET
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import NotFound
 from hirevion_core.access.scope import resource_scope
+from hirevion_core.db.search import like_escape
 from hirevion_core.jobs import jobs
 from hirevion_core.models import (
     Application,
     ApplicationHistory,
     Candidate,
+    Document,
     Interview,
     Job,
     ScreeningResult,
@@ -405,6 +409,9 @@ async def screening_results(
     category: MatchCategory | None = None,
     suggested: bool = False,
     sort: ResultSort = "rank",
+    q: Annotated[
+        str | None, Query(max_length=200, description="Part of the candidate's name or email.")
+    ] = None,
 ) -> Page[RankedApplication]:
     """The job's screened candidates (PRD §16): by rank (eligible first, then review, then
     not eligible; C8-39), or highest first by score, must-have score, relevant experience,
@@ -427,6 +434,14 @@ async def screening_results(
             statement = statement.where(
                 Application.bucket == "eligible",
                 ScreeningResult.match_category.in_(SUGGESTED),
+            )
+        if q and q.strip():
+            part = f"%{like_escape(q.strip())}%"
+            statement = statement.join(Candidate, Candidate.id == Application.candidate_id).where(
+                or_(
+                    Candidate.name.ilike(part, escape="\\"),
+                    Candidate.email.ilike(part, escape="\\"),
+                )
             )
         if sort == "rank":
             rows, next_cursor = await paginate(
@@ -489,6 +504,11 @@ async def application_screening(
     async with own_tenant(request, principal) as session:
         application = await _application_in_scope(session, principal, application_id)
         candidate = await session.get_one(Candidate, application.candidate_id)
+        resume = (
+            await session.get(Document, application.document_id)
+            if application.document_id
+            else None
+        )
         result = (
             await session.get(ScreeningResult, application.screening_result_id)
             if application.screening_result_id
@@ -506,6 +526,11 @@ async def application_screening(
             stage=application.stage,  # type: ignore[arg-type]
             rank=application.rank,
             candidate=_brief(candidate),
+            resume=(
+                ResumeFile(id=resume.id, filename=resume.filename, can_open=can_open(resume))
+                if resume
+                else None
+            ),
             result=_result(result, found.get(application.id, {})) if result else None,
             history=[HistoryEntry.model_validate(entry) for entry in history],
         )

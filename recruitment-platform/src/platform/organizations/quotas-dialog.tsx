@@ -103,7 +103,7 @@ export function QuotasDialog({
         {draft === null ? (
           <Skeleton className="h-48 w-full" />
         ) : (
-          <form className="grid gap-4" onSubmit={submit}>
+          <form method="post" className="grid gap-4" onSubmit={submit}>
             {QUOTA_METERS.map((meter) => (
               <div key={meter} className="grid gap-1">
                 <Label htmlFor={`${id}-${meter}`}>{usageT(meterKey(meter))}</Label>

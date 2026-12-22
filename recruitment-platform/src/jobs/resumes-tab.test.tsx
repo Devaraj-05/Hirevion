@@ -34,6 +34,7 @@ function resume(overrides: Partial<candidatesApi.ResumeDocument>): candidatesApi
     attempts: 1,
     parent_id: null,
     flags: {},
+    can_open: true,
     candidate: { id: "c-1", name: "Asha Rao" },
     created_at: "2026-10-03T00:00:00Z",
     updated_at: "2026-10-03T00:00:00Z",
@@ -130,6 +131,36 @@ describe("ResumesTab", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try asha.pdf again" }));
     await waitFor(() => expect(jobsApi.retryDocument).toHaveBeenCalledWith("doc-2"));
+  });
+
+  it("opens a resume in a new tab, unless the file can't be opened", async () => {
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({
+      items: [
+        resume({}),
+        resume({
+          id: "doc-2",
+          filename: "bad.pdf",
+          status: "quarantined",
+          can_open: false,
+          candidate: null,
+        }),
+      ],
+      next_cursor: null,
+    });
+    renderAdmin(<ResumesTab job={job()} canUpload />);
+    const link = await screen.findByRole("link", { name: "asha.pdf (opens in a new tab)" });
+    expect(link).toHaveAttribute("href", "/api/v1/documents/doc-1/download?view=true");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener");
+    expect(screen.getByText("bad.pdf")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /bad\.pdf/ })).toBeNull();
+    // The candidate leads: people are what a recruiter looks for.
+    expect(
+      screen
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+        .slice(0, 2),
+    ).toEqual(["Candidate", "File"]);
   });
 
   it("pages through the resumes, saying which are shown", async () => {

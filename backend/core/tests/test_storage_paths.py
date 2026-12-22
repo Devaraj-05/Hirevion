@@ -95,6 +95,12 @@ def test_download_urls_are_read_only_and_shorter_lived() -> None:
     assert now < expiry(url) <= now + timedelta(minutes=5, seconds=5)
 
 
+def test_a_file_can_be_shown_instead_of_saved() -> None:
+    path = job_blob(ORG, JOB, "cv.pdf")
+    url = service().download_url(ORG, path, filename="cv.pdf", inline=True)
+    assert query(url)["rscd"] == ['inline; filename="cv.pdf"']
+
+
 def test_another_organisations_blob_is_never_signed() -> None:
     path = job_blob(ORG, JOB, "jd.pdf")
     with pytest.raises(ValueError, match="organisation"):

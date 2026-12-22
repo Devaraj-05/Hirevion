@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 
 describe("InterviewsOverview", () => {
-  it("shows the figures for all the reader's jobs and asks for a job", async () => {
+  it("opens on the interviews awaiting a decision, across all the reader's jobs", async () => {
     resetNavigation("/interviews", "");
     show();
     const glance = await screen.findByLabelText("Interviews at a glance");
@@ -64,8 +64,33 @@ describe("InterviewsOverview", () => {
       expect(glance).toHaveTextContent("Scheduled3In progress1Completed4Selected1Rejected2"),
     );
     expect(api.getDashboard).toHaveBeenCalledWith({});
-    expect(screen.getByText("Choose a job to see its candidates")).toBeVisible();
-    expect(api.listInterviews).not.toHaveBeenCalled();
+    const views = screen.getByRole("group", { name: "Show interviews" });
+    expect(within(views).getByRole("button", { name: "Awaiting decision 2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(api.listInterviews).toHaveBeenCalledWith({
+      status_group: "awaiting",
+      cursor: null,
+      limit: 25,
+    });
+    expect(await screen.findByText("Nothing awaits a decision")).toBeVisible();
+  });
+
+  it("switches to every interview and keeps the view in the address", async () => {
+    resetNavigation("/interviews", "job=j-1");
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "All interviews" }));
+    expect(router.replace).toHaveBeenCalledWith("/interviews?job=j-1&view=all", { scroll: false });
+  });
+
+  it("shows every interview, and no switch, to a reader who may not decide", async () => {
+    resetNavigation("/interviews", "");
+    show({ canReview: false });
+    await waitFor(() =>
+      expect(api.listInterviews).toHaveBeenCalledWith({ cursor: null, limit: 25 }),
+    );
+    expect(screen.queryByRole("group", { name: "Show interviews" })).toBeNull();
   });
 
   it("finds a job by searching and keeps it in the address", async () => {
@@ -81,23 +106,22 @@ describe("InterviewsOverview", () => {
   });
 
   it("shows the chosen job's figures and its candidates, and goes back to all jobs", async () => {
-    resetNavigation("/interviews", "job=j-1");
+    resetNavigation("/interviews", "job=j-1&view=all");
     show();
     expect(await screen.findByRole("button", { name: "Job: Backend Engineer" })).toBeVisible();
     await waitFor(() => expect(api.getDashboard).toHaveBeenCalledWith({ job: "j-1" }));
     await waitFor(() =>
       expect(api.listInterviews).toHaveBeenCalledWith({ job_id: "j-1", cursor: null, limit: 25 }),
     );
-    expect(screen.queryByText("Choose a job to see its candidates")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Job: Backend Engineer" }));
     await userEvent.click(await screen.findByRole("button", { name: "All jobs" }));
-    expect(router.replace).toHaveBeenCalledWith("/interviews", { scroll: false });
+    expect(router.replace).toHaveBeenCalledWith("/interviews?view=all", { scroll: false });
   });
 
   it("leaves the figures out for a reader who may not see them", async () => {
     resetNavigation("/interviews", "");
     show({ canSeeFigures: false });
-    expect(await screen.findByText("Choose a job to see its candidates")).toBeVisible();
+    expect(await screen.findByText("Nothing awaits a decision")).toBeVisible();
     expect(screen.queryByLabelText("Interviews at a glance")).toBeNull();
     expect(api.getDashboard).not.toHaveBeenCalled();
   });

@@ -167,6 +167,8 @@ Each comes with a wash for its badge.
 
 ## Typography
 
+Sizes assume the reader's own text size, 16 px unless they changed it: `globals.css` sets the root to 100% over the shared tokens' 14 px (C8-44, ADR-0105). Nothing is smaller than 12 px; `src/app/root-size.test.ts` checks both.
+
 The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui`). There are no web fonts. `font-variant-numeric: tabular-nums` is set on the body, so every count, score and date lines up in columns.
 
 ### Hierarchy
@@ -192,7 +194,7 @@ The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-sy
   1. the large title with the primary action top right (28 px below the header);
   2. then figures, a toolbar (search, then filters), and the list;
   3. groups are 12 to 24 px apart.
-- **Lists are one grouped table**, never cards. Columns that matter less drop out below `xl` (1280 px): on Recruiters that is Resumes and Ranked. This keeps the name and email whole at 1024.
+- **Lists are one grouped table**, never cards. Columns that matter less drop out below `xl` (1280 px): on Recruiters that is Resumes and Ranked. This keeps the name and email whole at 1024. Where a list shows the job too, the date or the window drops out first; the result never does.
 - **Record pages** (a job, a recruiter) have:
   1. a back link ("All recruiters");
   2. the large title with facts and actions;
@@ -200,6 +202,8 @@ The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-sy
   4. then the content.
 
   A job page puts its content under the segmented tabs.
+- **Work waiting comes first.** Interviews opens on "Awaiting decision", longest waiting first, across all jobs, with "All interviews" beside it (`?view=all`). An evaluation says where it stands in that queue and links the one before and after. No page opens on "Choose a job".
+- **Many at once.** A job can hold hundreds of resumes: Rank takes the next N or all of them as well as ticked ones, the resumes left to rank fold away once some are ranked, and the ranked list has a search.
 - **URLs carry state.** The tab, search, filters, page size, the open sheet (`?invite=1`) and pickers (`?job=&interview=`) all live in the URL.
 
 ## Elevation & Depth
@@ -228,9 +232,12 @@ Depth is quiet:
 
 The shared UI package's `Button` is 36 px tall with 8 px radius.
 - **primary:** system blue. One per view: Upload job, Invite recruiter, Send invitation, Schedule interviews.
+  On Ranking, Rank is secondary once some are ranked: Schedule interviews is the primary then.
 - **secondary:** a white field with a hairline.
 - **ghost:** for Cancel and row menus.
-- **danger:** solid red, only to confirm a destructive step (Deactivate) inside its dialog.
+- **danger:** solid red, only to confirm a destructive step (Deactivate, Close job, Reject) inside its dialog.
+
+A button that opens a question before acting ends in an ellipsis ("Close job…", "Reject…").
 
 Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that opens a menu offering only what fits the row's state.
 
@@ -242,6 +249,8 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
   - columns can hide below breakpoints;
   - loading shows placeholder rows, and no rows shows the `empty` state inside the group.
 - **`Figures`** (`src/ui/figures.tsx`): a row of counts in one group, separated by hairlines. Labels come first in the markup, so a screen reader reads "Recruiters, 27".
+- **Selection bar:** once rows are ticked, a `.chrome` bar sticks to the bottom of the window with the count, Clear and what can be done with them, so it stays in reach on a long list. The count is announced to screen readers.
+- **`Segmented`** (`src/ui/segmented.tsx`): buttons that switch between views of one list, each with its count; segmented tabs that are pages stay links.
 - **`PageControls`** (`src/ui/page-controls.tsx`): "26–50 of 312", 25, 50 or 100 rows per page, and previous and next, over cursor pages.
 
 ### Inputs / Fields
@@ -260,6 +269,8 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
 
 - **Sheets** come from the right, for upload, edit, invite and details. Each has a title, a one-line description, fields, and actions at the bottom right (Cancel, then the primary).
 - **Dialogs** confirm destructive or consequential steps. The title asks the question ("Deactivate Asha Rao?") and the body says the consequence ("They are signed out everywhere and can't sign in until you reactivate them.").
+- **For several people**, a dialog names each of them before it acts; scheduling lets one be left out, and says which time zone its times are in.
+- **A result** (Select, Reject…) names the person and the job, says they aren't told automatically and that it can be changed, asks why, and its button says what it does, never "Save".
 - **Step-up:** changes behind it (inviting, deactivating) prompt "Confirm your password" once, then retry.
 
 ### Status badges
@@ -304,4 +315,4 @@ A record that doesn't exist says so ("This recruiter doesn't exist") with a reas
 - **Don't** put video or footage on the page's ground; it belongs on the dark stage.
 - **Don't** use translucency outside chrome, or stack translucent layers.
 - **Don't** add sidebar sections. The app has four destinations, and records are reached from their lists.
-- **Don't** confirm non-destructive actions. Resend and reactivate act at once; deactivate asks.
+- **Don't** confirm non-destructive actions. Resend, reactivate, pause and shortlist act at once; deactivate, reject, close and archive ask.

@@ -11,8 +11,8 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
@@ -91,6 +91,8 @@ export function ScheduleDialog({
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const id = useId();
+  const zone = useTimeZoneName();
+  const [kept, setKept] = useState(applicationIds);
   const [startsAt, setStartsAt] = useState(() => {
     const tomorrow = new Date(Date.now() + DAY_MS);
     tomorrow.setMinutes(0, 0, 0);
@@ -139,7 +141,7 @@ export function ScheduleDialog({
         queryClient.setQueryData(jobKeys.job(job.id), await setJobStatus(job.id, "open"));
       }
       return assignInterviews({
-        application_ids: applicationIds,
+        application_ids: kept,
         starts_at: localToIso(startsAt),
         expires_at: localToIso(expiresAt),
         duration_minutes: length,
@@ -182,14 +184,47 @@ export function ScheduleDialog({
       }}
     >
       <DialogContent
-        title={t("title", { count: applicationIds.length })}
+        title={t("title", { count: kept.length })}
         {...(result ? {} : { description: t("description") })}
         closeLabel={t("cancel")}
       >
         {result ? (
           <Outcome result={result} invited={invite} names={names} onDone={() => onDone(result)} />
         ) : (
-          <form noValidate onSubmit={submit} className="grid gap-5">
+          <form method="post" noValidate onSubmit={submit} className="grid gap-5">
+            <div className="grid gap-1.5">
+              <p id={`${id}-people`} className="font-medium text-sm">
+                {t("people")}
+              </p>
+              <ul
+                aria-labelledby={`${id}-people`}
+                className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto"
+              >
+                {kept.map((one) => {
+                  const name = names[one] || t("someone");
+                  return (
+                    <li
+                      key={one}
+                      className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-surface-sunken pr-1 pl-2.5 text-sm"
+                    >
+                      {name}
+                      {kept.length > 1 ? (
+                        <button
+                          type="button"
+                          aria-label={t("leaveOut", { name })}
+                          onClick={() => setKept((now) => now.filter((other) => other !== one))}
+                          className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-surface hover:text-foreground"
+                        >
+                          <X className="size-3.5" aria-hidden />
+                        </button>
+                      ) : (
+                        <span className="w-1" aria-hidden />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-starts`}>{t("startsAt")}</Label>
@@ -211,6 +246,9 @@ export function ScheduleDialog({
                   onChange={(event) => setExpiresAt(event.target.value)}
                 />
               </div>
+              <p className="text-muted-foreground text-xs sm:col-span-2">
+                {t("timeZone", { zone: zone(startsAt) })}
+              </p>
               {windowError ? (
                 <p id={`${id}-window-error`} className="text-danger text-xs sm:col-span-2">
                   {windowError}
@@ -357,6 +395,19 @@ export function ScheduleDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The reader's time zone in words ("India Standard Time"), as it's called on a date: the
+ * window's times are typed and shown in it. */
+function useTimeZoneName() {
+  const locale = useLocale();
+  return (local: string) => {
+    const date = new Date(local);
+    const parts = new Intl.DateTimeFormat(locale, { timeZoneName: "long" }).formatToParts(
+      Number.isNaN(date.getTime()) ? new Date() : date,
+    );
+    return parts.find((part) => part.type === "timeZoneName")?.value ?? "UTC";
+  };
 }
 
 /** What scheduling did: how many were scheduled and invited, then who was left out and why. */
