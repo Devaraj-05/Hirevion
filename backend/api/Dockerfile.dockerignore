@@ -6,6 +6,7 @@
 !tools/voice_bench/pyproject.toml
 !tools/interview-simulator/pyproject.toml
 !backend/interview_agent/pyproject.toml
+!backend/vision_agent/pyproject.toml
 !backend/core/pyproject.toml
 !backend/core/src/
 !backend/api/pyproject.toml

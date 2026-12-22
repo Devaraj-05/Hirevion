@@ -10,6 +10,8 @@ COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
+    UV_CONCURRENT_DOWNLOADS=4 \
+    UV_HTTP_TIMEOUT=120 \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /src
 # Every workspace member's pyproject.toml is needed to check the lock; only core and api ship.
@@ -18,12 +20,15 @@ COPY tools/devcli/pyproject.toml tools/devcli/
 COPY tools/voice_bench/pyproject.toml tools/voice_bench/
 COPY tools/interview-simulator/pyproject.toml tools/interview-simulator/
 COPY backend/interview_agent/pyproject.toml backend/interview_agent/
+COPY backend/vision_agent/pyproject.toml backend/vision_agent/
 COPY backend/core backend/core
 COPY backend/api backend/api
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --package hirevion-api
 
 FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+# Debian's security fixes published since the base image was built.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin hirevion
 COPY --from=build /app/.venv /app/.venv
 COPY backend/migrations /app/migrations
