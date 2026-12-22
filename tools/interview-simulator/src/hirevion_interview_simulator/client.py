@@ -168,10 +168,6 @@ class DesktopClient:
     async def state(self, interview_id: str) -> Any:
         return (await self._ok(await self.interview("GET", interview_id, "session")))["state"]
 
-    async def answer(self, interview_id: str, question_id: str, text: str) -> httpx.Response:
-        body = {"question_id": question_id, "text": text}
-        return await self.interview("POST", interview_id, "answer", body)
-
     async def workspace(
         self, interview_id: str, question_id: str, content: str, language: str = "python"
     ) -> httpx.Response:

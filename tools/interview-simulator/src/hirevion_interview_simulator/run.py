@@ -1,5 +1,6 @@
-"""One simulated interview in text mode, from the briefing to the end: system check, consent,
-start, then the persona answers every question until the interview completes."""
+"""One simulated interview, from the briefing to the end: system check, consent, start, then the
+persona answers every question aloud (and a coding question in the code area too) until the
+interview completes."""
 
 from __future__ import annotations
 
@@ -9,9 +10,11 @@ from typing import Any
 
 from hirevion_interview_simulator.client import DesktopClient, SimulatorError
 from hirevion_interview_simulator.coding import code_for
+from hirevion_interview_simulator.interviewer import Interviewer
 from hirevion_interview_simulator.personas import Persona
 
 MAX_TURNS = 80
+THINKING_ALOUD = "I'm keeping what I've already seen, so I only go through the list once."
 
 
 @dataclass
@@ -59,33 +62,31 @@ async def simulate(
     client: DesktopClient,
     interview_id: str,
     candidate: Persona,
+    interviewer: Interviewer,
     *,
     max_turns: int = MAX_TURNS,
     after_start: Callable[[DesktopClient, str], Awaitable[None]] | None = None,
 ) -> SimulationReport:
-    """`after_start` runs once the interview is in progress: the desktop's other traffic (the
-    proctoring telemetry and the recording segments) goes there."""
+    """`interviewer` asks and listens, as the voice agent does. `after_start` runs once the
+    interview is in progress: the desktop's other traffic (the proctoring telemetry and the
+    recording segments) goes there."""
     report = SimulationReport(candidate.name, interview_id)
     briefing = await client.briefing(interview_id)
-    if briefing["answer_mode"] != "text":
-        raise RuntimeError("the simulator answers in text mode: approve `text_answers` first")
     check = await client.system_check(interview_id, briefing["mandatory_checks"])
     consent = await client.consent(interview_id, briefing["notice"])
-    started = await client.start(interview_id, check["id"], consent["id"])
-    state = started["state"]
+    await client.start(interview_id, check["id"], consent["id"])
+    await interviewer.begin()
+    state = await client.state(interview_id)
     if after_start is not None:
         await after_start(client, interview_id)
-    previous: str | None = None
+    submitted: str | None = None
     for _ in range(max_turns):
         if state["status"] != "in_progress":
             break
         question = state.get("question")
         if question is None:
             raise RuntimeError(f"no open question in state {state}")
-        if candidate.name == "cheating" and previous is not None and len(report.refusals) < 2:
-            # An answer to a question that's no longer open is refused.
-            stale = await client.answer(interview_id, previous, "late answer")
-            report.refusals.append(f"{stale.status_code} {stale.json().get('code')}")
+        status = 200
         if question.get("workspace") == "code":
             # The coding console (SP-16): save, report the console's events, submit.
             typed = code_for(candidate.name)
@@ -94,19 +95,25 @@ async def simulate(
             if sent.status_code >= 400:
                 raise SimulatorError(sent)
             text = typed.code
+            await interviewer.hears(THINKING_ALOUD)
             response = await client.submit_code(
                 interview_id, question["id"], typed.language, typed.code
             )
+            status = response.status_code
+            if status >= 400:
+                raise SimulatorError(response)
+            submitted = question["id"]
         else:
+            if candidate.name == "cheating" and submitted is not None and not report.refusals:
+                # More code for a question that's no longer open is refused.
+                stale = await client.submit_code(interview_id, submitted, "python", "late = True")
+                report.refusals.append(f"{stale.status_code} {stale.json().get('code')}")
             text = candidate.answer(question)
-            response = await client.answer(interview_id, question["id"], text)
+            await interviewer.hears(text)
         report.exchanges.append(
-            Exchange(question["id"], question["type"], question["text"], text, response.status_code)
+            Exchange(question["id"], question["type"], question["text"], text, status)
         )
-        if response.status_code >= 400:
-            raise SimulatorError(response)
-        previous = question["id"]
-        state = response.json()["state"]
+        state = await client.state(interview_id)
     report.status = state["status"]
     report.final_state = state
     return report

@@ -225,11 +225,9 @@ async def list_accommodations(session: AsyncSession, interview_id: UUID) -> list
 
 
 def apply_accommodations(policy: dict[str, Any], approved: Sequence[str]) -> dict[str, Any]:
-    """`policy` with `approved` added: the answer mode and the resume grace follow them."""
+    """`policy` with `approved` added: the resume grace follows them."""
     granted = sorted({*(policy.get("accommodations") or []), *approved})
     updated = {**policy, "accommodations": granted}
-    if "text_answers" in granted:
-        updated["answer_mode"] = "text"
     if "breaks" in granted and not policy.get("breaks_applied"):
         resume = dict(policy.get("resume") or {})
         resume["grace_seconds"] = resume_policy(policy).grace_seconds * 2

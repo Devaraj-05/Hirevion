@@ -28,7 +28,7 @@ The app never records keystrokes, never reads files and never looks at other app
 ## Fairness
 
 - Lighting, cameras, accents, disabilities and assistive technology can all trigger signals. Reviewers are told this, and signals are shown with their confidence.
-- You can ask for accommodations before the interview, such as relaxed gaze checks, typed answers, breaks or extended time. The organisation decides on each request before the interview starts.
+- You can ask for accommodations before the interview, such as relaxed gaze checks, breaks or extended time. The organisation decides on each request before the interview starts.
 
 ## Your rights
 

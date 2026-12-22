@@ -73,7 +73,6 @@ from .bridge import (
     state_message,
 )
 from .latency import LatencyCollector, TurnLatency
-from .listening import listens
 from .load import session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
@@ -85,6 +84,7 @@ from .warm import IDLE_RUNNERS, INITIALIZE_TIMEOUT_SECONDS, prewarm, start_telem
 logger = logging.getLogger("hirevion.interview_agent")
 
 TICK_SECONDS = 5.0
+CODING_TICK_SECONDS = 1.0
 VOICE_STATES = {"listening": "listening", "thinking": "thinking", "speaking": "speaking"}
 
 
@@ -202,19 +202,10 @@ class Speaker:
         if spoken is None:
             return
         await self.publish(spoken.state)
-        listening = listens(spoken.state)
-        if listening:
-            self._session.input.set_audio_enabled(True)
         if spoken.text:
-            handle = self._session.say(
-                spoken.text, allow_interruptions=listening and not spoken.completed
-            )
-            if spoken.completed or not listening:
+            handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
+            if spoken.completed:
                 await handle.wait_for_playout()
-        if not listening:
-            # The coding question has been read (C8-14): nothing said until it closes can answer
-            # it, interrupt it or start a reply.
-            self._session.input.set_audio_enabled(False)
         if spoken.completed:
             await self.publish({**spoken.state, "voice": "ended"})
             self.completed.set()
@@ -247,7 +238,8 @@ class Speaker:
         # From the answer's first speech to its last; speech from here on is the next answer's.
         started_at, ended_at = self._speech.take(datetime.now(UTC))
         # A short acknowledgement covers an answer's analysis (master plan §6.8's latency path).
-        acknowledged = acknowledges(text)
+        # Someone thinking aloud while they code is left to it (ADR-0104).
+        acknowledged = self._bridge.coding is None and acknowledges(text)
         if acknowledged:
             self._turn += 1
             phrase = self._acks.pick(self._turn)
@@ -439,11 +431,13 @@ async def entrypoint(ctx: JobContext) -> None:
         # Time limits, the end of the interview's time, and endings decided elsewhere (the
         # desktop's "end interview", the scheduler, a recruiter). One failed tick isn't fatal.
         while not speaker.completed.is_set():
-            await asyncio.sleep(TICK_SECONDS)
+            # Submitted code is answered at once, not at the next tick.
+            await asyncio.sleep(CODING_TICK_SECONDS if bridge.coding else TICK_SECONDS)
             if lock.lost.is_set():
                 speaker.completed.set()
                 return
             try:
+                await speaker.say(await bridge.moved_on())
                 await speaker.say(await bridge.tick())
                 if not speaker.completed.is_set() and await bridge.ended():
                     await speaker.ended_elsewhere()

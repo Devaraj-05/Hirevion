@@ -1,7 +1,7 @@
 """The coding evaluation (PRD §47; SP-16 inside SP-10; ADR-0033): after the interview, the code a
 candidate submitted for each coding question is read by a model, never run.
 
-One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v1`,
+One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v2`,
 rubric `coding-v1`) scores seven criteria from 0 to 10: correctness of the logic, approach, edge
 cases considered, time and space complexity (the model's estimate from reading, labelled as one),
 code quality and readability. Each criterion cites quotes that must be in the code: they are
@@ -51,6 +51,7 @@ WEIGHTS: dict[str, int] = {
 }
 UNSUPPORTED_CAP = 5.0
 CODE_MAX = 20_000
+EXPLANATION_MAX = 12_000
 MIN_QUOTE = 6
 MAX_QUOTES = 3
 _TRIM = " \t\r\n`…"
@@ -175,6 +176,8 @@ class CodingCase:
     source: Source
     expected_concepts: Sequence[str] = ()
     question_rubric: Sequence[Mapping[str, Any]] = ()
+    explanation: str = ""
+    """What the candidate said while they coded (ADR-0104)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +243,7 @@ class CodingScore:
 
 def build_request(case: CodingCase) -> dict[str, Any]:
     """What the model sees: data only, in a fixed shape (also what the input digest covers)."""
-    return {
+    request: dict[str, Any] = {
         "question": case.text,
         "skill": case.skill,
         "difficulty": case.difficulty,
@@ -250,6 +253,10 @@ def build_request(case: CodingCase) -> dict[str, Any]:
         "code": case.code[:CODE_MAX],
         "truncated": len(case.code) > CODE_MAX,
     }
+    if case.explanation.strip():
+        # Only when there is one, so an interview from before ADR-0104 keeps its input digest.
+        request["explanation"] = case.explanation[:EXPLANATION_MAX]
+    return request
 
 
 def _digest(request: Mapping[str, Any]) -> str:

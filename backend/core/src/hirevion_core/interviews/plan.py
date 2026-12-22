@@ -519,7 +519,7 @@ class _Inputs:
 async def _inputs(session: AsyncSession, interview: Interview) -> _Inputs:
     context = await ContextBuilder().build(session, interview)
     now = datetime.now(UTC)
-    state = build_state(context, now=now, deadline=now + timedelta(hours=1), answer_mode="voice")
+    state = build_state(context, now=now, deadline=now + timedelta(hours=1))
     shares = [SkillShare(s.name, s.weight, s.required) for s in state.skills]
     job = await session.get_one(Job, interview.job_id)
     job_skills = (

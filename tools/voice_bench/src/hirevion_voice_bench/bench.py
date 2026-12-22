@@ -153,7 +153,7 @@ class AgentEar:
 
 async def start_interview(api_url: str) -> tuple[str, str]:
     """A new voice interview, started like the desktop does: the room's URL and the token."""
-    seed = await seed_development_interview(text_answers=False, password=secrets.token_urlsafe(18))
+    seed = await seed_development_interview(password=secrets.token_urlsafe(18))
     interview = str(seed.interview_id)
     async with httpx.AsyncClient(timeout=30) as http:
         desktop = DesktopClient(http, base_url=api_url, device_name="VOICE-BENCH")

@@ -17,7 +17,7 @@ This policy explains how your personal data is handled when you apply for a job 
 | Application | Resume, work history, skills, education, projects | Your resume (we keep a verified quote of where each fact came from) |
 | Screening | How your profile matches the job, with the evidence used | Calculated by the platform |
 | Account and device | Sign-in history, a device key, app version, operating system | The desktop app |
-| Interview | Your spoken or typed answers, the transcript of both sides, timings | The interview |
+| Interview | Your spoken answers, the transcript of both sides, timings | The interview |
 | Recordings | Screen, camera, audio and, if used, a phone camera ("third eye") | The interview, after your consent |
 | Coding activity | Code you write, runs and submissions | The interview's editor |
 | System telemetry | Window focus, displays, applications that aren't allowed (never keystrokes) | The desktop app |

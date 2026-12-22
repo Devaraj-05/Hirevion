@@ -15,7 +15,6 @@ export type InterviewBriefing = Schemas["InterviewBriefingSettings"];
 /** What a candidate may ask for (the desktop's accommodation request). */
 export const ACCOMMODATION_KINDS = [
   "extended_time",
-  "text_answers",
   "breaks",
   "assistive_technology",
   "relaxed_gaze",

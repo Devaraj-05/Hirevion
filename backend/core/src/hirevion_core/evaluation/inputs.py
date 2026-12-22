@@ -173,7 +173,7 @@ async def load_inputs(session: AsyncSession, interview: Interview) -> Evaluation
         plan=plan_from(state, interview.policy),
         rubric=rubric_from_policy(interview.policy.get("rubric")),
         segments=len(segments),
-        coding=await _coding_cases(session, interview, questions, rubrics),
+        coding=await _coding_cases(session, interview, questions, rubrics, segments),
     )
 
 
@@ -182,9 +182,11 @@ async def _coding_cases(
     interview: Interview,
     questions: Sequence[InterviewQuestion],
     rubrics: Mapping[str, list[dict[str, Any]]],
+    segments: Sequence[TranscriptSegment],
 ) -> list[CodingCase]:
-    """Each asked coding question with its final code: the latest submission, else the last text
-    the console saved, else nothing (reviewed as unanswered)."""
+    """Each asked coding question with its final code (the latest submission, else the last text
+    the code area saved, else nothing, reviewed as unanswered) and what the candidate said while
+    it was open (ADR-0104)."""
     coding = [q for q in questions if q.kind == "coding"]
     if not coding:
         return []
@@ -222,6 +224,7 @@ async def _coding_cases(
                 source=source,  # type: ignore[arg-type]
                 expected_concepts=list(question.expected_concepts),
                 question_rubric=rubrics.get(question.text, []),
+                explanation=" ".join(s.text for s in segments if s.question_id == question.id),
             )
         )
     return cases

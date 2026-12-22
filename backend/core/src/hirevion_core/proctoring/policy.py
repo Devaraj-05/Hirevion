@@ -118,8 +118,6 @@ def base_policy(
         information_only.append("THIRD_EYE_DISCONNECTED")
     if "relaxed_gaze" in accommodations:
         information_only.append("GAZE_DEVIATION")
-    if "text_answers" in accommodations:
-        information_only.append("MIC_DISCONNECTED")
     allow_rules = [dict(rule) for rule in allowed]
     if "assistive_technology" in accommodations:
         allow_rules += copy.deepcopy(ASSISTIVE_RULES)

@@ -10,9 +10,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 CheckStatus = Literal["pass", "warn", "fail", "skipped"]
-AnswerMode = Literal["voice", "text"]
 Voice = Literal["listening", "thinking", "speaking", "waiting", "paused", "ended", "error"]
-WorkspaceKind = Literal["none", "code", "whiteboard"]
+WorkspaceKind = Literal["none", "code"]
 
 
 # Before the interview
@@ -34,15 +33,22 @@ class AccommodationsSummary(BaseModel):
     approved: list[str]
 
 
+class KeptDays(BaseModel):
+    """How long the organisation keeps this interview's data (ADR-0056), in days."""
+
+    recordings: int
+    report: int
+
+
 class BriefingResponse(BaseModel):
     instructions: list[str]
     mandatory_checks: list[str]
     notice: Notice
     accommodations: AccommodationsSummary
-    answer_mode: AnswerMode
     third_eye: Literal["off", "optional", "required"]
     duration_minutes: int
     support_email: str | None = None
+    kept_days: KeptDays
     # The blocked and allowed app rules (proctoring.md's `app_rules`), or null when the
     # interview doesn't check running apps.
     app_rules: dict[str, Any] | None = None
@@ -125,9 +131,8 @@ class SessionState(BaseModel):
     remaining_seconds: int
     third_eye: Literal["off", "optional", "required"]
     workspace: WorkspaceKind
-    answer_mode: AnswerMode
     question: QuestionState | None = Field(
-        None, description="The open question; in text mode always the next one to answer."
+        None, description="The open question; the agent asks it and hears the answer."
     )
     voice: Voice
     stage: str = Field(description="PRD §35's stage.")
@@ -150,29 +155,11 @@ class StateResponse(BaseModel):
     state: SessionState
 
 
-class AnswerBody(BaseModel):
-    question_id: UUID
-    text: str = Field(max_length=20_000)
-
-
 class WorkspaceBody(BaseModel):
     question_id: UUID
-    kind: Literal["code", "whiteboard"]
+    kind: Literal["code"] = "code"
     language: str | None = Field(None, max_length=20)
     content: str = Field(max_length=300_000)
-
-
-class WorkspaceDraft(BaseModel):
-    kind: Literal["code", "whiteboard"]
-    language: str | None
-    content: str
-    saved_at: datetime
-
-
-class WorkspaceDraftResponse(BaseModel):
-    """The question's latest saved workspace, or `null` (ADR-0041)."""
-
-    draft: WorkspaceDraft | None
 
 
 class CompleteBody(BaseModel):
@@ -197,7 +184,9 @@ class TranscriptSegmentResponse(BaseModel):
 
 
 class AnswerResponse(BaseModel):
-    mode: AnswerMode
+    mode: Literal["voice", "text"] = Field(
+        description="`text` is a coding question's code (and typed answers before ADR-0104)."
+    )
     text: str
     late: bool
     flags: list[str]

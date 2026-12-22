@@ -68,9 +68,13 @@ class InterviewBridge:
         self._agent = By("agent", job_id)
         self._candidate = By("candidate", "voice")
         self.last_view: SessionView | None = None
+        self.coding: str | None = None
+        """The open coding question, answered by voice and in the code area (ADR-0104)."""
 
     def _spoken(self, result: TurnResult) -> Spoken:
         self.last_view = result.view
+        question = result.view.question
+        self.coding = question.id if question and question.workspace == "code" else None
         return Spoken(result.say, state_message(result.view), result.completed is not None)
 
     async def _guard(self, call: Any) -> Spoken | None:
@@ -108,7 +112,6 @@ class InterviewBridge:
                 self.interview_id,
                 None,
                 text,
-                mode="voice",
                 by=self._candidate,
                 speech=Speech(started_at, ended_at, confidence),
                 acknowledged=acknowledged,
@@ -136,6 +139,19 @@ class InterviewBridge:
             log.info("Interview %s: %s", self.interview_id, error.code)
             return None
         return self._spoken(result) if result is not None else None
+
+    async def moved_on(self) -> Spoken | None:
+        """What to say once the candidate has submitted their code: Submit goes to the API, which
+        thanks them and opens the next question, and nobody else can say so aloud. None while
+        the coding question is still open, and when none was."""
+        if self.coding is None:
+            return None
+        view = await self.conductor.session_state(self.organization_id, self.interview_id)
+        if view.question is not None and view.question.id == self.coding:
+            return None
+        self.coding = None
+        self.last_view = view
+        return Spoken(view.message or "", state_message(view), view.status in ENDED)
 
     async def voice(self, voice: Voice) -> dict[str, Any] | None:
         """Records the voice state; the `hv.state` message to send, when there's a view."""

@@ -129,7 +129,7 @@ def make_state(
     context: InterviewContext | None = None, *, minutes: int = 45, **kw: Any
 ) -> InterviewState:
     ctx = context or make_context(minutes=minutes, **kw)
-    return build_state(ctx, now=NOW, deadline=NOW + timedelta(minutes=minutes), answer_mode="voice")
+    return build_state(ctx, now=NOW, deadline=NOW + timedelta(minutes=minutes))
 
 
 STRONG = (

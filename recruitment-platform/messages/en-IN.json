@@ -155,7 +155,6 @@
       "adjustments": "Adjustments",
       "accommodationKinds": {
         "extended_time": "Extended time",
-        "text_answers": "Typed answers instead of speaking",
         "breaks": "Breaks",
         "assistive_technology": "Assistive technology (a screen reader, magnifier or similar)",
         "relaxed_gaze": "Relaxed gaze checks",
@@ -1279,7 +1278,6 @@
       "accommodationsLead": "A recruiter still approves each request.",
       "accommodations": {
         "extended_time": "Extended time",
-        "text_answers": "Typed answers instead of speech",
         "breaks": "Breaks",
         "assistive_technology": "Assistive technology",
         "relaxed_gaze": "Relaxed gaze and face distance",

@@ -201,7 +201,6 @@ def policy_snapshot(
         "rubric": [dict(item) for item in version.rubric],
         "mandatory_checks": mandatory,
         "resume": dict(RESUME_POLICY),
-        "answer_mode": "voice",
         "accommodations": [],
     }
 

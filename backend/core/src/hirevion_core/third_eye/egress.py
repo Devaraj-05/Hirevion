@@ -154,8 +154,7 @@ def build_output(settings: ThirdEyeSettings, store: EgressStore | None) -> Egres
 def _records(policy: dict[str, Any], kind: str) -> bool:
     recording = policy.get("recording") or {}
     if kind == AUDIO:
-        voice = policy.get("answer_mode") != "text"
-        return voice and bool(recording.get("audio", True))
+        return bool(recording.get("audio", True))
     # The third eye is a camera: it is recorded when the interview records its cameras.
     return bool(recording.get("camera", True))
 

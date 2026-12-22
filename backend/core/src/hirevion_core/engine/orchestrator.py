@@ -89,7 +89,6 @@ def build_state(
     *,
     now: datetime,
     deadline: datetime,
-    answer_mode: Literal["voice", "text"],
 ) -> InterviewState:
     """A new interview's state: the skill matrix and the question pool, at START."""
     skills, hooks = SkillMatrixBuilder().build(context)
@@ -98,7 +97,6 @@ def build_state(
     state = InterviewState(
         interview_id=str(context.interview_id),
         organization_id=str(context.organization_id),
-        answer_mode=answer_mode,
         candidate=context.candidate,
         job=context.job,
         resume=hooks,
@@ -194,10 +192,7 @@ class Orchestrator:
         analysed (voice mode), so the turn doesn't start with another."""
         question = self._open(state)
         if question.kind == "coding":
-            # Coding is answered in its console (C8-14, owner 2026-12-02): the AI reads the
-            # question and stops listening; anything said meanwhile is neither an answer nor a
-            # request, so only Submit, the time limit or the interview's end closes it.
-            return Turn()
+            return self._talking_through(question, text)
         turn = Turn()
         self.time.remaining(state, now)
         intent = classify(text, final_questions=question.kind == "final")
@@ -283,6 +278,21 @@ class Orchestrator:
             turn.events.append(("skill.dropped", {"skill": skill.name, "reason": "weak_answers"}))
         self._advance(state, turn, now)
         return self._with_notice(state, turn)
+
+    def _talking_through(self, question: AskedQuestion, text: str) -> Turn:
+        """What the candidate says while they code (ADR-0104, owner 2026-12-22): a coding question
+        is answered by voice and in the code area together. The caller keeps the words in the
+        transcript, for the evaluation; the AI stays quiet, so it doesn't break their thinking,
+        unless they ask to hear the question again. Nothing said closes the question: only
+        Submit, its time limit or the interview's end does (owner, 2026-12-02: a doubt asked
+        while coding once ended the round)."""
+        turn = Turn()
+        intent = classify(text)
+        if intent == "repeat":
+            turn.say.append(phrasing.repeat(question.text))
+        elif intent == "clarify":
+            turn.say.append(phrasing.clarify(question.text))
+        return turn
 
     def submit_code(
         self, state: InterviewState, now: datetime, *, language: str, chars: int
@@ -447,8 +457,6 @@ class Orchestrator:
         )
         turn.asked = question
         turn.say.append(f"{prefix} {text}" if prefix else text)
-        if question.workspace == "whiteboard" and parent is None:
-            turn.say.append(phrasing.DESIGN_NOTES)
         return question
 
     def _record(

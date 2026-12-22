@@ -1809,27 +1809,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/interviews/{interview_id}/answer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Answer Question
-         * @description A typed answer to the open question (PRD §90's text-answer mode). In text mode the state
-         *     holds the next question; in voice mode the agent speaks it.
-         */
-        post: operations["answer_question"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/interviews/{interview_id}/briefing": {
         parameters: {
             query?: never;
@@ -2511,30 +2490,9 @@ export interface paths {
         put?: never;
         /**
          * Save Workspace
-         * @description A snapshot of the code or whiteboard for a question.
+         * @description A snapshot of the coding question's code, saved as the candidate types.
          */
         post: operations["save_workspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interviews/{interview_id}/workspace/{question_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Workspace Draft
-         * @description The question's latest saved workspace, for the desktop to restore after a restart; a
-         *     follow-up with nothing saved starts from the question it follows (ADR-0041).
-         */
-        get: operations["workspace_draft"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5589,16 +5547,6 @@ export interface components {
             /** Withheld */
             withheld: ("candidates" | "proctoring")[];
         };
-        /** AnswerBody */
-        AnswerBody: {
-            /**
-             * Question Id
-             * Format: uuid
-             */
-            question_id: string;
-            /** Text */
-            text: string;
-        };
         /** AnswerResponse */
         AnswerResponse: {
             /**
@@ -5612,6 +5560,7 @@ export interface components {
             late: boolean;
             /**
              * Mode
+             * @description `text` is a coding question's code (and typed answers before ADR-0104).
              * @enum {string}
              */
             mode: "voice" | "text";
@@ -5995,11 +5944,6 @@ export interface components {
         /** BriefingResponse */
         BriefingResponse: {
             accommodations: components["schemas"]["AccommodationsSummary"];
-            /**
-             * Answer Mode
-             * @enum {string}
-             */
-            answer_mode: "voice" | "text";
             /** App Rules */
             app_rules?: {
                 [key: string]: unknown;
@@ -6008,6 +5952,7 @@ export interface components {
             duration_minutes: number;
             /** Instructions */
             instructions: string[];
+            kept_days: components["schemas"]["KeptDays"];
             /** Mandatory Checks */
             mandatory_checks: string[];
             notice: components["schemas"]["Notice"];
@@ -9091,6 +9036,16 @@ export interface components {
             participant_token: string;
             placement: components["schemas"]["Placement"];
         };
+        /**
+         * KeptDays
+         * @description How long the organisation keeps this interview's data (ADR-0056), in days.
+         */
+        KeptDays: {
+            /** Recordings */
+            recordings: number;
+            /** Report */
+            report: number;
+        };
         /** Kpi */
         Kpi: {
             /** Details */
@@ -10965,7 +10920,7 @@ export interface components {
              * Workspace
              * @enum {string}
              */
-            workspace: "none" | "code" | "whiteboard";
+            workspace: "none" | "code";
         };
         /** QuestionVersionResponse */
         QuestionVersionResponse: {
@@ -12491,11 +12446,6 @@ export interface components {
         };
         /** SessionState */
         SessionState: {
-            /**
-             * Answer Mode
-             * @enum {string}
-             */
-            answer_mode: "voice" | "text";
             /** Deadline At */
             deadline_at: string | null;
             /**
@@ -12507,7 +12457,7 @@ export interface components {
             notice?: {
                 [key: string]: unknown;
             } | null;
-            /** @description The open question; in text mode always the next one to answer. */
+            /** @description The open question; the agent asks it and hears the answer. */
             question?: components["schemas"]["QuestionState"] | null;
             /** Remaining Seconds */
             remaining_seconds: number;
@@ -12534,7 +12484,7 @@ export interface components {
              * Workspace
              * @enum {string}
              */
-            workspace: "none" | "code" | "whiteboard";
+            workspace: "none" | "code";
         };
         /** SessionSummary */
         SessionSummary: {
@@ -13793,9 +13743,10 @@ export interface components {
             content: string;
             /**
              * Kind
-             * @enum {string}
+             * @default code
+             * @constant
              */
-            kind: "code" | "whiteboard";
+            kind: "code";
             /** Language */
             language?: string | null;
             /**
@@ -13803,30 +13754,6 @@ export interface components {
              * Format: uuid
              */
             question_id: string;
-        };
-        /** WorkspaceDraft */
-        WorkspaceDraft: {
-            /** Content */
-            content: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "code" | "whiteboard";
-            /** Language */
-            language: string | null;
-            /**
-             * Saved At
-             * Format: date-time
-             */
-            saved_at: string;
-        };
-        /**
-         * WorkspaceDraftResponse
-         * @description The question's latest saved workspace, or `null` (ADR-0041).
-         */
-        WorkspaceDraftResponse: {
-            draft: components["schemas"]["WorkspaceDraft"] | null;
         };
         /** SkillScore */
         hirevion_api__candidate360__schemas__SkillScore: {
@@ -17894,50 +17821,6 @@ export interface operations {
             };
         };
     };
-    answer_question: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                interview_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AnswerBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StateResponse"];
-                };
-            };
-            /** @description Client error, as an RFC 9457 problem */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error, as an RFC 9457 problem */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     interview_briefing: {
         parameters: {
             query?: never;
@@ -19378,47 +19261,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Client error, as an RFC 9457 problem */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error, as an RFC 9457 problem */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    workspace_draft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                interview_id: string;
-                question_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceDraftResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

@@ -75,7 +75,7 @@ async def seeded(
     make_organization: MakeOrganization,
     make_user: Any,
     *,
-    text_answers: bool = True,
+    coding: bool = False,
 ) -> tuple[Seeded, UUID]:
     org = await make_organization("Acme")
     recruiter = await make_user(org, roles=["recruiter"])
@@ -86,7 +86,8 @@ async def seeded(
         recruiter,
         password=PASSWORD,
         settings=IDENTITY,
-        text_answers=text_answers,
+        coding=coding,
+        duration_minutes=45 if coding else 30,
     )
     return seed, recruiter
 
@@ -129,13 +130,15 @@ async def test_the_contract_before_and_at_the_start_of_a_voice_interview(
     make_organization: MakeOrganization,
     make_user: Any,
 ) -> None:
-    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user, text_answers=False)
+    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
     interview = str(seed.interview_id)
 
     briefing = await desktop.briefing(interview)
-    assert briefing["answer_mode"] == "voice" and briefing["third_eye"] == "optional"
+    assert briefing["third_eye"] == "optional" and "answer_mode" not in briefing
     assert briefing["notice"]["version"] and briefing["instructions"]
+    # How long it's kept is said before the candidate agrees (C8-43): the retention defaults.
+    assert briefing["kept_days"] == {"recordings": 90, "report": 365}
     assert "microphone" in briefing["mandatory_checks"]
     # The apps to close before Start: the same rules the proctor session will hold (C8-6).
     blocked = briefing["app_rules"]["blocked"]
@@ -171,14 +174,14 @@ async def test_the_contract_before_and_at_the_start_of_a_voice_interview(
     assert started["participant_identity"].startswith("candidate-")
     assert started["participant_token"] and started["livekit_url"] == media.url
     state = started["state"]
-    assert state["status"] == "in_progress" and state["answer_mode"] == "voice"
+    assert state["status"] == "in_progress" and "answer_mode" not in state
     assert state["stage"] == "start" and state["voice"] == "waiting" and state["question"] is None
     assert 0 < state["remaining_seconds"] <= 30 * 60
     assert media.dispatches == [f"iv-{interview}"]
     assert (await desktop.state(interview))["status"] == "in_progress"
-    # Nothing is open until the agent begins.
-    early = await desktop.answer(interview, str(UUID(int=3)), "hello")
-    assert early.status_code == 409 and early.json()["code"] == "question-not-current"
+    # Every answer is spoken to the agent (ADR-0104): there is no way to type one.
+    typed = await desktop.interview("POST", interview, "answer", {"text": "hello"})
+    assert typed.status_code == 404
     other = await desktop.call(
         "GET",
         f"/interviews/{UUID(int=4)}/session",
@@ -192,6 +195,7 @@ async def test_the_contract_before_and_at_the_start_of_a_voice_interview(
 @pytest.mark.parametrize("name", PERSONAS)
 async def test_every_persona_finishes_a_full_interview(
     paced: Any,
+    interviewer_for: Any,
     name: str,
     client: AsyncClient,
     app_db: Database,
@@ -200,9 +204,15 @@ async def test_every_persona_finishes_a_full_interview(
     make_user: Any,
     signed_in: Any,
 ) -> None:
-    seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
+    # Someone who cheats also sends code after the coding question has closed.
+    coding = name == "cheating"
+    seed, recruiter = await seeded(
+        admin_engine, app_db, make_organization, make_user, coding=coding
+    )
     desktop = await desktop_for(client, seed)
-    report = await simulate(desktop, str(seed.interview_id), persona(name, seed.knowledge))
+    report = await simulate(
+        desktop, str(seed.interview_id), persona(name, seed.knowledge), interviewer_for(seed)
+    )
     assert report.finished, report.final_state
     assert report.final_state["voice"] == "ended" and report.final_state["question"] is None
     assert report.repeats == []  # never the same question twice (C8-10)
@@ -251,31 +261,32 @@ async def test_the_recruiter_decides_accommodations_before_the_interview(
     make_user: Any,
     signed_in: Any,
 ) -> None:
-    seed, recruiter = await seeded(
-        admin_engine, app_db, make_organization, make_user, text_answers=False
-    )
+    seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
     interview = str(seed.interview_id)
-    asked = await desktop.request_accommodation(interview, ["text_answers", "breaks"], "RSI")
+    asked = await desktop.request_accommodation(interview, ["relaxed_gaze", "breaks"], "RSI")
     browser = await signed_in(seed.organization_id, recruiter)
     listed = (await browser.get(f"/api/v1/interviews/{interview}/accommodations")).json()
     assert [(a["id"], a["status"]) for a in listed] == [(asked["id"], "requested")]
     path = f"/api/v1/interviews/{interview}/accommodations/{asked['id']}/decision"
     extra = await browser.post(path, json={"approved": ["extended_time"]})
     assert extra.status_code == 422 and extra.json()["code"] == "not-requested"
-    decided = await browser.post(path, json={"approved": ["text_answers"], "note": "Approved"})
+    decided = await browser.post(path, json={"approved": ["relaxed_gaze"], "note": "Approved"})
     assert decided.status_code == 200, decided.text
     assert decided.json()["status"] == "approved" and decided.json()["approved_kinds"] == [
-        "text_answers"
+        "relaxed_gaze"
     ]
     again = await browser.post(path, json={"approved": []})
     assert again.status_code == 409 and again.json()["code"] == "already-decided"
     briefing = await desktop.briefing(interview)
-    assert briefing["answer_mode"] == "text"
     assert briefing["accommodations"] == {
-        "requested": ["text_answers", "breaks"],
-        "approved": ["text_answers"],
+        "requested": ["relaxed_gaze", "breaks"],
+        "approved": ["relaxed_gaze"],
     }
+    gone = await desktop.interview(
+        "POST", interview, "accommodations", {"kinds": ["text_answers"], "note": ""}
+    )
+    assert gone.status_code == 422 and gone.json()["code"] == "unknown-kind"
 
 
 async def test_the_interview_briefing_is_the_organisations_to_set(
@@ -308,7 +319,7 @@ async def test_livekits_webhook_interrupts_and_redispatches(
     make_organization: MakeOrganization,
     make_user: Any,
 ) -> None:
-    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user, text_answers=False)
+    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
     interview = str(seed.interview_id)
     briefing = await desktop.briefing(interview)
@@ -398,6 +409,7 @@ async def _websocket(
 
 async def test_the_live_events_need_an_allowed_origin_and_a_session_that_can_see_it(
     paced: Any,
+    interviewer_for: Any,
     api: FastAPI,
     client: AsyncClient,
     app_db: Database,
@@ -407,7 +419,9 @@ async def test_the_live_events_need_an_allowed_origin_and_a_session_that_can_see
 ) -> None:
     seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
-    await simulate(desktop, str(seed.interview_id), persona("partial", seed.knowledge))
+    await simulate(
+        desktop, str(seed.interview_id), persona("partial", seed.knowledge), interviewer_for(seed)
+    )
     path = f"/api/v1/ws/interviews/{seed.interview_id}"
     async with app_db.tenant(seed.organization_id) as session:
         token, _, _ = await create_session(

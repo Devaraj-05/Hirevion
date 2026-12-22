@@ -1053,26 +1053,6 @@
         "title": "AnalyticsSummary",
         "type": "object"
       },
-      "AnswerBody": {
-        "properties": {
-          "question_id": {
-            "format": "uuid",
-            "title": "Question Id",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 20000,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "question_id",
-          "text"
-        ],
-        "title": "AnswerBody",
-        "type": "object"
-      },
       "AnswerResponse": {
         "properties": {
           "created_at": {
@@ -1092,6 +1072,7 @@
             "type": "boolean"
           },
           "mode": {
+            "description": "`text` is a coding question's code (and typed answers before ADR-0104).",
             "enum": [
               "voice",
               "text"
@@ -2097,14 +2078,6 @@
           "accommodations": {
             "$ref": "#/components/schemas/AccommodationsSummary"
           },
-          "answer_mode": {
-            "enum": [
-              "voice",
-              "text"
-            ],
-            "title": "Answer Mode",
-            "type": "string"
-          },
           "app_rules": {
             "anyOf": [
               {
@@ -2127,6 +2100,9 @@
             },
             "title": "Instructions",
             "type": "array"
+          },
+          "kept_days": {
+            "$ref": "#/components/schemas/KeptDays"
           },
           "mandatory_checks": {
             "items": {
@@ -2174,9 +2150,9 @@
           "mandatory_checks",
           "notice",
           "accommodations",
-          "answer_mode",
           "third_eye",
-          "duration_minutes"
+          "duration_minutes",
+          "kept_days"
         ],
         "title": "BriefingResponse",
         "type": "object"
@@ -11241,6 +11217,25 @@
         "title": "JoinResponse",
         "type": "object"
       },
+      "KeptDays": {
+        "description": "How long the organisation keeps this interview's data (ADR-0056), in days.",
+        "properties": {
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          },
+          "report": {
+            "title": "Report",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recordings",
+          "report"
+        ],
+        "title": "KeptDays",
+        "type": "object"
+      },
       "Kpi": {
         "properties": {
           "details": {
@@ -16123,8 +16118,7 @@
           "workspace": {
             "enum": [
               "none",
-              "code",
-              "whiteboard"
+              "code"
             ],
             "title": "Workspace",
             "type": "string"
@@ -20248,14 +20242,6 @@
       },
       "SessionState": {
         "properties": {
-          "answer_mode": {
-            "enum": [
-              "voice",
-              "text"
-            ],
-            "title": "Answer Mode",
-            "type": "string"
-          },
           "deadline_at": {
             "anyOf": [
               {
@@ -20301,7 +20287,7 @@
                 "type": "null"
               }
             ],
-            "description": "The open question; in text mode always the next one to answer."
+            "description": "The open question; the agent asks it and hears the answer."
           },
           "remaining_seconds": {
             "title": "Remaining Seconds",
@@ -20353,8 +20339,7 @@
           "workspace": {
             "enum": [
               "none",
-              "code",
-              "whiteboard"
+              "code"
             ],
             "title": "Workspace",
             "type": "string"
@@ -20367,7 +20352,6 @@
           "remaining_seconds",
           "third_eye",
           "workspace",
-          "answer_mode",
           "voice",
           "stage"
         ],
@@ -23874,10 +23858,8 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "code",
-              "whiteboard"
-            ],
+            "const": "code",
+            "default": "code",
             "title": "Kind",
             "type": "string"
           },
@@ -23901,70 +23883,9 @@
         },
         "required": [
           "question_id",
-          "kind",
           "content"
         ],
         "title": "WorkspaceBody",
-        "type": "object"
-      },
-      "WorkspaceDraft": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "code",
-              "whiteboard"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Language"
-          },
-          "saved_at": {
-            "format": "date-time",
-            "title": "Saved At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "language",
-          "content",
-          "saved_at"
-        ],
-        "title": "WorkspaceDraft",
-        "type": "object"
-      },
-      "WorkspaceDraftResponse": {
-        "description": "The question's latest saved workspace, or `null` (ADR-0041).",
-        "properties": {
-          "draft": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/WorkspaceDraft"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "draft"
-        ],
-        "title": "WorkspaceDraftResponse",
         "type": "object"
       },
       "hirevion_api__candidate360__schemas__SkillScore": {
@@ -30321,70 +30242,6 @@
         ]
       }
     },
-    "/api/v1/interviews/{interview_id}/answer": {
-      "post": {
-        "description": "A typed answer to the open question (PRD §90's text-answer mode). In text mode the state\nholds the next question; in voice mode the agent speaks it.",
-        "operationId": "answer_question",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "interview_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Interview Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AnswerBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StateResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error, as an RFC 9457 problem"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error, as an RFC 9457 problem"
-          }
-        },
-        "summary": "Answer Question",
-        "tags": [
-          "interview-session"
-        ]
-      }
-    },
     "/api/v1/interviews/{interview_id}/briefing": {
       "get": {
         "description": "§30's instructions and the itemised consent notice, before the system check.",
@@ -32387,7 +32244,7 @@
     },
     "/api/v1/interviews/{interview_id}/workspace": {
       "post": {
-        "description": "A snapshot of the code or whiteboard for a question.",
+        "description": "A snapshot of the coding question's code, saved as the candidate types.",
         "operationId": "save_workspace",
         "parameters": [
           {
@@ -32442,70 +32299,6 @@
           }
         },
         "summary": "Save Workspace",
-        "tags": [
-          "interview-session"
-        ]
-      }
-    },
-    "/api/v1/interviews/{interview_id}/workspace/{question_id}": {
-      "get": {
-        "description": "The question's latest saved workspace, for the desktop to restore after a restart; a\nfollow-up with nothing saved starts from the question it follows (ADR-0041).",
-        "operationId": "workspace_draft",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "interview_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Interview Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "question_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Question Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceDraftResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error, as an RFC 9457 problem"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error, as an RFC 9457 problem"
-          }
-        },
-        "summary": "Workspace Draft",
         "tags": [
           "interview-session"
         ]

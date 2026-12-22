@@ -18,12 +18,12 @@ from hirevion_api.interview_session.schemas import (
     AccommodationBody,
     AccommodationCreated,
     AccommodationsSummary,
-    AnswerBody,
     BriefingResponse,
     CompleteBody,
     CompleteResponse,
     ConsentBody,
     ConsentResponse,
+    KeptDays,
     Notice,
     NoticeItem,
     QuestionState,
@@ -34,8 +34,6 @@ from hirevion_api.interview_session.schemas import (
     SystemCheckBody,
     SystemCheckResponse,
     WorkspaceBody,
-    WorkspaceDraft,
-    WorkspaceDraftResponse,
 )
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce, rate_limited
@@ -100,7 +98,6 @@ def state_body(view: SessionView) -> SessionState:
         remaining_seconds=view.remaining_seconds,
         third_eye=view.third_eye,  # type: ignore[arg-type]
         workspace=view.workspace,  # type: ignore[arg-type]
-        answer_mode=view.answer_mode,  # type: ignore[arg-type]
         question=QuestionState(
             id=UUID(question.id),
             index=question.index,
@@ -174,10 +171,10 @@ async def interview_briefing(
             ],
         ),
         accommodations=AccommodationsSummary(requested=result.requested, approved=result.approved),
-        answer_mode=result.answer_mode,
         third_eye=result.third_eye,  # type: ignore[arg-type]
         duration_minutes=result.duration_minutes,
         support_email=result.support_email,
+        kept_days=KeptDays(**result.kept_days),
         app_rules=result.app_rules,
         open_apps=result.open_apps,
     )
@@ -292,32 +289,6 @@ async def interview_session_state(
 
 
 @router.post(
-    "/interviews/{interview_id}/answer",
-    status_code=202,
-    dependencies=[Depends(rate_limited(ANSWERS_BY_IP))],
-)
-async def answer_question(
-    interview_id: UUID,
-    body: AnswerBody,
-    request: Request,
-    response: Response,
-    principal: InterviewSession,
-) -> StateResponse:
-    """A typed answer to the open question (PRD §90's text-answer mode). In text mode the state
-    holds the next question; in voice mode the agent speaks it."""
-    await enforce(request, response, ANSWERS_BY_INTERVIEW, str(interview_id))
-    result = await conductor(request).answer(
-        principal.organization_id,
-        interview_id,
-        body.question_id,
-        body.text,
-        mode="text",
-        by=_by(request, principal),
-    )
-    return StateResponse(state=state_body(result.view))
-
-
-@router.post(
     "/interviews/{interview_id}/workspace",
     status_code=202,
     dependencies=[Depends(rate_limited(ANSWERS_BY_IP))],
@@ -329,39 +300,14 @@ async def save_workspace(
     response: Response,
     principal: InterviewSession,
 ) -> None:
-    """A snapshot of the code or whiteboard for a question."""
+    """A snapshot of the coding question's code, saved as the candidate types."""
     await enforce(request, response, ANSWERS_BY_INTERVIEW, f"ws:{interview_id}")
     await conductor(request).workspace(
         principal.organization_id,
         interview_id,
         body.question_id,
-        kind=body.kind,
         language=body.language,
         content=body.content,
-    )
-
-
-@router.get(
-    "/interviews/{interview_id}/workspace/{question_id}",
-    dependencies=[Depends(rate_limited(ANSWERS_BY_IP))],
-)
-async def workspace_draft(
-    interview_id: UUID, question_id: UUID, request: Request, principal: InterviewSession
-) -> WorkspaceDraftResponse:
-    """The question's latest saved workspace, for the desktop to restore after a restart; a
-    follow-up with nothing saved starts from the question it follows (ADR-0041)."""
-    snapshot = await conductor(request).workspace_draft(
-        principal.organization_id, interview_id, question_id
-    )
-    if snapshot is None:
-        return WorkspaceDraftResponse(draft=None)
-    return WorkspaceDraftResponse(
-        draft=WorkspaceDraft(
-            kind=snapshot.kind,  # type: ignore[arg-type]
-            language=snapshot.language,
-            content=snapshot.content,
-            saved_at=snapshot.created_at,
-        )
     )
 
 

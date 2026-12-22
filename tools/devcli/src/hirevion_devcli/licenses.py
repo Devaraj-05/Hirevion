@@ -86,6 +86,14 @@ EXCEPTIONS = {
         "embedded and served in a product and used commercially, and it is not copyleft for "
         "the documents and apps that use it"
     ),
+    "@fontsource-variable/ibm-plex-sans": (
+        "the IBM Plex typeface under the SIL Open Font License 1.1, bundled in the desktop app "
+        "(ADR-0104): a font, not code, on the same terms as Inter above"
+    ),
+    "@fontsource/ibm-plex-mono": (
+        "the IBM Plex typeface under the SIL Open Font License 1.1, bundled in the desktop app "
+        "(ADR-0104): a font, not code, on the same terms as Inter above"
+    ),
     "pypdfium2": (
         "BSD-3-Clause or Apache-2.0; its bundled libraries (PDFium, abseil, FreeType under the "
         "FreeType licence, ICU, lcms, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib) are all "

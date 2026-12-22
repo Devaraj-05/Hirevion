@@ -121,7 +121,8 @@ def _settings_view(stored: Mapping[str, Any] | None) -> dict[str, Any]:
     offered = stored.get("accommodations_offered")
     return {
         "overrides": dict(stored.get("overrides") or {}),
-        "accommodations_offered": list(offered)
+        # A saved kind that is no longer one (typed answers, ADR-0104) isn't offered.
+        "accommodations_offered": [k for k in ACCOMMODATION_KINDS if k in offered]
         if isinstance(offered, list)
         else list(ACCOMMODATION_KINDS),
     }

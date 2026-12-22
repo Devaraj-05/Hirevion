@@ -64,6 +64,7 @@ def api(app_db: Database, valkey: Redis, storage: StorageService) -> FastAPI:
 
 async def test_a_simulated_interview_populates_every_report_section(
     paced: Any,
+    interviewer_for: Any,
     api: FastAPI,
     signed_in: Any,
     app_db: Database,
@@ -80,7 +81,6 @@ async def test_a_simulated_interview_populates_every_report_section(
         recruiter,
         password=PASSWORD,
         settings=IDENTITY,
-        text_answers=True,
         coding=True,
         duration_minutes=45,
     )
@@ -101,7 +101,9 @@ async def test_a_simulated_interview_populates_every_report_section(
         async def after_start(client: DesktopClient, interview_id: str) -> None:
             sent.append(await send_telemetry(client, interview_id, uploader=uploader))
 
-        report = await simulate(desktop, interview, candidate, after_start=after_start)
+        report = await simulate(
+            desktop, interview, candidate, interviewer_for(seed), after_start=after_start
+        )
     assert report.finished and sent[0].events == len(SCRIPT) and not sent[0].refused
     assert sent[0].segments == 2 * len(TRACKS)
 

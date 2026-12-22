@@ -311,7 +311,7 @@
 | Tampering | A model is induced to speak the expected concepts or a score | Model-written text passes an output guard (a short question, no markdown, no score, rating or "correct answer") or a template is spoken; expected concepts are never sent to the desktop |
 | Tampering | Two processes take turns at once and corrupt the interview | A Valkey turn lock per interview, an optimistic `state_seq` on every save (checked against the seq read before the model calls), and one agent per interview (an expiring agent lock) |
 | Tampering | The participant token publishes something other than its camera, microphone and screen preview, or changes its own metadata | Grants limited to those three sources and data; no room create, admin, record or metadata changes |
-| Tampering | An accommodation is granted mid-interview to stretch the time or switch to typed answers | Decisions need `interviews.manage`, are audited, and are refused once the interview has started |
+| Tampering | An accommodation is granted mid-interview to stretch the time | Decisions need `interviews.manage`, are audited, and are refused once the interview has started |
 | Repudiation | "I never agreed to be recorded" | Consents are insert-only rows of each purpose against the notice's version, with IP and user agent; a notice whose wording changed has a new version and old consents are refused |
 | Repudiation | "The AI asked me something it shouldn't have" | Every question is stored with its source and reference (library version, resume quote and page, rule or template), and both sides of the conversation are kept in the transcript and its artifacts with SHA-256 |
 | Information disclosure | Live events or the transcript reach someone outside the interview's team | The transcript route uses the resource scope (reviewers only theirs); events carry text and timing but no scores; transcript files are reached only by short-lived download URLs |
@@ -319,7 +319,7 @@
 | Information disclosure | The AI makes up company facts in final questions | Final questions are answered only from the organisation's FAQ by deterministic matching; anything else is passed on |
 | Denial of service | A script floods answers to burn model calls | 30 answers a minute per interview (after the token is checked) and a per-IP ceiling; analysis has a 4 s budget and falls back to the heuristic |
 | Denial of service | The candidate never comes back, holding an agent and a room | The resume grace and interruption limit; the scheduler abandons the interview after the grace; the room empties after 10 minutes |
-| Elevation of privilege | A text answer or chat message drives the agent | The agent takes no chat input (`text_input` off); typed answers go only through the API with the session token |
+| Elevation of privilege | A text answer or chat message drives the agent | The agent takes no chat input (`text_input` off), and the API takes no typed answer (ADR-0104); the only typed text is a coding question's code, which the evaluator reads as data |
 
 **Residual risks:**
 - The deterministic manipulation patterns are English and phrase-based; a paraphrased injection can still reach the analysis model, which only steers the next question. SP-10's evaluator must treat answers as untrusted in the same way.
@@ -534,7 +534,7 @@ By product-owner decision (2026-10-23; ADR-0033) candidate code is **never execu
 |---|---|---|
 | Spoofing | Someone submits code for another interview | Every route takes the interview-session token for the path's interview with a fresh DPoP proof (ADR-0021); the question must be the interview's open coding question |
 | Tampering | A submission or draft is changed after the interview | `coding_submissions` and `coding_telemetry` are insert-only for the app role; each submission's SHA-256 is stored |
-| Tampering | Design notes tell the evaluator to give full marks (ADR-0041) | The notes reach the model as the `design_notes` data field under the same no-instructions clause as the answer; scores need quotes from the spoken or typed answer, never from the notes, so notes alone can't lift an unsupported score |
+| Tampering | Design notes tell the evaluator to give full marks (ADR-0041) | The notes reach the model as the `design_notes` data field under the same no-instructions clause as the answer; scores need quotes from the answer, never from the notes, so notes alone can't lift an unsupported score. No new notes since ADR-0104: this covers interviews taken before it |
 | Tampering | A comment in the code tells the reviewer to give full marks | The code is JSON data under a prompt that says so; replies are schema-checked and bounded; every score needs a quote verified against the code or is capped at 5; manipulation phrases add `manipulation_attempt`; the gate's coding set has injection cases and blocks a prompt that loses its data clause |
 | Tampering | A second submission replaces a weak one | One submission per question: it closes the question in the same transaction (`409 question-not-current` afterwards) |
 | Repudiation | The candidate says the kept code wasn't theirs | The draft, its time and the submission's source (`submitted`, `time_limit`, `closed`) are stored |

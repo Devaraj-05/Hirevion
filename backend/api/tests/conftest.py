@@ -65,7 +65,7 @@ def api(app_db: Database, valkey: Redis) -> FastAPI:
 class Pace:
     """The interview's clock for a simulated candidate: two minutes pass per answer. Answers
     arrive at once, and an interview asks questions until its time is used (C8-4), so without it
-    a simulated interview would never end, and its answers would pass the 30-a-minute limit."""
+    a simulated interview would never end."""
 
     def __init__(self) -> None:
         self.offset = timedelta()
@@ -82,6 +82,7 @@ def paced(api: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Pace:
     """Runs the API's interviews on a `Pace`, moved on by every answer the simulator sends."""
     from hirevion_interview_simulator import coding, telemetry
     from hirevion_interview_simulator.client import DesktopClient
+    from hirevion_interview_simulator.interviewer import Interviewer
 
     pace = Pace()
     api.state.interview_clock = pace.now
@@ -95,15 +96,37 @@ def paced(api: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Pace:
 
     for module in (coding, telemetry):
         monkeypatch.setattr(module, "datetime", ServerTime)
-    for name in ("answer", "submit_code"):
-        original = getattr(DesktopClient, name)
+    for owner, name in ((Interviewer, "hears"), (DesktopClient, "submit_code")):
+        original = getattr(owner, name)
 
         def paced_call(*args: Any, _original: Any = original, **kwargs: Any) -> Any:
             pace.answered()
             return _original(*args, **kwargs)
 
-        monkeypatch.setattr(DesktopClient, name, paced_call)
+        monkeypatch.setattr(owner, name, paced_call)
     return pace
+
+
+@pytest.fixture
+def interviewer_for(api: FastAPI, app_db: Database, valkey: Redis) -> Callable[[Any], Any]:
+    """The interviewer of a seeded interview: the voice agent's engine calls, on the API's
+    database, AI and (when paced) clock."""
+    from hirevion_core.interview_session.conductor import Conductor
+    from hirevion_interview_simulator.interviewer import Interviewer
+
+    def make(seed: Any) -> Any:
+        ai = getattr(api.state, "ai", None)
+
+        def clock() -> datetime:
+            now = getattr(api.state, "interview_clock", None)
+            return now() if now is not None else datetime.now(UTC)
+
+        conductor = Conductor(
+            app_db, valkey, llm=ai.llm if ai else None, origin="agent:test", clock=clock
+        )
+        return Interviewer(conductor, seed.organization_id, seed.interview_id)
+
+    return make
 
 
 class SignedIn(Protocol):

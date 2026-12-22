@@ -150,7 +150,6 @@ async def make_desk(
     *,
     third_eye: str = "optional",
     status: str | None = None,
-    voice: bool = False,
 ) -> Desk:
     org = await make_organization("Acme")
     recruiter = await make_user(org, roles=["recruiter"])
@@ -172,15 +171,6 @@ async def make_desk(
                     "UPDATE interviews SET policy = jsonb_set(policy, '{mandatory_checks}', "
                     "COALESCE(policy->'mandatory_checks', '[]'::jsonb) || '[\"third_eye\"]') "
                     "WHERE id = :id"
-                ),
-                {"id": seed.interview_id},
-            )
-        if voice:
-            # The simulator answers in text; Egress records a voice interview's audio.
-            await conn.execute(
-                text(
-                    "UPDATE interviews SET policy = jsonb_set(policy, '{answer_mode}', "
-                    "'\"voice\"') WHERE id = :id"
                 ),
                 {"id": seed.interview_id},
             )
@@ -547,7 +537,6 @@ async def test_egress_records_the_conversation_and_the_third_eye_into_playable_t
         make_organization,
         make_user,
         status="in_progress",
-        voice=True,
     )
     await desk.webhook("candidate_joined", identity="candidate-x")
     await desk.webhook("candidate_joined", identity="candidate-x")  # one audio run at a time
@@ -629,7 +618,7 @@ async def test_a_phone_paired_before_the_start_is_recorded_once_the_interview_ru
     make_user: Any,
     media: FakeMedia,
 ) -> None:
-    desk = await make_desk(client, admin_engine, app_db, make_organization, make_user, voice=True)
+    desk = await make_desk(client, admin_engine, app_db, make_organization, make_user)
     issued = await desk.pair()
     joined = (await desk.redeem(token_of(issued["qr_url"]))).json()
     await desk.webhook(

@@ -580,18 +580,18 @@ How it works is in [ADR-0022](../architecture/adr/0022-candidate-portal.md).
 How it works is in [ADR-0030](../architecture/adr/0030-interview-engine.md); the desktop's wire format is `docs/api/contracts/interview-session.md`.
 
 - **A whole interview without the desktop:** `uv run hv seed-identity` once, `uv run hv api` running, then `uv run hv interview-sim --persona strong`.
-- **A test interview on the desktop with the same login every time** (owner, 2026-12-03): `uv run hv test-interview` (after `hv seed-identity`). It gives the synthetic candidate `test.candidate@example.test`, password `hirevion test interview 2026`, a new 45-minute voice interview with a coding question; `--no-coding` leaves the coding question out, `--text` approves typed answers. An interview can be taken once, so run it before each test. The local API is a development server, so the apps check lets you go on with VS Code and Docker open ("Continue anyway (test server)"; `HV_INTERVIEW_OPEN_APPS=close` in .env makes it strict; production always is; ADR-0088). The apps that ran are listed on the Evaluation page, the background ones apart.
+- **A test interview on the desktop with the same login every time** (owner, 2026-12-03): `uv run hv test-interview` (after `hv seed-identity`). It gives the synthetic candidate `test.candidate@example.test`, password `hirevion test interview 2026`, a new 45-minute voice interview with a coding question; `--no-coding` leaves the coding question out. An interview can be taken once, so run it before each test. The local API is a development server, so the apps check lets you go on with VS Code and Docker open ("Continue anyway (test server)"; `HV_INTERVIEW_OPEN_APPS=close` in .env makes it strict; production always is; ADR-0088). The apps that ran are listed on the Evaluation page, the background ones apart.
   - The personas are `strong`, `partial`, `weak`, `silent`, `adversarial` and `cheating`.
-  - It seeds a synthetic job, candidate and question library in the development organisation, approves typed answers, signs in like the desktop app (DPoP) and answers every question.
+  - It seeds a synthetic job, candidate and question library in the development organisation, signs in like the desktop app (DPoP) and answers every question.
   - The last line is the interview's page, with the transcript, each question's source and the skills' coverage.
-- **Without LiveKit running,** start the API with `HV_MEDIA_BACKEND=fake` (never in production): rooms and tokens are faked, and text-mode interviews run fully. Voice interviews need `uv run hv up --media` and the agent.
+- **Without LiveKit running,** start the API with `HV_MEDIA_BACKEND=fake` (never in production): rooms and tokens are faked, and the simulator's interviews run fully. Spoken interviews need `uv run hv up --media` and the agent.
 - **The AI interviewer (voice):**
   1. `uv run python -m hirevion_interview_agent.agent download-files` once.
   2. `uv run python -m hirevion_interview_agent.agent dev` with `hv up --media`.
 
   The API dispatches it to an interview's room on `start` (`HV_AGENT_NAME`, default `hirevion-interviewer`); it never joins rooms on its own. LiveKit's webhooks reach the API at `http://host.docker.internal:8000/api/v1/livekit/webhook` (set in `compose.yaml`).
 - **What candidates are told:** Administration → Organisation → Interview briefing holds the instructions (empty uses the standard ones) and the FAQ. The AI answers candidates' final questions only from that FAQ, and passes anything else on.
-- **Accommodations:** a candidate's requests show on the interview's page. Approving "Typed answers" switches the interview to text mode before it starts; decisions can't change once it has started.
+- **Accommodations:** a candidate's requests show on the interview's page. Decisions can't change once it has started.
 - **Interruptions:** when the candidate leaves the room the interview is Interrupted and its clock stops. Coming back within the grace (300 s; doubled with "Breaks") resumes it with a recap, up to three times; after the grace the scheduler marks it Abandoned and the candidate goes back to the shortlist.
 - **A crashed agent:** kill the agent process mid-interview. LiveKit's webhook makes the API dispatch another, which waits for the old one's lock (under 10 s), apologises and asks the open question again.
 - **Watching live:** an interview's page follows `/api/v1/ws/interviews/{id}` while it runs. To see the raw events, run `XRANGE hv:rt:interview:<id> - +` in `valkey-cli`.

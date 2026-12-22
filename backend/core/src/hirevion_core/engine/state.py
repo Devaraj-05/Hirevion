@@ -28,8 +28,9 @@ RUNGS: tuple[str, ...] = get_args(Difficulty)
 Quality = Literal["strong", "partial", "weak", "no_answer"]
 QuestionKind = Literal["introduction", "main", "follow_up", "coding", "final"]
 Source = Literal["pinned", "library", "generated", "resume", "follow_up", "faq", "system"]
-AnswerMode = Literal["voice", "text"]
 Workspace = Literal["none", "code", "whiteboard"]
+"""`whiteboard` was the design notes pad (ADR-0041), gone since ADR-0104: only the states of
+interviews taken before still hold it."""
 STATE_VERSION = 1
 
 
@@ -230,7 +231,6 @@ class InterviewState(_Model):
     version: int = STATE_VERSION
     interview_id: str
     organization_id: str
-    answer_mode: AnswerMode = "voice"
 
     # The twelve §34 fields.
     candidate: CandidateInfo

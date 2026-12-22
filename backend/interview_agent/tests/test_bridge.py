@@ -18,6 +18,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.db.session import Database
+from hirevion_core.evaluation.inputs import load_inputs
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session import preparation
 from hirevion_core.interview_session.briefing import NOTICE_VERSION, notice_items
@@ -82,7 +83,13 @@ async def test_a_lock_another_agent_took_is_reported_lost(
 
 
 async def _voice_interview(
-    admin_engine: AsyncEngine, app_db: Database, valkey: Redis, org: UUID, recruiter: UUID
+    admin_engine: AsyncEngine,
+    app_db: Database,
+    valkey: Redis,
+    org: UUID,
+    recruiter: UUID,
+    *,
+    coding: bool = False,
 ) -> UUID:
     seed = await seed_interview(
         admin_engine,
@@ -91,7 +98,8 @@ async def _voice_interview(
         recruiter,
         password="x" * 20,
         settings=IDENTITY,
-        text_answers=False,
+        coding=coding,
+        duration_minutes=45 if coding else 30,
     )
     async with app_db.tenant(org) as session:
         interview = await session.get_one(Interview, seed.interview_id)
@@ -167,6 +175,68 @@ async def test_a_replacement_agent_resumes_the_open_question(
     assert await second.ended()
 
 
+async def test_a_coding_question_is_talked_through_and_submit_carries_on_aloud(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    valkey: Redis,
+    make_organization: MakeOrganization,
+    make_user: Any,
+) -> None:
+    """ADR-0104 (owner, 2026-12-22): a coding question is answered by voice and in the code area.
+    Submit goes to the API; the agent used to stay silent, with the microphone off, until the
+    next question timed out."""
+    org = await make_organization("Acme")
+    recruiter = await make_user(org, roles=["recruiter"])
+    interview_id = await _voice_interview(admin_engine, app_db, valkey, org, recruiter, coding=True)
+    offset = timedelta()
+
+    def clock() -> datetime:
+        return datetime.now(UTC) + offset
+
+    conductor = Conductor(app_db, valkey, llm=None, clock=clock)
+    bridge = InterviewBridge(conductor, org, interview_id, job_id="AJ_1")
+    turn = await bridge.begin()
+
+    async def says(text: str) -> Any:
+        return await bridge.heard(text, started_at=clock(), ended_at=clock(), confidence=0.9)
+
+    for _ in range(40):
+        assert turn is not None
+        if bridge.coding is not None:
+            break
+        offset += timedelta(minutes=2)
+        turn = await says("I would keep an index on the lookup column and measure the plan first.")
+    assert turn is not None and bridge.coding == turn.state["question"]["id"]
+    assert "talk me through" in turn.text and "Submit code" in turn.text
+    assert await bridge.moved_on() is None
+
+    quiet = await says("I'll keep a dictionary of the values I've seen, so it's linear time.")
+    assert quiet is not None and quiet.text == ""  # their thinking isn't interrupted
+    again = await says("Sorry, could you repeat that?")
+    assert again is not None and turn.state["question"]["text"] in again.text
+    assert await bridge.moved_on() is None
+
+    api = Conductor(app_db, valkey, llm=None, media=FakeMedia(), clock=clock)
+    submitted, _ = await api.submit_code(
+        org,
+        interview_id,
+        UUID(turn.state["question"]["id"]),
+        language="python",
+        code="def solve(nums, target):\n    return []\n",
+        by=By("candidate", "t"),
+    )
+    carried_on = await bridge.moved_on()
+    assert carried_on is not None and carried_on.text == submitted.say
+    assert carried_on.text.startswith("Thanks, I have your code.")
+    assert carried_on.state["question"]["id"] == submitted.view.question.id
+    assert bridge.coding is None and await bridge.moved_on() is None  # said once
+
+    async with app_db.tenant(org) as session:
+        inputs = await load_inputs(session, await session.get_one(Interview, interview_id))
+    [case] = inputs.coding
+    assert "dictionary of the values" in case.explanation and "def solve" in case.code
+
+
 def test_the_state_message_has_the_contracts_shape() -> None:
     from hirevion_core.interview_session.conductor import QuestionView, SessionView
 
@@ -177,7 +247,6 @@ def test_the_state_message_has_the_contracts_shape() -> None:
         remaining_seconds=1830,
         third_eye="optional",
         workspace="code",
-        answer_mode="voice",
         question=QuestionView("q", 3, "Write a function", "coding", 600, "code", ["python"]),
         voice="listening",
         stage="coding",

@@ -27,10 +27,9 @@ from hirevion_core.engine.state import (
 RESUME_TYPES = frozenset({"resume_based", "project_based"})
 
 
-# The desktop workspace each question type opens: the coding console (ADR-0033), and for a
-# design question a plain-text notes pad (the `whiteboard` workspace; product-owner decision,
-# 2026-11-15, ADR-0041). Other questions are answered by voice or the text box alone.
-WORKSPACES: dict[str, Workspace] = {"coding": "code", "system_design": "whiteboard"}
+# Every question is answered by voice; a coding question also opens the code area (ADR-0033,
+# ADR-0104).
+WORKSPACES: dict[str, Workspace] = {"coding": "code"}
 
 
 def _from_library(question: LibraryQuestion, skill: str, source: str) -> PoolQuestion:

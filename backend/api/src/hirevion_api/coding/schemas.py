@@ -57,7 +57,7 @@ class Submission(BaseModel):
 class SubmissionResponse(BaseModel):
     submission: Submission
     state: SessionState
-    """In text mode the state already holds the next question; in voice mode the agent asks it."""
+    """The state already holds the next question; the agent asks it."""
 
 
 class ConsoleEvent(BaseModel):

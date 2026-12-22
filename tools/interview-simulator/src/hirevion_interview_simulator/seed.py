@@ -23,12 +23,10 @@ from hirevion_core.identity.passwords import hash_password
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
-from hirevion_core.interview_session import preparation
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import Assignment
-from hirevion_core.interviews.lifecycle import By
 from hirevion_core.interviews.templates import BUILT_IN_DEFAULTS
-from hirevion_core.models import CandidateAccount, Interview
+from hirevion_core.models import CandidateAccount
 from hirevion_interview_simulator.coding import (
     CODING_CONCEPTS,
     CODING_LANGUAGES,
@@ -236,7 +234,6 @@ async def seed_interview(
     *,
     password: str,
     settings: IdentitySettings,
-    text_answers: bool = True,
     duration_minutes: int = 30,
     coding: bool = False,
     email: str | None = None,
@@ -362,18 +359,6 @@ async def seed_interview(
         if not result.created:
             raise RuntimeError(f"couldn't assign the interview: {result.skipped}")
         interview = result.created[0]
-        if text_answers:
-            locked = await session.get_one(Interview, interview.id)
-            request = await preparation.request_accommodation(
-                session,
-                locked,
-                ["text_answers"],
-                "Simulated candidate",
-                By("candidate", "simulator"),
-            )
-            await preparation.decide_accommodation(
-                session, actor, locked, request.id, approved=["text_answers"], note="simulator"
-            )
         account_id = await session.scalar(
             select(CandidateAccount.id).where(CandidateAccount.candidate_id == candidate_id)
         )
@@ -401,7 +386,7 @@ class NotSeeded(Exception):
 
 
 async def seed_development_interview(
-    *, text_answers: bool, password: str, coding: bool = False, email: str | None = None
+    *, password: str, coding: bool = False, email: str | None = None
 ) -> Seeded:
     """A synthetic interview in the development organisation, for its seeded recruiter
     (with a coding question when `coding`, SP-16; for the candidate with `email` when given)."""
@@ -430,7 +415,6 @@ async def seed_development_interview(
             recruiter_id,
             password=password,
             settings=load_identity_settings(),
-            text_answers=text_answers,
             coding=coding,
             duration_minutes=45 if coding else 30,
             email=email,

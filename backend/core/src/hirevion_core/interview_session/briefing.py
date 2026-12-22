@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from importlib import resources
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
+from hirevion_core.governance.retention import get_policy
 from hirevion_core.interview_session.open_apps import OpenApps
 from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 from hirevion_core.models import (
@@ -64,7 +65,6 @@ CONSENT_PURPOSES = (
 )
 ACCOMMODATION_KINDS = (
     "extended_time",
-    "text_answers",
     "breaks",
     "assistive_technology",
     "relaxed_gaze",
@@ -109,13 +109,15 @@ class Briefing:
     notice: list[NoticeItem]
     requested: list[str]
     approved: list[str]
-    answer_mode: Literal["voice", "text"]
     third_eye: str
     support_email: str | None = None
     duration_minutes: int = 0
     extra: dict[str, Any] = field(default_factory=dict)
     app_rules: dict[str, Any] | None = None
     """The apps to close before Start (C8-6), or None when the interview doesn't check them."""
+    kept_days: dict[str, int] = field(default_factory=dict)
+    """How long the organisation keeps the `recordings` and the `report`, in days (ADR-0056):
+    said beside what is recorded, before the candidate agrees (C8-43)."""
     open_apps: OpenApps = "close"
     """Whether Start waits for those apps to close (`close`) or may go on (`allow`, a test
     server; C8-29, ADR-0088)."""
@@ -144,14 +146,17 @@ async def _proctoring_policy(session: AsyncSession, interview: Interview) -> dic
     return dict(pinned) if pinned else await build_policy(session, interview)
 
 
+def kept_days(retention: dict[str, int]) -> dict[str, int]:
+    """The longest any recording of the interview is kept, and its report and transcript."""
+    recordings = ("screen_recordings", "camera_recordings", "third_eye_recordings")
+    return {
+        "recordings": max(retention[name] for name in recordings),
+        "report": retention["interview_reports"],
+    }
+
+
 def accommodations(policy: dict[str, Any]) -> set[str]:
     return {str(kind) for kind in policy.get("accommodations") or []}
-
-
-def answer_mode(policy: dict[str, Any]) -> Literal["voice", "text"]:
-    if "text_answers" in accommodations(policy):
-        return "text"
-    return "text" if policy.get("answer_mode") == "text" else "voice"
 
 
 def third_eye_mode(policy: dict[str, Any]) -> str:
@@ -169,10 +174,7 @@ def watches_third_eye(policy: dict[str, Any]) -> bool:
 
 
 def mandatory_checks(policy: dict[str, Any]) -> list[str]:
-    granted = accommodations(policy)
     checks = [str(c) for c in policy.get("mandatory_checks") or []]
-    if "text_answers" in granted:
-        checks = [c for c in checks if c != "microphone"]
     if third_eye_mode(policy) != "required":
         checks = [c for c in checks if c != "third_eye"]
     return checks
@@ -188,13 +190,12 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
     recording = policy.get("recording") or {}
     level = str(policy.get("proctoring_level") or "standard")
     proctored = level != "off"
-    voice = answer_mode(policy) == "voice"
     third_eye = third_eye_mode(policy)
     coding = bool((policy.get("coding") or {}).get("enabled"))
     wanted: list[tuple[str, bool]] = []
     if proctored or recording.get("camera"):
         wanted.append(("camera", True))
-    wanted.append(("microphone", voice or bool(recording.get("audio"))))
+    wanted.append(("microphone", True))  # every answer is spoken (ADR-0104)
     if recording.get("screen") or level in ("standard", "strict"):
         wanted.append(("screen", True))
     if recording.get("audio"):
@@ -241,11 +242,11 @@ async def briefing(
         notice=notice_items(policy, interview.locale),
         requested=requested,
         approved=sorted(accommodations(policy)),
-        answer_mode=answer_mode(policy),
         third_eye=third_eye_mode(policy),
         support_email=support,
         duration_minutes=round(duration_minutes(interview)),
         app_rules=app_rules_to_close(await _proctoring_policy(session, interview)),
+        kept_days=kept_days(await get_policy(session, interview.organization_id)),
         open_apps=open_apps,
     )
 

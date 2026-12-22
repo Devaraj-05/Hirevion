@@ -46,7 +46,7 @@ The open coding question, or `{"question": null}` when the open question isn't o
     "id": "uuid", "question_id": "uuid", "language": "python", "size": 412,
     "sha256": "…", "source": "submitted", "submitted_at": "…"
   },
-  "state": { "…": "as in interview-session.md; in text mode it holds the next question" }
+  "state": { "…": "as in interview-session.md" }
 }
 ```
 

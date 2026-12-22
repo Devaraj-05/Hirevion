@@ -18,7 +18,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.actor import Actor
-from hirevion_core.access.errors import Conflict, Gone, Invalid, NotFound, TooLarge
+from hirevion_core.access.errors import Conflict, Gone, Invalid, TooLarge
 from hirevion_core.access.scope import ResourceScope
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.settings import AiSettings
@@ -26,7 +26,6 @@ from hirevion_core.db.session import Database
 from hirevion_core.engine.planner import said
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.identity.settings import IdentitySettings
-from hirevion_core.ids import uuid7
 from hirevion_core.interview_session import preparation, realtime
 from hirevion_core.interview_session.briefing import NOTICE_VERSION, briefing, notice_items
 from hirevion_core.interview_session.conductor import Conductor, Speech
@@ -234,7 +233,13 @@ def reply(view: Any) -> str:
     return STRONG
 
 
-async def finish_in_text(
+async def begin(cond: Conductor, scene: Scene) -> Any:
+    """The agent joins the room and asks the first question; the interview as it then stands."""
+    by = By("agent", "test")
+    return (await cond.begin(scene.organization_id, scene.interview_id, by=by)).view
+
+
+async def finish_aloud(
     cond: Conductor, scene: Scene, view: Any, clock: Answering, limit: int = 40
 ) -> Any:
     for _ in range(limit):
@@ -246,7 +251,6 @@ async def finish_in_text(
             scene.interview_id,
             UUID(view.question.id),
             reply(view),
-            mode="text",
             by=CANDIDATE,
         )
         view = result.view
@@ -260,21 +264,22 @@ async def test_the_briefing_follows_the_policy_and_its_accommodations(
     async with app_db.tenant(scene.organization_id) as session:
         interview = await session.get_one(Interview, scene.interview_id)
         before = await briefing(session, interview)
-        assert before.answer_mode == "voice" and "microphone" in before.mandatory_checks
+        assert "microphone" in before.mandatory_checks
         purposes = {item.purpose: item.required for item in before.notice}
+        assert purposes["microphone"]  # every answer is spoken (ADR-0104)
         assert purposes["transcript"] and purposes["camera"] and purposes["proctoring_events"]
         assert purposes["third_eye"] is False  # optional in this template
         assert len(before.instructions) >= 5
         request = await preparation.request_accommodation(
-            session, interview, ["text_answers", "extended_time"], "RSI", CANDIDATE
+            session, interview, ["relaxed_gaze", "extended_time"], "Glasses", CANDIDATE
         )
         await preparation.decide_accommodation(
-            session, scene.recruiter, interview, request.id, approved=["text_answers"], note="ok"
+            session, scene.recruiter, interview, request.id, approved=["relaxed_gaze"], note="ok"
         )
         after = await briefing(session, interview)
-    assert after.answer_mode == "text" and "microphone" not in after.mandatory_checks
-    assert after.requested == ["text_answers", "extended_time"]
-    assert after.approved == ["text_answers"]
+    assert "microphone" in after.mandatory_checks
+    assert after.requested == ["relaxed_gaze", "extended_time"]
+    assert after.approved == ["relaxed_gaze"]
     assert after.duration_minutes == 45  # extended time wasn't approved
 
 
@@ -322,7 +327,7 @@ async def test_checks_and_consents_are_validated(
             )
 
 
-async def test_a_text_interview_runs_to_completion_with_its_rows_and_events(
+async def test_an_interview_runs_to_completion_with_its_rows_and_events(
     app_db: Database,
     admin_engine: AsyncEngine,
     valkey: Redis,
@@ -330,17 +335,17 @@ async def test_a_text_interview_runs_to_completion_with_its_rows_and_events(
     make_hiring: Any,
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     media = FakeMedia()
     clock = Answering()
     cond = conductor(app_db, valkey, media, clock)
     started = await start(cond, scene, check, consent)
-    assert started.view.status == "in_progress" and started.view.answer_mode == "text"
-    assert started.view.question.type == "introduction"
-    assert started.view.message.startswith("Hello")
-    assert media.dispatches == []  # no agent in text mode
+    assert started.view.status == "in_progress" and started.view.question is None
+    assert media.dispatches == [f"iv-{scene.interview_id}"]
     assert started.media.room == f"iv-{scene.interview_id}"
-    final = await finish_in_text(cond, scene, started.view, clock)
+    begun = await begin(cond, scene)
+    assert begun.question.type == "introduction" and begun.message.startswith("Hello")
+    final = await finish_aloud(cond, scene, begun, clock)
     assert final.status == "completed" and final.voice == "ended"
 
     async with app_db.tenant(scene.organization_id) as session:
@@ -376,7 +381,7 @@ async def test_a_text_interview_runs_to_completion_with_its_rows_and_events(
     assert {q.skill for q in mains} == {"Python", "PostgreSQL"}
     assert all(q.source in ("library", "generated", "resume", "pinned") for q in mains)
     assert len(answers) == len(questions)
-    assert {a.mode for a in answers} == {"text"}
+    assert {a.mode for a in answers} == {"voice"}
     assert [s.seq for s in segments] == list(range(1, len(segments) + 1))
     assert {s.speaker for s in segments} == {"ai", "candidate"}
     assert row.state_seq >= len(answers) and row.ended_at is not None
@@ -399,7 +404,7 @@ async def test_a_text_interview_runs_to_completion_with_its_rows_and_events(
     assert all("quality" not in event.data and "score" not in event.data for event in events)
 
 
-async def test_a_voice_interview_dispatches_the_agent_which_begins_it(
+async def test_an_interview_dispatches_the_agent_which_begins_it(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
@@ -407,7 +412,7 @@ async def test_a_voice_interview_dispatches_the_agent_which_begins_it(
     media = FakeMedia()
     cond = conductor(app_db, valkey, media)
     started = await start(cond, scene, check, consent)
-    assert started.view.answer_mode == "voice" and started.view.stage == "start"
+    assert started.view.stage == "start"
     assert started.view.question is None
     assert media.dispatches == [f"iv-{scene.interview_id}"]
     assert started.media.identity.startswith("candidate-")
@@ -420,7 +425,6 @@ async def test_a_voice_interview_dispatches_the_agent_which_begins_it(
         scene.interview_id,
         None,
         "I'm a backend engineer.",
-        mode="voice",
         by=CANDIDATE,
         speech=Speech(spoken_at - timedelta(seconds=3), spoken_at, 0.91),
     )
@@ -517,9 +521,10 @@ async def test_an_interruption_pauses_and_resumes_under_the_policy(
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
     await use_policy(admin_engine, scene, OLD_RESUME)  # assigned before C8-9
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
     started = await start(cond, scene, check, consent)
+    await begin(cond, scene)
     deadline = started.view.deadline_at
     assert await cond.interrupt(
         scene.organization_id, scene.interview_id, reason="left", by=By.system()
@@ -540,7 +545,9 @@ async def test_an_interruption_pauses_and_resumes_under_the_policy(
         )
     resumed = await start(cond, scene, check, consent)
     assert resumed.resumed and resumed.view.status == "in_progress"
-    assert resumed.view.message.startswith("Welcome back")
+    # The agent, back with the candidate, says where they were.
+    recap = await cond.recap(scene.organization_id, scene.interview_id, by=By("agent", "test"))
+    assert recap.say.startswith("Welcome back") and recap.view.question is not None
     moved = (resumed.view.deadline_at - deadline).total_seconds()
     assert 85 <= moved <= 100
     # Past the limit, resuming is refused, and the scheduler abandons it after the grace.
@@ -573,17 +580,17 @@ async def test_a_new_process_carries_on_from_the_checkpoint(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     clock = Answering()
     first = conductor(app_db, valkey, clock=clock)
-    view = (await start(first, scene, check, consent)).view
+    await start(first, scene, check, consent)
+    view = await begin(first, scene)
     view = (
         await first.answer(
             scene.organization_id,
             scene.interview_id,
             UUID(view.question.id),
             reply(view),
-            mode="text",
             by=CANDIDATE,
         )
     ).view
@@ -598,10 +605,9 @@ async def test_a_new_process_carries_on_from_the_checkpoint(
             scene.interview_id,
             UUID(int=1),
             STRONG,
-            mode="text",
             by=CANDIDATE,
         )
-    final = await finish_in_text(second, scene, restored, clock)
+    final = await finish_aloud(second, scene, restored, clock)
     assert final.status == "completed"
     async with app_db.tenant(scene.organization_id) as session:
         positions = (
@@ -622,7 +628,7 @@ async def test_ending_early_from_an_interruption_still_completes_it(
     make_hiring: Any,
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
     await start(cond, scene, check, consent)
     await cond.interrupt(scene.organization_id, scene.interview_id, reason="left", by=By.system())
@@ -647,15 +653,14 @@ async def test_workspace_snapshots_have_a_size_limit(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
-    view = (await start(cond, scene, check, consent)).view
-    question = UUID(view.question.id)
+    await start(cond, scene, check, consent)
+    question = UUID((await begin(cond, scene)).question.id)
     snapshot = await cond.workspace(
         scene.organization_id,
         scene.interview_id,
         question,
-        kind="code",
         language="Python",
         content="print(1)",
     )
@@ -665,7 +670,6 @@ async def test_workspace_snapshots_have_a_size_limit(
             scene.organization_id,
             scene.interview_id,
             question,
-            kind="code",
             language=None,
             content="x" * 300_000,
         )
@@ -675,10 +679,11 @@ async def test_the_transcript_artifacts_are_written_and_recorded(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     clock = Answering()
     cond = conductor(app_db, valkey, clock=clock)
-    await finish_in_text(cond, scene, (await start(cond, scene, check, consent)).view, clock)
+    await start(cond, scene, check, consent)
+    await finish_aloud(cond, scene, await begin(cond, scene), clock)
     blobs = Blobs()
     transcript = await write_artifacts(app_db, blobs, scene.organization_id, scene.interview_id)
     assert transcript.status == "ready" and set(transcript.artifacts) >= {"json", "vtt", "txt"}
@@ -728,7 +733,7 @@ async def test_a_departure_older_than_the_latest_connection_is_ignored(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
     await start(cond, scene, check, consent)
     stale = datetime.now(UTC) - timedelta(seconds=30)
@@ -752,54 +757,6 @@ async def test_new_events_only_start_from_the_newest_one(valkey: Redis) -> None:
     second = await realtime.publish(valkey, interview, "QUESTION_STARTED", {"question_id": "q"})
     events = await realtime.read(valkey, interview, first)
     assert [e.id for e in events] == [second]
-
-
-async def test_the_latest_draft_comes_back_and_a_follow_up_starts_from_its_parents(
-    app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
-) -> None:
-    """ADR-0041: the notes pad restores its notes after a restart, and a follow-up of a design
-    question starts from the notes typed for the question it follows."""
-    scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
-    cond = conductor(app_db, valkey)
-    view = (await start(cond, scene, check, consent)).view
-    question = UUID(view.question.id)
-    assert await cond.workspace_draft(scene.organization_id, scene.interview_id, question) is None
-    for content in ("API -> cache", "API -> cache -> Postgres"):
-        await cond.workspace(
-            scene.organization_id,
-            scene.interview_id,
-            question,
-            kind="whiteboard",
-            language=None,
-            content=content,
-        )
-    draft = await cond.workspace_draft(scene.organization_id, scene.interview_id, question)
-    assert draft is not None and draft.content == "API -> cache -> Postgres"
-    assert draft.kind == "whiteboard"
-
-    follow_up = uuid7()
-    async with app_db.tenant(scene.organization_id) as session:
-        parent = await session.get_one(InterviewQuestion, question)
-        session.add(
-            InterviewQuestion(
-                id=follow_up,
-                organization_id=scene.organization_id,
-                interview_id=scene.interview_id,
-                parent_id=question,
-                position=parent.position + 1,
-                kind="follow_up",
-                stage="follow_up",
-                source="follow_up",
-                text="And how would you keep the cache fresh?",
-                asked_at=datetime.now(UTC),
-                workspace="whiteboard",
-            )
-        )
-    inherited = await cond.workspace_draft(scene.organization_id, scene.interview_id, follow_up)
-    assert inherited is not None and inherited.content == "API -> cache -> Postgres"
-    with pytest.raises(NotFound, match="question-not-found"):
-        await cond.workspace_draft(scene.organization_id, scene.interview_id, uuid7())
 
 
 async def test_an_interview_with_a_third_eye_also_gets_the_vision_agent(
@@ -909,7 +866,7 @@ async def test_the_laptop_that_started_is_the_only_one_that_may_rejoin(
     app_db: Database, valkey: Redis, make_organization: MakeOrganization, make_hiring: Any
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
     started = await start(cond, scene, check, consent)
     async with app_db.tenant(scene.organization_id) as session:
@@ -934,7 +891,7 @@ async def test_a_second_drop_ends_the_interview_and_it_is_evaluated(
     make_hiring: Any,
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     cond = conductor(app_db, valkey)
     await start(cond, scene, check, consent)
     await cond.interrupt(scene.organization_id, scene.interview_id, reason="left", by=By.system())
@@ -966,7 +923,7 @@ async def test_a_repeated_start_is_answered_again_without_using_the_reconnect(
     make_hiring: Any,
 ) -> None:
     scene = await invited(app_db, make_hiring, await make_organization("Acme"))
-    check, consent = await prepare(app_db, scene, accommodations=["text_answers"])
+    check, consent = await prepare(app_db, scene)
     media = FakeMedia()
     cond = conductor(app_db, valkey, media)
     await start(cond, scene, check, consent)

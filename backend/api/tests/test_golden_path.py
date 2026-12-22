@@ -21,6 +21,7 @@ import json
 import re
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -179,6 +180,7 @@ def ok(response: httpx.Response, status: int = 200) -> Any:
 
 async def test_the_golden_path(
     paced: Any,
+    interviewer_for: Any,
     api: FastAPI,
     ai: Any,
     storage: StorageService,
@@ -316,12 +318,12 @@ async def test_the_golden_path(
 
         await desktop.login(email, password, code=emailed_code)
 
-        # Text answers, asked for by the candidate and granted by the recruiter.
-        asked = await desktop.request_accommodation(interview_id, ["text_answers"], "No mic")
+        # Breaks, asked for by the candidate and granted by the recruiter.
+        asked = await desktop.request_accommodation(interview_id, ["breaks"], "Back pain")
         ok(
             await recruiter.post(
                 f"/api/v1/interviews/{interview_id}/accommodations/{asked['id']}/decision",
-                json={"approved": ["text_answers"]},
+                json={"approved": ["breaks"]},
             )
         )
 
@@ -365,7 +367,11 @@ async def test_the_golden_path(
 
         knowledge = {"Python": ["dictionaries", "generators"], "SQL": ["indexes", "query plan"]}
         report = await simulate(
-            desktop, interview_id, persona("strong", knowledge), after_start=after_start
+            desktop,
+            interview_id,
+            persona("strong", knowledge),
+            interviewer_for(SimpleNamespace(organization_id=org, interview_id=UUID(interview_id))),
+            after_start=after_start,
         )
     assert report.finished, report.status
     assert sent and sent[0].events > 0 and sent[0].segments > 0

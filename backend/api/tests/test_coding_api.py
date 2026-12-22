@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
@@ -97,25 +97,27 @@ async def desktop_for(client: AsyncClient, seed: Seeded) -> DesktopClient:
     return desktop
 
 
-async def to_coding(desktop: DesktopClient, interview_id: str) -> dict[str, Any]:
+async def to_coding(desktop: DesktopClient, interview_id: str, interviewer: Any) -> dict[str, Any]:
     """Starts the interview and answers until the coding question is open; returns the state."""
     briefing = await desktop.briefing(interview_id)
     check = await desktop.system_check(interview_id, briefing["mandatory_checks"])
     consent = await desktop.consent(interview_id, briefing["notice"])
-    state = (await desktop.start(interview_id, check["id"], consent["id"]))["state"]
+    await desktop.start(interview_id, check["id"], consent["id"])
+    await interviewer.begin()
+    state = await desktop.state(interview_id)
     answerer = persona("strong")
     for _ in range(40):
         question = state["question"]
         if question["workspace"] == "code":
             return state
-        response = await desktop.answer(interview_id, question["id"], answerer.answer(question))
-        assert response.status_code == 202, response.text
-        state = response.json()["state"]
+        await interviewer.hears(answerer.answer(question))
+        state = await desktop.state(interview_id)
     raise AssertionError("the coding question never came")
 
 
 async def test_the_console_gets_the_question_saves_submits_and_moves_on(
     paced: Any,
+    interviewer_for: Any,
     client: AsyncClient,
     app_db: Database,
     valkey: Redis,
@@ -126,9 +128,9 @@ async def test_the_console_gets_the_question_saves_submits_and_moves_on(
     seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
     iv = str(seed.interview_id)
-    state = await to_coding(desktop, iv)
+    state = await to_coding(desktop, iv, interviewer_for(seed))
     question = state["question"]
-    assert "text box" in (state["message"] or "") and "Submit" in (state["message"] or "")
+    assert "code area" in (state["message"] or "") and "Submit code" in (state["message"] or "")
 
     view = (await desktop.interview("GET", iv, "coding")).json()["question"]
     assert view["question_id"] == question["id"] and view["text"] == CODING_QUESTION
@@ -223,6 +225,7 @@ async def test_the_console_gets_the_question_saves_submits_and_moves_on(
 
 async def test_the_time_limit_keeps_the_last_saved_text_as_the_final_code(
     paced: Any,
+    interviewer_for: Any,
     client: AsyncClient,
     api: FastAPI,
     app_db: Database,
@@ -234,7 +237,7 @@ async def test_the_time_limit_keeps_the_last_saved_text_as_the_final_code(
     seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
     iv = str(seed.interview_id)
-    state = await to_coding(desktop, iv)
+    state = await to_coding(desktop, iv, interviewer_for(seed))
     question = state["question"]
     await desktop.workspace(iv, question["id"], GOOD, language="python")
     from hirevion_core.interview_session.conductor import Conductor
@@ -252,6 +255,7 @@ async def test_the_time_limit_keeps_the_last_saved_text_as_the_final_code(
 
 async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
     paced: Any,
+    interviewer_for: Any,
     client: AsyncClient,
     app_db: Database,
     admin_engine: AsyncEngine,
@@ -261,7 +265,9 @@ async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
 ) -> None:
     seed, recruiter = await seeded(admin_engine, app_db, make_organization, make_user)
     desktop = await desktop_for(client, seed)
-    report = await simulate(desktop, str(seed.interview_id), persona("strong", seed.knowledge))
+    report = await simulate(
+        desktop, str(seed.interview_id), persona("strong", seed.knowledge), interviewer_for(seed)
+    )
     assert report.finished, report.final_state
     assert any(e.question_type == "coding" for e in report.exchanges)
 
@@ -273,7 +279,7 @@ async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
     [reviewed] = coding["questions"]
     assert reviewed["criteria"]["time_complexity"]["estimated"] is True
     assert all(c["evidence"] for c in reviewed["criteria"].values())
-    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v1"
+    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v2"
 
     browser = await signed_in(seed.organization_id, recruiter)
     api_view = (await browser.get(f"/api/v1/interviews/{seed.interview_id}/evaluation")).json()[
@@ -287,32 +293,3 @@ async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
     assert sections["assessment"]["status"] == "populated"
     assert sections["integrity"]["status"] == "populated"
     assert all(s["status"] != "pending" for s in document["sections"])
-
-
-async def test_the_last_saved_workspace_comes_back_for_a_restart(
-    paced: Any,
-    client: AsyncClient,
-    app_db: Database,
-    valkey: Redis,
-    admin_engine: AsyncEngine,
-    make_organization: MakeOrganization,
-    make_user: Any,
-) -> None:
-    """`GET /interviews/{id}/workspace/{question_id}` (ADR-0041): the notes pad restores its
-    notes after a restart; the coding console has its own draft in `GET /coding`."""
-    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
-    desktop = await desktop_for(client, seed)
-    iv = str(seed.interview_id)
-    state = await to_coding(desktop, iv)
-    question = state["question"]["id"]
-    empty = await desktop.interview("GET", iv, f"workspace/{question}")
-    assert empty.status_code == 200 and empty.json() == {"draft": None}
-
-    body = {"question_id": question, "kind": "whiteboard", "language": None, "content": "A -> B"}
-    assert (await desktop.interview("POST", iv, "workspace", body)).status_code == 202
-    draft = (await desktop.interview("GET", iv, f"workspace/{question}")).json()["draft"]
-    assert draft["kind"] == "whiteboard" and draft["content"] == "A -> B"
-    assert draft["language"] is None and draft["saved_at"]
-
-    unknown = await desktop.interview("GET", iv, f"workspace/{uuid4()}")
-    assert unknown.status_code == 404 and unknown.json()["code"] == "question-not-found"

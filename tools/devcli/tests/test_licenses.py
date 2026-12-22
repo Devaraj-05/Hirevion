@@ -140,4 +140,7 @@ def test_javascript_dependencies_are_read_from_license_checker_output(tmp_path: 
 def test_the_font_is_an_accepted_exception() -> None:
     ok, note = verdict("@fontsource-variable/inter", "OFL-1.1")
     assert ok and "Open Font License" in note
+    # The desktop app's fonts (ADR-0104).
+    for font in ("@fontsource-variable/ibm-plex-sans", "@fontsource/ibm-plex-mono"):
+        assert verdict(font, "OFL-1.1")[0]
     assert not verdict("some-font", "OFL-1.1")[0]

@@ -661,9 +661,9 @@ def test_the_lexicon_spells_terms_for_speech_and_keyterms_prime_stt() -> None:
     assert {"Python", "PostgreSQL", "Backend Engineer"} <= set(terms)
 
 
-def test_a_system_design_question_opens_the_design_notes_pad() -> None:
-    """Product-owner decision, 2026-11-15: a design question's workspace is a plain-text notes
-    pad (the `whiteboard` workspace); a coding question keeps its console; others have none."""
+def test_only_a_coding_question_has_somewhere_to_type() -> None:
+    """Product-owner decision, 2026-12-22 (ADR-0104): every question is answered by voice, a
+    design question included; a coding question also opens the code area."""
     design = library(
         "PostgreSQL", "medium", "Design a read-heavy order service.", type="system_design"
     )
@@ -674,7 +674,7 @@ def test_a_system_design_question_opens_the_design_notes_pad() -> None:
     state = make_state(make_context(pinned=[design, coding, talk]))
     by_text = {q.text: q.workspace for q in state.pool if q.source == "pinned"}
     assert by_text == {
-        "Design a read-heavy order service.": "whiteboard",
+        "Design a read-heavy order service.": "none",
         "Write two_sum.": "code",
         "What is a decorator?": "none",
     }

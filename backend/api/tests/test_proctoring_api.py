@@ -180,7 +180,7 @@ async def test_the_session_answer_follows_the_contract(desk: Desk) -> None:
     assert body["checks"] == ["face", "focus", "gaze", "phone", "processes", "displays"]
     assert body["thresholds"]["FACE_ABSENT"] == {"warn_after_ms": 5000, "critical_after_ms": 30000}
     assert body["heartbeat_seconds"] == 5 and body["batch_max_events"] == 100
-    assert body["single_display"] is False and body["accommodations"] == ["text_answers"]
+    assert body["single_display"] is False and body["accommodations"] == []
     assert body["acked_through"] == 0
     blocked = body["app_rules"]["blocked"]
     teamviewer = next(rule for rule in blocked if rule["value"] == "TeamViewer Germany GmbH")

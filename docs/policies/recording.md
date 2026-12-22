@@ -34,5 +34,5 @@ Nothing is recorded before you start the interview or after it ends. The app nev
 
 ## Your choices
 
-- You can refuse a recording item. If the interview needs it, you can ask for an accommodation (for example, typed answers or a waiver of the phone camera) instead, and the organisation decides.
+- You can refuse a recording item. If the interview needs it, you can ask for an accommodation (for example, a waiver of the phone camera) instead, and the organisation decides.
 - You can ask for a copy of your recordings, or for their deletion (see the [deletion process](deletion.md)).

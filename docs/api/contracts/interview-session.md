@@ -17,13 +17,14 @@ What the desktop shows before the system check: §30's instructions and the item
     "items": [ { "purpose": "camera", "text": "…", "required": true }, … ]
   },
   "accommodations": { "requested": [], "approved": [] },
-  "answer_mode": "voice",
+  "kept_days": { "recordings": 90, "report": 365 },
   "third_eye": "optional",
   "app_rules": { "blocked": [ { "match": "publisher", "value": "…", "category": "remote_access" } ], "allowed": [] },
   "open_apps": "close"
 }
 ```
 
+- `kept_days` (C8-43, ADR-0104) is how long the organisation keeps the recordings and the report, from its retention policy. The Terms show it beside what is recorded. Missing (an older server) means the app doesn't say.
 - `app_rules` has the shape of the proctor session's (proctoring.md): the rules the interview will report `BLOCKED_PROCESS_DETECTED` with. The desktop asks the candidate to close the running apps they block before Start. It is `null` when the interview's policy doesn't check processes.
 - `open_apps` (C8-29, ADR-0088): `close` means Start waits until the running apps are closed; `allow` (a test server, set by `HV_INTERVIEW_OPEN_APPS`) lets the candidate go on with them open. A production server always says `close`. Missing (an older server) means `close`.
 
@@ -67,7 +68,7 @@ Body:
 
 ### Accommodation request — `POST /interviews/{id}/accommodations`
 
-- **Body:** `{ "kinds": ["extended_time", "text_answers", "breaks", "assistive_technology", "relaxed_gaze", "third_eye_waiver"], "note": "…" }`.
+- **Body:** `{ "kinds": ["extended_time", "breaks", "assistive_technology", "relaxed_gaze", "third_eye_waiver"], "note": "…" }`.
 - **`201`:** `{ "id", "status": "requested" }`. A recruiter approves it in the web app.
 
 ## The interview
@@ -91,7 +92,6 @@ Body:
     "remaining_seconds": 2700,
     "third_eye": "optional",
     "workspace": "none",
-    "answer_mode": "voice",
     "question": null,
     "voice": "waiting",
     "stage": "start",
@@ -101,9 +101,9 @@ Body:
 }
 ```
 
-- **`question`:** the open question, in `hv.state`'s shape. In text mode it's the one to answer; in voice mode it's `null` until the agent begins.
+- **`question`:** the open question, in `hv.state`'s shape; `null` until the agent begins.
 - **`stage`:** PRD §35's stage.
-- **`message`:** what the AI said last: its acknowledgement and the question, or an FAQ answer. Text mode shows it.
+- **`message`:** what the AI said last: its acknowledgement and the question, or an FAQ answer.
 
 - **What the participant token allows:** publishing the microphone, the camera and a screen-preview track, and sending and receiving data on the topics below. It allows nothing else.
 - **Resuming:** calling start again after a disconnect resumes the same interview, by the resume policy, and returns `"status": "in_progress"`.
@@ -135,7 +135,7 @@ Body:
 {
   "voice": "listening | thinking | speaking | waiting | paused | ended | error",
   "question": { "id": "uuid", "index": 3, "text": "…", "type": "coding", "time_limit_seconds": 600,
-                "workspace": "none | code | whiteboard", "languages": ["python"] },
+                "workspace": "none | code", "languages": ["python"] },
   "remaining_seconds": 1830,
   "notice": null
 }
@@ -152,16 +152,16 @@ Body:
 | Call | Body | Answer |
 |---|---|---|
 | `GET /interviews/{id}/session` | — | `{ "state": {…, as in start} }` (for recovery after a restart; the clock offset comes from `GET /time`) |
-| `POST /interviews/{id}/answer` (text-answer mode, PRD §90) | `{ "question_id": "uuid", "text": "…" }` | `202 { "state": {…} }`: in text mode the state already holds the next question; in voice mode it may not yet |
-| `POST /interviews/{id}/workspace` (code or whiteboard snapshot) | `{ "question_id", "kind": "code" \| "whiteboard", "language": "python", "content": "…" }` | `202` |
+| `POST /interviews/{id}/workspace` (the coding question's draft) | `{ "question_id", "kind": "code", "language": "python", "content": "…" }` | `202` |
 | `POST /interviews/{id}/complete` | `{ "reason": "finished" \| "candidate_ended" }` | `200 { "status": "completed" }` |
 
 - **After completion:** the desktop drains its upload queue (recordings.md) before saying it's safe to close.
 - **Coding:** the coding console (the question, one submission, integrity events) is [coding.md](coding.md). Drafts still go to `POST /workspace`. Nothing is executed.
-- **Design notes:** a `system_design` question's workspace is `whiteboard`, which the desktop shows as a plain-text notes pad (ADR-0041). It saves with `POST /workspace` (`kind: "whiteboard"`, `language: null`); the latest save is read by the evaluation with the answer. `GET /interviews/{id}/workspace/{question_id}` answers `{ "draft": { "kind", "language", "content", "saved_at" } | null }`, the question's latest save; for a follow-up with nothing saved, its parent's. An unknown question is `404 question-not-found`.
+- **Every answer is spoken,** a coding question's too: what the candidate says while coding is transcribed and read with the code. There is no endpoint for a typed answer (ADR-0104).
 
 ## Changes
 
+- 2026-12-22 (C8-43, ADR-0104): **every answer is spoken; code is the only thing typed.** Removed: `POST /answer`, `GET /workspace/{question_id}`, the `whiteboard` workspace, `answer_mode` in the briefing and the state, and the `text_answers` accommodation. Added: `kept_days` in the briefing. The entries below about them are history.
 - 2026-10-09: drafted by lane B.
 - 2026-10-09: reviewed by lane C.
   - Added `GET /interviews/{id}/briefing`: the instructions, mandatory checks and consent notice the desktop shows before the system check (§30), so their text comes from the server.

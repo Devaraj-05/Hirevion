@@ -284,7 +284,7 @@ jobs:
       HV_AI_PROFILE: mock
       HV_AI_MOCK_SCRIPTS: recruitment-platform/e2e/auth/ai-scripts.json
       HV_DOCUMENTS_SCAN: "false"
-      # No LiveKit here: the simulator answers in text mode, which needs no room or agent.
+      # No LiveKit here: the simulator says its answers straight to the interview engine, which needs no room or agent.
       HV_MEDIA_BACKEND: fake
     steps:
       - uses: actions/checkout@v7

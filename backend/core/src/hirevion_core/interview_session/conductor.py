@@ -1,5 +1,5 @@
 """The Conductor runs the interview's turns around the engine (SP-09; master plan §6.8
-continuity). Whichever process takes a turn (the API in text mode, the agent in voice mode, a
+continuity). Whichever process takes a turn (the agent for speech, the API for submitted code, a
 restarted agent after a crash), it goes the same way:
 
 1. take the interview's turn lock in Valkey, so turns never interleave;
@@ -49,7 +49,6 @@ from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.attempts import TAKEN
 from hirevion_core.interview_session.briefing import (
     NOTICE_VERSION,
-    answer_mode,
     duration_minutes,
     resume_policy,
     third_eye_mode,
@@ -143,7 +142,6 @@ class SessionView:
     remaining_seconds: int
     third_eye: str
     workspace: str
-    answer_mode: str
     question: QuestionView | None
     voice: str
     stage: str
@@ -168,7 +166,7 @@ class TurnResult:
 
 @dataclass(frozen=True, slots=True)
 class Speech:
-    """When the candidate spoke, and how sure the recogniser was (voice mode)."""
+    """When the candidate spoke, and how sure the recogniser was."""
 
     started_at: datetime | None = None
     ended_at: datetime | None = None
@@ -184,7 +182,7 @@ def question_view(question: AskedQuestion | None) -> QuestionView | None:
         text=question.text,
         type=question.type or question.kind,
         time_limit_seconds=question.time_limit_seconds,
-        workspace=question.workspace,
+        workspace="code" if question.workspace == "code" else "none",
         languages=list(question.languages),
     )
 
@@ -213,8 +211,7 @@ def session_view(
         deadline_at=state.clock.deadline_at if state is not None else None,
         remaining_seconds=state.clock.remaining(now) if state is not None else 0,
         third_eye=third_eye_mode(policy),
-        workspace=question.workspace if question is not None else "none",
-        answer_mode=state.answer_mode if state is not None else answer_mode(policy),
+        workspace="code" if question is not None and question.workspace == "code" else "none",
         question=question_view(question),
         voice="ended" if ended else "paused" if paused else voice or "waiting",
         stage=state.stage if state is not None else "start",
@@ -560,7 +557,6 @@ class Conductor:
         (they were given at the first start), so a reconnect fits its window; `device_jkt` is the
         session token's DPoP key, which a `same_device` policy holds the interview to (C8-9)."""
         now = self._clock()
-        refusal: Conflict | None = None
         if self._media is not None:
             # The room first: with the media server down nothing is committed, so the interview
             # hasn't started and its clock hasn't run.
@@ -580,12 +576,11 @@ class Conductor:
                 ):
                     raise Conflict("third-eye-required", "Pair your phone as the third camera")
                 account = await session.get_one(CandidateAccount, account_id)
-                turn: Turn | None = None
                 resumed = not first
                 if first:
                     if system_check_id is None or consent_id is None:  # `_check_ready` refused it
                         raise Conflict("checks-incomplete", "Complete the system check first")
-                    row, state, turn = await self._first_start(
+                    row, state = await self._first_start(
                         session, interview, by, now, system_check_id, consent_id, device_jkt
                     )
                     seq = row.state_seq
@@ -595,7 +590,7 @@ class Conductor:
                     state = InterviewState.from_json(row.state)
                     policy = resume_policy(interview.policy)
                     if interview.status == "interrupted":
-                        turn = await self._resume(session, interview, row, state, now, by)
+                        await self._resume(session, interview, row, state, now, by)
                     else:
                         # Still running: a repeated start (its answer was lost) is answered again.
                         # A real drop is counted when LiveKit reports it (`interrupt`); until then
@@ -605,27 +600,20 @@ class Conductor:
                                 "interview-in-use", "The interview is open in another window"
                             )
                         row.reconnects += 1
-                    if refusal is None:
-                        row.connected_at = now
+                    row.connected_at = now
                     seq = await self._apply(
                         session,
                         interview,
                         row,
                         state,
-                        turn or Turn(),
+                        Turn(),
                         now,
                         by=by,
                         expected_seq=row.state_seq,
                     )
                 name = account.name
-            await self._remember(interview.id, turn, seq)
-        if refusal is not None:
-            if turn is not None:
-                await self._publish(interview.id, state, turn, now)
-            raise refusal
+            await self._remember(interview.id, None, seq)
         token = await self._connect(interview, state, name, token_expires_at)
-        if turn is not None:
-            await self._publish(interview.id, state, turn, now)
         hot = await self._hot(interview.id)
         view = session_view(
             interview,
@@ -633,7 +621,7 @@ class Conductor:
             state,
             now,
             voice=hot.get("voice"),
-            message=turn.text if turn and turn.text else hot.get("message") or None,
+            message=hot.get("message") or None,
         )
         if resumed:  # committed: the desktop rejoined (PRD section 96, the crash rate)
             signals().interview_resumed()
@@ -709,18 +697,17 @@ class Conductor:
         system_check_id: UUID,
         consent_id: UUID,
         device_jkt: str | None = None,
-    ) -> tuple[InterviewSession, InterviewState, Turn | None]:
+    ) -> tuple[InterviewSession, InterviewState]:
         context = await ContextBuilder().build(session, interview)
         if not context.plan:
             await ensure_plan(session, interview)  # it merges into the pool when it lands
-        mode = answer_mode(interview.policy or {})
         deadline = now + timedelta(minutes=duration_minutes(interview))
-        state = build_state(context, now=now, deadline=deadline, answer_mode=mode)
+        state = build_state(context, now=now, deadline=deadline)
         await transition(session, interview, "in_progress", "started", by, now=now)
         row = InterviewSession(
             organization_id=interview.organization_id,
             interview_id=interview.id,
-            mode=mode,
+            mode="voice",
             room=f"iv-{interview.id}",
             state={},
             state_seq=0,
@@ -733,15 +720,11 @@ class Conductor:
         )
         session.add(row)
         await session.flush()
-        turn: Turn | None = None
-        if mode == "text":
-            # No agent in text mode: the API greets and asks the first question itself.
-            turn = self._engine.begin(state, now)
-        seq = await self._apply(
-            session, interview, row, state, turn or Turn(), now, by=by, expected_seq=0
+        # The agent greets and asks the first question once it's in the room (`begin`).
+        row.state_seq = await self._apply(
+            session, interview, row, state, Turn(), now, by=by, expected_seq=0
         )
-        row.state_seq = seq
-        return row, state, turn
+        return row, state
 
     async def _resume(
         self,
@@ -751,7 +734,8 @@ class Conductor:
         state: InterviewState,
         now: datetime,
         by: By,
-    ) -> Turn | None:
+    ) -> None:
+        """Back in progress; the agent, still in the room or sent again, gives the recap."""
         paused = state.clock.resume(now, extend=resume_policy(interview.policy).pause_timer)
         await transition(
             session,
@@ -763,15 +747,12 @@ class Conductor:
             now=now,
         )
         interview.interrupted_at = None
-        if state.answer_mode == "text" and state.stage != "start":
-            return self._engine.resume(state, now)
-        return None
 
     async def _connect(
         self, interview: Interview, state: InterviewState, name: str, token_expires_at: datetime
     ) -> ParticipantToken | None:
-        """The candidate's token and (in voice mode, with none alive) the agent; `start` made
-        the room before committing."""
+        """The candidate's token and the agent (when none is alive); `start` made the room before
+        committing."""
         if self._media is None:
             return None
         expires = min(token_expires_at, state.clock.deadline_at + TOKEN_SLACK)
@@ -779,7 +760,7 @@ class Conductor:
             token = self._media.participant_token(
                 interview.id, interview.candidate_id, name, expires
             )
-            if state.answer_mode == "voice" and not await self.agent_alive(interview.id):
+            if not await self.agent_alive(interview.id):
                 dispatch = await self._media.dispatch_agent(interview.id, interview.organization_id)
                 async with self._db.tenant(interview.organization_id) as session:
                     await session.execute(
@@ -821,8 +802,8 @@ class Conductor:
         )
 
     async def begin(self, organization_id: UUID, interview_id: UUID, *, by: By) -> TurnResult:
-        """The greeting and first question, in voice mode, once the agent is in the room; a
-        restarted agent that finds the interview under way gets the recovery recap instead."""
+        """The greeting and first question, once the agent is in the room; a restarted agent that
+        finds the interview under way gets the recovery recap instead."""
         now = self._clock()
         async with self._turn(interview_id):
             interview, row, state = await self._checkpoint(organization_id, interview_id)
@@ -863,12 +844,12 @@ class Conductor:
         question_id: UUID | None,
         text: str,
         *,
-        mode: Literal["voice", "text"],
         by: By,
         speech: Speech | None = None,
         acknowledged: bool = False,
     ) -> TurnResult:
-        """One answer to the open question (`question_id`, when given, must be it).
+        """One spoken answer to the open question (`question_id`, when given, must be it). While a
+        coding question is open it is the candidate thinking aloud (ADR-0104).
         `acknowledged`: the agent already played an acknowledgement."""
         if len(text) > ANSWER_MAX:
             raise Invalid("answer-too-long", "The answer is too long", field="text")
@@ -923,14 +904,14 @@ class Conductor:
                             now,
                             by=by,
                             expected_seq=expected,
-                            candidate=(text, question.id, timing, mode),
+                            candidate=(text, question.id, timing, "voice"),
                         )
                 except Conflict as error:
                     if error.code == "state-conflict" and attempt == 1:
                         continue
                     raise
                 result = await self._result(interview, row, state, turn, now, seq)
-                done = (state, turn, now, (text, question.id, timing, mode))
+                done = (state, turn, now, (text, question.id, timing, "voice"))
                 break
             else:
                 raise Conflict("state-conflict", "The interview moved on; try again")
@@ -1110,8 +1091,8 @@ class Conductor:
         return True
 
     async def redispatch(self, organization_id: UUID, interview_id: UUID) -> bool:
-        """Sends another agent when the last one left an interview that's still running in voice
-        mode (it crashed); the new one waits for the agent lock and resumes from the
+        """Sends another agent when the last one left an interview that's still running (it
+        crashed); the new one waits for the agent lock and resumes from the
         checkpoint. False when there was nothing to do."""
         if self._media is None:
             return False
@@ -1120,7 +1101,7 @@ class Conductor:
             if interview.status != "in_progress" or row is None or not row.state:
                 return False
             state = InterviewState.from_json(row.state)
-            if state.ended or state.answer_mode != "voice":
+            if state.ended:
                 return False
         try:
             dispatch = await self._media.dispatch_agent(interview_id, organization_id)
@@ -1156,7 +1137,6 @@ class Conductor:
         interview_id: UUID,
         question_id: UUID,
         *,
-        kind: Literal["code", "whiteboard"],
         language: str | None,
         content: str,
     ) -> WorkspaceSnapshot:
@@ -1174,7 +1154,7 @@ class Conductor:
                 organization_id=organization_id,
                 interview_id=interview_id,
                 question_id=question_id,
-                kind=kind,
+                kind="code",
                 language=(language or "").lower()[:20] or None,
                 content=content,
                 size=size,
@@ -1182,31 +1162,6 @@ class Conductor:
             session.add(snapshot)
             await session.flush()
             return snapshot
-
-    async def workspace_draft(
-        self, organization_id: UUID, interview_id: UUID, question_id: UUID
-    ) -> WorkspaceSnapshot | None:
-        """The question's latest saved workspace (the desktop restores it after a restart). A
-        follow-up with nothing saved yet starts from the question it follows (ADR-0041)."""
-        async with self._db.tenant(organization_id) as session:
-            question = await session.get(InterviewQuestion, question_id)
-            if question is None or question.interview_id != interview_id:
-                raise NotFound("question-not-found", "No such question in this interview")
-            for candidate in (question.id, question.parent_id):
-                if candidate is None:
-                    continue
-                latest = await session.scalar(
-                    select(WorkspaceSnapshot)
-                    .where(
-                        WorkspaceSnapshot.interview_id == interview_id,
-                        WorkspaceSnapshot.question_id == candidate,
-                    )
-                    .order_by(WorkspaceSnapshot.created_at.desc(), WorkspaceSnapshot.id.desc())
-                    .limit(1)
-                )
-                if latest is not None:
-                    return latest
-            return None
 
     async def submit_code(
         self,

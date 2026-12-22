@@ -363,13 +363,13 @@ def _at_coding(minutes: int = 45) -> tuple[Orchestrator, InterviewState, datetim
     return engine, state, now
 
 
-def test_the_ai_asks_for_typed_code_and_a_submission() -> None:
+def test_the_ai_asks_for_code_and_a_spoken_explanation() -> None:
     _engine, state, _ = _at_coding()
     question = state.current
     assert question is not None and question.workspace == "code"
     assert state.coding.status == "active" and state.coding.question_id == question.id
     intro = phrasing.coding_intro(10)
-    assert "text box" in intro and "Submit" in intro
+    assert "code area" in intro and "talk me through" in intro and "Submit code" in intro
     assert "run" not in intro.replace("won't be run", "")
 
 
@@ -418,6 +418,9 @@ def test_speech_during_the_coding_question_changes_nothing() -> None:
         assert not engine.needs_analysis(state, said)
         turn = engine.answer(state, said, now + timedelta(minutes=2))
         assert turn.say == [] and turn.closed == [] and turn.answer is None
+    # Asking to hear it again is answered, and changes nothing either (ADR-0104).
+    turn = engine.answer(state, "Could you repeat the question?", now + timedelta(minutes=3))
+    assert question.text in turn.text and turn.closed == [] and turn.answer is None
     assert state.current is question and question.attempts == 0
     assert state.coding.status == "active"
     assert "manipulation" not in state.flags
@@ -515,22 +518,9 @@ def test_the_media_settings_read_the_agents_own_name(monkeypatch: pytest.MonkeyP
     assert MediaSettings().agent_name == "hirevion-interviewer-staging"
 
 
-def test_a_design_question_mentions_the_notes_pad() -> None:
-    """ADR-0041: the AI tells the candidate the notes pad is there, once, with the question."""
-    design = library(
-        "PostgreSQL", "medium", "Design a read-heavy order service.", type="system_design"
-    )
-    state = make_state(make_context(pinned=[design]))
-    turns, _ = run(state, by_kind(state))
-    hinted = [t for t in turns if phrasing.DESIGN_NOTES in t.say]
-    assert hinted, "the design question never mentioned the notes pad"
-    assert all(t.asked is not None and t.asked.workspace == "whiteboard" for t in hinted)
-    assert all(t.asked is not None and t.asked.kind == "main" for t in hinted)
-
-
 def test_the_coding_question_follows_the_recruiters_level_and_says_where_it_is() -> None:
     """C8-11: the level the recruiter chose when scheduling picks the coding question, and the
-    interviewer says where it is (the left of the screen) and how long it has."""
+    interviewer says it is on the screen and how long it has."""
     python = {"languages": ["python"]}
     questions = [
         library("Python", "easy", "Reverse a string.", type="coding", coding=python),
@@ -542,7 +532,7 @@ def test_the_coding_question_follows_the_recruiters_level_and_says_where_it_is()
     chosen = pick_coding(state)
     assert chosen is not None and chosen.text == "Design an LRU cache."
     intro = phrasing.coding_intro(12)
-    assert "left of your screen" in intro and "12 minutes" in intro
+    assert "on your screen" in intro and "12 minutes" in intro
     assert "won't be run" in intro
 
 
