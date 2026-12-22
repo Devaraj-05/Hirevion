@@ -15,15 +15,15 @@ from io import BytesIO
 from uuid import UUID
 
 import pypdfium2 as pdfium
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from hirevion_core.ai import AiServices
 from hirevion_core.ai.types import AiContext
 from hirevion_core.documents.files import DocumentRejected
+from hirevion_core.documents.raster import MAX_PIXELS, flattened
 
 PURPOSE = "resume.ocr"
 JD_PURPOSE = "jd.ocr"
-MAX_PIXELS = 25_000_000
 MAX_FRAMES = 50
 # The longest side sent to the OCR service: a phone photo is far sharper than a page needs.
 MAX_SIDE = 3_000
@@ -40,24 +40,11 @@ class OcrText:
     reading)."""
 
 
-def _flattened(image: Image.Image) -> Image.Image:
-    """The frame as a reader sees it: turned upright as its camera says, transparency laid on
-    white (not black), 16-bit grays squeezed to 8, and no larger than OCR needs."""
-    image = ImageOps.exif_transpose(image)
-    if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
-        rgba = image.convert("RGBA")
-        image = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
-    if image.mode.startswith(("I", "F")):
-        image = image.convert("I").point(lambda value: value / 256).convert("L")
-    image.thumbnail((MAX_SIDE, MAX_SIDE))
-    return image.convert("L" if image.mode in ("1", "L") else "RGB")
-
-
 def _png(image: Image.Image) -> bytes:
     if image.width * image.height > MAX_PIXELS:
         raise DocumentRejected("image-too-large")
     out = BytesIO()
-    _flattened(image).save(out, "PNG")
+    flattened(image, MAX_SIDE).save(out, "PNG")
     return out.getvalue()
 
 

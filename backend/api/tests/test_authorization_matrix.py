@@ -101,6 +101,7 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/jobs/{job_id}/jd/apply": (("jobs.create",), False),
     "POST /api/v1/documents/{document_id}/retry": (("jobs.create", "candidates.manage"), False),
     "GET /api/v1/documents/{document_id}/download": (("candidates.view", "jobs.view"), False),
+    "GET /api/v1/documents/{document_id}/preview": (("candidates.view",), False),
     "POST /api/v1/jobs/{job_id}/resumes": (("candidates.manage",), False),
     "GET /api/v1/jobs/{job_id}/resumes/summary": (("candidates.view",), False),
     "GET /api/v1/jobs/{job_id}/resumes": (("candidates.view",), False),
