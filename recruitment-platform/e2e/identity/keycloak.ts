@@ -262,11 +262,28 @@ export async function replaceKeys(): Promise<void> {
 
 // The clock, and being down
 
-/** Moves the provider's clock, against ours, by this many seconds (infrastructure/testing). */
-export function moveClock(seconds: number): void {
+/**
+ * Sets the provider's clock this many seconds apart from ours (infrastructure/testing). A server
+ * whose clock goes back by minutes keeps waiting for the times it had noted meanwhile and answers
+ * nobody, so then it starts again (its data stays).
+ */
+export async function setClock(seconds: number): Promise<void> {
+  const before = Number(docker("exec", CONTAINER, "cat", "/tmp/clock"));
   const offset = `${seconds < 0 ? "-" : "+"}${String(Math.abs(seconds)).padStart(10, "0")}`;
   // Written over in place: the server has this file mapped into memory.
   docker("exec", CONTAINER, "bash", "-c", `printf -- '${offset}' 1<> /tmp/clock`);
+  if (before - seconds <= 60) return;
+  docker("restart", "--time", "5", CONTAINER);
+  await expect
+    .poll(
+      () =>
+        fetch(`${ISSUER}/.well-known/openid-configuration`).then(
+          (answer) => answer.status,
+          () => 0,
+        ),
+      { timeout: 120_000, intervals: [1_000] },
+    )
+    .toBe(200);
 }
 
 /** Runs `work` while the provider answers nobody. */

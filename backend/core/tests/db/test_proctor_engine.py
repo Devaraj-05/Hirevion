@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.errors import Conflict, Invalid
 from hirevion_core.db.session import Database
+from hirevion_core.ids import uuid7
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.conductor import hot_key
 from hirevion_core.models import ProctorEvent, ProctorEvidence, ProctorSession
@@ -1092,3 +1093,75 @@ async def test_a_failed_eye_check_is_information_and_asks_for_nothing(
     assert row.severity == "INFO"
     async with app_db.tenant(world.org) as session:
         assert (await session.scalars(select(ProctorEvidence))).all() == []
+
+
+# C9 (ADR-0115): what the app says, against what arrives.
+
+
+async def segment(admin_engine: AsyncEngine, world: World, track: str, seq: int, sha: str) -> None:
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO recording_segments (id, organization_id, interview_id, track, seq, "
+                "started_at, duration_ms, bytes, sha256, container, codec, blob_path, state) "
+                "VALUES (:id, :org, :iv, :track, :seq, :at, 10000, 10, :sha, 'webm', 'vp8', "
+                ":path, 'acknowledged')"
+            ),
+            {
+                "id": uuid7(),
+                "org": world.org,
+                "iv": world.interview,
+                "track": track,
+                "seq": seq,
+                "at": T0,
+                "sha": sha * 64,
+                "path": f"{track}/{seq}",
+            },
+        )
+
+
+async def test_an_app_whose_story_doesnt_fit_is_noticed_once_for_each_thing(
+    world: World, app_db: Database, admin_engine: AsyncEngine, clock: Clock
+) -> None:
+    """It says all is well: every device on, nothing to report. What arrives says otherwise."""
+    await world.open()
+    await world.send(item(1, "WINDOW_MINIMIZED"), item(2, "WINDOW_MINIMIZED", at=9))
+    for seq, sha in enumerate("aba"):  # the camera's first ten seconds again
+        await segment(admin_engine, world, "camera", seq, sha)
+    await segment(admin_engine, world, "screen-1", 0, "c")
+
+    async def beats(count: int, **says: Any) -> None:
+        for _ in range(count):
+            clock.now += timedelta(seconds=10)
+            await world.beat(**says)
+
+    async def found() -> list[Any]:
+        kept = await rows(app_db, world, ProctorEvent.origin == "server")
+        return [(e.event, e.severity, e.details["reason"]) for e in kept if "reason" in e.details]
+
+    await beats(6, seq_high=2, displays=2)
+    assert await found() == [("TELEMETRY_GAP", "WARNING", "recording_repeats")]
+    await beats(18, seq_high=0, displays=2)
+    assert sorted(reason for _, _, reason in await found()) == [
+        "display_not_recorded",
+        "events_withheld",
+        "no_process_list",
+        "recording_repeats",
+    ]
+    await beats(12, seq_high=0, displays=2)
+    assert len(await found()) == 4
+
+
+async def test_an_honest_app_raises_nothing_in_a_whole_interview(
+    world: World, app_db: Database, admin_engine: AsyncEngine, clock: Clock
+) -> None:
+    await world.open()
+    await world.send(item(1, "PROCESS_INVENTORY", details={"count": 1, "processes": []}))
+    for seq, sha in enumerate("abcdef"):
+        await segment(admin_engine, world, "camera", seq, sha)
+    await segment(admin_engine, world, "screen-1", 0, "c")
+    for number in range(40):
+        clock.now += timedelta(seconds=10)
+        await world.beat(seq_high=1 + number // 10)
+    kept = await rows(app_db, world, ProctorEvent.origin == "server")
+    assert [e.event for e in kept] == []

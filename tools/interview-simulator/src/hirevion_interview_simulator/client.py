@@ -78,6 +78,30 @@ class DesktopClient:
             claims, self.key, algorithm="ES256", headers={"typ": "dpop+jwt", "jwk": self.jwk}
         )
 
+    def app_statement(self, interview_id: str, nonce: str, **says: Any) -> str:
+        """What the app says it is, for the server's app check (ADR-0115). Simulated: the program
+        file is this client's version text."""
+        claims = {
+            "nonce": nonce,
+            "interview_id": interview_id,
+            "version": self.app_version,
+            "channel": APP["channel"],
+            "arch": "x86_64",
+            "executable_sha256": hashlib.sha256(self.app_version.encode()).hexdigest(),
+            "signature": "none",
+            "debugger": False,
+            "environment": [],
+            "iat": time.time(),
+            "clock": time.time(),
+            **says,
+        }
+        return jwt.encode(
+            claims,
+            self.key,
+            algorithm="ES256",
+            headers={"typ": "hv-app-check+jwt", "jwk": self.jwk},
+        )
+
     async def call(
         self,
         method: str,
@@ -158,6 +182,18 @@ class DesktopClient:
             "items": [{"purpose": item["purpose"], "accepted": accept} for item in notice["items"]],
         }
         return await self._ok(await self.interview("POST", interview_id, "consents", body))
+
+    async def app_check(self, interview_id: str, nonce: str | None = None, **says: Any) -> Any:
+        """Answers the server's question what this app is; asks for a number first unless a
+        heartbeat brought one."""
+        path = f"/interviews/{interview_id}/app-check"
+        if nonce is None:
+            asked = await self._ok(
+                await self.session_call("POST", interview_id, f"{path}/challenge")
+            )
+            nonce = str(asked["nonce"])
+        body = {"statement": self.app_statement(interview_id, nonce, **says)}
+        return await self._ok(await self.session_call("POST", interview_id, path, body))
 
     async def request_accommodation(self, interview_id: str, kinds: list[str], note: str) -> Any:
         body = {"kinds": kinds, "note": note}

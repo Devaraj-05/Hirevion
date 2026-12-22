@@ -88,8 +88,13 @@ export class Admin {
       email: ORG_ADMIN,
       password: seedPassword(),
     });
-    expect(login.status, JSON.stringify(login.body)).toBe(200);
-    await this.expectOk("POST", "/auth/login/mfa", { code: await nextCode(ORG_ADMIN) });
+    // The password alone lets nobody in: the answer is a challenge for the code.
+    const asked = login.body as { code?: string; challenge?: string };
+    expect([login.status, asked.code], JSON.stringify(login.body)).toEqual([401, "mfa-required"]);
+    await this.expectOk("POST", "/auth/login/mfa", {
+      challenge: asked.challenge,
+      code: await nextCode(ORG_ADMIN),
+    });
   }
 
   private async expectOk(method: string, path: string, body?: unknown): Promise<Answer["body"]> {
@@ -114,8 +119,8 @@ export class Admin {
   /** Makes or replaces the organisation's connection: its admins group makes admins, everyone
    * else joins as a recruiter. */
   async connect(connection: Record<string, unknown>): Promise<void> {
-    const { items } = (await this.get("/roles")) as { items: { id: string; key: string }[] };
-    const role = (key: string) => items.find((item) => item.key === key)?.id;
+    const roles = (await this.get("/roles")) as unknown as { id: string; key: string }[];
+    const role = (key: string) => roles.find((item) => item.key === key)?.id;
     await this.send("PUT", "/organization/sso/connection", {
       default_role_id: role("recruiter"),
       role_claim: "groups",

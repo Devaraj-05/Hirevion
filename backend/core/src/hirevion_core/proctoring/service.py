@@ -29,7 +29,7 @@ from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.db.session import Database
 from hirevion_core.models import Interview, ProctorEvent, ProctorEvidence, ProctorSession
 from hirevion_core.observability import signals
-from hirevion_core.proctoring import evidence, gaze, observed
+from hirevion_core.proctoring import crosscheck, evidence, gaze, observed
 from hirevion_core.proctoring.aggregator import SeqTracker, merge_episode, subtract_windows
 from hirevion_core.proctoring.catalogue import RANK
 from hirevion_core.proctoring.normaliser import (
@@ -127,6 +127,8 @@ class HeartbeatAck:
     server_time: datetime
     missing: list[int]
     snapshots: list[SnapshotRequest]
+    app_check: str | None = None
+    """A number the app must sign now, to say what it is (ADR-0115)."""
 
 
 def heartbeat_vote(channel: str, reported: str | None) -> observed.State:
@@ -503,9 +505,17 @@ class ProctorEngine:
     # Heartbeats.
 
     async def heartbeat(
-        self, organization_id: UUID, interview_id: UUID, session_id: UUID, body: dict[str, Any]
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        session_id: UUID,
+        body: dict[str, Any],
+        *,
+        jkt: str | None = None,
     ) -> HeartbeatAck:
+        """`jkt`: the device's key, which must sign the app's answer to `app_check`."""
         now = self._clock()
+        nonce: str | None = None
         pending = Pending()
         async with self._db.tenant(organization_id) as session:
             proctor = await lock_session(session, session_id, interview_id)
@@ -523,7 +533,12 @@ class ProctorEngine:
                 for channel in ("camera", "mic", "screen", "third_eye"):
                     vote = heartbeat_vote(channel, body.get(channel))
                     observed.vote(state, channel, "heartbeat", vote, now)
+                nonce, found = await crosscheck.app(
+                    session, self._redis, interview, state, jkt=jkt, now=now
+                )
+                found += await crosscheck.compare(session, proctor, body, state, now)
                 proctor.observed = state
+                await self._found(session, proctor, pending, found, now)
                 look = self._next_look(proctor, state, now)
                 # A heartbeat never puts off a look an open event is waiting for.
                 if proctor.watch_at is not None and self._open(state):
@@ -537,7 +552,29 @@ class ProctorEngine:
                 if r.proctor_event_id is not None
             ]
         await finish(self._redis, organization_id, interview_id, pending, after)
-        return HeartbeatAck(now, missing, snapshots)
+        return HeartbeatAck(now, missing, snapshots, nonce)
+
+    @staticmethod
+    async def _found(
+        session: AsyncSession,
+        proctor: ProctorSession,
+        pending: Pending,
+        found: list[crosscheck.Finding],
+        now: datetime,
+    ) -> None:
+        """What the app says doesn't fit what the server knows (`crosscheck`)."""
+        rows = await history(session, proctor, now - HISTORY) if found else []
+        for one in found:
+            await add_server_event(
+                session,
+                proctor,
+                pending,
+                event=one.event,
+                started_at=now,
+                details={"reason": one.reason, **one.details},
+                rows=rows,
+                now=now,
+            )
 
     @staticmethod
     def _grace(proctor: ProctorSession) -> int:

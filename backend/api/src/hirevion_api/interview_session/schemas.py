@@ -78,6 +78,25 @@ class SystemCheckResponse(BaseModel):
     failed_mandatory: list[str]
 
 
+class AppChallenge(BaseModel):
+    nonce: str = Field(description="To be signed by the app within three minutes, once.")
+
+
+class AppCheckBody(BaseModel):
+    statement: str = Field(
+        max_length=4000,
+        description="A compact JWS of type `hv-app-check+jwt`, signed with the device's DPoP key.",
+    )
+
+
+class AppCheckResponse(BaseModel):
+    outcome: Literal["verified", "outdated", "unknown_build", "altered"]
+    reasons: list[str]
+    may_start: bool = Field(description="Whether this server lets this copy of the app begin.")
+    minimum_version: str | None = Field(None, description="Set with `outdated`.")
+    download_url: str | None = Field(None, description="Where to get it, when it can't update.")
+
+
 class ConsentItem(BaseModel):
     purpose: str = Field(max_length=40)
     accepted: bool

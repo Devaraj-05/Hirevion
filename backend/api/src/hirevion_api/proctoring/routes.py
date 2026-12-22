@@ -102,10 +102,12 @@ async def send_proctor_heartbeat(
         _interview(principal),
         body.proctor_session_id,
         body.model_dump(exclude={"proctor_session_id"}),
+        jkt=principal.claims.jkt,
     )
     return HeartbeatAck(
         server_time=ack.server_time,
         missing=ack.missing,
+        app_check=ack.app_check,
         snapshot_requests=[
             SnapshotRequest(
                 request_id=r.request_id,

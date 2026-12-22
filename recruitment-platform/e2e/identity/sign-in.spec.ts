@@ -5,10 +5,10 @@ import {
   heldAnswer,
   ISSUER,
   KEYCLOAK,
-  moveClock,
   newPerson,
   PROTOCOLS,
   REALM,
+  setClock,
   signInAtKeycloak,
   withClient,
   withOtherApplication,
@@ -95,8 +95,11 @@ for (const { protocol, title } of PROTOCOLS) {
       await expect(page).toHaveURL("/recruiters");
 
       const invite = async () => {
-        await page.getByRole("button", { name: "Invite recruiter" }).click();
         const sheet = page.getByRole("dialog", { name: "Invite a recruiter" });
+        // Back from the provider, the page opens the form again by itself.
+        if (!page.url().includes("invite=1")) {
+          await page.getByRole("button", { name: "Invite recruiter" }).click();
+        }
         await sheet.getByLabel("Name", { exact: true }).fill("Invited Person");
         await sheet.getByLabel("Work email").fill(`invited-by-${person.email}`);
         await sheet.getByRole("button", { name: "Send invitation" }).click();
@@ -107,7 +110,7 @@ for (const { protocol, title } of PROTOCOLS) {
       // They are still signed in there, and are asked all the same.
       await page.getByLabel("Password", { exact: true }).fill(person.password);
       await page.getByRole("button", { name: /sign in/i }).click();
-      await expect(page).toHaveURL("/recruiters");
+      await expect(page).toHaveURL("/recruiters?invite=1");
       await expect(await invite()).toBeHidden();
     });
 
@@ -293,11 +296,11 @@ for (const { protocol, title } of PROTOCOLS) {
     });
 
     test.describe("with the provider's clock", () => {
-      test.afterEach(() => moveClock(0));
+      test.afterEach(() => setClock(0));
 
       for (const seconds of [45, -45]) {
         test(`${seconds} seconds out, people still get in`, async ({ page }) => {
-          moveClock(seconds);
+          await setClock(seconds);
           const person = await newPerson();
           await chooseSingleSignOn(page, person.email);
           await signInAtKeycloak(page, person);
@@ -318,7 +321,7 @@ for (const { protocol, title } of PROTOCOLS) {
         },
       ]) {
         test(`${seconds} seconds out, its answers are refused`, async ({ page, admin }) => {
-          moveClock(seconds);
+          await setClock(seconds);
           const person = await newPerson();
           await chooseSingleSignOn(page, person.email);
           await signInAtKeycloak(page, person);

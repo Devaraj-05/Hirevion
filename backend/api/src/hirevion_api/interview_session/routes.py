@@ -18,6 +18,9 @@ from hirevion_api.interview_session.schemas import (
     AccommodationBody,
     AccommodationCreated,
     AccommodationsSummary,
+    AppChallenge,
+    AppCheckBody,
+    AppCheckResponse,
     BriefingResponse,
     CompleteBody,
     CompleteResponse,
@@ -38,6 +41,7 @@ from hirevion_api.interview_session.schemas import (
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce, rate_limited
 from hirevion_api.routing import api_router
+from hirevion_core.desktop import app_check
 from hirevion_core.interview_session import preparation
 from hirevion_core.interview_session.attempts import TAKEN, attempt_of
 from hirevion_core.interview_session.briefing import briefing
@@ -59,6 +63,8 @@ router = api_router(tags=["interview-session"])
 ANSWERS_BY_INTERVIEW = RateRule("iv-answer", 30, 60)
 ANSWERS_BY_IP = RateRule("iv-answer-ip", 600, 60)
 PREPARATION_BY_IP = RateRule("iv-prepare", 300, 60)
+# One question and one answer before the start, and one of each every ten minutes after it.
+APP_CHECK_BY_INTERVIEW = RateRule("iv-app-check", 20, 60)
 
 
 def media(request: Request) -> MediaControl | None:
@@ -203,6 +209,58 @@ async def record_system_check(
         )
 
 
+def _app_policy() -> app_check.Policy:
+    return app_check.app_check_policy(app_check.load_app_check_settings())
+
+
+@router.post(
+    "/interviews/{interview_id}/app-check/challenge",
+    dependencies=[Depends(rate_limited(PREPARATION_BY_IP))],
+)
+async def ask_the_app(
+    interview_id: UUID, request: Request, response: Response, principal: InterviewSession
+) -> AppChallenge:
+    """A number for the app to sign, so that its answer can't be an old one (ADR-0115). During
+    the interview the number comes with the proctoring heartbeat instead."""
+    await enforce(request, response, APP_CHECK_BY_INTERVIEW, f"ask:{interview_id}")
+    nonce = await app_check.challenge(get_redis(request), interview_id, principal.claims.jkt)
+    return AppChallenge(nonce=nonce)
+
+
+@router.post(
+    "/interviews/{interview_id}/app-check",
+    dependencies=[Depends(rate_limited(PREPARATION_BY_IP))],
+)
+async def check_the_app(
+    interview_id: UUID,
+    body: AppCheckBody,
+    request: Request,
+    response: Response,
+    principal: InterviewSession,
+) -> AppCheckResponse:
+    """What the app says it is, compared with the releases this server knows. Before the start
+    and, answering a heartbeat, during the interview."""
+    await enforce(request, response, APP_CHECK_BY_INTERVIEW, f"say:{interview_id}")
+    async with get_db(request).tenant(principal.organization_id) as session:
+        interview = await _load(session, interview_id)
+        checked, _ = await app_check.answer(
+            session,
+            get_redis(request),
+            interview,
+            body.statement,
+            jkt=principal.claims.jkt,
+            policy=_app_policy(),
+            now=interview_clock(request)(),
+        )
+    return AppCheckResponse(
+        outcome=checked.outcome,  # type: ignore[arg-type]
+        reasons=list(checked.reasons),
+        may_start=checked.may_start,
+        minimum_version=checked.minimum_version,
+        download_url=checked.download_url,
+    )
+
+
 @router.post(
     "/interviews/{interview_id}/consents",
     status_code=201,
@@ -251,6 +309,11 @@ async def start_interview(
     the LiveKit room and a participant token that can do nothing else."""
     if media(request) is None:
         raise ProblemError(503, "media-unavailable", "The interview service isn't available")
+    if _app_policy() == "require":
+        async with get_db(request).tenant(principal.organization_id) as session:
+            await app_check.require_verified(
+                session, interview_id, principal.claims.jkt, now=interview_clock(request)()
+            )
     try:
         result = await conductor(request).start(
             principal.organization_id,

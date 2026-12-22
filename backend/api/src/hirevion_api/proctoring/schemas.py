@@ -120,6 +120,10 @@ class HeartbeatAck(BaseModel):
     server_time: datetime
     missing: list[int]
     snapshot_requests: list[SnapshotRequest] = Field(default_factory=list)
+    app_check: str | None = Field(
+        None,
+        description="A number to sign now: answer it with `POST /interviews/{id}/app-check`.",
+    )
 
 
 class EvidenceUploadBody(BaseModel):
