@@ -1,10 +1,19 @@
 import { cn } from "@hirevion/ui";
-import { Clock3, Lock, Mic, MonitorUp, ScanFace, Square } from "lucide-react";
+import {
+  Clock3,
+  Lock,
+  Mic,
+  MonitorUp,
+  RotateCw,
+  ScanFace,
+  Square,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { announcement, clockTone } from "../../interview/countdown";
-import type { Health } from "../../interview/health";
 import { formatClock } from "../../interview/session";
+import type { ChipKey, StatusChip } from "../../interview/status-chip";
 import { Wordmark } from "../../ui/emblem";
 
 const TONES = {
@@ -15,27 +24,33 @@ const TONES = {
 
 export interface StatusItem {
   key: "microphone" | "screen" | "face" | "session";
-  health: Health;
   /** What the item says, e.g. "Microphone: working": its tooltip and screen-reader text. */
   label: string;
 }
 
-/** Each state has its own shape as well as its colour (never colour alone): a dot when it
- * works, a ring while it starts, an exclamation badge when it needs attention. The words were
- * written out until 2026-11-26, and two of them widened the bar past the window. */
-function StatusBadge({ health }: { health: Health }) {
-  if (health === "problem") {
-    return (
-      <span aria-hidden className="status-badge">
-        !
-      </span>
-    );
-  }
+/** What the app or the candidate is simply waiting for; the others are problems. */
+const WAITING: readonly ChipKey[] = ["connecting", "reconnecting", "starting"];
+
+/**
+ * While something isn't working, words take the icons' place (C8-42): what is wrong, and how many
+ * others are. Red "!" badges on small icons once said it, and a candidate couldn't tell whether
+ * the interviewer could hear them. One chip that can shorten never widens the bar past the
+ * window, as two written states did in November.
+ */
+function Chip({ chip, status }: { chip: StatusChip; status: StatusItem[] }) {
+  const t = useTranslations("interview");
+  const waiting = WAITING.includes(chip.key);
+  const Icon = waiting ? RotateCw : TriangleAlert;
+  const all = status.map(({ label }) => label).join(". ");
   return (
-    <span
-      aria-hidden
-      className={cn("status-dot", health === "ok" ? "bg-success" : "status-ring")}
-    />
+    <p className="status-chip" data-waiting={waiting || undefined} title={all}>
+      <Icon aria-hidden className="size-4 flex-none" strokeWidth={2} />
+      <span className="status-chip-text">{t(`chip.${chip.key}`)}</span>
+      {chip.more > 0 ? (
+        <span className="status-chip-more">{t("chip.more", { n: chip.more })}</span>
+      ) : null}
+      <span className="sr-only">. {all}</span>
+    </p>
   );
 }
 
@@ -52,6 +67,7 @@ export function TopBar({
   company,
   job,
   status,
+  chip,
   remaining,
   onEnd,
 }: {
@@ -61,6 +77,8 @@ export function TopBar({
   company?: string | undefined;
   job?: string | undefined;
   status: StatusItem[];
+  /** What isn't working, or null: then the icons show. */
+  chip: StatusChip | null;
   remaining: number;
   onEnd: () => void;
 }) {
@@ -88,24 +106,24 @@ export function TopBar({
             })
           : title}
       </h1>
-      <ul
-        className="top-bar-status"
-        aria-label={t("health.title")}
-        data-attention={status.some(({ health }) => health === "problem") || undefined}
-      >
-        {status.map(({ key, health, label }) => {
-          const Icon = ICONS[key];
-          return (
-            <li key={key} title={label} data-health={health}>
-              <span className="status-icon">
-                <Icon aria-hidden className="size-[1.05rem]" strokeWidth={1.75} />
-                <StatusBadge health={health} />
-              </span>
-              <span className="sr-only">{label}</span>
-            </li>
-          );
-        })}
-      </ul>
+      {chip ? (
+        <Chip chip={chip} status={status} />
+      ) : (
+        <ul className="top-bar-status" aria-label={t("health.title")}>
+          {status.map(({ key, label }) => {
+            const Icon = ICONS[key];
+            return (
+              <li key={key} title={label}>
+                <span className="status-icon">
+                  <Icon aria-hidden className="size-[1.05rem]" strokeWidth={1.75} />
+                  <span aria-hidden className="status-dot bg-success" />
+                </span>
+                <span className="sr-only">{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <p className={cn("clock", TONES[tone])} data-tone={tone}>
         <Clock3 aria-hidden className="size-5" strokeWidth={1.75} />
         <span className="sr-only">{t("timeLeft")} </span>

@@ -87,14 +87,24 @@ export function Step({
   );
 }
 
-/** A check's result as a short line with its state. */
+const RESULT_WORDS = {
+  pass: "text-success",
+  warn: "text-warning",
+  fail: "text-danger",
+  pending: "text-muted-foreground",
+} as const;
+
+/** A check's result as a short line: its name, and how it went in a word (C8-42). A dot alone
+ * said nothing to a screen reader, or to a candidate who can't tell its colour. */
 export function ResultLine({
   tone,
   label,
+  word,
   detail,
 }: {
   tone: "pass" | "warn" | "fail" | "pending";
   label: string;
+  word: string;
   detail?: string | null;
 }) {
   return (
@@ -109,8 +119,11 @@ export function ResultLine({
           tone === "pending" && "animate-pulse bg-muted-foreground/50",
         )}
       />
-      <span className="grid min-w-0 gap-0.5">
-        <span className="font-medium text-[0.95rem]">{label}</span>
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex items-baseline justify-between gap-3 text-[0.95rem]">
+          <span className="font-medium">{label}</span>{" "}
+          <span className={cn("shrink-0 text-[0.88rem]", RESULT_WORDS[tone])}>{word}</span>
+        </span>
         {detail ? (
           <span className="text-[0.85rem] text-muted-foreground leading-snug">{detail}</span>
         ) : null}

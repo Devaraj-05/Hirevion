@@ -369,9 +369,6 @@
     border-radius: 9999px;
     color: var(--muted-foreground);
   }
-  .top-bar-status[data-attention] {
-    background: var(--danger-subtle);
-  }
   .top-bar-status li {
     display: flex;
     align-items: center;
@@ -381,28 +378,6 @@
     position: relative;
     display: grid;
   }
-  .status-badge {
-    position: absolute;
-    right: -0.45rem;
-    bottom: -0.35rem;
-    display: grid;
-    place-items: center;
-    width: 0.85rem;
-    height: 0.85rem;
-    border-radius: 9999px;
-    background: var(--danger-solid);
-    box-shadow: 0 0 0 2px var(--surface);
-    color: var(--danger-solid-foreground);
-    font-size: 0.6rem;
-    font-weight: 800;
-    line-height: 1;
-  }
-  .top-bar-status li[data-health="problem"] {
-    color: var(--danger);
-  }
-  .top-bar-status li[data-health="starting"] {
-    color: var(--warning);
-  }
   .top-bar-status .status-dot {
     position: absolute;
     right: -0.2rem;
@@ -411,11 +386,34 @@
     height: 0.45rem;
     box-shadow: 0 0 0 2px var(--surface);
   }
-  .top-bar-status .status-ring {
-    background: var(--card-bg);
-    box-shadow:
-      inset 0 0 0 1.5px var(--warning),
-      0 0 0 2px var(--surface);
+  /* What isn't working, in words (C8-42). It shortens before it widens the bar. */
+  .status-chip {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    height: 2.4rem;
+    padding: 0 1rem 0 0.8rem;
+    border-radius: 9999px;
+    background: var(--danger-subtle);
+    color: var(--danger);
+    font-size: 0.92rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .status-chip[data-waiting] {
+    background: var(--warning-subtle);
+    color: var(--warning);
+  }
+  .status-chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status-chip-more {
+    flex: none;
+    font-weight: 400;
   }
   .clock {
     display: inline-flex;
@@ -657,7 +655,7 @@
       question-in 420ms cubic-bezier(0.22, 1, 0.36, 1),
       question-more linear;
     animation-timeline: auto, scroll(self);
-    mask-image: linear-gradient(#000 calc(100% - var(--more)), transparent);
+    mask-image: linear-gradient(#000 calc(100% - min(var(--more), 25%)), transparent);
   }
   .question-text[data-size="short"] {
     font-size: 1.9rem;
@@ -899,7 +897,8 @@
 
   /* Typed answers: the box follows the question and takes the rest of the card. */
   .centre-column:has(> .answer-pane) {
-    grid-template-rows: auto minmax(0, max-content) minmax(13rem, 1fr) auto auto;
+    /* In a small window the box gives way before the question does. */
+    grid-template-rows: auto fit-content(55%) minmax(0, 1fr) auto auto;
   }
   .centre-column:has(> .answer-pane) .question-card {
     grid-template-rows: 0 auto minmax(0, max-content) 0;
@@ -918,7 +917,7 @@
     gap: 0.6rem;
   }
   .answer-pane > .answer-box {
-    grid-template-rows: auto minmax(6rem, 1fr);
+    grid-template-rows: auto minmax(3.6rem, 1fr);
     align-content: stretch;
     min-height: 0;
   }
@@ -1040,6 +1039,16 @@
       display: none;
     }
   }
+  /* And the camera's name keeps its place: the icon goes, a long state takes its own line. */
+  @container (max-width: 230px) {
+    .camera-header {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .camera-header > svg {
+      display: none;
+    }
+  }
 
   /* The layouts' own places for the cards above. */
   .stage-grid[data-compact] .centre-column {
@@ -1128,8 +1137,17 @@
     }
   }
   @media (max-height: 580px) {
+    .stage-grid:not([data-compact]) {
+      --orb-size: 40px;
+    }
     .stage-grid[data-layout="talk"] .subtitles {
       --lines: 1;
+    }
+    .answer-pane {
+      padding-block: 0 1rem;
+    }
+    .answer-box {
+      gap: 0.4rem;
     }
   }
   /* Narrower than the app's window allows, or zoomed in: one column that scrolls. */

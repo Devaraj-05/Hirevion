@@ -61,6 +61,8 @@ export function CameraTile({
   }, [source]);
 
   const Icon = kind === "main" ? Video : Smartphone;
+  // A picture that shows while the recording is down: the camera works, so say what doesn't.
+  const word = status === "problem" && source ? "notRecording" : status;
   return (
     <figure className="card camera-tile" data-kind={kind} data-status={status}>
       <figcaption className="card-header camera-header">
@@ -68,7 +70,7 @@ export function CameraTile({
         <span className="card-title">{t(`${kind}.label`)}</span>
         <span className={cn("camera-status", TONES[status])}>
           <span aria-hidden className="status-dot bg-current" />
-          {t(`status.${status}`)}
+          {t(`status.${word}`)}
         </span>
       </figcaption>
       <div className="camera-frame">

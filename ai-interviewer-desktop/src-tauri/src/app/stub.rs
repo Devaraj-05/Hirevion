@@ -351,26 +351,29 @@ impl Stub {
     ) -> CommandResult<Value> {
         self.email()?;
         let answered = || self.answered.lock().map_or(0, |count| *count);
-        let state =
-            |answered: usize| {
-                let question = QUESTIONS.get(answered).map(|question| {
-                let limit = if question.workspace == "code" { CODING_LIMIT_SECONDS } else { 300 };
+        let state = |answered: usize| {
+            let question = QUESTIONS.get(answered).map(|question| {
+                let limit = if question.workspace == "code" {
+                    CODING_LIMIT_SECONDS
+                } else {
+                    300
+                };
                 json!({ "id": question_id(answered), "index": answered, "text": question.text,
                         "type": "technical", "time_limit_seconds": limit,
                         "workspace": question.workspace, "languages": question.languages })
             });
-                json!({ "state": {
-                    "status": if question.is_some() { "in_progress" } else { "completed" },
-                    "remaining_seconds": 2700 - 300 * answered,
-                    "third_eye": "optional", "answer_mode": "text",
-                    "workspace": QUESTIONS.get(answered).map_or("none", |q| q.workspace),
-                    "question": question,
-                    "voice": if question.is_some() { "waiting" } else { "ended" },
-                    "stage": if question.is_some() { "medium" } else { "completion" },
-                    "message": question.as_ref().map(|q| q["text"].clone()),
-                    "notice": null
-                }})
-            };
+            json!({ "state": {
+                "status": if question.is_some() { "in_progress" } else { "completed" },
+                "remaining_seconds": 2700 - 300 * answered,
+                "third_eye": "optional", "answer_mode": "text",
+                "workspace": QUESTIONS.get(answered).map_or("none", |q| q.workspace),
+                "question": question,
+                "voice": if question.is_some() { "waiting" } else { "ended" },
+                "stage": if question.is_some() { "medium" } else { "completion" },
+                "message": question.as_ref().map(|q| q["text"].clone()),
+                "notice": null
+            }})
+        };
         Ok(match action {
             InterviewAction::Briefing => json!({
                 "instructions": [

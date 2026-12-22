@@ -227,6 +227,7 @@ export function ChecksStep({
               key={result.check}
               tone={result.status === "skipped" ? "pending" : result.status}
               label={t(`names.${result.check}` as "names.camera")}
+              word={t(`statuses.${result.status}`)}
               detail={result.status === "pass" ? null : (result.detail ?? result.value ?? null)}
             />
           ))}

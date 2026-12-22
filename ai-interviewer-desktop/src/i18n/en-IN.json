@@ -85,7 +85,7 @@
     "playTone": "Play a test tone",
     "statuses": {
       "pass": "Passed",
-      "warn": "Warning",
+      "warn": "Needs attention",
       "fail": "Failed",
       "skipped": "Skipped"
     },
@@ -338,7 +338,8 @@
         "starting": "Starting",
         "ok": "Live",
         "problem": "Needs attention",
-        "off": "Not connected"
+        "off": "Not connected",
+        "notRecording": "Not recording"
       }
     },
     "endDialog": {
@@ -355,6 +356,17 @@
       "number": "Question {n}",
       "starting": "Your interview is starting.",
       "waiting": "The next question appears here."
+    },
+    "chip": {
+      "voice": "Voice unavailable",
+      "reconnecting": "Reconnecting…",
+      "connecting": "Connecting…",
+      "phone": "Phone disconnected",
+      "recording": "Recording problem",
+      "screen": "Screen check problem",
+      "face": "Face tracking stopped",
+      "starting": "Starting the checks…",
+      "more": "+{n} more"
     }
   },
   "coding": {

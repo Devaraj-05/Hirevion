@@ -1,9 +1,10 @@
 import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import type { Health, Indicators } from "../interview/health";
+import type { Indicators } from "../interview/health";
 import type { StageNotice } from "../interview/notices";
 import { type Connection, orbState } from "../interview/orb-state";
 import { questionLine } from "../interview/question";
+import { statusChip } from "../interview/status-chip";
 import { type Line, spokenTurn } from "../interview/transcript";
 import { layoutOf, type Workspace } from "../interview/workspace";
 import type { Question, VoiceState } from "../native/commands";
@@ -17,13 +18,6 @@ import { VoiceOrb, VoiceStrip } from "./interview/voice-orb";
 import { Waves, WorkspaceColumn } from "./interview/workspace-column";
 
 export type { Connection } from "../interview/orb-state";
-
-const SESSION: Record<Connection, Health> = {
-  connecting: "starting",
-  connected: "ok",
-  reconnecting: "starting",
-  off: "ok",
-};
 
 /** Below this width there's no room for the notes pad, the interviewer and the cameras abreast. */
 const NARROW = "(max-width: 1023px)";
@@ -107,29 +101,24 @@ export function InterviewStage({
   const phoneStatus: TileStatus = indicators.phone ?? "off";
 
   const strip = useRef<HTMLDivElement>(null);
-  const sessionHealth: Health = voiceFailed ? "problem" : SESSION[connection];
   const sessionWord = voiceFailed
     ? t("health.voiceUnavailable")
     : t(`connection.${connection === "off" ? "connected" : connection}`);
   const status: StatusItem[] = [
     {
       key: "microphone",
-      health: indicators.microphone,
       label: `${t("health.microphone")}: ${t(`health.${indicators.microphone}`)}`,
     },
     {
       key: "screen",
-      health: indicators.screen,
       label: `${t("health.screen")}: ${t(`health.${indicators.screen}`)}`,
     },
     {
       key: "face",
-      health: indicators.face,
       label: `${t("health.face")}: ${t(`health.${indicators.face}`)}`,
     },
     {
       key: "session",
-      health: sessionHealth,
       label: `${t("health.session")}: ${sessionWord}`,
     },
   ];
@@ -142,6 +131,7 @@ export function InterviewStage({
         company={company}
         job={jobTitle}
         status={status}
+        chip={statusChip(indicators, connection, voiceFailed)}
         remaining={remaining}
         onEnd={onEnd}
       />
