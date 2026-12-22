@@ -6,7 +6,7 @@
 // processes) and the whole machine (all processes but Idle), as % of one core. Run it on a quiet
 // PC. It reads Windows' English counter names, so it needs an English Windows.
 import { spawnSync } from "node:child_process";
-import { Session } from "./webdriver.mjs";
+import { startWithFakeMedia } from "./harness.mjs";
 
 const SERVER = `http://127.0.0.1:${process.env.HV_E2E_PORT ?? 4444}`;
 const application = process.env.HV_E2E_APP;
@@ -40,7 +40,7 @@ $rows.GetEnumerator() | ForEach-Object { $_.Key + "\t" + ($_.Value / ${seconds})
     .sort((a, b) => b.cpu - a.cpu);
 }
 
-const session = await Session.start(SERVER, application);
+const session = await startWithFakeMedia(SERVER, application);
 try {
   await session.waitFor(heading("Sign in to your interview"), 60_000);
   await (await session.find("input[type=email]")).type("asha@example.test");

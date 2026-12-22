@@ -22,8 +22,9 @@ const PLACES = [
  * answers can trail the frame by a few hundred milliseconds on a busy computer. */
 const LATE_READING_MS = 1_000;
 
-/** What the stub's camera "sees" at each point (debug-only `HV_DESKTOP_STUB`): a candidate who
- * looks at every point, as the phone preview's stub picture shows a well-placed phone. */
+/** What the stub's camera "sees" at each point (debug-only `HV_DESKTOP_STUB` or
+ * `HV_DESKTOP_STUB_GAZE`): a candidate who looks at every point, as the phone preview's stub
+ * picture shows a well-placed phone. */
 const STUB_LOOKS: readonly GazeReading[] = [
   [1, -1],
   [-1, -1],
@@ -102,7 +103,7 @@ function EyeCheckOverlay({ onFinished }: { onFinished: (check: EyeCheck) => void
     void (async () => {
       const info = await commands.appInfo().catch(() => null);
       if (stopped) return;
-      if (info?.stub) {
+      if (info?.canned_gaze) {
         const timer = window.setInterval(() => {
           readings.current.add(performance.now(), STUB_LOOKS[at.current] ?? null, 1);
         }, 50);

@@ -10,7 +10,9 @@
     "test": "vitest run",
     "tauri": "tauri",
     "bundle": "node scripts/build-installer.mjs",
-    "e2e": "node e2e/run.mjs"
+    "check-installer": "node scripts/check-installer.mjs",
+    "e2e": "node e2e/run.mjs",
+    "drills": "node e2e/drills.mjs"
   },
   "dependencies": {
     "@hirevion/rtc-stats": "workspace:*",

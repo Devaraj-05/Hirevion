@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::error::{CommandError, CommandResult};
+use std::time::{Duration, Instant};
 
 /// The most a face event's `details` may weigh once serialised. The face module sends a few
 /// numbers; anything bigger isn't from it.
@@ -120,8 +121,11 @@ pub fn device_label(reported: Option<&str>) -> CommandResult<Option<String>> {
 /// and the monitor (displays).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusSnapshot {
-    pub camera_on: bool,
-    pub mic_on: bool,
+    /// Whether the camera captures; `None` until the webview has said.
+    pub camera_on: Option<bool>,
+    pub mic_on: Option<bool>,
+    /// When the session opened: devices not reported within `DEVICES_GRACE` are off.
+    pub opened: Instant,
     pub screen_capturing: bool,
     pub displays: u32,
     /// The heartbeat's third eye: `not_required`, `not_paired`, `connecting`, `connected` or
@@ -132,8 +136,9 @@ pub struct StatusSnapshot {
 impl Default for StatusSnapshot {
     fn default() -> Self {
         Self {
-            camera_on: false,
-            mic_on: false,
+            camera_on: None,
+            mic_on: None,
+            opened: Instant::now(),
             screen_capturing: false,
             displays: 1,
             third_eye: "not_required",
@@ -141,9 +146,22 @@ impl Default for StatusSnapshot {
     }
 }
 
+/// How long the camera and microphone may take to open at the start of the session. Until then
+/// the heartbeat says "starting", which the server takes as unknown: saying "off" raised a
+/// disconnection for every candidate whose services took a few seconds (B5).
+pub const DEVICES_GRACE: Duration = Duration::from_secs(20);
+
 /// The heartbeat body's device fields (`proctoring.md`).
 pub fn heartbeat_status(snapshot: &StatusSnapshot) -> DeviceStatus {
-    let on_off = |on| if on { "on" } else { "off" }.to_owned();
+    let starting = snapshot.opened.elapsed() < DEVICES_GRACE;
+    let on_off = |on| {
+        match on {
+            Some(true) => "on",
+            None if starting => "starting",
+            Some(false) | None => "off",
+        }
+        .to_owned()
+    };
     DeviceStatus {
         camera: on_off(snapshot.camera_on),
         mic: on_off(snapshot.mic_on),
@@ -337,11 +355,12 @@ mod tests {
     #[test]
     fn the_heartbeat_reports_the_apps_state() {
         let status = heartbeat_status(&StatusSnapshot {
-            camera_on: true,
-            mic_on: false,
+            camera_on: Some(true),
+            mic_on: Some(false),
             screen_capturing: true,
             displays: 2,
             third_eye: "connected",
+            ..StatusSnapshot::default()
         });
         assert_eq!(status.camera, "on");
         assert_eq!(status.mic, "off");
@@ -356,8 +375,16 @@ mod tests {
                 idle.screen.as_str(),
                 idle.third_eye.as_str()
             ),
-            ("off", "stopped", "not_required")
+            ("starting", "stopped", "not_required")
         );
+        // Devices that never open are off once the grace is over.
+        let late = heartbeat_status(&StatusSnapshot {
+            opened: Instant::now()
+                .checked_sub(DEVICES_GRACE)
+                .expect("the computer has been up longer"),
+            ..StatusSnapshot::default()
+        });
+        assert_eq!((late.camera.as_str(), late.mic.as_str()), ("off", "off"));
         assert_eq!(idle.displays, 1);
     }
 }

@@ -144,6 +144,11 @@ impl DeviceRules {
         )
     }
 
+    /// The device of `kind` the interview uses, lower-cased, when the webview has named one.
+    pub fn active_device(&self, kind: DeviceKind) -> Option<&str> {
+        self.active.get(&kind).map(String::as_str)
+    }
+
     /// The camera and microphone the interview uses (their device names, as the webview's
     /// `MediaDeviceInfo.label` shows them). With one set, only that device's disconnects count;
     /// without, any device of that kind does.
