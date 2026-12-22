@@ -1,6 +1,6 @@
 # ADR-0071: Coding mode, subtitles and a clarification that keeps the question
 
-- **Status:** Accepted (C8-14)
+- **Status:** Accepted (C8-14); its look superseded by ADR-0104
 - **Date:** 2026-12-02
 - **Sub-project:** C8-14 (the owner's review of 2026-12-02, part 1 of 4)
 - **Request:** the product owner, 2026-12-02, after a spoken interview on the desktop app:

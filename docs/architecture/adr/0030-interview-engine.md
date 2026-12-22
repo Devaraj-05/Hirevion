@@ -1,6 +1,6 @@
 # ADR-0030: The interview engine: a deterministic policy over a checkpointed state, one conductor for every turn
 
-- **Status:** Accepted
+- **Status:** Accepted; its text-answer mode removed by ADR-0104
 - **Date:** 2026-10-09
 - **Sub-project:** SP-09 (a, b and c)
 

@@ -1,6 +1,6 @@
 # ADR-0103: The question leads the interview, and nothing before it strands a candidate
 
-- **Status:** Accepted (C8-42); amends ADR-0074 (its "no names" only), ADR-0073 (the eye check's end) and ADR-0052 (the reference look)
+- **Status:** Accepted (C8-42); amends ADR-0074 (its "no names" only), ADR-0073 (the eye check's end) and ADR-0052 (the reference look); its look and text mode superseded by ADR-0104
 - **Date:** 2026-12-22
 - **Sub-project:** C8-42 (the UI/UX review of 2026-12-18, desktop part 1 of 2)
 - **Request:** the product owner, 2026-12-18:

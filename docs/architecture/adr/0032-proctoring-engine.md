@@ -1,6 +1,6 @@
 # ADR-0032: The proctoring engine: the server decides, what it sees itself is the ground truth, and nothing a reviewer dismisses is deleted
 
-- **Status:** Accepted
+- **Status:** Accepted; the typed-answers accommodation removed by ADR-0104
 - **Date:** 2026-10-11
 - **Sub-project:** SP-14
 

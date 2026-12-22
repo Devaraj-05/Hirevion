@@ -1,6 +1,6 @@
 # ADR-0044: One page before the interview, a voice-only interview screen, and interviews that last their set time
 
-- **Status:** Accepted
+- **Status:** Accepted; its preparation order amended by ADR-0104
 - **Date:** 2026-11-16
 - **Sub-project:** C8-4 (desktop app, interview engine, phone page, third-eye check)
 

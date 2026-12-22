@@ -1,6 +1,6 @@
 # ADR-0052: The interview screen in three columns, with both voices written live and both cameras shown
 
-- **Status:** Accepted
+- **Status:** Accepted; its look superseded by ADR-0104
 - **Date:** 2026-11-24
 - **Sub-project:** C8-12 (candidate desktop app, third-eye phone page)
 - **Supersedes:** ADR-0044's voice-only interview screen (its single-page preparation and set-length interviews stand)

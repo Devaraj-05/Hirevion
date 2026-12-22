@@ -1,6 +1,6 @@
 # ADR-0041: A plain-text notes pad for design questions, instead of a whiteboard
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0104 (2026-12-22: every answer is spoken)
 - **Date:** 2026-11-15
 - **Sub-project:** SP-16 (B4b-2; desktop, engine and evaluation)
 

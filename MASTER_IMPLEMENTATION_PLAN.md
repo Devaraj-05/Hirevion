@@ -131,7 +131,7 @@ Each application has its own build, tests and release pipeline.
 7. **Turn-taking:** candidates in technical interviews pause to think.
    - Use semantic end-of-turn detection with tolerance for long pauses.
    - Give candidates "Done answering", "Repeat" and "Need a moment" controls.
-   - Provide a text-answer mode as an accommodation (§90 `POST /interviews/{id}/answer`).
+   - Every answer is spoken; a coding question also has its code area. No text-answer mode (product-owner decision, 2026-12-22, ADR-0104; §90's `POST /interviews/{id}/answer` is removed).
    - The AI never cuts a candidate off.
 8. **Architecture corrections:**
    - Replace Pub/Sub with Redis Streams, resuming from the last event ID.
@@ -167,7 +167,7 @@ Each application has its own build, tests and release pipeline.
     - A proctor-event review outcome ("confirmed" vs "false positive"), which the §106 false-positive-rate KPI needs.
 13. **Workspace interpretation (§32):**
     - Coding questions use Monaco.
-    - System-design questions use a plain-text design notes pad (the `whiteboard` workspace; product-owner decision, 2026-11-15, ADR-0041, instead of Excalidraw); its latest save goes into the evaluation.
+    - System-design questions are answered by voice, without a workspace (product-owner decision, 2026-12-22, ADR-0104, which removed ADR-0041's notes pad).
     - All other questions show a question card and notes.
 
 ## 4. Scope boundaries
@@ -395,12 +395,12 @@ Decided on 2026-09-28 (ADR-0002, ADR-0003): AI runs on hosted APIs through your 
   9. **Third-eye setup:** QR pairing, live preview and placement guide.
   10. **Environment check:** blocked apps, overlays, remote-session and VM checks, the display rule.
   11. **Ready**, with a practice question.
-  12. **Interview** in fullscreen, using the §32 layout: timer, AI voice orb, captions/transcript, workspace panel, and a status bar showing Camera, Mic, Screen, Third Eye and Secure Session.
+  12. **Interview** in fullscreen, using the §32 layout: timer, both voices with their level meters (no orb since ADR-0104), captions, the code area for a coding question, and a status list showing Camera, Mic, Screen, Third Eye and Secure Session.
   13. **Completion:** the upload drains with progress; the app says it's "safe to close" only after every segment is acknowledged, then asks for feedback.
   14. Exit.
 - **Workspace per question type:**
   - Coding: Monaco with a language dropdown, Run, Submit and test results.
-  - System design: a plain-text notes pad (ADR-0041).
+  - System design: spoken, no workspace (ADR-0104).
   - Everything else: question card and notes.
 - **Rust crates** in `src-tauri/crates/` (a superset of §93):
   - `security` — CNG/TPM device key, DPoP signer, DPAPI token vault, environment sanitisation, debugger and self-signature checks, single instance.
@@ -590,7 +590,7 @@ Re-scoped by product-owner decision, 2026-10-23: no code execution or sandbox; c
 - **Questions** carry the languages and optional starter code per language (the question library).
 - **Answers:** drafts are saved as workspace snapshots; every submission is stored (`coding_submissions`, insert-only, with SHA-256). When the question's time runs out, or it ends another way, the last draft becomes the final code.
 - **Engine:** `CodingController` keeps §34's coding state; a submission is a conductor turn that closes the question.
-- **Evaluation** (inside SP-10's evaluator, prompt `evaluation-coding-v1`, rubric `coding-v1`, pinned and gated like the answers'): correctness of the logic, approach, edge cases considered, time and space complexity (the model's estimate, labelled "estimated"), code quality, readability, each with quotes verified against the code and its lines. §47's "test cases" criterion is not delivered (nothing runs).
+- **Evaluation** (inside SP-10's evaluator, prompt `evaluation-coding-v2`, which also reads what the candidate said while coding, rubric `coding-v1`, pinned and gated like the answers'): correctness of the logic, approach, edge cases considered, time and space complexity (the model's estimate, labelled "estimated"), code quality, readability, each with quotes verified against the code and its lines. §47's "test cases" criterion is not delivered (nothing runs).
 - **Telemetry (§48 subset):** typing started and stopped, paste, copy, cut, focus and blur in the text box, with clipboard lengths only and no keystrokes; shown to reviewers as signals, never proof.
 - **Stored:** the final code and every submission. No test results, execution time or memory exist.
 - **Contract:** `docs/api/contracts/coding.md`.
@@ -842,7 +842,7 @@ Re-scoped by product-owner decision, 2026-10-23: no code execution or sandbox; c
   - `POST /jobs`, `POST /jobs/{id}/jd`, `POST /jobs/{id}/resumes`, `POST /jobs/{id}/screen`, `GET /jobs/{id}/screening-results`.
   - `POST /candidates/{id}/shortlist`, `POST /candidates/{id}/reject` — scoped to an application via `job_id`.
   - `POST /interviews`, `GET /interviews/{id}`, `POST /interviews/{id}/start` (verifies checks, consents and third-eye, then dispatches the agent).
-  - `POST /interviews/{id}/answer` — text-answer mode.
+  - `POST /interviews/{id}/answer` — removed: every answer is spoken (ADR-0104).
   - `POST /interviews/{id}/complete`, `GET /interviews/{id}/transcript`, `GET /interviews/{id}/report`.
   - `POST /proctoring/session`, `POST /proctoring/events` (batched, signed, sequenced), `POST /proctoring/heartbeat`, `GET /proctoring/{interview_id}`, `GET /proctoring/{interview_id}/evidence`.
 - **Key added endpoints:**
@@ -1364,7 +1364,7 @@ It starts with the interview simulator as its client.
   - The AI code review inside the evaluation (pinned prompt and rubric, evidence from the code, the eval gate's coding set).
   - The coding report and the Candidate 360 Coding tab.
   - The contract `docs/api/contracts/coding.md`.
-- **Deliverables (desktop, B4):** the notepad-style console (text box, language label, Submit, drafts, telemetry) and the design notes pad. The console is B4a (done, 2026-11-14); the notes pad, instead of a whiteboard (ADR-0041), is B4b-2 (done, 2026-11-15).
+- **Deliverables (desktop, B4):** the notepad-style console (text box, language label, Submit, drafts, telemetry) and the design notes pad. The console is B4a (done, 2026-11-14); the notes pad, instead of a whiteboard (ADR-0041), is B4b-2 (done, 2026-11-15; removed 2026-12-22, ADR-0104).
 - **Exit criteria:**
   - A simulated interview submits code that is stored and reviewed with verified evidence from the code.
   - The time limit keeps the last draft as the final code.
@@ -1602,7 +1602,7 @@ Every PRD section maps to where it is delivered. An item marked "Cloud plan" is 
 | 29 | 11 system checks; policy-driven mandatory checks | SP-08 (the checks on the device), SP-09 (`interview_session.preparation.record_system_check`, mandatory checks from the policy and accommodations: `test_conductor.py`) |
 | 30 | 6 instructions (configurable); 10 consent items | SP-08, SP-09 (the briefing: `interview_session.briefing`, the organisation's instructions in Administration → Organisation, itemised consents against `NOTICE_VERSION`), SP-22 |
 | 31 | Fullscreen; 5 monitored states | SP-08, SP-11 |
-| 32 | UI layout, timer, orb, transcript, editor (language, Run, Submit), status bar, non-coding workspace | SP-08, SP-09 (`hv.state`: voice, question, time left, workspace; `POST /workspace`), SP-16 (C6 server: `docs/api/contracts/coding.md`, the language label and Submit; B4a desktop: the text console `src/screens/coding-console.tsx` with `src/interview/coding.ts`, `coding.test.ts` and the desktop e2e). Run removed by product-owner decision, 2026-10-23: no code execution. Non-coding workspace: a design question's notes pad (B4b-2, ADR-0041: `engine.planner.WORKSPACES`, `src/screens/notes-pad.tsx`, `design_notes` in prompt `evaluation-question-v2`) |
+| 32 | UI layout, timer, orb, transcript, editor (language, Run, Submit), status bar, non-coding workspace | SP-08, SP-09 (`hv.state`: voice, question, time left, workspace; `POST /workspace`), SP-16 (C6 server: `docs/api/contracts/coding.md`, the language label and Submit; B4a desktop: the text console `src/screens/coding-console.tsx` with `src/interview/coding.ts`, `coding.test.ts` and the desktop e2e). Run removed by product-owner decision, 2026-10-23: no code execution. The orb and the non-coding workspace removed by product-owner decision, 2026-12-22: each voice has a level meter (`src/screens/interview/voices.tsx`), and every other question is answered by voice alone (ADR-0104) |
 | 33 | 6 voice states; streaming STT/TTS | SP-09 (ADR-0030: the agent's `hv.state` voice states incl. `error`; Deepgram streaming STT/TTS through LiveKit, `hirevion_interview_agent.agent`) |
 | 34 | No single giant prompt; 12 state fields; 9 components | SP-09 (`hirevion_core.engine`: `state.InterviewState`, the nine components, `orchestrator.py`; `tests/engine/`), SP-16 (C6: `engine.coding.CodingController` and the coding state's submissions; `test_orchestrator.py`) |
 | 35 | 10 state-machine states | SP-09 (§6.8; `engine.state.STAGES` recorded with times; `test_orchestrator.py`) |
@@ -1617,7 +1617,7 @@ Every PRD section maps to where it is delivered. An item marked "Cloud plan" is 
 | 44 | 8 evaluation dimensions, with evidence | SP-10 (`evaluation.scoring.QuestionEvaluator`, `evaluation.evidence`, `question_evaluations`; `test_question_evaluator.py`, ADR-0031) |
 | 45 | Coding flow; Python, JavaScript, TypeScript, SQL | SP-16 (C6: the AI asks, the candidate types in a text console with the language as a label and submits; `hirevion_core.engine.coding`, `Conductor.submit_code`, `hirevion_api.coding.routes`, `docs/api/contracts/coding.md`; `test_coding_api.py`; B4a desktop: the console, drafts every 30 s, on blur and every second in the last five, one confirmed Submit; `coding-console.tsx`, `coding.ts`). Removed by product-owner decision, 2026-10-23: no code execution or sandbox; code is evaluated by AI review after the interview: Monaco, Run and running tests |
 | 46 | Never on API servers; queue; 6 limits; destroyed after each run | SP-16: nothing is executed anywhere, so no sandbox exists (removed by product-owner decision, 2026-10-23: no code execution or sandbox; code is evaluated by AI review after the interview); ADR-0033 |
-| 47 | 8 coding-evaluation criteria; 5 stored artifacts | SP-16 (C6, inside SP-10's evaluator: `hirevion_core.evaluation.coding` scores correctness, approach, edge cases, time and space complexity estimated, code quality and readability with quotes verified against the code; prompt `evaluation-coding-v1.md`, rubric `coding-v1.md`, the gate's `coding_cases.json`; final code and every submission in `coding_submissions`; `test_coding_evaluation.py`, `test_harness.py`). Removed by product-owner decision, 2026-10-23: no code execution or sandbox; code is evaluated by AI review after the interview: the test-cases criterion, test results, execution time and memory |
+| 47 | 8 coding-evaluation criteria; 5 stored artifacts | SP-16 (C6, inside SP-10's evaluator: `hirevion_core.evaluation.coding` scores correctness, approach, edge cases, time and space complexity estimated, code quality and readability with quotes verified against the code; prompt `evaluation-coding-v2.md`, rubric `coding-v1.md`, the gate's `coding_cases.json`; final code and every submission in `coding_submissions`; `test_coding_evaluation.py`, `test_harness.py`). Removed by product-owner decision, 2026-10-23: no code execution or sandbox; code is evaluated by AI review after the interview: the test-cases criterion, test results, execution time and memory |
 | 48 | 8 telemetry events; no unnecessary global keystrokes | SP-16 (C6: typing started and stopped, paste, copy, cut, focus and blur from the text box, clipboard lengths only, no keystrokes; `hirevion_core.coding.console`, `hirevion_core.coding.signals`; `test_coding_signals.py`, `test_coding_schema.py`; B4a desktop: `CodingTelemetry` in `src/interview/coding.ts` notes key activity without the key, clipboard lengths without the text, focus and blur, and sends them in batches of at most 200, queued offline; `coding.test.ts`). Run and code-changed events don't exist (by product-owner decision, 2026-10-23: no code execution or sandbox; code is evaluated by AI review after the interview); submissions are stored instead |
 | 49 | 6 camera uses; 5 microphone uses | SP-09, SP-12, SP-13 (D3: the conversation audio and the third-eye video by LiveKit Egress, `hirevion_core.third_eye.egress`; `test_third_eye_api.py`), SP-15a, SP-15b |
 | 50 | Native screen capture; segmented; continuous upload | SP-12 (device: lane B; server, D2: `hirevion_core.recordings.segments` write-only per-segment upload URLs, `hirevion_core.recordings.assembly` joining each track with ffmpeg and `hirevion_core.recordings.timeline` the timeline map; `test_recordings_api.py`, `test_recording_assembly.py`) |
@@ -1660,7 +1660,7 @@ Every PRD section maps to where it is delivered. An item marked "Cloud plan" is 
 | 87 | api/worker/realtime/coding services; 15 logical modules | SP-00, SP-01 (§6.1) |
 | 88 | Azure production architecture | Cloud plan |
 | 89 | Every core table | §7; each owning SP |
-| 90 | 20 API groups; the screening, interview and proctoring example endpoints | §8; owning SPs (SP-09: `/interviews/{id}/start`, `/answer`, `/complete`, `/transcript`; SP-14: `/proctoring/session`, `/events`, `/heartbeat`, `/evidence-uploads`, `GET /proctoring/{interview_id}` and `/evidence`) |
+| 90 | 20 API groups; the screening, interview and proctoring example endpoints | §8; owning SPs (SP-09: `/interviews/{id}/start`, `/complete`, and `/answer` removed by ADR-0104; `/transcript`; SP-14: `/proctoring/session`, `/events`, `/heartbeat`, `/evidence-uploads`, `GET /proctoring/{interview_id}` and `/evidence`) |
 | 91 | 3 WebSocket channels; 10 events | SP-09 (`/ws/interviews/{id}`; `AI_SPEAKING`, `CANDIDATE_SPEAKING`, `QUESTION_STARTED`, `ANSWER_RECEIVED`, `INTERVIEW_COMPLETED` on `hv:rt:interview:{id}`), SP-16 (C6: `CODE_SUBMITTED` from `Conductor.submit_code`; `CODE_RUN` is never sent, nothing runs), SP-12 (D2: `RECORDING_STATUS` on the same stream from `hirevion_core.recordings.monitor` and `hirevion_core.recordings.assembly`), SP-13 (D3: `THIRD_EYE_STATUS` from `hirevion_core.third_eye.service`), SP-14 (delivered, `/ws/proctoring/{id}` and `PROCTOR_EVENT`; `/ws/recruiter` and the other events with their owners), SP-16 |
 | 92 | Third-eye realtime path | SP-13 (D3: desktop → pairing → QR → phone page → LiveKit → `THIRD_EYE_STATUS` and the proctoring channel; `hirevion_api.third_eye.routes`, `test_third_eye_api.py`) |
 | 93 | Repository structure | SP-00 (§12) |
