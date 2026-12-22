@@ -116,7 +116,10 @@ class ProfileResponse(BaseModel):
 
 class SessionInterview(BaseModel):
     id: UUID
-    status: Literal["invited", "in_progress", "interrupted"]
+    # The ended ones: a token only for uploading what is left of the recording.
+    status: Literal[
+        "invited", "in_progress", "interrupted", "completed", "evaluating", "evaluated", "abandoned"
+    ]
     starts_at: datetime
     expires_at: datetime
     duration_minutes: int

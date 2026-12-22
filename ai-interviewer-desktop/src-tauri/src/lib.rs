@@ -89,6 +89,8 @@ pub fn run() {
         // A second launch focuses the running app instead of starting another session.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                // Hidden while it finishes uploading an interview (close_guard.rs).
+                let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }

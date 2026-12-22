@@ -12371,7 +12371,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "invited" | "in_progress" | "interrupted";
+            status: "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "abandoned";
         };
         /** SessionItem */
         SessionItem: {

@@ -50,6 +50,7 @@ from hirevion_core.identity.passwords import verify_password_in_thread
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.interview_session.attempts import (
+    TAKEN,
     AttemptView,
     attempt_of,
     window_end,
@@ -70,6 +71,9 @@ from hirevion_core.models import (
 
 # Statuses a candidate can start or resume (PRD §28 check 5); `attempt_of` decides the rest.
 AVAILABLE = ("invited", "in_progress", "interrupted")
+UPLOADS_AFTER_END = timedelta(days=7)
+"""How long the laptop that took an interview may still upload its recording and events: what a
+crash, a closed app or a slow connection left on it goes at the next launch (PRD §51)."""
 _USER_AGENT = re.compile(r"HirevionInterview/(\S+)")
 _audit = AuditService()
 
@@ -658,6 +662,13 @@ class CandidateAuthService:
             if found is None:
                 raise Refusal(404, "interview-not-found", "No such interview")
             interview, job = found[0], found[1]
+            row = await session.get(InterviewSession, interview.id)
+            if self._may_upload(interview, row, claims.jkt, now):
+                # Nothing but uploads is left: every other call checks the interview's status.
+                expires_at = now + self._settings.session_ttl
+                return await self._issue_session(
+                    session, account, claims, interview, job, expires_at, ip, user_agent, now
+                )
             if interview.status not in AVAILABLE or job.status != "open":
                 raise Refusal(
                     403,
@@ -680,7 +691,6 @@ class CandidateAuthService:
                     "The interview's window has closed",
                     expired_at=end.isoformat(),
                 )
-            row = await session.get(InterviewSession, interview.id)
             attempt = attempt_of(interview, row, jkt=claims.jkt, now=now)
             if attempt.state == "elsewhere":
                 raise Refusal(
@@ -688,38 +698,70 @@ class CandidateAuthService:
                 )
             if attempt.state == "used":
                 raise Refusal(409, "resume-limit-reached", "The interview can no longer be resumed")
-            family_end = await session.scalar(
-                select(CandidateRefreshToken.family_expires_at)
-                .where(CandidateRefreshToken.family_id == claims.family_id)
-                .limit(1)
-            )
-            ends = [
+            expires_at = min(
                 interview.expires_at + timedelta(minutes=interview.duration_minutes),
                 now + self._settings.session_ttl,
-            ]
-            if family_end is not None:
-                ends.append(family_end)
-            expires_at = min(ends)
-            token = self._signer.issue(
-                account_id=account.id,
-                organization_id=account.organization_id,
-                jkt=claims.jkt,
-                family_id=claims.family_id,
-                scope="interview",
-                expires_at=expires_at,
-                now=now,
-                interview_id=interview.id,
             )
-            await self._record(
-                session,
-                account.organization_id,
-                account.id,
-                "candidate.session_token.issued",
-                ip,
-                user_agent,
-                {"interview_id": str(interview.id)},
+            return await self._issue_session(
+                session, account, claims, interview, job, expires_at, ip, user_agent, now, attempt
             )
-            return SessionToken(token, expires_at, _view(interview, job, attempt))
+
+    @staticmethod
+    def _may_upload(
+        interview: Interview, row: InterviewSession | None, jkt: str, now: datetime
+    ) -> bool:
+        """An ended interview, to the laptop that took it, for `UPLOADS_AFTER_END`."""
+        ended = interview.completed_at or interview.ended_at
+        return (
+            interview.status in TAKEN
+            and row is not None
+            and row.device_jkt == jkt
+            and ended is not None
+            and now < ended + UPLOADS_AFTER_END
+        )
+
+    async def _issue_session(
+        self,
+        session: AsyncSession,
+        account: CandidateAccount,
+        claims: TokenClaims,
+        interview: Interview,
+        job: Job,
+        expires_at: datetime,
+        ip: str | None,
+        user_agent: str | None,
+        now: datetime,
+        attempt: AttemptView | None = None,
+    ) -> SessionToken:
+        family_end = await session.scalar(
+            select(CandidateRefreshToken.family_expires_at)
+            .where(CandidateRefreshToken.family_id == claims.family_id)
+            .limit(1)
+        )
+        if family_end is not None:
+            expires_at = min(expires_at, family_end)
+        token = self._signer.issue(
+            account_id=account.id,
+            organization_id=account.organization_id,
+            jkt=claims.jkt,
+            family_id=claims.family_id,
+            scope="interview",
+            expires_at=expires_at,
+            now=now,
+            interview_id=interview.id,
+        )
+        await self._record(
+            session,
+            account.organization_id,
+            account.id,
+            "candidate.session_token.issued",
+            ip,
+            user_agent,
+            {"interview_id": str(interview.id), **({} if attempt else {"for": "uploads"})},
+        )
+        # An ended interview can't be taken: "not_open" is what its view says.
+        view = _view(interview, job, attempt or AttemptView("not_open"))
+        return SessionToken(token, expires_at, view)
 
     # Helpers
 
