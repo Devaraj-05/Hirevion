@@ -40,6 +40,8 @@ class FakeIdp:
     # Endpoints discovery announces in place of the usual ones (a test makes one plain http).
     endpoint_overrides: dict[str, str] = field(default_factory=dict)
     key: RSAPrivateKey = field(
+        # A pretend provider's throwaway key, for tests and local runs.
+        # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size  # noqa: E501
         default_factory=lambda: rsa.generate_private_key(public_exponent=65537, key_size=2048)
     )
     kid: str = "key-1"
@@ -86,6 +88,8 @@ class FakeIdp:
 
     def rotate(self, kid: str) -> None:
         """A new signing key under a new id; the old one is gone from the key set."""
+        # A pretend provider's throwaway key, for tests and local runs.
+        # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size  # noqa: E501
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.kid = kid
 

@@ -172,24 +172,35 @@ class Orchestrator:
     # What the caller needs to know before a step.
 
     def needs_analysis(
-        self, state: InterviewState, text: str, spoken_at: datetime | None = None
+        self,
+        state: InterviewState,
+        text: str,
+        spoken_at: datetime | None = None,
+        *,
+        unheard: bool = False,
     ) -> bool:
         question = state.current
         if question is None or question.kind not in ("main", "follow_up"):
             return False
-        if self.belongs_to_earlier(state, spoken_at) is not None:
+        if self.belongs_to_earlier(state, spoken_at, unheard=unheard) is not None:
             return False
         if state.stopping is not None and confirms(text) is not None:
             return False
         return classify(text) == "answer" and self._to_a_prompt(state, text) is None
 
     def belongs_to_earlier(
-        self, state: InterviewState, spoken_at: datetime | None
+        self, state: InterviewState, spoken_at: datetime | None, *, unheard: bool = False
     ) -> AskedSummary | None:
         """The question that was open when speech that began at `spoken_at` began, when it isn't
-        the one open now (product audit Q60). None: the words are about the open question."""
+        the one open now (product audit Q60). None: the words are about the open question.
+        `unheard`: the candidate spoke over the open question before they had heard it, so their
+        words are about the one before, whenever they began."""
         question = state.current
-        if spoken_at is None or question is None:
+        if question is None:
+            return None
+        if unheard:
+            spoken_at = min(spoken_at or question.asked_at, question.asked_at)
+        if spoken_at is None:
             return None
         if spoken_at >= question.asked_at + EARLIEST_REPLY:
             return None
@@ -263,15 +274,18 @@ class Orchestrator:
         acknowledged: bool = False,
         heard_at: datetime | None = None,
         spoken_at: datetime | None = None,
+        unheard: bool = False,
         signs: integrity.Integrity | None = None,
     ) -> Turn:
         """`acknowledged`: the agent already played a short acknowledgement while the answer was
         analysed (voice mode), so the turn doesn't start with another. `heard_at`: when the
         answer ended, if that was before `now` (the analysis takes a moment, and it isn't the
-        candidate's). `spoken_at`: when it began, if known. `signs`: what `integrity.look` saw."""
+        candidate's). `spoken_at`: when it began, if known. `unheard`: it was said over the open
+        question before that was heard, so it joins the answer before and the question is asked
+        again. `signs`: what `integrity.look` saw."""
         question = self._open(state)
         self._forget_old_stop(state, now)
-        earlier = self.belongs_to_earlier(state, spoken_at)
+        earlier = self.belongs_to_earlier(state, spoken_at, unheard=unheard)
         prompted = self._to_a_prompt(state, text)
         if words(text):
             state.silence = SilenceState(hold=state.silence.hold)
@@ -287,7 +301,10 @@ class Orchestrator:
         if intent in ("stop", "unwell"):
             return self._ask_to_stop(state, turn, question, intent, now)
         if earlier is not None and intent not in KEEPS_OPEN - {"filler"}:
-            return self._late(state, turn, earlier, text, intent, now)
+            joined = self._late(state, turn, earlier, text, intent, now)
+            if unheard:
+                joined.say += [self._ack(state), question.text]
+            return joined
         if prompted is not None:
             turn.say.append(prompted)
             return turn

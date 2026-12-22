@@ -358,9 +358,10 @@ def swap_in(root: Path, database: str, restored: str, runner: Run = run) -> str:
     """Puts `restored` in `database`'s place; the old one is kept as `<database>_previous`."""
     live, new = database_name(database), database_name(restored)
     previous = database_name(f"{live}_previous")
+    # Every name went through database_name(): plain lower-case identifiers only.
     _sql(
         root,
-        f"DROP DATABASE IF EXISTS {previous} WITH (FORCE);\n"
+        f"DROP DATABASE IF EXISTS {previous} WITH (FORCE);\n"  # nosec B608
         f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{live}';\n"
         f"ALTER DATABASE {live} RENAME TO {previous};\n"
         f"ALTER DATABASE {new} RENAME TO {live};\n",

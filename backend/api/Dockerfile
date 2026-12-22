@@ -5,11 +5,13 @@
 
 FROM ghcr.io/astral-sh/uv:0.12.19@sha256:04d046b13e60d6bcec73cbc5e1cad25d680dea90c8573340950a0ac2d1aef424 AS uv
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS build
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
+    UV_CONCURRENT_DOWNLOADS=4 \
+    UV_HTTP_TIMEOUT=120 \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /src
 # Every workspace member's pyproject.toml is needed to check the lock; only core and api ship.
@@ -26,7 +28,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # The media worker joins an interview's recordings with ffmpeg, as a separate process (SP-12). The
 # static LGPL build, pinned by checksum; `hv ffmpeg` puts the same one on a development PC.
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS ffmpeg
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS ffmpeg
 ADD --checksum=sha256:254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e \
     https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz \
     /tmp/ffmpeg.tar.xz
@@ -34,7 +36,9 @@ RUN mkdir /ffmpeg \
     && python -c "import tarfile; tarfile.open('/tmp/ffmpeg.tar.xz').extractall('/tmp/build', filter='data')" \
     && cp /tmp/build/*/bin/ffmpeg /tmp/build/*/LICENSE.txt /ffmpeg/
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+# Debian's security fixes published since the base image was built.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin hirevion
 COPY --from=build /app/.venv /app/.venv
 COPY --from=ffmpeg /ffmpeg /app/ffmpeg

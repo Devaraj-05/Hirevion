@@ -113,7 +113,7 @@ Checks 3 to 6 consider every assigned interview: the login succeeds if any one i
 - **Errors:**
   - `409 interview-not-open` with `starts_at` (the window hasn't started);
   - `410 interview-expired`;
-  - `403 interview-not-available` with `interview_status`;
+  - `403 interview-not-available` with `interview_status` (an ended interview still answers `200` to the laptop that took it, for 7 days, so what is left of its recording can be uploaded; every other call refuses an ended interview);
   - `409 interview-other-device` (another laptop started the interview; C8-9);
   - `409 resume-limit-reached` (its one reconnect is used or its window passed);
   - `404 interview-not-found` (not this candidate's).

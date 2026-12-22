@@ -698,6 +698,34 @@ def test_only_our_own_terms_are_ever_said_back() -> None:
 # A transcript that arrives late (Q60)
 
 
+def test_words_said_over_a_question_nobody_heard_join_the_answer_before() -> None:
+    state = make_state()
+    engine = started(state)
+    first = state.current
+    assert first is not None
+    asked = NOW + timedelta(seconds=60)
+    engine.answer(state, ANSWER, asked, analysed=judged("weak"))
+    second = state.current
+    assert second is not None and second.id != first.id
+    over = asked + timedelta(seconds=3)  # it was being read out by then
+    tail = "and I would also set a limit on how many rows it returns"
+    assert not engine.needs_analysis(state, tail, over, unheard=True)
+    turn = engine.answer(state, tail, over, spoken_at=over, unheard=True)
+    assert turn.answer is not None and turn.answer.question_id == first.id
+    assert turn.say[-1] == second.text and len(turn.say) == 2  # thanked, and asked again
+    assert state.current is second and turn.asked is None
+
+
+def test_words_said_over_the_greeting_answer_the_introduction() -> None:
+    state = make_state()
+    engine = Orchestrator()
+    engine.begin(state, NOW)
+    said = "I'm a backend developer with five years in payments."
+    turn = engine.answer(state, said, NOW + timedelta(seconds=2), unheard=True)
+    assert turn.answer is not None and turn.answer.text == said  # nothing came before it
+    assert state.current is not None and state.current.kind == "main"
+
+
 def test_words_spoken_before_the_question_was_asked_join_the_earlier_answer() -> None:
     state = make_state()
     engine = started(state)

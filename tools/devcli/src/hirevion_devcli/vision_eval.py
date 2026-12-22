@@ -273,6 +273,8 @@ class Clip:
     """The picture at each look, with its phones' boxes where they are known."""
     recipe: str
     """What it is made of, for keeping the detector's answers."""
+    shape: float = 0.75
+    """The picture's height against its width."""
 
 
 def open_photo(path: Path) -> Pixels:
@@ -284,9 +286,10 @@ def open_photo(path: Path) -> Pixels:
         return np.ascontiguousarray(np.asarray(picture, dtype=np.uint8))
 
 
-def distance(box: Box) -> str:
-    """How far a phone is, from the longer side of its box against the picture's width."""
-    longest = max(box[2], box[3])
+def distance(box: Box, shape: float) -> str:
+    """How far a phone is, from the longer side of its box against the picture's width. `shape`:
+    the picture's height against its width, so a phone that stands is as near as one that lies."""
+    longest = max(box[2], box[3] * shape)
     if longest > 0.25:
         return "near"
     return "middle" if longest > 0.1 else "far"
@@ -313,7 +316,7 @@ def hidden(picture: Picture, rng: np.random.Generator) -> Picture:
         w, h = max(2, round(box_width * width)), max(2, round(box_height * height))
         around = pixels[max(0, y - h // 4) : y + h + h // 4, max(0, x - w // 4) : x + w + w // 4]
         colour = np.median(around.reshape(-1, 3), axis=0)
-        if w >= h:
+        if w > h:
             x, w = x + round(0.55 * w), round(0.45 * w) + 4
         else:
             y, h = y + round(0.55 * h), round(0.45 * h) + 4
@@ -425,6 +428,7 @@ def made_clips(items: Sequence[Item], folder: Path) -> list[Clip]:
         backdrops = [open_photo(folder / p.filename) for p in photos if "backdrop" in p.tags]
         for item in photos:
             digest = pixels_digest((folder / item.filename).read_bytes())
+            high, wide = open_photo(folder / item.filename).shape[:2]
             for name, make in _makers(item, backdrops).items():
                 looks = PHONE_LOOKS if item.has_phone else CLEAN_LOOKS
 
@@ -446,6 +450,7 @@ def made_clips(items: Sequence[Item], folder: Path) -> list[Clip]:
                         ((0.0, looks * LOOK_SECONDS),) if item.has_phone else (),
                         frames,
                         f"{RECIPE}|{digest}|{item.phones}|{name}|{looks}",
+                        high / wide,
                     )
                 )
     return clips
@@ -692,7 +697,8 @@ def tags_of(clip: Clip) -> list[str]:
         if name in clip.tags:
             return [*tags, "middle" if name == "far_15" else "far"]
     if clip.item.phones:
-        return [*tags, distance(max(clip.item.phones, key=lambda box: box[2] * box[3]))]
+        largest = max(clip.item.phones, key=lambda box: box[2] * box[3])
+        return [*tags, distance(largest, clip.shape)]
     return tags
 
 

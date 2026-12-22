@@ -155,8 +155,17 @@ async def test_a_question_those_words_talked_over_is_asked_again() -> None:
     session.handles[-1].interrupted = True
     heard(speaker, "and then it goes back.", -3, -1)
     await speaker.answered("and then it goes back.", 0.9)
-    assert bridge.controls == ["repeat"]
-    assert session.said == ["How does a pool work?", "How does a pool work?"]
+    [turn] = bridge.heard_
+    assert turn["unheard"] and not turn["acknowledged"]  # the engine asks it again
+
+
+async def test_late_words_leave_a_question_that_is_being_read_out_alone() -> None:
+    bridge = Bridge(view_of("q2", asked_at=NOW))
+    speaker, session, _ = speaker_for(bridge)
+    await speaker.say(bridge._reply("How does a pool work?"))
+    heard(speaker, "and then it goes back.", -3, -1)
+    await speaker.answered("and then it goes back.", 0.9)
+    assert not bridge.heard_[0]["unheard"] and not session.handles[-1].interrupted
 
 
 async def test_a_late_tail_and_an_answer_in_one_turn_are_told_apart() -> None:

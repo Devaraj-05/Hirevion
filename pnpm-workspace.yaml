@@ -16,3 +16,6 @@ overrides:
   # GHSA-xjj6-f33q-929c and others: jsdom (tests only) pulled undici 8.11.2; any later patch
   # still satisfies the override, so a lockfile refresh can pick it up.
   "undici@<8.12.2": ^8.12.2
+  # GHSA-wp8c-jm64-5g84 (jsdom, tests only) and GHSA-rfgr-cjwv-66j6 (build tools).
+  "parse5@<8.1.1": ^8.1.1
+  "semver@>=7 <7.8.6": ^7.8.6

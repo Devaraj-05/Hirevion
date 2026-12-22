@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { after, before, test } from "node:test";
-import { Session } from "./webdriver.mjs";
+import { startWithFakeMedia } from "./harness.mjs";
 
 const SERVER = `http://127.0.0.1:${process.env.HV_E2E_PORT ?? 4444}`;
 const application = process.env.HV_E2E_APP;
@@ -41,7 +41,7 @@ let session;
 let ready = false;
 
 before(async () => {
-  session = await Session.start(SERVER, application);
+  session = await startWithFakeMedia(SERVER, application);
 });
 
 after(async () => {

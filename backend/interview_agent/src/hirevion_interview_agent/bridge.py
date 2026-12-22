@@ -108,9 +108,12 @@ class InterviewBridge:
         acknowledged: bool = False,
         pace: float | None = None,
         timed: bool = False,
+        unheard: bool = False,
     ) -> Spoken | None:
         """`timed`: `started_at` is when the words were really spoken, not when we noticed them,
-        so words from before the open question can join the answer they belong to."""
+        so words from before the open question can join the answer they belong to. `unheard`: they
+        were said over the open question before it was heard: they join the answer before, and
+        the question is asked again."""
         return await self._guard(
             self.conductor.answer(
                 self.organization_id,
@@ -118,7 +121,7 @@ class InterviewBridge:
                 None,
                 text,
                 by=self._candidate,
-                speech=Speech(started_at, ended_at, confidence, pace, timed),
+                speech=Speech(started_at, ended_at, confidence, pace, timed, unheard),
                 acknowledged=acknowledged,
             )
         )

@@ -24,6 +24,7 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterable, AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,7 @@ from .bridge import (
     relay_nudges,
     state_message,
 )
+from .heard import Asked
 from .latency import LatencyCollector, TurnLatency
 from .load import session_load
 from .lock import AgentLock
@@ -198,8 +200,11 @@ class Speaker:
         self._speech = SpeechWindow()
         self._said = SpeechLog()
         self.quiet = SilenceWatch(bridge)
-        self._last: SpeechHandle | None = None
+        # The open question as it was asked, to know whether the candidate heard it.
+        self._asked: Asked | None = None
         self._turn = 0
+        # One answer at a time: the next one may end while the last is still being worked on.
+        self._answering = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
         self.completed = asyncio.Event()
 
@@ -224,12 +229,22 @@ class Speaker:
         await self.publish(spoken.state)
         if spoken.text:
             handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
-            self._last = handle
+            self._asking(spoken, handle)
             if spoken.completed:
                 await handle.wait_for_playout()
         if spoken.completed:
             await self.publish({**spoken.state, "voice": "ended"})
             self.completed.set()
+
+    def _asking(self, spoken: Spoken, handle: SpeechHandle) -> None:
+        """Notes the question `spoken` asks, unless it was heard before."""
+        question = spoken.state.get("question")
+        if question is None or question["text"] not in spoken.text:
+            return
+        known = self._asked if self._asked and self._asked.id == question["id"] else None
+        if known is None or not known.done:
+            shown_at = known.shown_at if known else datetime.now(UTC)
+            self._asked = Asked(question["id"], question["text"], spoken.text, handle, shown_at)
 
     def user_state(self, event: UserStateChangedEvent) -> None:
         now = datetime.now(UTC)
@@ -291,22 +306,45 @@ class Speaker:
         # From the answer's first speech to its last; speech from here on is the next answer's.
         started_at, ended_at = self._speech.take(datetime.now(UTC))
         parts = self._said.take(text)
+        # One answer at a time: the next one may end while the last is still being worked on.
+        async with self._answering:
+            await self._answer(Said(text, started_at, ended_at, confidence), parts)
+
+    async def _answer(self, whole: Said, parts: list[Said]) -> None:
         if not parts or any(part.started_at is None for part in parts):
             # Nobody knows when each word was spoken: it is all about the open question.
             starts = join(parts).starts if parts else ()
-            await self._hear(Said(text, started_at, ended_at, confidence, starts), timed=False)
+            await self._hear(replace(whole, starts=starts), timed=False)
             return
         before, after = split(parts, self._bridge.answers_since)
         if before is not None:
             # The last words of the answer before, slow to arrive: they join it, unthanked, and
-            # the question they may have talked over is asked again.
-            await self._hear(before, timed=True, late=True)
-            if after is None and self._last is not None and self._last.interrupted:
-                await self.say(await self._bridge.control("repeat"))
+            # the question they talked over is asked again.
+            cut_off = after is None and self._asked is not None and self._asked.cut_off()
+            await self._hear(before, timed=True, late=True, unheard=cut_off)
         if after is not None and not self.completed.is_set():
             await self._hear(after, timed=True)
 
-    async def _hear(self, said: Said, *, timed: bool, late: bool = False) -> None:
+    def _over_the_question(self, said: Said) -> bool:
+        """Whether an answer was said over the open question before that was heard: it is more of
+        the answer before. Only an answer: a request, or a wish to stop, is meant for us now. A
+        coding question stays on the screen, and is answered while they think aloud."""
+        asked, view = self._asked, self._bridge.last_view
+        if asked is None or self._bridge.coding is not None or self._bridge.confirming:
+            return False
+        if view is None or view.question is None or view.question.id != asked.id:
+            return False
+        if not acknowledges(said.text) or asked.heard(lambda: datetime.now(UTC), said.started_at):
+            return False
+        if not asked.handle.interrupted:
+            asked.handle.interrupt()  # what is left of it is asked again
+        return True
+
+    async def _hear(
+        self, said: Said, *, timed: bool, late: bool = False, unheard: bool = False
+    ) -> None:
+        if not late and self._over_the_question(said):
+            late = unheard = True
         # A short acknowledgement covers an answer's analysis (master plan §6.8's latency path).
         # Someone thinking aloud while they code is left to it (ADR-0104).
         acknowledged = (
@@ -332,6 +370,7 @@ class Speaker:
                 acknowledged=acknowledged,
                 pace=pace_of(said.starts),
                 timed=timed,
+                unheard=unheard,
             )
         finally:
             self.quiet.working(False)

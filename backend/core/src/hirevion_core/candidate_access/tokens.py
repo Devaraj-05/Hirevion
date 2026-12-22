@@ -98,6 +98,8 @@ class TokenClaims:
 
 def generate_key_b64() -> str:
     """A new signing key, as `HV_CANDIDATE_TOKEN_KEY` holds it."""
+    # The tokens' ES256 (RFC 7518) is P-256 by definition.
+    # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
     key = ec.generate_private_key(ec.SECP256R1())
     der = key.private_bytes(
         serialization.Encoding.DER,
@@ -151,6 +153,8 @@ class TokenSigner:
             "HV_CANDIDATE_TOKEN_KEY isn't set: candidate tokens use a key made at start-up, which "
             "only this process knows (run `uv run hv env-sync`)"
         )
+        # The tokens' ES256 (RFC 7518) is P-256 by definition.
+        # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         return cls(ec.generate_private_key(ec.SECP256R1()), settings.candidate_token_issuer)
 
     def issue(

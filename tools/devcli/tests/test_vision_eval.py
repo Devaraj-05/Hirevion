@@ -144,7 +144,9 @@ def test_the_made_pictures_keep_their_labels(photo: ev.Picture) -> None:
     desk = np.full((450, 800, 3), 120, dtype=np.uint8)
     small = ev.far(photo, desk, 0.08)
     [box] = small.phones
-    assert ev.distance(box) == "far" and "far_made" in small.tags
+    assert ev.distance(box, 450 / 800) == "far" and "far_made" in small.tags
+    lying, standing = (0.1, 0.1, 0.2, 0.1), (0.1, 0.1, 0.05, 0.2 * 800 / 450)
+    assert ev.distance(lying, 450 / 800) == ev.distance(standing, 450 / 800) == "middle"
     x, y = round((box[0] + box[2] / 2) * 800), round((box[1] + box[3] / 2) * 450)
     assert small.pixels[y, x].mean() < 60 and small.pixels[20, 20].mean() == 120
 

@@ -154,6 +154,12 @@ impl ProctoringShared {
         self.append(drafts);
     }
 
+    /// The device of `kind` the interview uses, for the chaos drills (ADR-0106).
+    #[cfg(debug_assertions)]
+    fn active_device(&self, kind: hv_monitor::DeviceKind) -> Option<String> {
+        lock(&self.rules).active_device(kind).map(str::to_owned)
+    }
+
     fn tick(&self, now_ms: i64) {
         let drafts = lock(&self.rules).tick(now_ms);
         self.append(drafts);
@@ -181,8 +187,8 @@ impl ProctoringShared {
         let named = |label: &Option<String>| label.clone().filter(|name| !name.is_empty());
         lock(&self.rules).set_active_devices(named(&camera_label), named(&mic_label));
         let mut status = lock(&self.status);
-        status.camera_on = camera_label.is_some();
-        status.mic_on = mic_label.is_some();
+        status.camera_on = Some(camera_label.is_some());
+        status.mic_on = Some(mic_label.is_some());
         Ok(())
     }
 
@@ -200,7 +206,7 @@ impl ProctoringShared {
 
     fn set_screen_capturing(&self, capturing: bool, displays: Option<u32>) {
         let mut status = lock(&self.status);
-        status.screen_capturing = capturing;
+        status.screen_capturing = Some(capturing);
         if let Some(displays) = displays {
             status.displays = displays;
         }
@@ -259,6 +265,10 @@ struct ProctoringRun {
     third_eye: tauri::async_runtime::JoinHandle<()>,
     monitor: Option<(MonitorHandle, ThreadHandle<()>)>,
     clock: Clock,
+    /// A chaos drill's unplug (debug builds, `HV_CHAOS_UNPLUG`; ADR-0106), cancelled on drop.
+    #[cfg(debug_assertions)]
+    #[allow(dead_code)]
+    chaos: Option<super::chaos::Unplug>,
 }
 
 impl ProctoringRun {
@@ -348,6 +358,8 @@ impl RecordingSession for InterviewSession {
 pub(super) struct RecordingIntake {
     interview_id: String,
     store: Arc<SegmentStore>,
+    /// The number of this run's first segment, for every track.
+    first_seq: u64,
     /// Wakes the uploader after a segment is stored.
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -378,45 +390,16 @@ impl RecordingIntake {
 }
 
 impl RecordingIntake {
-    /// The number the camera and the microphone continue from when they start to record now: they
-    /// share their windows, so both begin after whatever either has used.
-    fn first_seq(&self, now_ms: i64) -> Result<u64, StoreError> {
+    /// The number the camera and the microphone continue from when they start to record now: this
+    /// run's first, or after whatever either has used since. They share their windows.
+    fn media_seq(&self, now_ms: i64) -> Result<u64, StoreError> {
         let next = |track| {
             self.store
                 .next_seq(&self.interview_id, track, now_ms, RECORDING_WINDOW_MS)
         };
-        Ok(next(Track::Camera)?.max(next(Track::Mic)?))
-    }
-}
-
-/// The number each screen continues from. The native recorder counts from 0 whenever it starts,
-/// and an interview that starts again must not use a number twice: the server would take the new
-/// footage for the old (Q129).
-#[derive(Default)]
-#[cfg_attr(not(windows), allow(dead_code))]
-struct ScreenNumbers(Mutex<HashMap<Track, u64>>);
-
-#[cfg_attr(not(windows), allow(dead_code))]
-impl ScreenNumbers {
-    /// The number for a segment the recorder gave its own count.
-    fn place(&self, store: &SegmentStore, segment: &NewSegment) -> Result<u64, StoreError> {
-        let mut first = lock(&self.0);
-        if let Some(first) = first.get(&segment.track) {
-            return Ok(first + segment.seq);
-        }
-        // When this recorder's window 0 began, by the segment's own time.
-        let before = i64::try_from(segment.seq)
-            .unwrap_or(0)
-            .saturating_mul(RECORDING_WINDOW_MS.into());
-        let began = segment.started_at_ms.saturating_sub(before);
-        let next = store.next_seq(
-            &segment.interview_id,
-            segment.track,
-            began,
-            RECORDING_WINDOW_MS,
-        )?;
-        first.insert(segment.track, next);
-        Ok(next + segment.seq)
+        Ok(next(Track::Camera)?
+            .max(next(Track::Mic)?)
+            .max(self.first_seq))
     }
 }
 
@@ -513,10 +496,11 @@ fn spawn_upload_watcher(
 struct ScreenSink {
     interview_id: String,
     store: Arc<SegmentStore>,
+    /// Added to the recorder's own numbers, which start at 0.
+    first_seq: u64,
     wake: Arc<dyn Fn() + Send + Sync>,
     proctoring: Weak<ProctoringShared>,
     clock: Clock,
-    numbers: ScreenNumbers,
 }
 
 #[cfg(windows)]
@@ -524,10 +508,10 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
     fn segment(&self, segment: hv_recorder::recorder::RecordedSegment) {
         // This runs on the recorder's finalizer thread, which `Recorder::stop` joins, so the
         // last segment is durable by the time the screen recorder has stopped.
-        let mut new = match screen_segment(
+        let new = match screen_segment(
             &self.interview_id,
             &segment.track,
-            segment.seq,
+            self.first_seq + segment.seq,
             segment.started_at_ms,
             segment.duration_ms,
         ) {
@@ -537,16 +521,12 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
                 return;
             }
         };
-        match self.numbers.place(&self.store, &new) {
-            Ok(seq) => new.seq = seq,
-            // The store finds a free number itself then.
-            Err(error) => eprintln!("recording: {} couldn't be numbered: {error}", segment.track),
-        }
         match self.store.put_as_new(new, &segment.bytes) {
             Ok(_) => (self.wake)(),
             Err(error) => eprintln!(
                 "recording: {} segment {} couldn't be stored: {error}",
-                segment.track, segment.seq
+                segment.track,
+                self.first_seq + segment.seq
             ),
         }
     }
@@ -562,12 +542,6 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
             )]);
         }
     }
-}
-
-/// A background upload of what an interview left behind.
-struct Drain {
-    stop: watch::Sender<bool>,
-    task: tauri::async_runtime::JoinHandle<()>,
 }
 
 struct RecordingRun {
@@ -639,7 +613,7 @@ struct Inner {
     proctoring: Mutex<Option<Arc<ProctoringShared>>>,
     recording: Mutex<Option<Arc<RecordingIntake>>>,
     /// Interviews whose leftover segments are uploading.
-    draining: Mutex<HashMap<String, Drain>>,
+    draining: Arc<Drains>,
     /// Ends every background upload (sign-out, exit). Replaced by a fresh channel when it fires,
     /// so uploads started afterwards aren't born stopped.
     background_stop: Mutex<watch::Sender<bool>>,
@@ -647,6 +621,66 @@ struct Inner {
     camera_frames: Arc<CameraFrames>,
     /// The cap every recording upload shares (Q136).
     uploads: UploadLimit,
+}
+
+/// How to stop a running upload, and how to know it has ended.
+type RunningDrain = (watch::Sender<bool>, watch::Receiver<()>);
+
+/// The leftover uploads running in the background, at most one per interview. One is stopped,
+/// and waited for, before its interview records again (a rejoin after a restart): two uploaders
+/// on the same segments trip over each other and both end.
+#[derive(Default)]
+struct Drains {
+    running: Mutex<HashMap<String, RunningDrain>>,
+}
+
+/// One background upload: `stop` turns true when it must end; dropping it says it has.
+struct Drain {
+    drains: Arc<Drains>,
+    interview_id: String,
+    stop: watch::Receiver<bool>,
+    _done: watch::Sender<()>,
+}
+
+impl Drop for Drain {
+    fn drop(&mut self) {
+        lock(&self.drains.running).remove(&self.interview_id);
+    }
+}
+
+impl Drains {
+    /// `None` while one already runs for the interview.
+    fn begin(self: &Arc<Self>, interview_id: &str) -> Option<Drain> {
+        let mut running = lock(&self.running);
+        if running.contains_key(interview_id) {
+            return None;
+        }
+        let (stop_sender, stop) = watch::channel(false);
+        let (done, done_receiver) = watch::channel(());
+        running.insert(interview_id.to_owned(), (stop_sender, done_receiver));
+        Some(Drain {
+            drains: self.clone(),
+            interview_id: interview_id.to_owned(),
+            stop,
+            _done: done,
+        })
+    }
+
+    fn any(&self) -> bool {
+        !lock(&self.running).is_empty()
+    }
+
+    /// Stops the interview's upload, if one runs, and returns once it has ended.
+    async fn end(&self, interview_id: &str) {
+        let done = lock(&self.running).get(interview_id).map(|(stop, done)| {
+            let _ = stop.send(true);
+            done.clone()
+        });
+        if let Some(mut done) = done {
+            // Nothing is ever sent: this returns when the other side is dropped.
+            let _ = done.changed().await;
+        }
+    }
 }
 
 /// The interview services. Cheap to clone.
@@ -663,7 +697,7 @@ impl Services {
                 active: tokio::sync::Mutex::new(None),
                 proctoring: Mutex::new(None),
                 recording: Mutex::new(None),
-                draining: Mutex::new(HashMap::new()),
+                draining: Arc::default(),
                 background_stop: Mutex::new(watch::channel(false).0),
                 camera_frames: Arc::new(CameraFrames::default()),
                 uploads: UploadLimit::default(),
@@ -873,7 +907,19 @@ impl Services {
             ))
         };
         let watcher = self.spawn_session_watcher(live, interview_id, uploader.clone());
+        #[cfg(debug_assertions)]
+        let chaos = super::chaos::plan_from_env().and_then(|plan| {
+            let (observer, active, clock) = (shared.clone(), shared.clone(), clock.clone());
+            super::chaos::spawn(
+                plan,
+                move || clock(),
+                move |kind| active.active_device(kind),
+                move |observation| observer.observe(observation),
+            )
+        });
         Ok(ProctoringRun {
+            #[cfg(debug_assertions)]
+            chaos,
             shared,
             // The checks switch the camera's gaze and phone looks on (B4b-3, ADR-0054).
             policy: json!({
@@ -1016,12 +1062,21 @@ impl Services {
             .map_err(|error| CommandError::new("recording-unavailable", error))?;
         // Back in an interview whose earlier part still uploads: this run's uploader takes that
         // over. Left alone, it would drop the interview's key once it is done.
-        self.end_drain(interview_id).await;
+        self.inner.draining.end(interview_id).await;
         self.inner.uploads.begin();
         let wake: Arc<dyn Fn() + Send + Sync> = {
             let uploader = uploader.clone();
             Arc::new(move || uploader.wake())
         };
+        // Before the recorders start: a rejoined interview goes on after its used numbers.
+        let first_seq = uploader
+            .next_seq(
+                interview_id,
+                live.session.api().server_now_ms(),
+                RECORDING_WINDOW_MS,
+            )
+            .await
+            .map_err(|error| CommandError::new("recording-unavailable", error.to_string()))?;
 
         // Subscribe before the loop starts, so no event is missed.
         let watcher = spawn_upload_watcher(
@@ -1047,7 +1102,7 @@ impl Services {
                 live,
                 interview_id,
                 &store,
-                wake.clone(),
+                (first_seq, wake.clone()),
                 proctoring.as_ref(),
             )
             .await;
@@ -1057,6 +1112,7 @@ impl Services {
         *lock(&self.inner.recording) = Some(Arc::new(RecordingIntake {
             interview_id: interview_id.to_owned(),
             store,
+            first_seq,
             wake,
         }));
         Ok(RecordingRun {
@@ -1077,7 +1133,7 @@ impl Services {
         live: &Live,
         interview_id: &str,
         store: &Arc<SegmentStore>,
-        wake: Arc<dyn Fn() + Send + Sync>,
+        (first_seq, wake): (u64, Arc<dyn Fn() + Send + Sync>),
         proctoring: Option<&Arc<ProctoringShared>>,
     ) -> Option<hv_recorder::recorder::Recorder> {
         let clock: Clock = {
@@ -1087,10 +1143,10 @@ impl Services {
         let sink = Arc::new(ScreenSink {
             interview_id: interview_id.to_owned(),
             store: store.clone(),
+            first_seq,
             wake,
             proctoring: proctoring.map_or_else(Weak::new, Arc::downgrade),
             clock: clock.clone(),
-            numbers: ScreenNumbers::default(),
         });
         let started = tauri::async_runtime::spawn_blocking(move || {
             hv_recorder::recorder::Recorder::start(
@@ -1142,6 +1198,19 @@ impl Services {
         notify(STOP_MEDIA_EVENT, Value::Null);
         *lock(&self.inner.proctoring) = None;
 
+        // The screen stops being recorded at once: ending the monitoring can take a minute on a
+        // slow connection, and nothing after the interview is ours to record.
+        #[cfg(windows)]
+        let recording = match recording {
+            Some(mut run) => {
+                if let Some(recorder) = run.screen.take() {
+                    // Joins the display threads: the last segments are stored when it returns.
+                    let _ = tauri::async_runtime::spawn_blocking(move || recorder.stop()).await;
+                }
+                Some(run)
+            }
+            None => None,
+        };
         let mut remains = None;
         if let Some(run) = proctoring {
             remains = Some(run.shutdown(mode, false).await);
@@ -1181,25 +1250,45 @@ impl Services {
         }
     }
 
+    /// Whether an ended interview is still being stopped or uploaded.
+    fn finishing(&self) -> bool {
+        // The lock is held while the services stop; the upload starts at the end of that.
+        self.inner.active.try_lock().is_err() || self.inner.draining.any()
+    }
+
+    /// Keeps the app running, out of sight, until what is left has been uploaded, for at most
+    /// `limit`: a candidate who closes the app after the interview rarely opens it again.
+    /// `None` when there is nothing to wait for.
+    pub fn finish_uploads(&self, limit: Duration) -> Option<impl Future<Output = ()> + use<>> {
+        if !self.finishing() {
+            return None;
+        }
+        let services = self.clone();
+        Some(async move {
+            let _ = tokio::time::timeout(limit, async {
+                while services.finishing() {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+            })
+            .await;
+        })
+    }
+
     /// Uploads everything of `interview_id` that's still pending, then forgets its key.
     fn spawn_drain(&self, interview_id: &str, uploader: Arc<RecordingUploader>) {
         let Some(live) = self.inner.live.as_ref() else {
             return;
         };
-        // Held until the entry is in, so a task that ends at once can't leave it behind.
-        let mut draining = lock(&self.inner.draining);
-        if draining.contains_key(interview_id) {
+        let Some(mut drain) = self.inner.draining.begin(interview_id) else {
             return;
-        }
+        };
         let inner = self.inner.clone();
         let store = live.store.clone();
         let tokens = live.tokens.clone();
         let interview_id = interview_id.to_owned();
         let mut stop = lock(&self.inner.background_stop).subscribe();
-        let (stop_this, mut stop_this_one) = watch::channel(false);
         let mut events = uploader.subscribe();
-        let key = interview_id.clone();
-        let task = tauri::async_runtime::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             tokio::select! {
                 result = uploader.drain(&interview_id) => match result {
                     Ok(()) => {
@@ -1216,29 +1305,13 @@ impl Services {
                     Err(error) => eprintln!("recording: the upload stopped: {error}"),
                 },
                 _ = stop.wait_for(|stopped| *stopped) => {}
-                _ = stop_this_one.wait_for(|stopped| *stopped) => {}
+                _ = drain.stop.wait_for(|stopped| *stopped) => {}
             }
             while let Ok(event) = events.try_recv() {
                 log_renumbered(&event);
             }
-            lock(&inner.draining).remove(&interview_id);
+            drop(drain);
         });
-        draining.insert(
-            key,
-            Drain {
-                stop: stop_this,
-                task,
-            },
-        );
-    }
-
-    /// Ends the background upload of `interview_id`, if one runs. Its segments stay in the store.
-    async fn end_drain(&self, interview_id: &str) {
-        let running = lock(&self.inner.draining).remove(interview_id);
-        if let Some(drain) = running {
-            let _ = drain.stop.send(true);
-            let _ = drain.task.await;
-        }
     }
 
     /// After sign-in: uploads what an earlier run (a crash, a closed laptop) left behind.
@@ -1312,7 +1385,8 @@ impl Services {
         api.clock().map_or(0, |sample| sample.offset_ms)
     }
 
-    /// The number the webview's next recording starts with (0 while nothing records).
+    /// The number the webview's next recording starts with (0 while nothing records). Asked each
+    /// time it starts, so one that starts twice in a run doesn't count from the same number.
     pub fn first_media_seq(&self) -> CommandResult<u64> {
         let Some(live) = self.inner.live.as_ref() else {
             return Ok(0);
@@ -1321,7 +1395,7 @@ impl Services {
             return Ok(0);
         };
         intake
-            .first_seq(live.session.api().server_now_ms())
+            .media_seq(live.session.api().server_now_ms())
             .map_err(store_error)
     }
 
@@ -1442,7 +1516,7 @@ mod tests {
     fn reported_devices_feed_the_heartbeat() {
         let dir = TempDir::new();
         let shared = shared(&dir);
-        assert_eq!(shared.device_status().camera, "off");
+        assert_eq!(shared.device_status().camera, "starting");
         shared
             .set_devices(Some("Integrated Camera".into()), Some(String::new()))
             .expect("devices");
@@ -1459,10 +1533,35 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_leftover_upload_ends_before_its_interview_records_again() {
+        let drains = Arc::new(Drains::default());
+        let mut drain = drains.begin(INTERVIEW).expect("the first");
+        assert!(drains.begin(INTERVIEW).is_none(), "one per interview");
+        let ended = Arc::new(AtomicUsize::new(0));
+        let task = {
+            let ended = ended.clone();
+            tokio::spawn(async move {
+                let _ = drain.stop.wait_for(|stopped| *stopped).await;
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                ended.fetch_add(1, Ordering::SeqCst);
+                drop(drain);
+            })
+        };
+        assert!(drains.any());
+        drains.end(INTERVIEW).await;
+        assert!(!drains.any());
+        assert_eq!(ended.load(Ordering::SeqCst), 1, "waited for it");
+        drains.end(INTERVIEW).await; // nothing runs: returns at once
+        assert!(drains.begin(INTERVIEW).is_some());
+        task.await.expect("the upload");
+    }
+
     #[test]
     fn a_stopped_screen_shows_in_the_heartbeat() {
         let dir = TempDir::new();
         let shared = shared(&dir);
+        assert_eq!(shared.device_status().screen, "starting");
         shared.set_screen_capturing(true, Some(2));
         let status = shared.device_status();
         assert_eq!((status.screen.as_str(), status.displays), ("capturing", 2));
@@ -1593,6 +1692,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: store.clone(),
+            first_seq: 0,
             wake: {
                 let woken = woken.clone();
                 Arc::new(move || {
@@ -1619,6 +1719,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: open_store(&dir),
+            first_seq: 0,
             wake: Arc::new(|| {}),
         };
         let wrong_track = |name: &str| {
@@ -1663,9 +1764,10 @@ mod tests {
     async fn a_recording_that_starts_again_uses_no_number_twice() {
         const START: i64 = 1_760_245_400_000;
         let dir = TempDir::new();
-        let intake = |store| RecordingIntake {
+        let intake = |store, first_seq| RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store,
+            first_seq,
             wake: Arc::new(|| {}),
         };
         let screen = |seq: u64, at: i64| {
@@ -1673,9 +1775,8 @@ mod tests {
         };
         {
             let store = open_store(&dir);
-            let first = intake(store.clone());
-            assert_eq!(first.first_seq(START).expect("first"), 0);
-            let numbers = ScreenNumbers::default();
+            let first = intake(store.clone(), 0);
+            assert_eq!(first.media_seq(START).expect("first"), 0);
             for seq in 0..3u64 {
                 let at = START + i64::try_from(seq).expect("seq") * 10_000;
                 for track in ["camera", "mic"] {
@@ -1685,31 +1786,18 @@ mod tests {
                         .await
                         .expect("stored");
                 }
-                assert_eq!(numbers.place(&store, &screen(seq, at)).expect("n"), seq);
                 store
                     .put(screen(seq, at), format!("screen {seq}").as_bytes())
                     .expect("stored");
             }
         }
-        // Forty seconds after the last window began, a new run counts from 0 again.
+        // Forty seconds after the last window began, a new run goes on where the clock is.
         let store = open_store(&dir);
-        let second = intake(store.clone());
         let again = START + 60_000;
-        assert_eq!(second.first_seq(again).expect("first"), 6);
-        let numbers = ScreenNumbers::default();
-        assert_eq!(numbers.place(&store, &screen(0, again)).expect("n"), 6);
-        assert_eq!(
-            numbers
-                .place(&store, &screen(1, again + 10_000))
-                .expect("n"),
-            7
-        );
-        // A screen that comes in with its second window is still placed by the first.
-        let late = ScreenNumbers::default();
-        assert_eq!(
-            late.place(&store, &screen(1, again + 10_000)).expect("n"),
-            7
-        );
+        let second = intake(store.clone(), 6);
+        assert_eq!(second.media_seq(again).expect("first"), 6);
+        // The server held more than this PC does: the run's own first number wins.
+        assert_eq!(intake(store.clone(), 9).media_seq(again).expect("first"), 9);
         // A webview that counts from 0 all the same loses nothing.
         for track in ["camera", "mic"] {
             let kept = second
@@ -1726,28 +1814,6 @@ mod tests {
     fn the_screen_recorder_uses_the_windows_the_numbers_count_in() {
         let config = hv_recorder::recorder::RecorderConfig::default();
         assert_eq!(config.segment_seconds * 1_000, RECORDING_WINDOW_MS);
-    }
-
-    #[tokio::test]
-    async fn an_interview_that_records_again_ends_its_earlier_upload_first() {
-        let dir = TempDir::new();
-        let store = open_store(&dir);
-        let services = Services::disabled();
-        let (stop, mut stopped) = watch::channel(false);
-        let (told, tell) = tokio::sync::oneshot::channel();
-        let task = tauri::async_runtime::spawn(async move {
-            let _ = stopped.wait_for(|stopped| *stopped).await;
-            let _ = told.send(());
-        });
-        lock(&services.inner.draining).insert(INTERVIEW.to_owned(), Drain { stop, task });
-
-        services.end_drain(INTERVIEW).await;
-
-        tell.await.expect("the upload was told to stop");
-        assert!(lock(&services.inner.draining).is_empty());
-        // Nothing runs: nothing to end.
-        services.end_drain(INTERVIEW).await;
-        drop(store);
     }
 
     #[tokio::test]

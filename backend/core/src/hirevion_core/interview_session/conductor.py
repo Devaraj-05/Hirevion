@@ -199,6 +199,9 @@ class Speech:
     timed: bool = False
     """Whether `started_at` is when the speech truly began, from the recogniser's own times or
     the microphone's: only then can it tell which question the words are about."""
+    unheard: bool = False
+    """Said over the open question before the candidate had heard it: more of the answer before,
+    and the question is asked again."""
 
 
 def question_view(question: AskedQuestion | None) -> QuestionView | None:
@@ -900,7 +903,8 @@ class Conductor:
         """One spoken answer to the open question (`question_id`, when given, must be it). While a
         coding question is open it is the candidate thinking aloud (ADR-0104).
         `acknowledged`: the agent already played an acknowledgement. Words that began before the
-        open question was asked are the end of an earlier answer, and join it (ADR-0109)."""
+        open question was asked, or were said over it before it was heard, are the end of an
+        earlier answer, and join it (ADR-0109)."""
         if len(text) > ANSWER_MAX:
             raise Invalid("answer-too-long", "The answer is too long", field="text")
         speech = speech or Speech()
@@ -922,7 +926,7 @@ class Conductor:
                 timing = replace(speech, started_at=started, ended_at=speech.ended_at or heard_at)
                 analysed: Analysed | None = None
                 signs: integrity.Integrity | None = None
-                if self._engine.needs_analysis(state, text, spoken_at):
+                if self._engine.needs_analysis(state, text, spoken_at, unheard=speech.unheard):
                     analysed, around = await asyncio.gather(
                         self._analyzer.analyze(
                             interview.organization_id, interview.id, question, text
@@ -956,6 +960,7 @@ class Conductor:
                         acknowledged=acknowledged,
                         heard_at=heard_at,
                         spoken_at=spoken_at,
+                        unheard=speech.unheard,
                         signs=signs,
                     )
                 except EngineError as error:

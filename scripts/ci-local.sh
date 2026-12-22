@@ -91,8 +91,8 @@ job_e2e() {
 job_compose() {
   docker compose --env-file .env -f infrastructure/local/compose.yaml \
     --profile core --profile edge --profile media --profile obs config --quiet &&
-    docker build -q -f backend/api/Dockerfile -t hirevion-api:ci-local . >/dev/null &&
-    docker rm -f hirevion-api-ci-local >/dev/null 2>&1
+    docker build -q -f backend/api/Dockerfile -t hirevion-api:ci-local . >/dev/null || return 1 # never scan an older image
+  docker rm -f hirevion-api-ci-local >/dev/null 2>&1
   # Trivy: HIGH or CRITICAL vulnerabilities with a fix fail; Syft writes the SPDX SBOM.
   bash scripts/gates.sh trivy hirevion-api:ci-local || return 1
   bash scripts/gates.sh syft hirevion-api:ci-local .ci-local/sbom.spdx.json || return 1
@@ -100,7 +100,7 @@ job_compose() {
     -e OTEL_SDK_DISABLED=true -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci \
     -e POSTGRES_APP_PASSWORD=ci -e POSTGRES_RELAY_PASSWORD=ci hirevion-api:ci-local >/dev/null || return 1
   local ok=1
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 90); do # a cold start takes half a minute on a busy PC
     if curl -fsS http://127.0.0.1:18000/api/v1/health/live >/dev/null; then ok=0; break; fi
     sleep 1
   done

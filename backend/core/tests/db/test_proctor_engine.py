@@ -477,6 +477,47 @@ async def test_the_devices_own_report_of_a_disconnection_joins_the_servers_sight
     assert event.origin == "server" and event.details["client_reported"] is True
 
 
+async def live(world: World, app_db: Database, seconds: int, **status: Any) -> None:
+    """`seconds` of an interview: a heartbeat every 5 s, and the watcher only when it is due."""
+    for second in range(seconds):
+        if second % 5 == 0:
+            await world.beat(**status)
+        async with app_db.tenant(world.org) as session:
+            due = (await session.get_one(ProctorSession, world.session_id)).watch_at
+        if due is not None and due <= world.clock():
+            await world.tick()
+        world.clock.advance(1)
+
+
+async def test_a_disconnection_grows_and_closes_while_heartbeats_keep_coming(
+    world: World, app_db: Database
+) -> None:
+    """B5: each heartbeat used to put the watcher off, so the event stayed open to the end."""
+    await world.open()
+    await live(world, app_db, 10)
+    await live(world, app_db, 20, camera="off")
+    [down] = await rows(app_db, world)
+    assert down.event == "CAMERA_DISCONNECTED" and down.ongoing
+    assert (down.duration_ms or 0) >= 10_000
+    await live(world, app_db, 10)
+    down, back = await rows(app_db, world)
+    assert not down.ongoing and down.duration_ms == 20_000
+    assert back.event == "CAMERA_RECONNECTED"
+
+
+async def test_a_recovered_disconnection_ends_when_it_recovered_not_with_the_interview(
+    world: World, app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    await world.open()
+    await live(world, app_db, 10, mic="off")
+    await world.beat()
+    await set_interview(admin_engine, world, status="completed")
+    world.clock.advance(60)
+    await world.tick()
+    [down] = await rows(app_db, world)
+    assert down.event == "MIC_DISCONNECTED" and down.duration_ms == 10_000
+
+
 async def test_a_flap_inside_the_debounce_raises_nothing(world: World, app_db: Database) -> None:
     await world.open()
     await world.beat(screen="stopped")
@@ -770,7 +811,7 @@ async def test_the_process_list_at_the_start_is_saved_whole_as_evidence(
     processes = [
         {
             "name": f"app{n}.exe",
-            "path": f"C:\Program Files\App{n}\app{n}.exe",
+            "path": rf"C:\Program Files\App{n}\app{n}.exe",
             "publisher": "Example Ltd",
             "window_titles": [f"Window {n}"] if n % 10 == 0 else [],
             "keystrokes": "never stored",
@@ -789,7 +830,7 @@ async def test_the_process_list_at_the_start_is_saved_whole_as_evidence(
     assert kept.origin == "client" and len(kept.ref["processes"]) == 150
     assert kept.ref["processes"][10] == {
         "name": "app10.exe",
-        "path": "C:\Program Files\App10\app10.exe",
+        "path": r"C:\Program Files\App10\app10.exe",
         "publisher": "Example Ltd",
         "window_titles": ["Window 10"],
     }

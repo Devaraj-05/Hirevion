@@ -11,7 +11,9 @@
     "tauri": "tauri",
     "bundle": "node scripts/build-installer.mjs",
     "bundle:local": "node scripts/build-installer.mjs --local",
-    "e2e": "node e2e/run.mjs"
+    "check-installer": "node scripts/check-installer.mjs",
+    "e2e": "node e2e/run.mjs",
+    "drills": "node e2e/drills.mjs"
   },
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "5.3.1",
@@ -36,7 +38,7 @@
     "@vitejs/plugin-react": "6.1.1",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
-    "vite": "8.3.3",
+    "vite": "8.3.7",
     "vitest": "5.0.3"
   }
 }

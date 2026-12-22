@@ -66,3 +66,9 @@ reason = "Timing side channel in crypto-bigint 0.5; the shipped Windows app sign
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-28
 reason = "chrono is unmaintained (informational, no vulnerability); it is in the desktop's Cargo.lock but no build compiles it (cargo tree --target all --all-features finds no path)"
+
+# Python: Pillow draws resumes and evidence pictures; it has no fixed release for this one yet.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-03-31
+reason = "ImageMath division can crash on a crafted TIFF; nothing here uses ImageMath (git grep finds none). Take the fix when Pillow releases it"

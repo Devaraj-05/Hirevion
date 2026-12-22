@@ -57,7 +57,7 @@ export function CompletedScreen({
             <SupportLine support={supportContact(profile.organization)} />
           </p>
         </section>
-        <Button className="w-fit" size="lg" onClick={() => void getCurrentWindow().destroy()}>
+        <Button className="w-fit" size="lg" onClick={() => void getCurrentWindow().close()}>
           {t("close")}
         </Button>
       </div>
