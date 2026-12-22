@@ -61,7 +61,7 @@ Body:
 - **Missing events:** the server records gaps as `TELEMETRY_GAP`, and the desktop resends what's listed in `missing`.
 - **Duplicates** (a `seq` already stored) are ignored, so retries are safe.
 - **Event names:**
-  - camera: `FACE_ABSENT`, `MULTIPLE_FACES`, `FACE_TOO_FAR`, `FACE_TOO_CLOSE`, `GAZE_DEVIATION`, `CAMERA_OBSTRUCTED`, `PHONE_DETECTED`, `UNEXPECTED_PERSON_DETECTED`, `GAZE_CALIBRATED` and `GAZE_CALIBRATION_FAILED` (the eye check before Start, C8-16: `details` holds `reason` and the five readings as numbers);
+  - camera: `FACE_ABSENT`, `MULTIPLE_FACES`, `FACE_TOO_FAR`, `FACE_TOO_CLOSE`, `GAZE_DEVIATION`, `CAMERA_OBSTRUCTED`, `PHONE_DETECTED`, `UNEXPECTED_PERSON_DETECTED`, `GAZE_CALIBRATED` and `GAZE_CALIBRATION_FAILED` (the eye check before Start, C8-16: `details` holds `reason` and the five readings as numbers. A failed check's `reason` is `not_centred`, `corners_too_close`, `unavailable`, and since ADR-0104 `unclear_points`, with the points' numbers in `unclear_points`, or `skipped`);
   - devices: `CAMERA_DISCONNECTED`, `MIC_DISCONNECTED`, `SCREEN_CAPTURE_STOPPED`;
   - focus and processes: `APPLICATION_FOCUS_CHANGE`, `WINDOW_MINIMIZED`, `BLOCKED_PROCESS_DETECTED`, `PROCESS_INVENTORY`, `APPLICATION_OPENED`, `APPLICATION_CLOSED`, `EXTERNAL_DISPLAY_CHANGE`;
   - environment: `CAPTURE_EXCLUDED_WINDOW`, `REMOTE_SESSION_DETECTED`, `VIRTUAL_DEVICE_DETECTED`, `VM_DETECTED`, `CLIENT_INTEGRITY_WARNING`;
