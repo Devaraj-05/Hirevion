@@ -115,6 +115,26 @@ class InterviewBridge:
             )
         )
 
+    async def unheard(
+        self,
+        text: str,
+        *,
+        started_at: datetime | None,
+        ended_at: datetime | None,
+        confidence: float | None,
+    ) -> Spoken | None:
+        """Words spoken over a question the candidate didn't hear: added to the answer before,
+        and the question asked again."""
+        return await self._guard(
+            self.conductor.add_to_answer(
+                self.organization_id,
+                self.interview_id,
+                text,
+                by=self._candidate,
+                speech=Speech(started_at, ended_at, confidence),
+            )
+        )
+
     async def control(self, action: str) -> Spoken | None:
         if action not in ("repeat", "need_a_moment"):
             return None

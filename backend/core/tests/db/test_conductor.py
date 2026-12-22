@@ -434,6 +434,26 @@ async def test_a_voice_interview_dispatches_the_agent_which_begins_it(
         )
     assert spoken is not None and float(spoken.confidence) == pytest.approx(0.91)
     assert spoken.end_ms - spoken.start_ms == pytest.approx(3000, abs=50)
+    # More words before the next question was heard belong to that answer; it is asked again.
+    more = await agent.add_to_answer(
+        scene.organization_id,
+        scene.interview_id,
+        "And I lead a small team.",
+        by=CANDIDATE,
+        speech=Speech(spoken_at + timedelta(seconds=2), spoken_at + timedelta(seconds=4), 0.9),
+    )
+    assert turn.asked.text in more.say and more.asked is None
+    assert more.view.question is not None and str(more.view.question.id) == str(turn.asked.id)
+    async with app_db.tenant(scene.organization_id) as session:
+        first, added = (
+            await session.scalars(
+                select(InterviewAnswer)
+                .where(InterviewAnswer.interview_id == scene.interview_id)
+                .order_by(InterviewAnswer.created_at)
+            )
+        ).all()
+    assert added.text == "And I lead a small team."
+    assert added.question_id == first.question_id != turn.asked.id
     # A second start (the app restarted) reconnects without a second agent.
     await valkey.set(f"hv:iv:{scene.interview_id}:agent", "job", ex=8)
     again = await start(cond, scene, check, consent)

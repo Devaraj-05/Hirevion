@@ -938,6 +938,68 @@ class Conductor:
         await self._publish(interview_id, state, turn, now, answered=answered)
         return result
 
+    async def add_to_answer(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        text: str,
+        *,
+        by: By,
+        speech: Speech | None = None,
+    ) -> TurnResult:
+        """What the candidate said over a question they hadn't heard yet: more of the answer
+        before (kept with it, and evaluated with it), so the question is asked again."""
+        speech = speech or Speech()
+        now = self._clock()
+        async with self._turn(interview_id):
+            interview, row, state = await self._checkpoint(organization_id, interview_id)
+            question = state.current
+            if question is None:
+                raise Conflict("question-not-current", "No question is being asked")
+            expected = row.state_seq
+            async with self._db.tenant(organization_id) as session:
+                interview, row = await self._locked(session, interview_id)
+                before = await session.scalar(
+                    select(InterviewAnswer)
+                    .where(
+                        InterviewAnswer.interview_id == interview_id,
+                        InterviewAnswer.question_id != UUID(question.id),
+                    )
+                    .order_by(InterviewAnswer.created_at.desc())
+                    .limit(1)
+                )
+                if before is not None:
+                    # A row of its own: answers are never changed once written.
+                    session.add(
+                        InterviewAnswer(
+                            organization_id=interview.organization_id,
+                            interview_id=interview.id,
+                            question_id=before.question_id,
+                            mode=before.mode,
+                            text=text[:ANSWER_MAX],
+                            started_at=speech.started_at,
+                            ended_at=speech.ended_at or now,
+                        )
+                    )
+                session.add(
+                    segment(
+                        state,
+                        "candidate",
+                        text,
+                        start=speech.started_at or now,
+                        end=speech.ended_at or now,
+                        question_id=str(before.question_id) if before else question.id,
+                        confidence=speech.confidence,
+                    )
+                )
+                turn = Turn(say=["Thank you.", question.text])
+                seq = await self._apply(
+                    session, interview, row, state, turn, now, by=by, expected_seq=expected
+                )
+            result = await self._result(interview, row, state, turn, now, seq)
+        await self._publish(interview_id, state, turn, now)
+        return result
+
     async def control(
         self, organization_id: UUID, interview_id: UUID, action: Control, *, by: By
     ) -> TurnResult:
