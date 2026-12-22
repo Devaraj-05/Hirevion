@@ -1,12 +1,14 @@
-import { type ReactNode, useCallback, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import type { Health, Indicators } from "../interview/health";
+import type { Health, Indicators, ProblemKey } from "../interview/health";
 import { type Connection, orbState } from "../interview/orb-state";
+import type { PinnedText } from "../interview/question";
 import type { Line } from "../interview/transcript";
 import { layoutOf, type Workspace } from "../interview/workspace";
 import type { VoiceState } from "../native/commands";
 import { Notice } from "../ui/kit";
 import { CameraTile, type TileStatus, type VideoSource } from "./interview/camera-tile";
+import { PinnedQuestion } from "./interview/pinned-question";
 import { Subtitles } from "./interview/subtitles";
 import { type StatusItem, TopBar } from "./interview/top-bar";
 import { VoiceOrb, VoiceStrip } from "./interview/voice-orb";
@@ -21,13 +23,18 @@ const SESSION: Record<Connection, Health> = {
   off: "ok",
 };
 
+/** Problems the candidate should hear about at once; the app is already repairing the others. */
+const URGENT: readonly ProblemKey[] = ["voice", "phone"];
+/** A question longer than this takes the room of the large orb. */
+const LONG_QUESTION = 240;
+
 /**
- * What the candidate sees during the interview (C8-12; product owner 2026-11-22, reference image
- * 2026-11-24; C8-14, owner 2026-12-02): a floating bar with the interview's name, the microphone,
- * screen and session, the time left and End Interview; then the cards. The interviewer is a
- * glowing sphere that moves with the voice, its state, subtitles of both speakers and a waveform;
- * the cameras are on the right. A design question adds its notes pad on the left; a coding
- * question's console takes the interviewer's place, which the AI leaves once it has read it.
+ * What the candidate sees during the interview, question first (owner, 2026-12-18; ADR-0104): a
+ * floating bar with the interview's name, the status or what is wrong, the time left and End
+ * Interview; under it every notice, whatever the layout; then the cards. The current question is
+ * pinned in full, over the interviewer (a glowing sphere that moves with the voice, its state and
+ * the live captions) or over the console or notes pad it opened; the interviewer then stays, small,
+ * over the cameras on the right.
  */
 export function InterviewStage({
   title,
@@ -35,8 +42,10 @@ export function InterviewStage({
   jobTitle,
   connection,
   indicators,
+  problems,
   remaining,
   voice,
+  question,
   lines,
   workspaceKind,
   workspace,
@@ -48,7 +57,6 @@ export function InterviewStage({
   microphone,
   notices,
   onEnd,
-  voiceFailed = false,
   candidateSpeaking: shownSpeaking,
 }: {
   title: string;
@@ -56,8 +64,12 @@ export function InterviewStage({
   jobTitle?: string | undefined;
   connection: Connection;
   indicators: Indicators;
+  /** What is wrong now, and anything more to say about it (`problemsOf`). */
+  problems: { key: ProblemKey; more?: string }[];
   remaining: number;
   voice: VoiceState;
+  /** The question to keep on screen (`pinned`). */
+  question: PinnedText | null;
   lines: Line[];
   /** The open question's workspace kind (`workspaceOf`), and its content. */
   workspaceKind: Workspace;
@@ -73,8 +85,6 @@ export function InterviewStage({
   microphone: MediaStreamTrack | null;
   notices: ReactNode;
   onEnd: () => void;
-  /** The voice room failed (not an approved text mode): the session row says so. */
-  voiceFailed?: boolean;
   /** The gallery's way to show the candidate speaking without a microphone. */
   candidateSpeaking?: boolean;
 }) {
@@ -84,14 +94,20 @@ export function InterviewStage({
   const onVoiced = useCallback((speaking: boolean) => setCandidateSpeaking(speaking), []);
   const orb = orbState(voice, connection, shownSpeaking ?? candidateSpeaking);
   const layout = layoutOf(workspace === null ? null : workspaceKind);
-  const cameraStatus: TileStatus = indicators.camera;
+  // The picture speaks for the camera: a recording problem is said in words, not over a live one.
+  const cameraStatus: TileStatus = camera ? "ok" : indicators.camera;
   const phoneStatus: TileStatus = indicators.phone ?? "off";
 
   const strip = useRef<HTMLDivElement>(null);
-  const sessionHealth: Health = voiceFailed ? "problem" : SESSION[connection];
-  const sessionWord = voiceFailed
-    ? t("health.voiceUnavailable")
-    : t(`connection.${connection === "off" ? "connected" : connection}`);
+  const sessionWord = t(`connection.${connection === "off" ? "connected" : connection}`);
+  // Nothing is spoken in text mode: no captions, and screen readers hear the question itself.
+  const spoken = connection !== "off";
+  const [announced, setAnnounced] = useState("");
+  const words = question?.text ?? "";
+  useEffect(() => setAnnounced(spoken ? "" : words), [spoken, words]);
+  // The orb gives way first when the question, the answer box or a workspace needs the room.
+  const compact = layout !== "talk" || answerBox !== null || words.length > LONG_QUESTION;
+  const [problem] = problems;
   const status: StatusItem[] = [
     {
       key: "microphone",
@@ -110,7 +126,7 @@ export function InterviewStage({
     },
     {
       key: "session",
-      health: sessionHealth,
+      health: SESSION[connection],
       label: `${t("health.session")}: ${sessionWord}`,
     },
   ];
@@ -123,19 +139,47 @@ export function InterviewStage({
         name={candidateName}
         job={jobTitle}
         status={status}
+        problem={
+          problem
+            ? problems.length > 1
+              ? t("problems.count", { count: problems.length })
+              : t(`problems.${problem.key}.short`)
+            : null
+        }
         remaining={remaining}
         onEnd={onEnd}
       />
 
-      <main aria-labelledby={`${id}-title`} className="stage-grid" data-layout={layout}>
-        {layout !== "talk" ? <WorkspaceColumn kind={layout}>{workspace}</WorkspaceColumn> : null}
+      {/* What needs the candidate's attention: over the cards, so no layout hides it. */}
+      <div className="stage-notices">
+        {connection === "reconnecting" ? (
+          <Notice role="status">{t("reconnectingNotice")}</Notice>
+        ) : null}
+        {problems.map(({ key, more }) => (
+          <Notice key={key} role={URGENT.includes(key) ? "alert" : "status"}>
+            {t(`problems.${key}.what`)}
+            {more ? ` ${more}` : ""}
+          </Notice>
+        ))}
+        {notices}
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {announced}
+      </p>
 
-        {/* Hidden, not removed, during coding: the interviewer's audio keeps its meter. */}
+      <main aria-labelledby={`${id}-title`} className="stage-grid" data-layout={layout}>
+        {layout !== "talk" ? (
+          <WorkspaceColumn kind={layout} question={question}>
+            {workspace}
+          </WorkspaceColumn>
+        ) : null}
+
         <section
           className="card centre-column"
           aria-label={t("interviewer")}
-          hidden={layout === "code"}
+          data-compact={compact || undefined}
         >
+          {layout === "talk" ? <PinnedQuestion question={question} /> : null}
           <div className="orb-stage">
             <VoiceOrb
               state={orb}
@@ -148,17 +192,10 @@ export function InterviewStage({
               <span aria-hidden className="status-dot" />
               {t(`orb.${orb}`)}
             </p>
-            {/* What needs the candidate's attention, said once, never over the transcript. */}
-            <div className="notices">
-              {connection === "reconnecting" ? (
-                <Notice role="status">{t("reconnectingNotice")}</Notice>
-              ) : null}
-              {notices}
-            </div>
           </div>
-          <Subtitles lines={lines} />
+          {spoken ? <Subtitles lines={lines} /> : null}
           {answerBox ? <div className="answer-pane">{answerBox}</div> : null}
-          <VoiceStrip ref={strip} />
+          {compact ? null : <VoiceStrip ref={strip} />}
           <Waves />
         </section>
 

@@ -1,7 +1,8 @@
 import { Label, NativeSelect, Textarea } from "@hirevion/ui";
 import { useEffect, useState } from "react";
-import type { Health } from "../interview/health";
+import type { Health, ProblemKey } from "../interview/health";
 import type { Connection } from "../interview/orb-state";
+import { pinned } from "../interview/question";
 import type { Line } from "../interview/transcript";
 import type { VoiceState } from "../native/commands";
 import { mediaSource, type VideoSource } from "../screens/interview/camera-tile";
@@ -60,22 +61,40 @@ const LONG: Line[] = [
   ),
 ];
 
+const QUESTION =
+  "Your resume mentions moving reporting queries to PostgreSQL read replicas. What problem were you solving, and how did you check the replicas kept up?";
+const LONG_QUESTION = `${QUESTION} Take the ledger's monthly report as the example. Start with what the primary was doing when it locked, then how the queries were split between the two replicas, what you measured, and which alerts you set. Tell me what you would do when a report needs data fresher than the lag allows, who decides that, and how you would explain the trade-off to the finance team. Finish with one thing you would do differently today.`;
+const WORK = {
+  code: "Write merge_intervals(rows) that merges overlapping [start, end] pairs and returns them sorted.\nExample: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]].",
+  notes:
+    "Sketch how you would split the payments service into smaller services. Note the boundaries and what each one owns.",
+} as const;
+
 interface Look {
   voice: VoiceState;
   connection: Connection;
   remaining: number;
+  /** The pinned question; null before the first. */
+  question?: string | null;
   lines: Line[];
   interim?: Line;
   workspace?: "code" | "notes";
   phone?: "live" | "missing" | "none";
   services?: Partial<Record<"camera" | "face" | "microphone" | "screen", Health>>;
+  problems?: ProblemKey[];
   notice?: string;
   typed?: boolean;
   dialog?: boolean;
 }
 
 const LOOKS: Record<string, Look> = {
-  start: { voice: "speaking", connection: "connected", remaining: 1800, lines: [] },
+  start: {
+    voice: "speaking",
+    connection: "connected",
+    remaining: 1800,
+    question: null,
+    lines: [],
+  },
   speaking: { voice: "speaking", connection: "connected", remaining: 1712, lines: CONVERSATION },
   listening: { voice: "listening", connection: "connected", remaining: 1650, lines: CONVERSATION },
   candidate: {
@@ -120,8 +139,17 @@ const LOOKS: Record<string, Look> = {
     lines: CONVERSATION,
     phone: "missing",
     services: { camera: "problem", microphone: "problem", screen: "problem" },
-    notice:
-      "Some of the checks that protect your interview didn't start. Keep going; we'll keep trying.",
+    problems: ["recording", "checks"],
+  },
+  // Every notice shows while coding too (ADR-0104).
+  "coding-problem": {
+    voice: "listening",
+    connection: "connected",
+    remaining: 1080,
+    lines: CONVERSATION,
+    workspace: "code",
+    phone: "missing",
+    problems: ["phone"],
   },
   "phone-missing": {
     voice: "speaking",
@@ -129,23 +157,23 @@ const LOOKS: Record<string, Look> = {
     remaining: 1300,
     lines: CONVERSATION,
     phone: "missing",
-    notice: "Your phone's camera disconnected. Unlock the phone and keep its page open.",
+    problems: ["phone"],
   },
   "low-time": { voice: "speaking", connection: "connected", remaining: 95, lines: CONVERSATION },
   "five-minutes": { voice: "listening", connection: "connected", remaining: 284, lines: LONG },
-  long: { voice: "speaking", connection: "connected", remaining: 1020, lines: LONG },
+  long: {
+    voice: "speaking",
+    connection: "connected",
+    remaining: 1020,
+    question: LONG_QUESTION,
+    lines: LONG,
+  },
   text: {
     voice: "listening",
     connection: "off",
     remaining: 1400,
-    lines: [
-      {
-        id: "q-1",
-        speaker: "interviewer",
-        final: true,
-        text: "Tell me about a time a database migration went wrong. What did you change after?",
-      },
-    ],
+    question: "Tell me about a time a database migration went wrong. What did you change after?",
+    lines: [],
     typed: true,
     phone: "none",
   },
@@ -211,59 +239,46 @@ const STARTER = "def merge_intervals(rows):\n    # rows: list of [start, end]\n 
 function Workspace({ kind }: { kind: "code" | "notes" }) {
   if (kind === "notes") {
     return (
-      <>
-        <p className="workspace-question">
-          Sketch how you would split the payments service into smaller services. Note the boundaries
-          and what each one owns.
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor="gallery-notes">Your design notes</Label>
-          <Textarea
-            id="gallery-notes"
-            rows={14}
-            className="rounded-xl"
-            defaultValue={"Client -> API -> idempotency keys table -> payment provider"}
-          />
-        </div>
-      </>
+      <div className="grid gap-2">
+        <Label htmlFor="gallery-notes">Your design notes</Label>
+        <Textarea
+          id="gallery-notes"
+          rows={14}
+          className="rounded-xl"
+          defaultValue={"Client -> API -> idempotency keys table -> payment provider"}
+        />
+      </div>
     );
   }
   return (
-    <>
-      <p className="workspace-question">
-        {
-          "Write merge_intervals(rows) that merges overlapping [start, end] pairs and returns them sorted.\nExample: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]]."
-        }
-      </p>
-      <div className="grid gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Your code</h2>
-          <span className="text-[0.85rem] text-muted-foreground tabular-nums">14:32 left</span>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="gallery-language">Language</Label>
-          <NativeSelect
-            id="gallery-language"
-            defaultValue="python"
-            options={[
-              { value: "python", label: "Python" },
-              { value: "sql", label: "SQL" },
-            ]}
-          />
-        </div>
-        <Label htmlFor="gallery-code">Code</Label>
-        <Textarea
-          id="gallery-code"
-          rows={12}
-          className="rounded-xl font-mono text-[0.9rem]"
-          defaultValue={STARTER}
-        />
-        <p className="text-[0.85rem] text-muted-foreground">
-          Your code isn't run. It's reviewed after the interview.
-        </p>
-        <PillButton className="w-fit">Submit code</PillButton>
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Your code</h2>
+        <span className="text-[0.85rem] text-muted-foreground tabular-nums">14:32 left</span>
       </div>
-    </>
+      <div className="grid gap-1.5">
+        <Label htmlFor="gallery-language">Language</Label>
+        <NativeSelect
+          id="gallery-language"
+          defaultValue="python"
+          options={[
+            { value: "python", label: "Python" },
+            { value: "sql", label: "SQL" },
+          ]}
+        />
+      </div>
+      <Label htmlFor="gallery-code">Code</Label>
+      <Textarea
+        id="gallery-code"
+        rows={12}
+        className="rounded-xl font-mono text-[0.9rem]"
+        defaultValue={STARTER}
+      />
+      <p className="text-[0.85rem] text-muted-foreground">
+        Your code isn't run. It's reviewed after the interview.
+      </p>
+      <PillButton className="w-fit">Submit code</PillButton>
+    </div>
   );
 }
 
@@ -307,6 +322,11 @@ export function Gallery() {
   const [dialog, setDialog] = useState(look?.dialog ?? false);
   if (!look) return null;
   const lines = look.interim ? [...look.lines, look.interim] : look.lines;
+  const text = look.workspace
+    ? WORK[look.workspace]
+    : look.question === undefined
+      ? QUESTION
+      : look.question;
   const phoneHealth: Health = look.phone === "missing" ? "problem" : "ok";
   return (
     <div className="h-full bg-background text-foreground">
@@ -322,8 +342,10 @@ export function Gallery() {
           screen: look.services?.screen ?? "ok",
           phone: look.phone === "none" ? null : phoneHealth,
         }}
+        problems={(look.problems ?? []).map((key) => ({ key }))}
         remaining={look.remaining}
         voice={look.voice}
+        question={pinned(null, text === null ? null : { id: name, text })}
         lines={lines}
         workspaceKind={look.workspace ?? null}
         workspace={look.workspace ? <Workspace kind={look.workspace} /> : null}

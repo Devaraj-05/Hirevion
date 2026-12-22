@@ -1,18 +1,22 @@
 import { CodeXml, NotebookPen } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import type { PinnedText } from "../../interview/question";
+import { PinnedQuestion } from "./pinned-question";
 
 /**
  * The question's workspace card (C8-12; C8-14, owner 2026-12-02: shown only while a coding or
- * design question is open). For a coding question it takes the interviewer's place: the AI has
- * read the question and waits for Submit. For a design question it sits beside the interviewer,
- * who keeps listening to the spoken answer.
+ * design question is open), beside the interviewer: while coding the AI has read the question and
+ * waits for Submit; for a design question it keeps listening to the spoken answer. The question
+ * stays pinned over the work, which scrolls under it (ADR-0104).
  */
 export function WorkspaceColumn({
   kind,
+  question,
   children,
 }: {
   kind: "code" | "notes";
+  question: PinnedText | null;
   children: ReactNode;
 }) {
   const t = useTranslations("interview.workspace");
@@ -30,6 +34,7 @@ export function WorkspaceColumn({
           {kind === "code" ? t("waitingForCode") : t("inProgress")}
         </span>
       </header>
+      <PinnedQuestion question={question} />
       <div className="workspace-scroll">{children}</div>
       <Waves />
     </section>

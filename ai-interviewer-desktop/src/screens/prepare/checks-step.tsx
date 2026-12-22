@@ -11,9 +11,11 @@ import { shownToCandidate } from "../../checks/shown";
 import { playTestTone, speakerResult } from "../../checks/speaker";
 import { webview2Result } from "../../checks/thresholds";
 import type { CheckResult } from "../../checks/types";
+import type { Support } from "../../native/brand";
 import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
 import { onlyThirdEyeFailed, type ThirdEyeMode } from "../../third-eye/pairing";
 import { Notice, PillButton } from "../../ui/kit";
+import { AppsToQuit, useCheckOnReturn } from "../apps-to-quit";
 import { type ErrorKey, errorKey } from "../errors";
 import { ResultLine, showAboveBar } from "./step";
 
@@ -55,15 +57,16 @@ async function lookAtApps(rules: AppRules | null): Promise<AppsLook> {
  * Step 2, PRD §29: the native checks run in Rust while the webview checks the camera, the
  * microphone (the candidate says a few words) and the network; the candidate confirms the
  * test sound; the API decides from the interview's policy whether the computer passes.
- * Then the running apps (ADR-0046): one the policy blocks must be closed before the step is
- * done; other open apps are advised closed. The look starts with the check, so its few
- * seconds pass while the candidate answers the sound question.
+ * Then the running apps (ADR-0046, ADR-0074): every one found must be closed before the step is
+ * done, and each is named with how to quit it (ADR-0104). The look starts with the check, so its
+ * few seconds pass while the candidate answers the sound question.
  */
 export function ChecksStep({
   interviewId,
   thirdEye,
   appRules,
   openApps,
+  support,
   onPassed,
   onError,
 }: {
@@ -73,6 +76,8 @@ export function ChecksStep({
   /** The server's word on open apps (C8-29): `allow` (a test server) lets the candidate go on
    * with them open; the native start command follows the same briefing. */
   openApps: OpenApps;
+  /** Whom to ask about an app that can't be stopped. */
+  support: Support;
   /** `waitingForPhone`: it failed only on a required third eye, which the phone step sets up
    * and then sends this check again. */
   onPassed: (systemCheckId: string, payload: SystemCheckPayload, waitingForPhone: boolean) => void;
@@ -185,16 +190,20 @@ export function ChecksStep({
   }
 
   async function checkAppsAgain() {
+    if (checkingApps) return;
     setCheckingApps(true);
     showApps(await lookAtApps(appRules));
   }
 
   function done() {
     const result = passed.current;
+    passed.current = null; // a look still under way can't finish the step twice
     if (result) onPassed(result.id, result.payload, result.phone);
   }
 
   const verdict = appsVerdict(apps);
+  const holding = phase === "apps" && verdict !== "clear";
+  useCheckOnReturn(() => void checkAppsAgain(), holding && !checkingApps);
   const shown = shownToCandidate(
     buildPayload({ appVersion: "", native: results, web: [] }).results,
   );
@@ -207,6 +216,7 @@ export function ChecksStep({
               key={result.check}
               tone={result.status === "skipped" ? "pending" : result.status}
               label={t(`names.${result.check}` as "names.camera")}
+              word={t(`statuses.${result.status}`)}
               detail={result.status === "pass" ? null : (result.detail ?? result.value ?? null)}
             />
           ))}
@@ -241,32 +251,31 @@ export function ChecksStep({
         </p>
       ) : null}
 
-      {phase === "apps" && checkingApps ? (
+      {phase === "apps" && checkingApps && !holding ? (
         <p role="status" className="text-[0.92rem] text-muted-foreground">
           {p("appsChecking")}
         </p>
       ) : null}
 
-      {phase === "apps" && !checkingApps && verdict !== "clear" ? (
+      {holding ? (
         <section
           ref={appsPanel}
           aria-label={verdict === "close" ? p("appsCloseTitle") : p("appsAdviseTitle")}
-          className="grid scroll-mb-28 gap-3 rounded-2xl bg-surface-muted p-4"
+          className="grid scroll-mb-28 gap-4 rounded-2xl bg-surface-muted p-4"
         >
           <div className="grid gap-1">
             <p className={verdict === "close" ? "font-semibold text-danger" : "font-semibold"}>
               {verdict === "close" ? p("appsCloseTitle") : p("appsAdviseTitle")}
             </p>
             <p className="text-[0.9rem] text-muted-foreground">
-              {apps === "failed"
-                ? p("appsFailed")
-                : verdict === "close"
-                  ? p("appsCloseLead")
-                  : p("appsAdviseLead")}
+              {apps === "failed" ? p("appsFailed") : p("appsCloseLead")}
             </p>
           </div>
+          {apps !== null && apps !== "failed" ? <AppsToQuit apps={apps} support={support} /> : null}
           <div className="flex flex-wrap gap-2">
-            <PillButton onClick={() => void checkAppsAgain()}>{p("appsAgain")}</PillButton>
+            <PillButton aria-busy={checkingApps} onClick={() => void checkAppsAgain()}>
+              {checkingApps ? p("appsCheckingShort") : p("appsAgain")}
+            </PillButton>
             {verdict === "advise" ? (
               <PillButton variant="secondary" onClick={done}>
                 {p("appsContinue")}

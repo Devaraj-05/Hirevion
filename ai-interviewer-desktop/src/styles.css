@@ -8,8 +8,8 @@
  * The candidate app's own look (product owner, 2026-11-16): calm and Apple-like. It keeps the
  * design system's token names and components, and changes their values here. Since 2026-11-26
  * every screen shares the interview screen's look (owner: "one theme for the entire desktop
- * application"): its cool ground with soft blue and violet light, its floating cards, its
- * blue-to-violet brand for the one primary action. Text and background pairs meet WCAG 2.2 AA
+ * application"): its cool ground with soft blue and violet light and its floating cards. Buttons
+ * are one solid colour (ADR-0104); the blue-to-violet brand is the mark's. Text and background pairs meet WCAG 2.2 AA
  * in both themes.
  */
 :root,
@@ -41,10 +41,6 @@
   /* The interview screen (C8-12, owner's reference 2026-11-24). */
   --brand-from: #2f8bff;
   --brand-to: #8b5cf6;
-  /* The primary action's fill: the brand, deep enough for white text (4.6:1 at its lightest). */
-  --brand-solid-from: #1f6fe0;
-  --brand-solid-to: #6a4ae0;
-  --brand-shadow: 0 1px 2px rgb(40 60 160 / 0.18), 0 8px 18px -10px rgb(70 70 200 / 0.55);
   --stage-bg: #f3f5fb;
   --stage-glow-a: rgb(110 150 255 / 0.22);
   --stage-glow-b: rgb(170 140 255 / 0.16);
@@ -103,9 +99,6 @@
 
   --brand-from: #4d9bff;
   --brand-to: #a07bff;
-  --brand-solid-from: #2a6fe0;
-  --brand-solid-to: #6d4ae0;
-  --brand-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 22px -12px rgb(90 90 255 / 0.55);
   --stage-bg: #0c0e15;
   --stage-glow-a: rgb(70 100 220 / 0.22);
   --stage-glow-b: rgb(120 80 220 / 0.18);
@@ -228,7 +221,8 @@
     /* One column that never grows past the window: an implicit `auto` column let the top bar's
        unbreakable content widen the whole screen at 125-150% Windows scaling (2026-11-26). */
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    /* The bar, the notices (which may take no room), the cards. */
+    grid-template-rows: auto auto minmax(0, 1fr);
     height: 100%;
   }
 
@@ -355,9 +349,6 @@
     border-radius: 9999px;
     color: var(--muted-foreground);
   }
-  .top-bar-status[data-attention] {
-    background: var(--danger-subtle);
-  }
   .top-bar-status li {
     display: flex;
     align-items: center;
@@ -366,25 +357,6 @@
   .status-icon {
     position: relative;
     display: grid;
-  }
-  .status-badge {
-    position: absolute;
-    right: -0.45rem;
-    bottom: -0.35rem;
-    display: grid;
-    place-items: center;
-    width: 0.85rem;
-    height: 0.85rem;
-    border-radius: 9999px;
-    background: var(--danger-solid);
-    box-shadow: 0 0 0 2px var(--surface);
-    color: var(--danger-solid-foreground);
-    font-size: 0.6rem;
-    font-weight: 800;
-    line-height: 1;
-  }
-  .top-bar-status li[data-health="problem"] {
-    color: var(--danger);
   }
   .top-bar-status li[data-health="starting"] {
     color: var(--warning);
@@ -402,6 +374,21 @@
     box-shadow:
       inset 0 0 0 1.5px var(--warning),
       0 0 0 2px var(--surface);
+  }
+  /* What is wrong, in words, in the icons' place (ADR-0104). */
+  .problem-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.9rem;
+    padding: 0 1.1rem;
+    border-radius: 9999px;
+    background: var(--warning-subtle);
+    color: var(--warning);
+    font-size: 0.95rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .clock {
     display: inline-flex;
@@ -436,12 +423,11 @@
     height: 2.9rem;
     padding: 0 1.4rem;
     border-radius: 9999px;
-    background: linear-gradient(180deg, #ef4040, var(--danger-solid));
+    background: var(--danger-solid);
     color: var(--danger-solid-foreground);
     font-weight: 600;
     font-size: 1rem;
     white-space: nowrap;
-    box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--danger-solid) 75%, transparent);
     transition:
       filter 150ms ease,
       transform 100ms ease-out;
@@ -458,32 +444,92 @@
     outline-offset: 3px;
   }
 
-  /* The cards (C8-14, owner 2026-12-02): the interviewer and the cameras while talking; a design
-     question's notes pad on the left of both; a coding question's console in the interviewer's
-     place, which the AI leaves once it has read the question. */
+  /* What needs the candidate's attention, between the bar and the cards, so every layout shows it
+     (ADR-0104). */
+  .stage-notices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.9rem 1.25rem 0;
+  }
+  .stage-notices:empty {
+    display: none;
+  }
+  .stage-notices > * {
+    max-width: 38rem;
+    animation: fade-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The cards (C8-14, ADR-0104): the interviewer, under the pinned question, and the cameras while
+     talking; a design question's notes pad on the left of both; a coding question's console on the
+     left, with the interviewer small over the cameras. */
   .stage-grid {
     display: grid;
     min-height: 0;
     gap: 1.1rem;
     padding: 1.1rem 1.25rem 1.25rem;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
-    --orb-size: clamp(8rem, 22vh, 12.5rem);
+    --orb-size: clamp(3.5rem, 11vh, 8rem);
   }
   .stage-grid[data-layout="notes"] {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
-    --orb-size: clamp(6.5rem, 16vh, 9.5rem);
   }
   .stage-grid[data-layout="code"] {
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.8fr);
-  }
-  .centre-column[hidden] {
-    display: none;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "work voice"
+      "work cameras";
   }
 
-  /* The coding question's card. */
+  /* The current question, in full: a long one scrolls here and is never cut (ADR-0104). */
+  .question-pane {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-height: 0;
+    padding: 1.2rem 1.6rem 1rem;
+    border-bottom: 1px solid var(--card-rule);
+  }
+  .question-label {
+    flex: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--muted-foreground);
+  }
+  .question-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    border-radius: 8px;
+  }
+  .question-scroll:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+  .question-text {
+    max-width: 62ch;
+    font-size: 1.35rem;
+    font-weight: 500;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    color: var(--heading-ink);
+  }
+  .question-empty {
+    font-size: 1.05rem;
+    color: var(--muted-foreground);
+  }
+  /* The coding or design question's card: its header, the question, the work. */
   .workspace-pane {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   .workspace-open {
     animation: workspace-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -497,13 +543,6 @@
     min-height: 0;
     overflow-y: auto;
     padding: 1.25rem 1.4rem 1.5rem;
-  }
-  .workspace-question {
-    font-size: 1.05rem;
-    line-height: 1.55;
-    white-space: pre-line;
-    max-width: 70ch;
-    color: var(--heading-ink);
   }
   /* Soft waves along the bottom of a card. */
   .card-waves {
@@ -520,13 +559,18 @@
     fill: var(--wave-b);
   }
 
-  /* The interviewer's card: the orb, its state, the transcript and a waveform. */
+  /* The interviewer's card: the question, the orb and its state, the captions, the answer box and
+     a waveform. Only the question shrinks, by scrolling, and never below a few lines. */
   .centre-column {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
   }
-  .centre-column:has(> .answer-pane) {
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  .centre-column > * {
+    flex: none;
+  }
+  .centre-column > .question-pane {
+    flex: 0 1 auto;
+    min-height: 7.5rem;
   }
   .orb-stage {
     position: relative;
@@ -680,48 +724,47 @@
     opacity: 0.8;
   }
 
-  /* Subtitles (C8-14, owner 2026-12-02): only the latest words of each voice, no scrolling. */
+  /* Live captions (C8-14, ADR-0104): the latest whole lines of each voice, no scrolling. */
   .subtitles {
     position: relative;
     z-index: 1;
     display: grid;
-    align-content: end;
+    align-content: center;
     justify-items: center;
-    gap: 0.7rem;
-    min-height: 0;
-    overflow: hidden;
-    padding: 0.5rem 1.6rem 1rem;
+    gap: 0.6rem;
+    padding: 0.25rem 1.6rem 1rem;
     text-align: center;
+  }
+  .centre-column > .subtitles {
+    flex: 1 0 auto;
   }
   .subtitle {
     display: grid;
-    gap: 0.2rem;
+    gap: 0.15rem;
     max-width: 60ch;
   }
   .subtitle-who {
-    font-size: 0.72rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     color: var(--ai-ink);
   }
+  /* The end of the text shows: a line too many leaves whole at the top. */
   .subtitle-text {
-    display: -webkit-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    max-height: calc(3 * 1.4em);
     overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    font-size: 1.2rem;
+    font-size: 1.05rem;
     line-height: 1.4;
-    letter-spacing: -0.005em;
     color: var(--heading-ink);
-    text-wrap: pretty;
-  }
-  .subtitle[data-speaker="candidate"] .subtitle-who {
-    color: var(--you-ink);
   }
   .subtitle[data-speaker="candidate"] .subtitle-text {
-    -webkit-line-clamp: 2;
-    font-size: 1.05rem;
+    max-height: calc(2 * 1.4em);
+    font-size: 1rem;
+    color: var(--you-ink);
+  }
+  .subtitle[data-speaker="candidate"] .subtitle-who {
     color: var(--you-ink);
   }
   /* Words still being heard are lighter until they're final. */
@@ -731,6 +774,22 @@
   .subtitle-empty {
     font-size: 0.95rem;
     color: var(--muted-foreground);
+  }
+  /* While coding: the interviewer's latest words in a fixed two lines, so the cameras under them
+     never move. */
+  .stage-grid[data-layout="code"] .subtitles {
+    align-content: start;
+    justify-items: start;
+    height: 5.4rem;
+    overflow: hidden;
+    text-align: left;
+  }
+  .stage-grid[data-layout="code"] .subtitle-text {
+    max-height: calc(2 * 1.4em);
+    font-size: 1rem;
+  }
+  .stage-grid[data-layout="code"] .subtitle[data-speaker="candidate"] {
+    display: none;
   }
 
   .answer-pane {
@@ -765,19 +824,6 @@
     background: linear-gradient(var(--brand-from), var(--brand-to));
     opacity: 0.8;
     transform: scaleY(var(--h));
-  }
-
-  .notices {
-    display: grid;
-    justify-items: center;
-    gap: 0.5rem;
-  }
-  .notices:empty {
-    display: none;
-  }
-  .notices > * {
-    max-width: 34rem;
-    animation: fade-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* The cameras: one card each. */
@@ -865,6 +911,60 @@
     }
   }
 
+  /* The orb gives way first: small, beside its state, when the room is needed (ADR-0104). */
+  .centre-column[data-compact] {
+    --orb-size: 3.25rem;
+  }
+  .centre-column[data-compact] .orb-stage {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: 1.4rem;
+    padding: 1.1rem 1.4rem 0.9rem 1.9rem;
+  }
+  .centre-column[data-compact] .orb {
+    margin-bottom: 0;
+  }
+  .centre-column[data-compact] :is(.orb-ring-2, .orb-ring-3) {
+    display: none;
+  }
+  .centre-column[data-compact] .orb-label {
+    height: auto;
+    min-height: 2.2rem;
+    padding: 0.3rem 1rem;
+    line-height: 1.3;
+  }
+
+  /* Over the console or the notes pad it leaves most of the height to the work. */
+  .workspace-pane .question-pane {
+    max-height: 34vh;
+  }
+  .workspace-pane .question-text {
+    max-width: 70ch;
+    font-size: 1.1rem;
+    font-weight: 400;
+    line-height: 1.55;
+  }
+
+  /* Where the coding layout's cards go. */
+  .stage-grid[data-layout="code"] .workspace-pane {
+    grid-area: work;
+  }
+  .stage-grid[data-layout="code"] .centre-column {
+    grid-area: voice;
+  }
+  .stage-grid[data-layout="code"] .camera-column {
+    grid-area: cameras;
+  }
+
+  /* Short windows: the decoration goes before the words do. */
+  @media (max-height: 700px) {
+    .voice-strip,
+    .centre-column > .card-waves {
+      display: none;
+    }
+  }
+
   /* Smaller windows. */
   @media (max-width: 1279px) {
     .top-bar {
@@ -874,6 +974,9 @@
     .stage-grid {
       gap: 0.9rem;
       padding: 0.9rem;
+    }
+    .stage-notices {
+      padding: 0.75rem 0.9rem 0;
     }
     .wordmark {
       position: absolute;
@@ -892,79 +995,53 @@
     .top-bar-title {
       font-size: 0.95rem;
     }
-    .stage-grid,
-    .stage-grid[data-layout="notes"],
-    .stage-grid[data-layout="code"] {
+    .stage-grid {
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
       grid-auto-rows: auto;
       align-content: start;
       overflow-y: auto;
     }
-    .stage-grid[data-layout="code"] .workspace-pane {
-      min-height: max(26rem, calc(100dvh - 8rem));
-    }
-    .centre-column {
-      min-height: max(26rem, calc(100dvh - 8rem));
-    }
     .camera-column {
       grid-auto-rows: auto;
       align-content: start;
     }
-    .camera-frame {
-      aspect-ratio: 4 / 3;
+    /* The question's card keeps the window's height; the rest scrolls beside it. */
+    .stage-grid[data-layout="talk"] .centre-column,
+    .workspace-pane {
+      height: max(26rem, calc(100dvh - 8rem));
     }
-    /* A question open: the workspace on the left at full height; the orb (small, beside its
-       state) and both cameras on the right; the transcript below. */
-    .stage-grid[data-layout="notes"] {
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
+    /* A question open: its card on the left, the interviewer over the cameras on the right. */
+    .stage-grid:is([data-layout="notes"], [data-layout="code"]) {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr);
+      grid-template-rows: auto 1fr;
       grid-template-areas:
-        "work orb"
-        "work cameras"
-        "transcript transcript"
-        "answer answer";
-      grid-template-rows: auto calc(100dvh - 14rem) auto auto;
-      --orb-size: 3.5rem;
-    }
-    .stage-grid[data-layout="notes"] .centre-column {
-      display: contents;
-    }
-    .stage-grid[data-layout="notes"] :is(.voice-strip, .centre-column > .card-waves) {
-      display: none;
+        "work voice"
+        "work cameras";
     }
     .stage-grid[data-layout="notes"] .workspace-pane {
       grid-area: work;
     }
-    .stage-grid[data-layout="notes"] .orb-stage {
-      grid-area: orb;
-      grid-template-columns: auto 1fr;
-      justify-items: start;
-      align-items: center;
-      padding: 1.1rem 0.5rem 0.5rem 1.6rem;
-    }
-    .stage-grid[data-layout="notes"] .notices {
-      grid-column: 1 / -1;
+    .stage-grid[data-layout="notes"] .centre-column {
+      grid-area: voice;
     }
     .stage-grid[data-layout="notes"] .camera-column {
       grid-area: cameras;
-      overflow-y: auto;
     }
-    .stage-grid[data-layout="notes"] .subtitles {
-      grid-area: transcript;
-      height: 24rem;
-      border: 1px solid var(--card-border);
-      border-radius: 22px;
-      background: var(--card-bg);
-    }
-    .stage-grid[data-layout="notes"] .answer-pane {
-      grid-area: answer;
-      margin: 0;
+    .camera-frame {
+      aspect-ratio: 4 / 3;
     }
   }
   @media (max-width: 767px) {
-    .stage-grid,
-    .stage-grid[data-layout="notes"],
-    .stage-grid[data-layout="code"] {
+    .stage-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .stage-grid:is([data-layout="notes"], [data-layout="code"]) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas:
+        "voice"
+        "work"
+        "cameras";
     }
     .camera-column {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1002,7 +1079,7 @@
   .orb .orb-ring-1::after,
   .camera-tile[data-status="starting"] .camera-empty,
   .workspace-pane.workspace-open,
-  .notices > * {
+  .stage-notices > * {
     animation: none;
   }
   .stage-grid {
@@ -1046,6 +1123,9 @@
   .end-button {
     border: 2px solid ButtonText;
   }
+  .problem-chip {
+    border: 1px solid CanvasText;
+  }
   .status-dot {
     forced-color-adjust: none;
   }
@@ -1064,11 +1144,11 @@
 }
 
 /* Unlayered, so it outranks the design system's utilities inside the interview only. */
-.stage-grid .bg-accent {
+.stage .bg-accent {
   background-color: var(--foreground);
   color: var(--background);
 }
-.stage-grid .bg-accent:hover:not(:disabled) {
+.stage .bg-accent:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--foreground) 84%, var(--background));
 }
 

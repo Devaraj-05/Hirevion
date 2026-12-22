@@ -11,7 +11,7 @@ EVENT_LABELS: dict[str, str] = {
     "FACE_TOO_CLOSE": "Face too close to the camera",
     "GAZE_DEVIATION": "Looked away from the screen",
     "GAZE_CALIBRATED": "Eye check passed before the interview",
-    "GAZE_CALIBRATION_FAILED": "Eye check failed: not looking at the centre of the screen",
+    "GAZE_CALIBRATION_FAILED": "Eye check not passed or skipped",
     "CAMERA_OBSTRUCTED": "Camera covered or obstructed",
     "PHONE_DETECTED": "Phone seen in the camera",
     "UNEXPECTED_PERSON_DETECTED": "Another person in view",

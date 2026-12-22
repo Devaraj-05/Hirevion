@@ -9,9 +9,12 @@ import type { ProctoringEventDraft } from "../vision/types";
  */
 export interface EyeCheck {
   verdict: "passed" | "failed";
-  /** Why it failed: the centre wasn't looked at, the corners weren't, or no reading could be
-   * taken (the camera or face tracking didn't start). */
-  reason?: "not_centred" | "corners_too_close" | "unavailable";
+  /** Why it failed: the centre wasn't looked at, the corners weren't, some points were accepted
+   * without a clear reading, no reading could be taken (the camera or face tracking didn't
+   * start), or the candidate skipped it (ADR-0104). */
+  reason?: "not_centred" | "corners_too_close" | "unclear_points" | "unavailable" | "skipped";
+  /** The points (1 to 5) accepted without a clear reading. */
+  unclear?: number[];
   corners: Targets | null;
   centre: GazeReading | null;
   /** When it was taken (server time). */
@@ -81,6 +84,7 @@ export function eyeCheckEvent(check: EyeCheck, startedAt: string): ProctoringEve
     evidence: [],
     details: {
       reason: check.reason ?? null,
+      ...(check.unclear ? { unclear_points: check.unclear } : {}),
       corners: check.corners,
       centre: check.centre,
       taken_at: check.at,

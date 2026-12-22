@@ -1,5 +1,5 @@
 import { cn } from "@hirevion/ui";
-import { Clock3, Lock, Mic, MonitorUp, ScanFace, Square } from "lucide-react";
+import { Clock3, Lock, Mic, MonitorUp, ScanFace, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { announcement, clockTone } from "../../interview/countdown";
@@ -21,16 +21,8 @@ export interface StatusItem {
 }
 
 /** Each state has its own shape as well as its colour (never colour alone): a dot when it
- * works, a ring while it starts, an exclamation badge when it needs attention. The words were
- * written out until 2026-11-26, and two of them widened the bar past the window. */
+ * works, a ring while it starts. A problem isn't drawn here: it replaces the icons with words. */
 function StatusBadge({ health }: { health: Health }) {
-  if (health === "problem") {
-    return (
-      <span aria-hidden className="status-badge">
-        !
-      </span>
-    );
-  }
   return (
     <span
       aria-hidden
@@ -44,7 +36,9 @@ const ICONS = { microphone: Mic, screen: MonitorUp, face: ScanFace, session: Loc
 /**
  * The bar across the top (C8-12, owner's reference 2026-11-24): a floating card with the mark and
  * "AI INTERVIEW", the candidate and the job, the microphone, screen and session (PRD §32), the
- * time left in its pill, and End Interview, the screen's one destructive action.
+ * time left in its pill, and End Interview, the screen's one destructive action. When something
+ * is wrong, one chip in words takes the icons' place (ADR-0104); what to do about it is written
+ * under the bar.
  */
 export function TopBar({
   titleId,
@@ -52,6 +46,7 @@ export function TopBar({
   name,
   job,
   status,
+  problem,
   remaining,
   onEnd,
 }: {
@@ -61,6 +56,8 @@ export function TopBar({
   name?: string | undefined;
   job?: string | undefined;
   status: StatusItem[];
+  /** What is wrong, in a few words; null when everything works or is starting. */
+  problem: string | null;
   remaining: number;
   onEnd: () => void;
 }) {
@@ -88,24 +85,27 @@ export function TopBar({
             })
           : title}
       </h1>
-      <ul
-        className="top-bar-status"
-        aria-label={t("health.title")}
-        data-attention={status.some(({ health }) => health === "problem") || undefined}
-      >
-        {status.map(({ key, health, label }) => {
-          const Icon = ICONS[key];
-          return (
-            <li key={key} title={label} data-health={health}>
-              <span className="status-icon">
-                <Icon aria-hidden className="size-[1.05rem]" strokeWidth={1.75} />
-                <StatusBadge health={health} />
-              </span>
-              <span className="sr-only">{label}</span>
-            </li>
-          );
-        })}
-      </ul>
+      {problem ? (
+        <p className="problem-chip">
+          <TriangleAlert aria-hidden className="size-4 shrink-0" strokeWidth={2} />
+          {problem}
+        </p>
+      ) : (
+        <ul className="top-bar-status" aria-label={t("health.title")}>
+          {status.map(({ key, health, label }) => {
+            const Icon = ICONS[key];
+            return (
+              <li key={key} title={label} data-health={health}>
+                <span className="status-icon">
+                  <Icon aria-hidden className="size-[1.05rem]" strokeWidth={1.75} />
+                  <StatusBadge health={health} />
+                </span>
+                <span className="sr-only">{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <p className={cn("clock", TONES[tone])} data-tone={tone}>
         <Clock3 aria-hidden className="size-5" strokeWidth={1.75} />
         <span className="sr-only">{t("timeLeft")} </span>

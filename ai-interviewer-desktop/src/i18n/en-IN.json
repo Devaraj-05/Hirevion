@@ -106,6 +106,15 @@
       "os": "Windows version"
     }
   },
+  "apps": {
+    "count": "{count, plural, one {# app to close} other {# apps to close}}",
+    "windows": "Open windows",
+    "windowsHow": "Switch to each one and close it. If it stays on this list, find its icon near the clock, right-click it and choose Quit or Exit.",
+    "background": "Running in the background",
+    "backgroundHow": "These have no window. Near the clock, select the arrow (^) to see every icon, then right-click the app's icon and choose Quit or Exit. If it has no icon, press Ctrl+Shift+Esc to open Task Manager, select the app, choose End task, then close Task Manager.",
+    "support": "Can't stop one of them? Contact {company} at {email}.",
+    "supportNoEmail": "Can't stop one of them? Contact {company}, who invited you."
+  },
   "thirdEye": {
     "title": "Connect your phone",
     "introRequired": "This interview uses your phone as a second camera. Scan the code with your phone to connect it.",
@@ -263,15 +272,12 @@
     },
     "answerLabel": "Your answer",
     "sendAnswer": "Send answer",
-    "servicesProblem": "Some of the checks that protect your interview didn't start. Please keep this window open; the app is trying again.",
     "phone": {
       "not_paired": "Phone camera: not connected",
       "connecting": "Phone camera: connecting",
       "connected": "Phone camera: connected",
       "disconnected": "Phone camera: disconnected"
     },
-    "phoneLost": "Your phone's camera disconnected. Unlock the phone and keep its page open; it reconnects by itself.",
-    "voiceUnavailable": "We couldn't connect your voice, so type your answers instead.",
     "waitingForQuestion": "The next question appears here.",
     "soundBlocked": "Your sound is off.",
     "turnOnSound": "Turn on sound",
@@ -286,7 +292,6 @@
       "ok": "working",
       "problem": "needs attention",
       "session": "Secure session",
-      "voiceUnavailable": "Voice unavailable",
       "face": "Face tracking"
     },
     "barTitle": "{name} – {job} – Interview",
@@ -305,7 +310,7 @@
       "resting": "Waiting…"
     },
     "transcript": {
-      "title": "Subtitles",
+      "title": "Live captions",
       "interviewer": "AI Interviewer",
       "you": "You",
       "empty": "The interviewer's words appear here as they're spoken."
@@ -351,7 +356,30 @@
     },
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
     "barTitleRich": "<b>{name}</b> – {job} – Interview",
-    "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it."
+    "questionLabel": "Current question",
+    "problems": {
+      "count": "{count} problems",
+      "voice": {
+        "short": "Voice unavailable",
+        "what": "We couldn't connect your voice, so type your answers instead."
+      },
+      "phone": {
+        "short": "Phone disconnected",
+        "what": "Your phone's camera disconnected. Unlock the phone and keep its page open; it reconnects by itself."
+      },
+      "recording": {
+        "short": "Recording problem",
+        "what": "Your camera, microphone or screen isn't being recorded properly. Carry on with the interview and keep this window open; the app is trying again."
+      },
+      "checks": {
+        "short": "Monitoring problem",
+        "what": "Some of the checks that protect your interview didn't start. Please keep this window open; the app is trying again."
+      },
+      "face": {
+        "short": "Face tracking problem",
+        "what": "Face tracking stopped. Please keep this window open; the app is restarting it."
+      }
+    }
   },
   "coding": {
     "title": "Your code",
@@ -442,13 +470,14 @@
       "saving": "Saving the results…",
       "mustFix": "These need attention: {items}. Fix them, then check again.",
       "appsChecking": "Checking the apps running on your computer…",
-      "appsCloseTitle": "Close all background apps before you start",
-      "appsCloseLead": "Close every other app, including the ones running in the background, then press Check again. The interview can't start while they're running.",
+      "appsCloseTitle": "Close these apps before you start",
+      "appsCloseLead": "The interview can't start while they're running. We look again when you come back to this window, or press Check again.",
       "appsAdviseTitle": "Close your other apps",
       "appsAgain": "Check again",
       "appsContinue": "Continue",
       "appsFailed": "We couldn't check the apps on your computer. Close every other app before you start: anything left open is recorded and can be reported to the hiring team.",
-      "appsContinueTest": "Continue anyway (test server)"
+      "appsContinueTest": "Continue anyway (test server)",
+      "appsCheckingShort": "Checking…"
     },
     "terms": {
       "title": "Terms and Conditions",
@@ -486,19 +515,24 @@
       "unknown": "The interview couldn't start. Try again.",
       "interview-already-taken": "You've already taken this interview.",
       "interview-other-device": "This interview was started on another device.",
-      "apps-open": "Close all background apps first. The interview can't start while other apps are running."
+      "apps-open": "Another app is running. Close it, then press Start interview again."
     },
     "eyes": {
       "title": "Eye check",
-      "lead": "Look at five points on your screen, so the interview knows where your screen is.",
+      "lead": "Look at five points on your screen, so the interview knows where your screen is. If it doesn't work, you can still start.",
       "summary": "Eye check done.",
-      "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the centre. Look at each number and click it. It takes about half a minute and can be done once.",
+      "explain": "Numbers 1 to 5 appear one at a time: in each corner, then in the centre. Look at each number and click it. It takes about half a minute. You can start your interview however it goes, and you can skip it; the hiring team sees that it was skipped.",
       "begin": "Start the eye check",
       "instruction": "Look at the number and click it.",
       "progress": "{n} of 5",
       "target": "Point {n}",
-      "missed": "We couldn't see your face clearly. Keep your face in view and click {n}.",
-      "starting": "Starting your camera…"
+      "missed": "We couldn't see your face clearly. Keep your face in view and click {n} once more.",
+      "starting": "Starting your camera…",
+      "accepted": "We couldn't read that one, and that's fine. Go on with {n}.",
+      "skip": "Skip for now",
+      "canStart": "If this doesn't work, you can still start your interview.",
+      "skipped": "Eye check skipped. You can still start.",
+      "doNow": "Do the eye check now"
     }
   },
   "reconnect": {
@@ -507,7 +541,7 @@
     "timeLeft": "About {time} left to rejoin",
     "rejoin": "Rejoin now",
     "rejoining": "Rejoining…",
-    "closeApps": "Close all background apps, then rejoin.",
+    "closeApps": "Close these apps to rejoin",
     "back": "Back to your interviews",
     "overTitle": "Your interview has ended",
     "overBody": "It can't be rejoined now. What you answered has been submitted, and the company will be in touch.",
@@ -520,7 +554,7 @@
       "media-unavailable": "The interview service is busy. Try again in a moment.",
       "third-eye-required": "Your phone's camera isn't connected. Open its page again, then rejoin.",
       "unknown": "We couldn't rejoin the interview. Try again.",
-      "apps-open": "Close all background apps, then rejoin."
+      "apps-open": "Another app is running. Close it, then rejoin."
     }
   }
 }
