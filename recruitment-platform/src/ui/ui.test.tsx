@@ -5,7 +5,7 @@ import { renderWithIntl } from "@/test/render";
 import { FileDrop } from "./file-drop";
 import { GroupedTable } from "./grouped-table";
 import { PageControls } from "./page-controls";
-import { PipelineStrip } from "./pipeline-strip";
+import { PipelineStages, PipelineStrip } from "./pipeline-strip";
 
 const COUNTS = { resumes: 312, ranked: 180, interviews: 24, completed: 0, selected: 0 };
 
@@ -29,6 +29,23 @@ describe("PipelineStrip", () => {
       .getAllByTestId("pipeline-stage")
       .map((stage) => stage.getAttribute("data-reached"));
     expect(reached).toEqual(["true", "true", "true", "false", "false"]);
+  });
+
+  it("leaves a compact strip's stage names to the column header, but not for screen readers", () => {
+    renderWithIntl(
+      <>
+        <PipelineStages />
+        <PipelineStrip counts={COUNTS} compact />
+      </>,
+    );
+    const names = ["Resumes", "Ranked", "Scheduled", "Completed", "Selected"];
+    const terms = screen.getAllByRole("term");
+    expect(terms.map((term) => term.textContent)).toEqual(names);
+    for (const term of terms) expect(term).toHaveClass("sr-only");
+    // The header's names are for the eye: each count already carries its own.
+    const header = screen.getByTestId("pipeline-stages");
+    expect(header).toHaveAttribute("aria-hidden", "true");
+    expect([...header.children].map((name) => name.textContent)).toEqual(names);
   });
 });
 

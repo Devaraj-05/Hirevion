@@ -24,6 +24,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, interview_scope_clause, job_scope_clause
 from hirevion_core.db.search import like_escape
+from hirevion_core.hiring.workflow import AWAITING
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import invitations
 from hirevion_core.interviews.lifecycle import STATUS_GROUPS, By, record_event, transition
@@ -581,6 +582,15 @@ def interviews_statement(
         )
     if filters.status_group is not None:
         statement = statement.where(Interview.status.in_(STATUS_GROUPS[filters.status_group]))
+    if filters.status_group == "awaiting":
+        statement = statement.where(
+            exists(
+                select(Application.id).where(
+                    Application.id == Interview.application_id,
+                    Application.hiring_status.in_(AWAITING),
+                )
+            )
+        )
     if filters.status is not None:
         statement = statement.where(Interview.status == filters.status)
     if filters.job_id is not None:

@@ -12,9 +12,10 @@ import {
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { ChosenPeople } from "@/candidates/chosen-people";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
 import { keys as jobKeys } from "@/jobs/queries";
 import { TRANSITIONS } from "@/jobs/status";
@@ -67,21 +68,33 @@ function jobState(job: ScheduleJob | undefined): "open" | "opens" | "resumes" | 
   return job.status === "paused" ? "resumes" : "opens";
 }
 
+/** The reader's own time zone as it is on that date, which is what the window's fields are typed
+ * in: "India Standard Time (GMT+5:30)". */
+function timeZoneName(locale: string, at: Date): string {
+  const part = (style: "long" | "shortOffset") =>
+    new Intl.DateTimeFormat(locale, { timeZoneName: style })
+      .formatToParts(at)
+      .find((one) => one.type === "timeZoneName")?.value ?? "";
+  const [name, offset] = [part("long"), part("shortOffset")];
+  return name === offset ? name : `${name} (${offset})`;
+}
+
 /**
- * "Schedule interviews" (PRD §24, C8-25): the chosen candidates, one window, the length, the
+ * "Schedule interviews" (PRD §24, C8-25): the chosen candidates by name, each removable, one window
+ * in the reader's time zone, the length, the
  * coding question and whether to send the invitations now. The organisation's standard
  * interview is used, so no template is chosen. A draft or paused job is opened first. Then it
  * says what was scheduled and who was left out, and why.
  */
 export function ScheduleDialog({
-  applicationIds,
+  applicationIds: chosenIds,
   names = {},
   job,
   onDone,
   onCancel,
 }: {
   applicationIds: string[];
-  /** Candidates' names by application, to say who was left out. */
+  /** Candidates' names by application, to say who is scheduled and who was left out. */
   names?: Record<string, string>;
   job?: ScheduleJob;
   onDone: (result: BulkResult) => void;
@@ -90,7 +103,10 @@ export function ScheduleDialog({
   const t = useTranslations("interviews.schedule");
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
+  const locale = useLocale();
   const id = useId();
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const applicationIds = chosenIds.filter((one) => !removed.has(one));
   const [startsAt, setStartsAt] = useState(() => {
     const tomorrow = new Date(Date.now() + DAY_MS);
     tomorrow.setMinutes(0, 0, 0);
@@ -190,6 +206,11 @@ export function ScheduleDialog({
           <Outcome result={result} invited={invite} names={names} onDone={() => onDone(result)} />
         ) : (
           <form noValidate onSubmit={submit} className="grid gap-5">
+            <ChosenPeople
+              label={t("people")}
+              people={applicationIds.map((one) => ({ id: one, name: names[one] ?? t("someone") }))}
+              onRemove={(one) => setRemoved((before) => new Set(before).add(one))}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-starts`}>{t("startsAt")}</Label>
@@ -197,6 +218,7 @@ export function ScheduleDialog({
                   id={`${id}-starts`}
                   type="datetime-local"
                   value={startsAt}
+                  aria-describedby={`${id}-zone`}
                   onChange={(event) => setStartsAt(event.target.value)}
                 />
               </div>
@@ -207,10 +229,15 @@ export function ScheduleDialog({
                   type="datetime-local"
                   value={expiresAt}
                   aria-invalid={windowError ? true : undefined}
-                  aria-describedby={windowError ? `${id}-window-error` : undefined}
+                  aria-describedby={windowError ? `${id}-zone ${id}-window-error` : `${id}-zone`}
                   onChange={(event) => setExpiresAt(event.target.value)}
                 />
               </div>
+              <p id={`${id}-zone`} className="text-muted-foreground text-xs sm:col-span-2">
+                {t("timeZone", {
+                  zone: timeZoneName(locale, Number.isNaN(opens) ? new Date() : new Date(opens)),
+                })}
+              </p>
               {windowError ? (
                 <p id={`${id}-window-error`} className="text-danger text-xs sm:col-span-2">
                   {windowError}

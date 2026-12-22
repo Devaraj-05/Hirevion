@@ -10,8 +10,10 @@ import { useAdminProblem } from "@/admin/problems";
 import { getResumeSummary, listResumes, type ResumeDocument, uploadResume } from "@/candidates/api";
 import { FlagBadges } from "@/candidates/flags";
 import { keys as candidateKeys } from "@/candidates/queries";
+import { ResumePreview } from "@/candidates/resume-preview";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
+import { useUrlParam } from "@/data/use-url-param";
 import { Figures } from "@/ui/figures";
 import { FileDrop } from "@/ui/file-drop";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
@@ -64,7 +66,8 @@ interface Row {
 /**
  * The Resumes tab (PRD §13, C8-24): how many of the job's resumes are ready, being read,
  * failed and ranked; a drop zone for files or a ZIP, sent three at a time; and the job's
- * resumes, a page at a time. Resumes uploaded here are used only for this job.
+ * resumes, a page at a time, each opened by its candidate's name (`?resume=`, ADR-0106). Resumes
+ * uploaded here are used only for this job.
  */
 export function ResumesTab({
   job,
@@ -85,6 +88,7 @@ export function ResumesTab({
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<Sending[]>([]);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const [opened, open] = useUrlParam("resume");
   const jobId = job.id;
 
   const summary = useQuery({
@@ -178,12 +182,22 @@ export function ResumesTab({
 
   const columns: GroupedColumn<Row>[] = [
     {
-      id: "file",
-      header: t("file"),
+      id: "candidate",
+      header: t("candidate"),
       cell: ({ document, nested }) => {
         const entries =
           document.kind === "archive" ? (document.flags.entries as number | undefined) : undefined;
         const skipped = (document.flags.skipped as { name: string }[] | undefined) ?? [];
+        // The candidate leads; a file nobody was read from yet is known by its name.
+        const name = document.candidate?.name ?? document.filename ?? "—";
+        const label = (
+          <>
+            <span className="truncate font-medium">{name}</span>
+            {document.candidate && document.filename ? (
+              <span className="truncate text-muted-foreground text-xs">{document.filename}</span>
+            ) : null}
+          </>
+        );
         return (
           <div className={nested ? "flex gap-1.5 pl-2" : "flex"}>
             {nested ? (
@@ -193,7 +207,19 @@ export function ResumesTab({
               />
             ) : null}
             <div className="grid min-w-0 gap-0.5">
-              <span className="truncate font-medium">{document.filename ?? "—"}</span>
+              {document.viewable ? (
+                <button
+                  type="button"
+                  onClick={() => open(document.id)}
+                  className="grid min-w-0 text-left hover:underline focus-visible:underline"
+                >
+                  {label}
+                  <span className="sr-only">{t("openHint")}</span>
+                </button>
+              ) : (
+                <span className="grid min-w-0">{label}</span>
+              )}
+              <FlagBadges flags={document.flags} />
               {entries !== undefined ? (
                 <span className="text-muted-foreground text-xs">
                   {t("entries", { count: entries })}
@@ -218,16 +244,6 @@ export function ResumesTab({
           {document.status === "quarantined" ? (
             <span className="text-danger text-xs">{t("quarantinedHint")}</span>
           ) : null}
-        </div>
-      ),
-    },
-    {
-      id: "candidate",
-      header: t("candidate"),
-      cell: ({ document }) => (
-        <div className="grid gap-1">
-          {document.candidate ? <span>{document.candidate.name}</span> : "—"}
-          <FlagBadges flags={document.flags} />
         </div>
       ),
     },
@@ -358,6 +374,14 @@ export function ResumesTab({
           }
         />
       )}
+      {opened && active ? (
+        <ResumePreview
+          key={opened}
+          documentId={opened}
+          name={page.rows.find((row) => row.id === opened)?.candidate?.name}
+          onClose={() => open(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input } from "@hirevion/ui";
+import { Form, FormField, Input, SubmitButton } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -86,9 +86,7 @@ export function PortalLoginForm({
         label={t("password")}
         render={(field) => <Input type="password" autoComplete="current-password" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
-        {t("submit")}
-      </Button>
+      <SubmitButton disabled={form.formState.isSubmitting}>{t("submit")}</SubmitButton>
       <Link href="/forgot-password" className="text-primary text-sm underline">
         {t("forgot")}
       </Link>
@@ -136,9 +134,7 @@ export function PortalForgotForm() {
         label={t("email")}
         render={(field) => <Input type="email" autoComplete="username" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
-        {t("submit")}
-      </Button>
+      <SubmitButton disabled={form.formState.isSubmitting}>{t("submit")}</SubmitButton>
       <Link href="/login" className="text-primary text-sm underline">
         {t("back")}
       </Link>
@@ -222,9 +218,9 @@ export function PortalPasswordForm({
         label={t("confirmation")}
         render={(field) => <Input type="password" autoComplete="new-password" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting}>
+      <SubmitButton disabled={form.formState.isSubmitting}>
         {mode === "reset" ? t("saveReset") : t("saveSet")}
-      </Button>
+      </SubmitButton>
     </Form>
   );
 }

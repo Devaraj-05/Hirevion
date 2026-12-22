@@ -28,6 +28,7 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 vi.mock("@/review/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/review/api")>()),
+  changeHiringStatus: vi.fn(),
   getProctoringEvents: vi.fn(),
   getReviewMedia: vi.fn(),
 }));
@@ -137,16 +138,20 @@ beforeEach(() => {
 });
 
 describe("EvaluationOverview: choosing", () => {
-  it("asks for a job first", async () => {
+  it("lists every finished interview until a job is chosen", async () => {
     resetNavigation("/evaluation", "");
     show();
-    expect(await screen.findByText("Choose a job to see its evaluations")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Job: Choose a job" })).toBeVisible();
-    expect(interviews.listInterviews).not.toHaveBeenCalled();
-    // No "All jobs" here: an evaluation is one candidate's, in one job.
-    await userEvent.click(screen.getByRole("button", { name: "Job: Choose a job" }));
+    const link = await screen.findByRole("link", { name: "Ravi Kumar" });
+    expect(link).toHaveAttribute("href", "/evaluation?job=j-1&interview=iv-2");
+    expect(interviews.listInterviews).toHaveBeenCalledWith({
+      status_group: "finished",
+      cursor: null,
+      limit: 25,
+    });
+    // The result is given where the evidence is, on the evaluation itself.
+    expect(screen.queryByRole("button", { name: /Result for/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Job: All jobs" }));
     const options = await screen.findByRole("group", { name: "Jobs" });
-    expect(screen.queryByRole("button", { name: "All jobs" })).toBeNull();
     await userEvent.click(within(options).getByRole("button", { name: /Backend Engineer/ }));
     expect(router.replace).toHaveBeenCalledWith("/evaluation?job=j-1", { scroll: false });
   });
@@ -193,6 +198,108 @@ describe("EvaluationOverview: choosing", () => {
     expect(router.replace).toHaveBeenCalledWith("/evaluation?job=j-1&interview=iv-2", {
       scroll: false,
     });
+  });
+});
+
+describe("EvaluationOverview: working through a list", () => {
+  const people = ["Asha Rao", "Ravi Kumar", "Meera Iyer"].map((name, index) =>
+    finished({
+      id: `iv-${index + 1}`,
+      job_id: `j-${index + 1}`,
+      application_id: `a-${index + 1}`,
+      candidate: { id: `c-${index + 1}`, name },
+    }),
+  );
+
+  it("steps through the queue it was opened from, across jobs", async () => {
+    vi.mocked(interviews.listInterviews).mockResolvedValue({ items: people, next_cursor: null });
+    resetNavigation("/evaluation", "job=j-2&interview=iv-2&queue=all&tab=conversation");
+    show();
+    const nav = await screen.findByRole("navigation", { name: "Move between interviews" });
+    expect(nav).toHaveTextContent("2 of 3");
+    expect(interviews.listInterviews).toHaveBeenCalledWith({
+      status_group: "awaiting",
+      limit: 100,
+    });
+    expect(screen.getByRole("link", { name: "Awaiting decision" })).toHaveAttribute(
+      "href",
+      "/interviews",
+    );
+    await userEvent.click(within(nav).getByRole("button", { name: "Next: Meera Iyer" }));
+    expect(router.push).toHaveBeenLastCalledWith("/evaluation?job=j-3&interview=iv-3&queue=all");
+    // The arrow keys work once either button has the focus; elsewhere they scroll the page.
+    await userEvent.keyboard("{ArrowUp}");
+    expect(router.push).toHaveBeenLastCalledWith("/evaluation?job=j-1&interview=iv-1&queue=all");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(router.push).toHaveBeenLastCalledWith("/evaluation?job=j-3&interview=iv-3&queue=all");
+    // The tabs stay in the queue.
+    const tabs = await screen.findByRole("navigation", { name: "Evaluation of Ravi Kumar" });
+    expect(within(tabs).getByRole("link", { name: "Summary" })).toHaveAttribute(
+      "href",
+      "/evaluation?job=j-2&interview=iv-2&queue=all",
+    );
+  });
+
+  it("stops at the ends without losing the focus", async () => {
+    vi.mocked(interviews.listInterviews).mockResolvedValue({ items: people, next_cursor: "more" });
+    resetNavigation("/evaluation", "job=j-1&interview=iv-1&queue=job");
+    show();
+    const nav = await screen.findByRole("navigation", { name: "Move between interviews" });
+    expect(nav).toHaveTextContent("1 of 3+");
+    expect(interviews.listInterviews).toHaveBeenCalledWith({
+      job_id: "j-1",
+      status_group: "awaiting",
+      limit: 100,
+    });
+    const previous = within(nav).getByRole("button", { name: "Previous" });
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(previous);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(previous).toHaveFocus();
+  });
+
+  it("keeps the place after a decision takes the interview off the queue", async () => {
+    vi.mocked(interviews.listInterviews).mockResolvedValue({ items: people, next_cursor: null });
+    vi.mocked(review.changeHiringStatus)
+      .mockReset()
+      .mockResolvedValue({} as review.HiringState);
+    resetNavigation("/evaluation", "job=j-2&interview=iv-2&queue=all");
+    show();
+    const nav = await screen.findByRole("navigation", { name: "Move between interviews" });
+    vi.mocked(interviews.listInterviews).mockResolvedValue({
+      items: people.filter((item) => item.id !== "iv-2"),
+      next_cursor: null,
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Result for Ravi Kumar: Pending" }),
+    );
+    const choices = await screen.findByRole("group", { name: "Result for Ravi Kumar" });
+    expect(
+      within(choices)
+        .getAllByRole("button")
+        .map((choice) => choice.textContent),
+    ).toEqual(["Selected", "Rejected", "On hold", "Additional review"]);
+    await userEvent.click(within(choices).getByRole("button", { name: "Selected" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Select Ravi Kumar for Backend Engineer?",
+    });
+    expect(dialog).toHaveAccessibleDescription(
+      "They count as selected on this job. Hirevion doesn't tell them: that's up to you. You can change the result later.",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Select" }));
+    expect(await within(dialog).findByText("Give a reason in a few words.")).toBeVisible();
+    expect(review.changeHiringStatus).not.toHaveBeenCalled();
+    await userEvent.type(within(dialog).getByLabelText("Why selected?"), "Strong PostgreSQL");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Select" }));
+    await waitFor(() =>
+      expect(review.changeHiringStatus).toHaveBeenCalledWith("a-2", {
+        status: "selected",
+        reason: "Strong PostgreSQL",
+      }),
+    );
+    await waitFor(() => expect(interviews.getInterview).toHaveBeenCalledTimes(2));
+    expect(nav).toHaveTextContent("2 of 3");
+    expect(within(nav).getByRole("button", { name: "Next: Meera Iyer" })).toBeVisible();
   });
 });
 

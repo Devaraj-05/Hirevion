@@ -3,16 +3,18 @@
 import { isApiProblem } from "@hirevion/api-client";
 import { EmptyState, Skeleton } from "@hirevion/ui";
 import { useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness, SearchX } from "lucide-react";
+import { ChevronLeft, SearchX } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { getInterview, interviewKeys } from "@/interviews/assigned-api";
+import { getInterview, interviewKeys, interviewsHref } from "@/interviews/assigned-api";
 import { JobPicker } from "@/jobs/job-picker";
-import { evaluationHref } from "./api";
+import { evaluationHref, queueOf } from "./api";
 import { CandidatePicker } from "./candidate-picker";
 import { FinishedInterviews } from "./finished-interviews";
 import { InterviewEvaluation } from "./interview-evaluation";
+import { QueueNav } from "./queue-nav";
 
 /** What the reader may do on the page; the API checks each again. */
 export interface EvaluationAccess {
@@ -30,10 +32,11 @@ export interface EvaluationAccess {
 }
 
 /**
- * The Evaluation page (C8-27, owner 2026-12-05): choose a job, then one of its candidates whose
- * interview has ended, and study that interview: the summary, the conversation, the proctoring
- * and the code. All of it is kept in the address (`?job=&interview=&tab=&t=`), so a link from
- * the Interviews table or the job's Evaluation tab opens the same view.
+ * The Evaluation page (C8-27, owner 2026-12-05): the finished interviews, of every job or the
+ * chosen one, and then one of them to study: the summary, the conversation, the proctoring and
+ * the code. All of it is kept in the address (`?job=&interview=&tab=&t=`), so a link from the
+ * Interviews table or the job's Evaluation tab opens the same view. Opened from the Interviews
+ * page's queue (`&queue=`), it leads back there and steps through it (ADR-0105).
  */
 export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
   const t = useTranslations("evaluation");
@@ -41,6 +44,7 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
   const search = useSearchParams();
   const jobId = search.get("job") || undefined;
   const interviewId = search.get("interview") || undefined;
+  const queue = queueOf(search.get("queue"));
   const interview = useQuery({
     queryKey: interviewKeys.detail(interviewId ?? ""),
     queryFn: () => getInterview(interviewId ?? ""),
@@ -72,37 +76,36 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
         />
       );
     }
-  } else if (access.pickJob && !jobId) {
-    body = (
-      <div className="surface-card px-6 py-10">
-        <EmptyState
-          className="border-0 py-6"
-          icon={<BriefcaseBusiness />}
-          title={t("chooseJob")}
-          description={t("chooseJobHint")}
-        />
-      </div>
-    );
   } else {
     body = <FinishedInterviews jobId={jobId} />;
   }
 
   return (
     <div className="grid gap-6">
-      <fieldset className="flex min-w-0 flex-wrap items-center gap-3">
-        <legend className="sr-only">{t("pickers")}</legend>
-        {access.pickJob ? (
-          <JobPicker jobId={jobId} onChoose={(next) => go({ job: next ?? undefined })} />
-        ) : null}
-        {!access.pickJob || jobId ? (
+      {interviewId && queue ? (
+        <Link
+          href={interviewsHref({ job: queue === "job" ? jobId : undefined })}
+          className="-mb-3 -ml-1 flex w-fit items-center gap-0.5 text-accent text-sm hover:underline"
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+          {t("queue.back")}
+        </Link>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-3">
+          <legend className="sr-only">{t("pickers")}</legend>
+          {access.pickJob ? (
+            <JobPicker jobId={jobId} allJobs onChoose={(next) => go({ job: next ?? undefined })} />
+          ) : null}
           <CandidatePicker
             jobId={jobId}
             interviewId={interviewId}
             name={interview.data?.candidate.name}
             onChoose={(chosen) => go({ job: jobId ?? chosen.job_id, interview: chosen.id })}
           />
-        ) : null}
-      </fieldset>
+        </fieldset>
+        {interviewId ? <QueueNav interviewId={interviewId} jobId={jobId} queue={queue} /> : null}
+      </div>
       {body}
     </div>
   );

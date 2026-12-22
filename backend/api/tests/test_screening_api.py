@@ -549,6 +549,37 @@ async def test_results_are_filtered_by_bucket_and_category_and_sorted(
     assert summary["suggested"] == sum(1 for item in every if item["suggested"])
 
 
+async def test_the_ranked_list_is_searched_and_each_keeps_their_rank(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme, gate=True)
+    await screen(recruiter, app_db, acme, job_id)
+    url = f"/api/v1/jobs/{job_id}/screening-results"
+
+    async def found(**params: Any) -> list[tuple[int, str]]:
+        answer = await recruiter.get(url, params=params)
+        assert answer.status_code == 200, answer.text
+        return [(item["rank"], item["candidate"]["name"]) for item in answer.json()["items"]]
+
+    assert await found(q=" ravi ") == [(2, "Ravi Kumar")]
+    assert await found(q="person0@") == [(1, "=Asha Rao")]
+    assert await found(q="ravi", sort="score") == [(2, "Ravi Kumar")]
+    assert await found(q="ravi", bucket="eligible") == []
+    assert await found(q="%") == []  # a wildcard is only a character
+    assert len(await found(q="  ")) == 2
+    first = (await recruiter.get(url, params={"q": "a", "limit": 1})).json()
+    assert await found(q="a", limit=1, cursor=first["next_cursor"]) == [(2, "Ravi Kumar")]
+
+
+async def test_an_evaluation_names_the_resume_it_was_made_from(
+    recruiter: AsyncClient, app_db: Database, acme: UUID
+) -> None:
+    job_id = await job_with_candidates(recruiter, app_db, acme)
+    [listed, _] = (await recruiter.get(f"/api/v1/jobs/{job_id}/applications")).json()["items"]
+    detail = (await recruiter.get(f"/api/v1/applications/{listed['id']}/screening")).json()
+    assert detail["document_id"] == listed["document_id"] is not None
+
+
 async def test_a_verification_moves_a_candidate_between_buckets(
     recruiter: AsyncClient, app_db: Database, acme: UUID
 ) -> None:

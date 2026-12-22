@@ -63,11 +63,14 @@ REASON_REQUIRED = frozenset({"additional_review", "on_hold", "selected", "reject
 REASON_MAX = 1000
 FINISHED = ("completed", "evaluating", "evaluated")
 LIVE = ("in_progress", "interrupted")
+AWAITING = ("interview_completed", "additional_review")
+"""Hiring statuses of an application whose interview is done and that no one has decided yet."""
 BEFORE_INTERVIEW = ("under_review", "shortlisted", "interview_invited", "interview_started")
 # What a person decided about an application: the system's facts about the interview don't undo it.
 HELD_BY_PEOPLE = frozenset({"rejected", "on_hold", "additional_review"})
 
 __all__ = [
+    "AWAITING",
     "DECISION_STATUSES",
     "HIRING_STATUSES",
     "SYSTEM_ONLY",

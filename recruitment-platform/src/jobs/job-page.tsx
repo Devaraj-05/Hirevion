@@ -7,7 +7,7 @@ import { ChevronLeft, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { InterviewsTable } from "@/interviews/interviews-table";
@@ -53,7 +53,9 @@ export function JobPage({
   const search = useSearchParams();
   const job = useJob(id);
   const [incomplete, setIncomplete] = useState(false);
-  const [archiving, setArchiving] = useState(false);
+  // The move being asked about: closing and archiving can't be undone.
+  const [asking, setAsking] = useState<"close" | "archive" | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
 
   const tabs = TABS.filter((tab) =>
@@ -152,7 +154,11 @@ export function JobPage({
                   key={action}
                   variant={action === "open" || action === "resume" ? "primary" : "secondary"}
                   disabled={move.isPending}
-                  onClick={() => (action === "archive" ? setArchiving(true) : move.mutate(to))}
+                  onClick={(event) => {
+                    if (action !== "close" && action !== "archive") return move.mutate(to);
+                    opener.current = event.currentTarget;
+                    setAsking(action);
+                  }}
                 >
                   {t(`actions.${action}`)}
                 </Button>
@@ -209,25 +215,34 @@ export function JobPage({
           ))}
       </div>
       {canEdit ? <EditSheet job={current} open={editing} onOpenChange={setEditing} /> : null}
-      {archiving ? (
-        <Dialog open onOpenChange={(open) => (open ? undefined : setArchiving(false))}>
-          <DialogContent title={t("archiveConfirm.title")} closeLabel={t("archiveConfirm.close")}>
-            <p className="text-sm">{t("archiveConfirm.body")}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setArchiving(false)}>
-                {t("archiveConfirm.cancel")}
-              </Button>
-              <Button
-                disabled={move.isPending}
-                onClick={() => {
-                  setArchiving(false);
-                  move.mutate("archived");
-                }}
-              >
-                {t("archiveConfirm.confirm")}
-              </Button>
-            </div>
-          </DialogContent>
+      {asking ? (
+        <Dialog open onOpenChange={(open) => (open ? undefined : setAsking(null))}>
+          <DialogContent
+            title={t(`${asking}Confirm.title`, { title: current.title })}
+            description={t(`${asking}Confirm.body`)}
+            closeLabel={t(`${asking}Confirm.dismiss`)}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.focus();
+            }}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setAsking(null)}>
+                  {t(`${asking}Confirm.cancel`)}
+                </Button>
+                <Button
+                  variant={asking === "close" ? "danger" : "primary"}
+                  disabled={move.isPending}
+                  onClick={() => {
+                    setAsking(null);
+                    move.mutate(asking === "close" ? "closed" : "archived");
+                  }}
+                >
+                  {t(`${asking}Confirm.confirm`)}
+                </Button>
+              </>
+            }
+          />
         </Dialog>
       ) : null}
     </div>

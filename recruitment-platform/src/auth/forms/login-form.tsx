@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input } from "@hirevion/ui";
+import { Button, Form, FormField, Input, SubmitButton } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -159,9 +159,9 @@ export function LoginForm({ next, ssoError = null, onSignedIn = navigate }: Logi
         label={t("password")}
         render={(field) => <Input type="password" autoComplete="current-password" {...field} />}
       />
-      <Button type="submit" disabled={form.formState.isSubmitting || redirecting}>
+      <SubmitButton disabled={form.formState.isSubmitting || redirecting}>
         {t("submit")}
-      </Button>
+      </SubmitButton>
       <Button
         type="button"
         variant="secondary"

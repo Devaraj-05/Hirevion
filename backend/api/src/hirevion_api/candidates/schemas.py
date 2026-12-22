@@ -44,8 +44,35 @@ class ResumeDocumentResponse(BaseModel):
     parent_id: UUID | None
     flags: dict[str, Any]
     candidate: CandidateRef | None
+    viewable: bool
+    """Whether it can be opened and downloaded: its file was scanned and found clean."""
     created_at: datetime
     updated_at: datetime
+
+
+class PreviewPage(BaseModel):
+    number: int
+    """From 1."""
+    image: str
+    """The page drawn as a JPEG, as a `data:` URL."""
+
+
+class ResumePreview(BaseModel):
+    """A resume to read (ADR-0106): pictures of its pages when it is a PDF or an image, and its
+    text. Never the file itself."""
+
+    document_id: UUID
+    filename: str | None
+    content_type: str | None
+    candidate: CandidateRef | None
+    page_count: int
+    """How many pages can be shown; 0 for a format that is only text, or a file that couldn't be
+    drawn."""
+    pages: list[PreviewPage]
+    next_page: int | None
+    """The `page` to ask for to go on; null at the end."""
+    text: str | None
+    """The text as it was read: identity numbers masked, hidden instructions taken out."""
 
 
 class ResumeSummary(BaseModel):

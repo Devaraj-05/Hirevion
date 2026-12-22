@@ -35,7 +35,7 @@ export {
 } from "./components/dialog";
 export { Avatar, Card, CardContent, CardHeader, CardTitle, Skeleton } from "./components/display";
 export { EmptyState } from "./components/empty-state";
-export { type FieldControlProps, Form, FormField } from "./components/form";
+export { type FieldControlProps, Form, FormField, SubmitButton } from "./components/form";
 export { Input, Label, Textarea } from "./components/input";
 export { KpiTile } from "./components/kpi-tile";
 export {

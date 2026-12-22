@@ -18,10 +18,31 @@ const STAGES = [
   ["selected", "selected"],
 ] as const;
 
+/** The compact strip's five columns, shared with the names over them. */
+const COMPACT_GRID = "grid w-[21rem] grid-cols-5 gap-1.5";
+
+/**
+ * The stage names, once, over a column of compact strips (ADR-0105). For the eye only: each
+ * strip names its own counts for a screen reader.
+ */
+export function PipelineStages() {
+  const t = useTranslations("ui.pipeline");
+  return (
+    <span aria-hidden data-testid="pipeline-stages" className={COMPACT_GRID}>
+      {STAGES.map(([key, label]) => (
+        <span key={key} className="whitespace-nowrap">
+          {t(label)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * The job's pipeline: five counts on a hairline track that fills with the accent up to the
- * furthest stage the job has reached. It heads the job's page and, `compact`, each Jobs row;
- * a recruiter's page (C8-28) sums their jobs and names the group with `label`.
+ * furthest stage the job has reached. It heads the job's page and, `compact`, each Jobs row,
+ * under the names in `PipelineStages`; a recruiter's page (C8-28) sums their jobs and names the
+ * group with `label`.
  */
 export function PipelineStrip({
   counts,
@@ -39,7 +60,7 @@ export function PipelineStrip({
     // A named group (the legend) around the counts, so a screen reader says what they are.
     <fieldset className="min-w-0">
       <legend className="sr-only">{label ?? t("label")}</legend>
-      <dl className={cn("grid grid-cols-5", compact ? "w-[18.5rem] gap-1.5" : "gap-0")}>
+      <dl className={compact ? COMPACT_GRID : "grid grid-cols-5"}>
         {STAGES.map(([key, label], index) => {
           const reached = index <= furthest;
           return (
@@ -49,12 +70,7 @@ export function PipelineStrip({
               data-reached={reached}
               className={cn("flex min-w-0 flex-col-reverse", compact ? "gap-0" : "gap-0.5")}
             >
-              <dt
-                className={cn(
-                  "truncate text-muted-foreground",
-                  compact ? "text-[0.6875rem] leading-4" : "text-xs",
-                )}
-              >
+              <dt className={compact ? "sr-only" : "truncate text-muted-foreground text-xs"}>
                 {t(label)}
               </dt>
               <dd

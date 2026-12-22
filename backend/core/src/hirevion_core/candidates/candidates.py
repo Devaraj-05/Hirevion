@@ -56,6 +56,18 @@ def _stage_clause(group: str) -> ColumnElement[bool]:
     return stages
 
 
+def matching(query: str) -> ColumnElement[bool]:
+    """Candidates found by part of their name or email, or by four digits or more of the phone."""
+    conditions: list[ColumnElement[bool]] = [
+        Candidate.name.ilike(f"%{like_escape(query)}%", escape="\\"),
+        Candidate.email.ilike(f"%{like_escape(query)}%", escape="\\"),
+    ]
+    digits = re.sub(r"\D", "", query)
+    if len(digits) >= 4:
+        conditions.append(Candidate.phone.contains(digits))
+    return or_(*conditions)
+
+
 def candidates_statement(scope: ResourceScope, filters: CandidateFilters) -> Select[Candidate]:
     """The candidates `scope` reaches that match `filters`; the caller orders and pages it."""
     statement = select(Candidate)
@@ -82,15 +94,7 @@ def candidates_statement(scope: ResourceScope, filters: CandidateFilters) -> Sel
             applied = applied.where(_stage_clause(filters.stage_group))
         statement = statement.where(exists(applied))
     if filters.query and filters.query.strip():
-        query = filters.query.strip()
-        conditions: list[ColumnElement[bool]] = [
-            Candidate.name.ilike(f"%{like_escape(query)}%", escape="\\"),
-            Candidate.email.ilike(f"%{like_escape(query)}%", escape="\\"),
-        ]
-        digits = re.sub(r"\D", "", query)
-        if len(digits) >= 4:
-            conditions.append(Candidate.phone.contains(digits))
-        statement = statement.where(or_(*conditions))
+        statement = statement.where(matching(filters.query.strip()))
     return statement
 
 

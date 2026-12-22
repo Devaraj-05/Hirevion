@@ -67,7 +67,7 @@ async function inviteMeera(page: Page, suffix: string): Promise<string> {
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
   await page.getByRole("button", { name: "Rank", exact: true }).click();
   await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
-  await page.getByLabel(`Select ${CANDIDATE}`).check();
+  await page.getByLabel(`Choose ${CANDIDATE}`).check();
   await page.getByRole("button", { name: "Schedule interviews" }).click();
   const dialog = page.getByRole("dialog", { name: "Schedule an interview" });
   await dialog.getByRole("button", { name: "Schedule and invite" }).click();

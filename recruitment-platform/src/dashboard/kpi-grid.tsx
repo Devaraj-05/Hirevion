@@ -32,7 +32,7 @@ export function KpiGrid({ values }: { values: Partial<Record<Kpi, number>> }) {
           >
             <h3
               id={`${headingId}-${stage.key}`}
-              className="mb-3 font-medium text-[0.7rem] text-muted-foreground uppercase tracking-[0.08em]"
+              className="mb-3 font-medium text-xs text-muted-foreground uppercase tracking-[0.08em]"
             >
               {t(`stages.${stage.key}`)}
             </h3>

@@ -1,20 +1,22 @@
 "use client";
 
-import { EmptyState, Skeleton } from "@hirevion/ui";
+import { Skeleton } from "@hirevion/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { JobPicker } from "@/jobs/job-picker";
+import { SectionTabs } from "@/page/section-tabs";
 import { Figures } from "@/ui/figures";
-import { getDashboard, interviewKeys } from "./assigned-api";
+import { getDashboard, interviewKeys, interviewsHref } from "./assigned-api";
 import { InterviewsTable } from "./interviews-table";
 
 /**
  * The Interviews page (C8-26): how the reader's interviews stand (Scheduled, In progress,
- * Completed, Selected, Rejected) for all their jobs or the chosen one, then that job's
- * candidates. The job is kept in the address (`?job=`). A reader who can't list jobs (an
- * interviewer) gets every interview they review instead.
+ * Completed, Selected, Rejected) for all their jobs or the chosen one, then the interviews
+ * awaiting a decision, the page's home (ADR-0105), or every one of them (`?view=all`). The job
+ * is kept in the address too (`?job=`). A reader who can't list jobs (an interviewer) or open
+ * evaluations gets every interview they reach instead.
  */
 export function InterviewsOverview({
   canSeeFigures,
@@ -28,54 +30,69 @@ export function InterviewsOverview({
   canReview: boolean;
 }) {
   const t = useTranslations("interviews.overview");
-  const jobId = useSearchParams().get("job") || undefined;
+  const search = useSearchParams();
+  const jobId = search.get("job") || undefined;
+  const hasQueue = canPickJob && canReview;
+  const view = search.get("view") === "all" ? "all" : undefined;
   const router = useRouter();
-  const pathname = usePathname();
+  const figures = useInterviewFigures(jobId, canSeeFigures);
+  const waiting = figures.data?.pending_reviews;
 
   return (
     <div className="grid gap-6">
-      {canSeeFigures ? <InterviewFigures jobId={jobId} /> : null}
+      {canSeeFigures ? <InterviewFigures figures={figures} /> : null}
       {canPickJob ? (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <JobPicker
-              jobId={jobId}
-              allJobs
-              onChoose={(next) =>
-                router.replace(next ? `${pathname}?job=${encodeURIComponent(next)}` : pathname, {
-                  scroll: false,
-                })
-              }
-            />
-          </div>
-          {jobId ? (
-            <InterviewsTable jobId={jobId} canManage={canManage} canReview={canReview} />
-          ) : (
-            <div className="surface-card px-6 py-10">
-              <EmptyState
-                className="border-0 py-6"
-                icon={<BriefcaseBusiness />}
-                title={t("choose")}
-                description={t("chooseHint")}
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        <InterviewsTable canManage={canManage} canReview={canReview} />
-      )}
+        <div className="flex flex-wrap items-center gap-3">
+          <JobPicker
+            jobId={jobId}
+            allJobs
+            onChoose={(next) =>
+              router.replace(interviewsHref({ job: next ?? undefined, view }), { scroll: false })
+            }
+          />
+        </div>
+      ) : null}
+      <div>
+        {hasQueue ? (
+          <SectionTabs
+            label={t("views")}
+            tabs={[
+              {
+                href: interviewsHref({ job: jobId }),
+                label:
+                  waiting === undefined ? t("awaiting") : t("awaitingCount", { count: waiting }),
+                active: view === undefined,
+              },
+              {
+                href: interviewsHref({ job: jobId, view: "all" }),
+                label: t("all"),
+                active: view === "all",
+              },
+            ]}
+          />
+        ) : null}
+        {hasQueue && view === undefined ? (
+          <FinishedInterviews jobId={jobId} awaiting />
+        ) : (
+          <InterviewsTable jobId={jobId} canManage={canManage} canReview={canReview} />
+        )}
+      </div>
     </div>
   );
 }
 
-function InterviewFigures({ jobId }: { jobId: string | undefined }) {
-  const t = useTranslations("interviews.overview");
+function useInterviewFigures(jobId: string | undefined, enabled: boolean) {
   const query = jobId ? { job: jobId } : {};
-  const figures = useQuery({
+  return useQuery({
     queryKey: [...interviewKeys.dashboard, query],
     queryFn: () => getDashboard(query),
     placeholderData: keepPreviousData,
+    enabled,
   });
+}
+
+function InterviewFigures({ figures }: { figures: ReturnType<typeof useInterviewFigures> }) {
+  const t = useTranslations("interviews.overview");
   const data = figures.data;
   if (!data) return figures.isError ? null : <Skeleton className="h-[4.25rem] w-full" />;
   return (

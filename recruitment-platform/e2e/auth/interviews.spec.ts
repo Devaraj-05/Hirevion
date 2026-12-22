@@ -73,7 +73,7 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
   await page.getByRole("button", { name: "Rank", exact: true }).click();
   await expect(page.getByText("1 resume ranked.")).toBeVisible({ timeout: 60_000 });
-  await page.getByLabel(`Select ${CANDIDATE}`).check();
+  await page.getByLabel(`Choose ${CANDIDATE}`).check();
   await page.getByRole("button", { name: "Schedule interviews" }).click();
   const dialog = page.getByRole("dialog", { name: "Schedule an interview" });
   await dialog.getByLabel("Length").selectOption("45");
@@ -97,7 +97,8 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await noAxeViolations(page);
 
   // The Interviews page: the job chosen by searching, its figures and the same candidate.
-  await page.goto("/interviews");
+  // It opens on what awaits a decision (ADR-0105); this one is still to come.
+  await page.goto("/interviews?view=all");
   await page.getByRole("button", { name: "Job: All jobs" }).click();
   await page.getByRole("searchbox", { name: "Search jobs" }).fill(job);
   await page

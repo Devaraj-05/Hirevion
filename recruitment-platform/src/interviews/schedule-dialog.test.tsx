@@ -158,6 +158,17 @@ describe("ScheduleDialog", () => {
     );
   });
 
+  it("says which time zone the window's times are in", async () => {
+    open(["a-1"]);
+    const note = await screen.findByText(/^Times are in your time zone: .+/);
+    expect(note.textContent).toContain(
+      new Intl.DateTimeFormat("en-IN", { timeZoneName: "long" })
+        .formatToParts(new Date())
+        .find((part) => part.type === "timeZoneName")?.value,
+    );
+    expect(screen.getByLabelText("Window opens")).toHaveAccessibleDescription(/time zone/);
+  });
+
   it("says what was scheduled and who was left out, in words", async () => {
     vi.mocked(api.assignInterviews).mockResolvedValue({
       created: [made(), made({ id: "iv-2", application_id: "a-2", status: "invited" })],

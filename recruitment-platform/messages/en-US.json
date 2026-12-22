@@ -390,7 +390,7 @@
       "open": "Open job",
       "resume": "Resume",
       "pause": "Pause",
-      "close": "Close",
+      "close": "Close job…",
       "archive": "Archive"
     },
     "statusChanged": "The job is now {status}.",
@@ -550,7 +550,6 @@
       "failedUpload": "Not sent: {reason}",
       "uploads": "Uploads",
       "caption": "Resumes for this job",
-      "file": "File",
       "status": "Status",
       "candidate": "Candidate",
       "uploaded": "Uploaded",
@@ -590,14 +589,22 @@
         "reading": "Reading",
         "failed": "Failed",
         "ranked": "Ranked"
-      }
+      },
+      "openHint": "Open the resume"
+    },
+    "closeConfirm": {
+      "title": "Close {title}?",
+      "body": "It can't be reopened. No more interviews can be scheduled, and candidates already invited can no longer start theirs.",
+      "confirm": "Close job",
+      "cancel": "Cancel",
+      "dismiss": "Close"
     },
     "archiveConfirm": {
       "title": "Archive this job?",
       "body": "An archived job can't be reopened.",
       "confirm": "Archive",
       "cancel": "Cancel",
-      "close": "Close"
+      "dismiss": "Close"
     },
     "upload": {
       "action": "Upload job",
@@ -1797,6 +1804,37 @@
       "on_hold": "On hold",
       "interview": "Interview",
       "interviewed": "Interviewed"
+    },
+    "resumePreview": {
+      "title": "{name}'s resume",
+      "untitled": "Resume",
+      "close": "Close the resume",
+      "open": "Open resume",
+      "download": "Download the original",
+      "view": "Show the resume as",
+      "pages": "Pages",
+      "text": "Text",
+      "pagesLabel": "Resume pages",
+      "textLabel": "Resume text",
+      "pageAlt": "Page {number} of {total}. Its words are under Text.",
+      "pageCount": "{count, plural, one {# page} other {# pages}}",
+      "more": "Show more pages",
+      "loadingMore": "Loading pages…",
+      "moreFailed": "More pages couldn't be loaded. Try again.",
+      "textNote": "The words as they were read from the file. Identity numbers are hidden; the layout is in the original.",
+      "nothing": "There's no preview of this file. Download the original to read it.",
+      "notDrawn": "The pages couldn't be shown, so this is the text.",
+      "recorded": "Opening a resume is recorded in the audit log.",
+      "refused": {
+        "quarantined": "This file was flagged as unsafe, so it can't be opened.",
+        "not-scanned": "This file hasn't been checked for viruses yet. Try again once it has been read.",
+        "file-changed": "This file changed after it was checked for viruses, so it can't be opened. Upload it again.",
+        "document-not-found": "This resume isn't here any more, or it's on a job you can't reach."
+      }
+    },
+    "chosen": {
+      "remove": "Remove {name}",
+      "removed": "{name} removed. {count, plural, one {# left.} other {# left.}}"
     }
   },
   "screening": {
@@ -1810,15 +1848,6 @@
       "location": "Location and work model"
     },
     "ranking": {
-      "figures": {
-        "label": "Ranking at a glance",
-        "resumes": "Resumes",
-        "ranked": "Ranked",
-        "eligible": "Eligible",
-        "review": "Needs review",
-        "notEligible": "Not eligible",
-        "shortlisted": "Shortlisted"
-      },
       "rank": "Rank",
       "running": "Ranking {done} of {total}…",
       "progressLabel": "Ranking progress",
@@ -1830,28 +1859,24 @@
       "reading": "{count, plural, one {# resume is} other {# resumes are}} still being read.",
       "caption": "Ranked candidates for this job",
       "rankedTitle": "Ranked candidates",
-      "rankedLead": "Eligible candidates first, then those to review, then those not eligible. Choose candidates to schedule their interviews.",
-      "select": "Select {name}",
-      "selectAll": "Select all on this page",
+      "rankedLead": "Eligible candidates first, then those to review, then those not eligible.",
+      "select": "Choose {name}",
+      "selectAll": "Choose everyone on this page",
       "candidate": "Candidate",
       "score": "Match",
       "skills": "Required skills",
       "skillsOf": "{matched} of {total}",
-      "missing": "Missing {skills}",
       "interview": "Interview",
       "notScheduled": "Not scheduled",
-      "selected": "{count, plural, other {# selected}}",
-      "clear": "Clear",
       "schedule": "Schedule interviews",
       "scheduleOne": "Schedule interview",
       "knockout": "Flagged",
       "notBlindBadge": "Names shown",
       "openHint": "Explain the ranking",
       "emptyTitle": "No ranked resumes yet",
-      "empty": "Choose resumes above and rank them; the best match comes first.",
+      "empty": "Rank resumes above; the best match comes first.",
       "choose": {
-        "title": "{count, plural, one {# resume not ranked yet} other {# resumes not ranked yet}}",
-        "lead": "Choose the resumes to rank, then press Rank. Nothing is ranked until you do, and each resume is read against this job only.",
+        "lead": "Choose resumes, on as many pages as you like, then rank them.",
         "caption": "Resumes not ranked yet",
         "all": "Choose every resume on this page",
         "one": "Choose {name} to rank",
@@ -1861,9 +1886,9 @@
         "rank": "{count, plural, =0 {Rank resumes} one {Rank # resume} other {Rank # resumes}}",
         "tooMany": "Choose at most {max} resumes at a time.",
         "emptyTitle": "Nothing to rank on this page",
-        "empty": "The resumes here were ranked or are still being read."
+        "empty": "The resumes here were ranked or are still being read.",
+        "openHint": "Open the resume"
       },
-      "categoriesLabel": "Match categories",
       "categories": {
         "strong": "Strong",
         "good": "Good",
@@ -1895,13 +1920,62 @@
         "needs_review": "Needs review",
         "fail": "Not eligible"
       },
-      "experience": "Experience",
-      "relevantYears": "{years, plural, one {# yr} other {# yrs}} relevant",
-      "totalYears": "of {years, plural, one {# yr} other {# yrs}}",
+      "experience": "Relevant experience",
       "topSkills": "Shows {skills}",
       "gaps": "Missing {skills}",
       "emptyFilteredTitle": "No candidates here",
-      "emptyFiltered": "Nobody ranked falls in this group."
+      "emptyFiltered": "Nobody ranked falls in this group.",
+      "experienceOf": "{relevant} of {total, plural, one {# yr} other {# yrs}}",
+      "search": "Search ranked candidates by name or email",
+      "searchPlaceholder": "Search by name or email",
+      "emptySearchTitle": "No match",
+      "emptySearch": "Nobody ranked here matches “{query}”.",
+      "chosen": {
+        "count": "{count, plural, other {# chosen}}",
+        "clear": "Clear",
+        "shortlist": "Shortlist",
+        "reject": "Reject…",
+        "tooManySchedule": "Schedule at most {max} interviews at a time.",
+        "tooManyDecide": "Decide on at most {max} candidates at a time."
+      },
+      "next": {
+        "title": "{count, plural, one {# resume not ranked yet} other {# resumes not ranked yet}}",
+        "lead": "The oldest uploads go first. Each resume is read against this job only.",
+        "label": "Rank the next",
+        "action": "Rank",
+        "all": "Rank all {count}",
+        "invalid": "Enter a whole number from 1 to {max}.",
+        "pick": "Choose resumes yourself"
+      },
+      "decision": {
+        "title": {
+          "reject": "{count, plural, one {Reject # candidate?} other {Reject # candidates?}}",
+          "shortlist": "{count, plural, one {Shortlist # candidate?} other {Shortlist # candidates?}}"
+        },
+        "description": {
+          "reject": "They're marked rejected for this job. You can change it later.",
+          "shortlist": "They're marked shortlisted for this job."
+        },
+        "people": {
+          "reject": "To reject",
+          "shortlist": "To shortlist"
+        },
+        "against": "Some of them rank in the lower half, so say why.",
+        "reason": "Reason",
+        "reasonHint": "Kept in each candidate's history.",
+        "reasonMissing": "Enter a reason.",
+        "leftOut": "{count, plural, one {# candidate is} other {# candidates are}} left out, with an interview scheduled or under way: {names}. Cancel it first to decide.",
+        "nobody": "Everyone chosen has an interview scheduled or under way. Cancel it first to decide.",
+        "submit": {
+          "reject": "{count, plural, one {Reject # candidate} other {Reject # candidates}}",
+          "shortlist": "{count, plural, one {Shortlist # candidate} other {Shortlist # candidates}}"
+        },
+        "cancel": "Cancel",
+        "done": {
+          "reject": "{count, plural, one {# candidate rejected} other {# candidates rejected}}",
+          "shortlist": "{count, plural, one {# candidate shortlisted} other {# candidates shortlisted}}"
+        }
+      }
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",
@@ -2499,7 +2573,9 @@
         },
         "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
         "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview."
-      }
+      },
+      "people": "Who is being scheduled",
+      "timeZone": "Times are in your time zone: {zone}."
     },
     "table": {
       "caption": "The job's interviews",
@@ -2534,8 +2610,6 @@
       },
       "reasonHint": "Kept with the decision in the audit log.",
       "reasonMissing": "Give a reason in a few words.",
-      "back": "Back",
-      "save": "Save",
       "decided": {
         "selected": "{name}: selected",
         "rejected": "{name}: rejected",
@@ -2547,6 +2621,28 @@
       "emptyAllTitle": "No interviews yet",
       "empty": "Schedule interviews from a job's Ranking tab: select candidates, then Schedule interviews."
     },
+    "decision": {
+      "title": {
+        "selected": "Select {name} for {job}?",
+        "rejected": "Reject {name} for {job}?",
+        "on_hold": "Put {name} on hold for {job}?",
+        "additional_review": "Ask for another review of {name} for {job}?"
+      },
+      "next": {
+        "selected": "They count as selected on this job. Hirevion doesn't tell them: that's up to you. You can change the result later.",
+        "rejected": "They count as rejected on this job. Hirevion doesn't tell them: that's up to you. You can change the result later.",
+        "on_hold": "They stay on hold until someone gives another result. Hirevion doesn't tell them.",
+        "additional_review": "They keep waiting for a decision until someone gives another result. Hirevion doesn't tell them."
+      },
+      "confirm": {
+        "selected": "Select",
+        "rejected": "Reject",
+        "on_hold": "Put on hold",
+        "additional_review": "Ask for another review"
+      },
+      "cancel": "Cancel",
+      "close": "Close"
+    },
     "overview": {
       "figures": "Interviews at a glance",
       "scheduled": "Scheduled",
@@ -2554,13 +2650,13 @@
       "completed": "Completed",
       "selected": "Selected",
       "rejected": "Rejected",
-      "choose": "Choose a job to see its candidates",
-      "chooseHint": "The figures above cover all your jobs until you choose one."
+      "views": "Interviews to show",
+      "awaiting": "Awaiting decision",
+      "awaitingCount": "Awaiting decision ({count, number})",
+      "all": "All interviews"
     }
   },
   "evaluation": {
-    "chooseJob": "Choose a job to see its evaluations",
-    "chooseJobHint": "Then choose a candidate whose interview has ended.",
     "pickers": "Job and candidate",
     "candidate": {
       "button": "Candidate: {name}",
@@ -2580,7 +2676,20 @@
       "score": "AI score",
       "result": "Result",
       "emptyTitle": "No finished interviews yet",
-      "empty": "An interview appears here once the candidate has taken it."
+      "empty": "An interview appears here once the candidate has taken it.",
+      "captionAwaiting": "Interviews awaiting a decision, the longest waiting first",
+      "awaitingTitle": "Nothing is waiting for your decision",
+      "awaitingEmpty": "An interview appears here once the candidate has taken it, until someone gives the result.",
+      "seeAll": "See all interviews"
+    },
+    "queue": {
+      "back": "Awaiting decision",
+      "label": "Move between interviews",
+      "previous": "Previous",
+      "next": "Next",
+      "to": "{step}: {name}",
+      "position": "{index} of {total}",
+      "positionMore": "{index} of {total}+"
     },
     "header": {
       "label": "The interview",

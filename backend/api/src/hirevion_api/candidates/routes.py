@@ -1,9 +1,12 @@
 """`/api/v1/jobs/{id}/resumes`, `/api/v1/jobs/{id}/applications`, `/api/v1/candidates` and
-`/api/v1/documents/{id}/download` (PRD §13, §19, §90). Reads go through the resource scope: a
-job or candidate outside it doesn't exist for the reader (ADR-0014)."""
+`/api/v1/documents/{id}/{preview,download}` (PRD §13, §19, §90). Reads go through the resource
+scope: a job or candidate outside it doesn't exist for the reader (ADR-0014)."""
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+from base64 import b64encode
 from collections.abc import Sequence
 from typing import Annotated, Literal, Protocol, cast
 from uuid import UUID
@@ -23,7 +26,9 @@ from hirevion_api.candidates.schemas import (
     CandidateResponse,
     CandidateSkillResponse,
     CandidateSummary,
+    PreviewPage,
     ResumeDocumentResponse,
+    ResumePreview,
     ResumeSummary,
     Stage,
 )
@@ -38,7 +43,7 @@ from hirevion_core.access.errors import Conflict, NotFound, Refused
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.candidates import candidates
 from hirevion_core.candidates.candidates import CandidateFilters
-from hirevion_core.documents import intake
+from hirevion_core.documents import intake, preview
 from hirevion_core.documents.archive import MAX_ARCHIVE_BYTES
 from hirevion_core.jobs import jobs
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
@@ -52,6 +57,8 @@ ManagesCandidates = Annotated[Principal, requires("candidates.manage")]
 ViewsDocuments = Annotated[Principal, requires("candidates.view", "jobs.view")]
 Idempotent = Annotated[Idempotency, Depends(idempotency)]
 SUMMARY_SKILLS = 5
+# How many of a resume's pages one request draws: most resumes are whole in one.
+PREVIEW_PAGES = 3
 
 
 class SignsUrls(Protocol):
@@ -106,6 +113,7 @@ def _resume_response(document: Document, candidate: Candidate | None) -> ResumeD
         parent_id=document.parent_id,
         flags=document.flags,
         candidate=CandidateRef(id=candidate.id, name=candidate.name) if candidate else None,
+        viewable=scanned(document),
         created_at=document.created_at,
         updated_at=document.updated_at,
     )
@@ -344,7 +352,7 @@ async def get_candidate(
         )
 
 
-# Downloads
+# Opening and downloading files
 
 # Statuses a document reaches only after its file was scanned and found clean.
 _AFTER_THE_SCAN = frozenset({"extracting", "ocr", "parsing", "parsed"})
@@ -362,25 +370,91 @@ def scanned(document: Document) -> bool:
     return document.status == "failed" and document.error_code not in _BEFORE_THE_SCAN | {None}
 
 
+async def _readable(
+    session: AsyncSession, principal: Principal, document_id: UUID, *, resumes_only: bool = False
+) -> tuple[Document, BlobPath]:
+    """The document and where its file is, if the reader reaches its job and may see its kind, and
+    the file was found clean."""
+    document = await session.get(Document, document_id)
+    if document is None or document.job_id is None or (resumes_only and document.kind == "jd"):
+        raise NotFound("document-not-found", "No such document")
+    needed = "jobs.view" if document.kind == "jd" else "candidates.view"
+    if needed not in principal.permissions:
+        raise Refused("forbidden", "You don't have permission to do this")
+    try:
+        await _job_in_scope(session, principal, document.job_id)
+    except NotFound:  # out of reach looks the same as missing
+        raise NotFound("document-not-found", "No such document") from None
+    if document.status == "quarantined":
+        raise Conflict("quarantined", "This file was flagged as unsafe and can't be opened")
+    if document.blob_path is None:
+        raise NotFound("no-file", "This description was pasted, so there's no file")
+    if not scanned(document):
+        raise Conflict("not-scanned", "This file hasn't been checked for viruses yet")
+    return document, BlobPath(principal.organization_id, document.blob_path)
+
+
+@router.get("/documents/{document_id}/preview")
+async def preview_resume(
+    document_id: UUID,
+    request: Request,
+    principal: ViewsCandidates,
+    page: Annotated[int, Query(ge=1, le=10_000, description="The first page to show.")] = 1,
+) -> ResumePreview:
+    """A resume to read, a few pages at a time (ADR-0106). The upload is untrusted, so what comes
+    back is JSON: pictures drawn from its pages, and its text; never the file, nor a link to it.
+    Each request is checked afresh and audited."""
+    storage = get_storage(request)
+    async with own_tenant(request, principal) as session:
+        document, path = await _readable(session, principal, document_id, resumes_only=True)
+        data = await storage.get(path)
+        digest = await asyncio.to_thread(lambda: hashlib.sha256(data).hexdigest())
+        if digest != document.sha256:  # not the bytes that were scanned
+            raise Conflict("file-changed", "This file changed since it was checked for viruses")
+        candidate = (
+            await session.get(Candidate, document.candidate_id) if document.candidate_id else None
+        )
+        await record(
+            session,
+            principal.actor(request),
+            "candidate.resume_viewed",
+            "document",
+            document.id,
+            details={"candidate_id": str(candidate.id) if candidate else None, "page": page},
+        )
+        answer = ResumePreview(
+            document_id=document.id,
+            filename=document.filename,
+            content_type=document.content_type,
+            candidate=CandidateRef(id=candidate.id, name=candidate.name) if candidate else None,
+            page_count=0,
+            pages=[],
+            next_page=None,
+            text=document.text,
+        )
+    # Drawn once the opening is on record and the database connection is given back.
+    drawn = await preview.render(data, first=page, count=PREVIEW_PAGES)
+    if drawn is not None:
+        answer.page_count = drawn.total
+        answer.pages = [
+            PreviewPage(
+                number=shown.number,
+                image="data:image/jpeg;base64," + b64encode(shown.jpeg).decode("ascii"),
+            )
+            for shown in drawn.pages
+        ]
+        following = page + PREVIEW_PAGES
+        answer.next_page = following if following <= drawn.total else None
+    return answer
+
+
 @router.get("/documents/{document_id}/download", status_code=307)
 async def download_document(
     document_id: UUID, request: Request, principal: ViewsDocuments
 ) -> RedirectResponse:
     """A 5-minute link to the original file (audited for resumes)."""
     async with own_tenant(request, principal) as session:
-        document = await session.get(Document, document_id)
-        if document is None or document.job_id is None:
-            raise NotFound("document-not-found", "No such document")
-        needed = "jobs.view" if document.kind == "jd" else "candidates.view"
-        if needed not in principal.permissions:
-            raise Refused("forbidden", "You don't have permission to do this")
-        await _job_in_scope(session, principal, document.job_id)
-        if document.status == "quarantined":
-            raise Conflict("quarantined", "This file was flagged as unsafe and can't be opened")
-        if document.blob_path is None:
-            raise NotFound("no-file", "This description was pasted, so there's no file")
-        if not scanned(document):
-            raise Conflict("not-scanned", "This file hasn't been checked for viruses yet")
+        document, path = await _readable(session, principal, document_id)
         if document.kind != "jd":
             await record(
                 session,
@@ -395,7 +469,7 @@ async def download_document(
         signer = cast(SignsUrls, get_storage(request))
         url = signer.download_url(
             principal.organization_id,
-            BlobPath(principal.organization_id, document.blob_path),
+            path,
             filename=download_name(
                 document.filename, "description" if document.kind == "jd" else "resume"
             ),

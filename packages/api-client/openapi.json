@@ -1548,6 +1548,18 @@
           "candidate": {
             "$ref": "#/components/schemas/CandidateBrief"
           },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/HistoryEntry"
@@ -1603,6 +1615,7 @@
           "job_id",
           "stage",
           "rank",
+          "document_id",
           "candidate",
           "result",
           "history"
@@ -14457,6 +14470,24 @@
         "title": "PortalSessionResponse",
         "type": "object"
       },
+      "PreviewPage": {
+        "properties": {
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "image"
+        ],
+        "title": "PreviewPage",
+        "type": "object"
+      },
       "PreviewResponse": {
         "description": "C8-3: watch the phone's camera (`phone_identity`) in the interview's room, hidden.",
         "properties": {
@@ -18118,6 +18149,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "viewable": {
+            "title": "Viewable",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18132,10 +18167,98 @@
           "parent_id",
           "flags",
           "candidate",
+          "viewable",
           "created_at",
           "updated_at"
         ],
         "title": "ResumeDocumentResponse",
+        "type": "object"
+      },
+      "ResumePreview": {
+        "description": "A resume to read (ADR-0106): pictures of its pages when it is a PDF or an image, and its\ntext. Never the file itself.",
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "next_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Page"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "document_id",
+          "filename",
+          "content_type",
+          "candidate",
+          "page_count",
+          "pages",
+          "next_page",
+          "text"
+        ],
+        "title": "ResumePreview",
         "type": "object"
       },
       "ResumeSummary": {
@@ -28873,6 +28996,74 @@
         ]
       }
     },
+    "/api/v1/documents/{document_id}/preview": {
+      "get": {
+        "description": "A resume to read, a few pages at a time (ADR-0106). The upload is untrusted, so what comes\nback is JSON: pictures drawn from its pages, and its text; never the file, nor a link to it.\nEach request is checked afresh and audited.",
+        "operationId": "preview_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The first page to show.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "The first page to show.",
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Preview Resume",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}/retry": {
       "post": {
         "description": "Sends a document that failed through the pipeline again: a job description needs\n`jobs.create`, a resume `candidates.manage`.",
@@ -29717,11 +29908,11 @@
     },
     "/api/v1/interviews": {
       "get": {
-        "description": "Interviews the reader reaches; upcoming ones soonest first, the others latest first.",
+        "description": "Interviews the reader reaches; upcoming ones soonest first, those awaiting a decision\nlongest waiting first, the others latest first.",
         "operationId": "list_interviews",
         "parameters": [
           {
-            "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+            "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held, with no decision yet; needs `reports.interview.view`).",
             "in": "query",
             "name": "status_group",
             "required": false,
@@ -29732,7 +29923,8 @@
                     "upcoming",
                     "live",
                     "completed",
-                    "finished"
+                    "finished",
+                    "awaiting"
                   ],
                   "type": "string"
                 },
@@ -29740,7 +29932,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Upcoming, live, completed (over, however it ended) or finished (held).",
+              "description": "Upcoming, live, completed (over, however it ended), finished (held) or awaiting (held, with no decision yet; needs `reports.interview.view`).",
               "title": "Status Group"
             }
           },
@@ -33973,7 +34165,7 @@
     },
     "/api/v1/jobs/{job_id}/screening-results": {
       "get": {
-        "description": "The job's screened candidates (PRD §16): by rank (eligible first, then review, then\nnot eligible; C8-39), or highest first by score, must-have score, relevant experience,\nresponsibilities or required coverage. `suggested` keeps the suggested shortlist:\neligible, and strong or good.",
+        "description": "The job's screened candidates (PRD §16): by rank (eligible first, then review, then\nnot eligible; C8-39), or highest first by score, must-have score, relevant experience,\nresponsibilities or required coverage. `suggested` keeps the suggested shortlist:\neligible, and strong or good. `q` finds people among them, each with the rank they hold.",
         "operationId": "screening_results",
         "parameters": [
           {
@@ -34073,6 +34265,25 @@
               ],
               "title": "Sort",
               "type": "string"
+            }
+          },
+          {
+            "description": "Part of the name or email, or the phone.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the name or email, or the phone.",
+              "title": "Q"
             }
           },
           {
