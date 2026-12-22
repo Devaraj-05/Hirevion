@@ -13,7 +13,7 @@
 //! Nothing here holds a token for the webview: the session token comes from the app's cache
 //! and goes straight into the uploaders.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::sync::Weak;
@@ -202,7 +202,7 @@ impl ProctoringShared {
 
     fn set_screen_capturing(&self, capturing: bool, displays: Option<u32>) {
         let mut status = lock(&self.status);
-        status.screen_capturing = capturing;
+        status.screen_capturing = Some(capturing);
         if let Some(displays) = displays {
             status.displays = displays;
         }
@@ -585,12 +585,68 @@ struct Inner {
     proctoring: Mutex<Option<Arc<ProctoringShared>>>,
     recording: Mutex<Option<Arc<RecordingIntake>>>,
     /// Interviews whose leftover segments are uploading.
-    draining: Mutex<HashSet<String>>,
+    draining: Arc<Drains>,
     /// Ends every background upload (sign-out, exit). Replaced by a fresh channel when it fires,
     /// so uploads started afterwards aren't born stopped.
     background_stop: Mutex<watch::Sender<bool>>,
     /// Camera frames the webview owes the snapshot answerer.
     camera_frames: Arc<CameraFrames>,
+}
+
+/// How to stop a running upload, and how to know it has ended.
+type RunningDrain = (watch::Sender<bool>, watch::Receiver<()>);
+
+/// The leftover uploads running in the background, at most one per interview. One is stopped,
+/// and waited for, before its interview records again (a rejoin after a restart): two uploaders
+/// on the same segments trip over each other and both end.
+#[derive(Default)]
+struct Drains {
+    running: Mutex<HashMap<String, RunningDrain>>,
+}
+
+/// One background upload: `stop` turns true when it must end; dropping it says it has.
+struct Drain {
+    drains: Arc<Drains>,
+    interview_id: String,
+    stop: watch::Receiver<bool>,
+    _done: watch::Sender<()>,
+}
+
+impl Drop for Drain {
+    fn drop(&mut self) {
+        lock(&self.drains.running).remove(&self.interview_id);
+    }
+}
+
+impl Drains {
+    /// `None` while one already runs for the interview.
+    fn begin(self: &Arc<Self>, interview_id: &str) -> Option<Drain> {
+        let mut running = lock(&self.running);
+        if running.contains_key(interview_id) {
+            return None;
+        }
+        let (stop_sender, stop) = watch::channel(false);
+        let (done, done_receiver) = watch::channel(());
+        running.insert(interview_id.to_owned(), (stop_sender, done_receiver));
+        Some(Drain {
+            drains: self.clone(),
+            interview_id: interview_id.to_owned(),
+            stop,
+            _done: done,
+        })
+    }
+
+    /// Stops the interview's upload, if one runs, and returns once it has ended.
+    async fn end(&self, interview_id: &str) {
+        let done = lock(&self.running).get(interview_id).map(|(stop, done)| {
+            let _ = stop.send(true);
+            done.clone()
+        });
+        if let Some(mut done) = done {
+            // Nothing is ever sent: this returns when the other side is dropped.
+            let _ = done.changed().await;
+        }
+    }
 }
 
 /// The interview services. Cheap to clone.
@@ -607,7 +663,7 @@ impl Services {
                 active: tokio::sync::Mutex::new(None),
                 proctoring: Mutex::new(None),
                 recording: Mutex::new(None),
-                draining: Mutex::new(HashSet::new()),
+                draining: Arc::default(),
                 background_stop: Mutex::new(watch::channel(false).0),
                 camera_frames: Arc::new(CameraFrames::default()),
             }),
@@ -959,6 +1015,9 @@ impl Services {
             .await
             .map_err(|error| CommandError::new("recording-unavailable", error.to_string()))?;
 
+        // What a restart left is uploaded by this run from here on.
+        self.inner.draining.end(interview_id).await;
+
         // Subscribe before the loop starts, so no event is missed.
         let watcher = spawn_upload_watcher(
             uploader.subscribe(),
@@ -1121,10 +1180,9 @@ impl Services {
         let Some(live) = self.inner.live.as_ref() else {
             return;
         };
-        if !lock(&self.inner.draining).insert(interview_id.to_owned()) {
+        let Some(mut drain) = self.inner.draining.begin(interview_id) else {
             return;
-        }
-        let inner = self.inner.clone();
+        };
         let store = live.store.clone();
         let tokens = live.tokens.clone();
         let interview_id = interview_id.to_owned();
@@ -1143,8 +1201,9 @@ impl Services {
                     Err(error) => eprintln!("recording: the upload stopped: {error}"),
                 },
                 _ = stop.wait_for(|stopped| *stopped) => {}
+                _ = drain.stop.wait_for(|stopped| *stopped) => {}
             }
-            lock(&inner.draining).remove(&interview_id);
+            drop(drain);
         });
     }
 
@@ -1361,10 +1420,33 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_leftover_upload_ends_before_its_interview_records_again() {
+        let drains = Arc::new(Drains::default());
+        let mut drain = drains.begin(INTERVIEW).expect("the first");
+        assert!(drains.begin(INTERVIEW).is_none(), "one per interview");
+        let ended = Arc::new(AtomicUsize::new(0));
+        let task = {
+            let ended = ended.clone();
+            tokio::spawn(async move {
+                let _ = drain.stop.wait_for(|stopped| *stopped).await;
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                ended.fetch_add(1, Ordering::SeqCst);
+                drop(drain);
+            })
+        };
+        drains.end(INTERVIEW).await;
+        assert_eq!(ended.load(Ordering::SeqCst), 1, "waited for it");
+        drains.end(INTERVIEW).await; // nothing runs: returns at once
+        assert!(drains.begin(INTERVIEW).is_some());
+        task.await.expect("the upload");
+    }
+
     #[test]
     fn a_stopped_screen_shows_in_the_heartbeat() {
         let dir = TempDir::new();
         let shared = shared(&dir);
+        assert_eq!(shared.device_status().screen, "starting");
         shared.set_screen_capturing(true, Some(2));
         let status = shared.device_status();
         assert_eq!((status.screen.as_str(), status.displays), ("capturing", 2));
