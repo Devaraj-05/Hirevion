@@ -2,8 +2,10 @@ import { Dialog, DialogContent } from "@hirevion/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
+import { AskForm, Conversation } from "../help/person";
+import { type LiveHelp, useLiveHelp } from "../help/provider";
 import { Icon } from "./icons";
-import { Button } from "./kit";
+import { Button, Notice } from "./kit";
 
 const FACTS = ["voice", "pace", "code", "attempt", "people"] as const;
 
@@ -36,8 +38,9 @@ export function SupportLine({ support }: { support: SupportContact | null }) {
 }
 
 /**
- * Help on every screen (C8-43): what to do now, then who to write to. The app opens no mail
- * program or browser (nothing but the interview may be open), so the address is there to copy.
+ * Help on every screen (C8-43): what to do now, then a person (ADR-0116): someone of the hiring
+ * team who is told at once and answers here, or their address. The app opens no mail program or
+ * browser (nothing but the interview may be open), so the address is there to copy.
  */
 export function HelpButton({
   support,
@@ -50,35 +53,118 @@ export function HelpButton({
   compact?: boolean;
 }) {
   const t = useTranslations("help");
-  const [open, setOpen] = useState(false);
+  const live = useLiveHelp();
+  const [shown, setShown] = useState(false);
+  const open = live?.open ?? shown;
+  const setOpen = live?.setOpen ?? setShown;
+  const request = live && live.stage !== "ask" ? (live.answer?.help ?? null) : null;
+  // Asking takes the whole window: its button is never below the fold.
+  const [asking, setAsking] = useState(false);
+  const person = live && (request || asking);
   return (
     <>
-      <Button variant="quiet" className="gap-1.5 px-2.5" onClick={() => setOpen(true)}>
+      <Button variant="quiet" className="relative gap-1.5 px-2.5" onClick={() => setOpen(true)}>
         <Icon name="Help" />
         <span className={compact ? "max-lg:sr-only" : undefined}>{t("open")}</span>
+        {live?.unread ? (
+          <>
+            <span aria-hidden className="absolute top-1.5 left-6 size-2 rounded-full bg-danger" />
+            <span className="sr-only">{t("person.unread")}</span>
+          </>
+        ) : null}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setAsking(false);
+        }}
+      >
         <DialogContent
-          title={t("title")}
+          title={person ? t("person.title") : t("title")}
           closeLabel={t("close")}
-          footer={<Button onClick={() => setOpen(false)}>{t("close")}</Button>}
+          footer={person ? undefined : <Button onClick={() => setOpen(false)}>{t("close")}</Button>}
         >
           <div className="grid gap-4 text-[0.95rem]">
-            {(interview
-              ? (["repeat", "think", "drop"] as const)
-              : (["stuck", "adjust"] as const)
-            ).map((topic) => (
-              <Topic key={topic} title={t(`${topic}.title`)}>
-                {t(`${topic}.body`)}
-              </Topic>
-            ))}
-            <Topic title={t("contactTitle")}>
-              <SupportLine support={support} />
-            </Topic>
+            {live && request ? (
+              <Conversation help={live} request={request} support={support} />
+            ) : live && asking ? (
+              <AskForm
+                help={live}
+                interview={interview}
+                onSent={() => setAsking(false)}
+                onCancel={() => setAsking(false)}
+              />
+            ) : (
+              <>
+                {(interview
+                  ? (["repeat", "think", "drop"] as const)
+                  : (["stuck", "adjust"] as const)
+                ).map((topic) => (
+                  <Topic key={topic} title={t(`${topic}.title`)}>
+                    {t(`${topic}.body`)}
+                  </Topic>
+                ))}
+                <Person live={live} support={support} onAsk={() => setAsking(true)} />
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Asking somebody, while there is an interview to ask about; else only the address. */
+function Person({
+  live,
+  support,
+  onAsk,
+}: {
+  live: LiveHelp | null;
+  support: SupportContact | null;
+  onAsk: () => void;
+}) {
+  const t = useTranslations("help");
+  if (!live || live.topics.length === 0) {
+    return (
+      <Topic title={t("contactTitle")}>
+        <SupportLine support={support} />
+      </Topic>
+    );
+  }
+  return (
+    <section className="grid gap-2.5">
+      <Topic title={t("contactTitle")}>{t("person.body", { company: live.company })}</Topic>
+      <Button variant="secondary" className="w-fit" onClick={onAsk}>
+        {t("person.start")}
+      </Button>
+      <p className="text-muted-foreground">
+        <SupportLine support={support} />
+      </p>
+    </section>
+  );
+}
+
+/** The team answered while the Help window was closed: said under the bar of every screen (the
+ * interview has its own line for it). */
+export function HelpAnswered() {
+  const t = useTranslations("help.person");
+  const live = useLiveHelp();
+  if (!live?.unread) return null;
+  return (
+    <Notice
+      role="alert"
+      tone="accent"
+      className="items-center rounded-none border-x-0 border-t-0 px-5 py-2"
+      action={
+        <Button size="sm" onClick={() => live.setOpen(true)}>
+          {t("read")}
+        </Button>
+      }
+    >
+      {t("answeredBy", { name: live.unread.author ?? live.company, company: live.company })}
+    </Notice>
   );
 }
 

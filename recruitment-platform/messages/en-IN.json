@@ -3681,5 +3681,65 @@
       "title": "{count, plural, one {# interview waits for your scores} other {# interviews wait for your scores}}",
       "askedBy": "asked by {name}"
     }
+  },
+  "help": {
+    "label": "Candidates who need help",
+    "asks": "{name} needs help.",
+    "waits": "The interview is waiting.",
+    "answer": "Answer",
+    "answerName": "Answer {name}",
+    "more": "{count, plural, one {# more candidate needs help.} other {# more candidates need help.}}",
+    "reasons": {
+      "sound": "Can't hear, or can't be heard",
+      "camera": "A camera or the phone's camera",
+      "computer": "The app or the computer",
+      "interview": "The interview or a question",
+      "other": "Something else"
+    },
+    "when": {
+      "before": "before the interview",
+      "during": "during the interview",
+      "after": "after the interview"
+    },
+    "title": "Help for {name}",
+    "titleUnknown": "Help for a candidate",
+    "missing": "This request isn't there any more, or you don't work on this interview.",
+    "close": "Close",
+    "waitsUntil": "The interview waits until {time} at the latest, with its clock stopped.",
+    "moreTime": "5 more minutes",
+    "noWords": "They didn't write anything more.",
+    "messages": "Messages",
+    "team": "Hiring team",
+    "reply": "Write to {name}",
+    "send": "Send",
+    "quick": {
+      "label": "Ready answers",
+      "here": {
+        "label": "I'm here",
+        "text": "Hello, I'm here. Tell me what you see or hear, and we'll sort it out together. Your interview is waiting, so take your time."
+      },
+      "sound": {
+        "label": "Sound",
+        "text": "Please open Windows Settings, then System, then Sound. Check that your headset or speakers are chosen under Output, and your microphone under Input. Then choose \"Continue the interview\"."
+      },
+      "restart": {
+        "label": "Restart the app",
+        "text": "Please close the app, open it again and sign in within two minutes. You can rejoin your interview once, and it goes on where it stopped."
+      },
+      "phone": {
+        "label": "Phone camera",
+        "text": "Please unlock your phone and keep the camera page open. If it was closed, scan the code on your computer again."
+      }
+    },
+    "solved": "Mark as solved",
+    "solvedHint": "The candidate chooses when their interview goes on. Asking for help never changes their result.",
+    "solvedToast": "Marked as solved.",
+    "closedByCandidate": "The candidate closed this at {time}: they don't need help any more.",
+    "closedByTeam": "Marked as solved at {time}.",
+    "openInterviews": "Open this job's interviews",
+    "history": {
+      "title": "Help from the team",
+      "hint": "The candidate asked a person for help. It explains a pause in the recording, and no score uses it."
+    }
   }
 }

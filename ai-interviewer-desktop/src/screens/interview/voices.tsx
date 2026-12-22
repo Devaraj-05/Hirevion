@@ -39,7 +39,8 @@ export function Voices({
   const speech = speechOf(voice, connection, shownSpeaking ?? heard);
   useMeters({ speech, interviewer, microphone, theirs, mine, onVoiced });
 
-  const words = speechWords(speech, coding);
+  // Paused, it waits for the candidate or for the person helping them, not for their code.
+  const words = speechWords(speech, coding && voice !== "paused");
   const rows = subtitles(lines);
   return (
     <section className="voices" aria-label={t("title")}>

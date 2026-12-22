@@ -78,9 +78,10 @@ async def create_session(
 
 
 async def resolve_session(
-    db: Database, token: str, *, settings: IdentitySettings, now: datetime
+    db: Database, token: str, *, settings: IdentitySettings, now: datetime, active: bool = True
 ) -> SessionContext | None:
-    """The live session for `token`, or None. Found without a tenant (`auth_session`)."""
+    """The live session for `token`, or None. Found without a tenant (`auth_session`). A page that
+    reads by itself isn't somebody at the keyboard: with `active=False` the idle time runs on."""
     async with db.unscoped() as session:
         row = (
             await session.execute(
@@ -96,7 +97,7 @@ async def resolve_session(
         or row.organization_status != "active"
     ):
         return None
-    if now - row.last_seen_at >= LAST_SEEN_RESOLUTION:
+    if active and now - row.last_seen_at >= LAST_SEEN_RESOLUTION:
         async with db.tenant(row.organization_id) as session:
             await session.execute(
                 update(WebSession).where(WebSession.id == row.session_id).values(last_seen_at=now)

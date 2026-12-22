@@ -8,6 +8,10 @@ export type NoticeKind =
   /** The interviewer's voice went missing for a moment and is back (Q21). */
   | "gap"
   | "sound"
+  /** The interview waits, its clock stopped, for the person they asked for help (ADR-0116). */
+  | "waiting"
+  /** That person answered. */
+  | "answer"
   /** Joined, but the microphone didn't open: the interviewer can't hear them. */
   | "microphone"
   | "phone"
@@ -46,7 +50,9 @@ export function shownNotices(
   return newest.filter((notice) => pressed.includes(notice) || others.includes(notice));
 }
 
+const QUIET: readonly NoticeKind[] = ["reconnecting", "gap", "look", "waiting"];
+
 /** A problem interrupts a screen reader; news that mends itself, or a reminder, waits its turn. */
 export function noticeRole(kind: NoticeKind): "status" | "alert" {
-  return kind === "reconnecting" || kind === "gap" || kind === "look" ? "status" : "alert";
+  return QUIET.includes(kind) ? "status" : "alert";
 }

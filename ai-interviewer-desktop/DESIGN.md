@@ -185,7 +185,7 @@ Tokens are in `src/styles.css`, over the design system's names. Text and backgro
 - **Session list** (`session-list.tsx`): microphone, screen, face tracking, connection, in words. If one fails, the bar says so too.
 - **Code area** (`coding-console.tsx`): language, hint and the question's time on top; line numbers and code; Submit and the saved state below.
 - **End dialog:** says it can't be undone. Focus starts on staying.
-- **Help** (`src/ui/help.tsx`): in every bar. What to do when stuck, then the company's own address.
+- **Help** (`src/ui/help.tsx`): in every bar. What to do when stuck, then a person: "Ask for help" (`src/help/`) opens a short form that takes the whole window, and the window then shows the conversation, newest state first in words. It has one main action, "Continue the interview", while the interview waits. A red dot on Help and one notice say that an answer came.
 
 ## Motion
 

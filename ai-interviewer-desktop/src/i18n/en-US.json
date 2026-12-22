@@ -189,7 +189,8 @@
     "network": "Can't reach the interview service. Check your internet connection.",
     "unknown": "Something went wrong. Try again.",
     "interview-already-taken": "You've already taken this interview.",
-    "interview-other-device": "This interview was started on another device."
+    "interview-other-device": "This interview was started on another device.",
+    "help-closed": "That request is closed. Ask again to start a new one."
   },
   "vision": {
     "guidance": {
@@ -599,7 +600,43 @@
     },
     "contactTitle": "Talk to a person",
     "contact": "Write to {company} at",
-    "noContact": "Contact the person at the company who invited you to this interview."
+    "noContact": "Contact the person at the company who invited you to this interview.",
+    "person": {
+      "title": "Help from a person",
+      "body": "Someone from {company} is told at once and answers here. Asking never affects your result.",
+      "start": "Ask for help",
+      "which": "Which interview is it about?",
+      "what": "What do you need help with?",
+      "reasons": {
+        "sound": "I can't hear, or I can't be heard",
+        "camera": "My camera or my phone's camera",
+        "computer": "The app or my computer",
+        "interview": "The interview or a question",
+        "other": "Something else"
+      },
+      "note": "What happened? (optional)",
+      "pauses": "Your interview waits for up to 10 minutes while you get help. Its clock stops, so you lose no time.",
+      "ask": "Ask for help",
+      "sending": "Sending…",
+      "waiting": "We've told {company}. Their answer appears here.",
+      "seen": "{company} has seen your request.",
+      "answered": "{company} has answered you.",
+      "answeredBy": "{name} from {company} has answered you.",
+      "solved": "{company} marked this as solved.",
+      "paused": "Your interview is paused, and its clock is stopped, until {time} at the latest.",
+      "continue": "Continue the interview",
+      "overdue": "Nobody has answered yet. You can keep waiting, or write to <address>{email}</address>. If it can't be fixed now, ask them what happens next.",
+      "overdueNoAddress": "Nobody has answered yet. You can keep waiting, or contact the person who invited you. If it can't be fixed now, ask them what happens next.",
+      "messages": "Messages",
+      "you": "You",
+      "write": "Write to {company}",
+      "send": "Send",
+      "done": "I don't need help any more",
+      "again": "Ask again",
+      "read": "Read",
+      "unread": "New answer",
+      "cancel": "Back"
+    }
   },
   "adjustment": {
     "what": "What would help?",

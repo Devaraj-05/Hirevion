@@ -22630,6 +22630,19 @@
             "title": "Voice",
             "type": "string"
           },
+          "waiting_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The interview waits for a person's help, its clock stopped, until then at most (ADR-0116).",
+            "title": "Waiting Until"
+          },
           "workspace": {
             "enum": [
               "none",
@@ -24434,6 +24447,10 @@
             "title": "Asked When",
             "type": "string"
           },
+          "candidate_name": {
+            "title": "Candidate Name",
+            "type": "string"
+          },
           "closed_at": {
             "anyOf": [
               {
@@ -24484,6 +24501,15 @@
             "title": "Interview Status",
             "type": "string"
           },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/HelpWords"
@@ -24529,6 +24555,9 @@
           "id",
           "interview_id",
           "interview_reference",
+          "candidate_name",
+          "job_id",
+          "job_title",
           "interview_status",
           "asked_when",
           "status",

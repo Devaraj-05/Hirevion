@@ -336,6 +336,12 @@ How accounts, sessions and the sign-in lookups work is in
    - The compliance suite is `backend/api/tests/test_scim_compliance.py` (scim2-tester,
      in-process). Microsoft's SCIM Validator or a real Entra ID app needs the API reachable from
      the internet, for example through a tunnel.
+   - **End to end against real identity servers**
+     ([ADR-0135](../architecture/adr/0135-sign-in-tested-against-real-identity-servers.md)):
+     `uv run hv identity-e2e` starts Keycloak (sign-in, OpenID Connect and SAML) and then authentik
+     (provisioning), each with its own database, API and web app, and removes them again. It needs
+     Docker and about 15 minutes; `--only sign-in` or `--only provisioning` runs one half. Run it
+     before a release and after a change in `identity/`.
 9. **Passkeys and the SSO-only mode** ([ADR-0102](../architecture/adr/0102-passkeys-and-sso-only.md)).
    - Add a passkey on Account (the password confirms it first), then use "Sign in with a passkey"
      on the sign-in page. They work on `https://app.hirevion.localhost` and on

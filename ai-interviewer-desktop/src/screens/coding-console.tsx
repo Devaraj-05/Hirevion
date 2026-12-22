@@ -48,6 +48,7 @@ const SUBMIT_ERRORS = [
   "interview-not-in-progress",
   "network",
 ] as const;
+type Timing = Pick<CodingQuestion, "asked_at" | "time_limit_seconds">;
 type SubmitError = (typeof SUBMIT_ERRORS)[number] | "unknown" | "load" | "closed";
 /** Keys that change the text; only whether one went down is noted, never which. */
 const EDITING_KEYS = new Set(["Backspace", "Delete", "Enter", "Tab"]);
@@ -76,6 +77,7 @@ export function CodingConsole({
   onSubmitted,
   onClosed,
   registerFlush,
+  waits = false,
 }: {
   interviewId: string;
   questionId: string;
@@ -85,12 +87,16 @@ export function CodingConsole({
   onClosed: () => void;
   /** Lets the interview screen save the unsaved draft before it ends the interview. */
   registerFlush: RegisterFlush;
+  /** The interview waits for a person's help (ADR-0116): the question's clock stands still. */
+  waits?: boolean;
 }) {
   const t = useTranslations("coding");
   const id = useId();
   const box = useRef<HTMLTextAreaElement | null>(null);
   const numbers = useRef<HTMLDivElement | null>(null);
   const [question, setQuestion] = useState<CodingQuestion | null>(null);
+  // The question's time as the server last gave it: a wait for help moves it.
+  const [timing, setTiming] = useState<Timing | null>(null);
   const [language, setLanguage] = useState("");
   const [content, setContent] = useState("");
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
@@ -133,6 +139,7 @@ export function CodingConsole({
       const opening = openingCode(open);
       setLanguage(opening.language);
       setContent(opening.content);
+      setTiming(open);
       setQuestion(open);
     } catch {
       setError("load");
@@ -177,14 +184,30 @@ export function CodingConsole({
     };
   }, [interviewId, question, registerFlush]);
 
-  // The question's own clock, by the server's time.
+  // The question's own clock, by the server's time. The time a wait took is given back, so it is
+  // read again after one.
+  const waited = useRef(false);
   useEffect(() => {
-    if (question === null) return;
-    const update = () => setSecondsLeft(questionSecondsLeft(question, Date.now(), offset.current));
+    if (waits) {
+      waited.current = true;
+      return;
+    }
+    if (!waited.current) return;
+    waited.current = false;
+    void commands
+      .coding(interviewId)
+      .then(({ question: open }) => {
+        if (open?.question_id === questionId) setTiming(open);
+      })
+      .catch(() => undefined);
+  }, [waits, interviewId, questionId]);
+  useEffect(() => {
+    if (timing === null || waits) return;
+    const update = () => setSecondsLeft(questionSecondsLeft(timing, Date.now(), offset.current));
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [question]);
+  }, [timing, waits]);
 
   // In the last seconds, save what is in the box every second (and once at zero): it becomes
   // the final code if time runs out. A save with nothing new sends nothing.

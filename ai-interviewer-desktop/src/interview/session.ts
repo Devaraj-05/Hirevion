@@ -3,7 +3,8 @@ import type { InterviewState, VoiceState } from "../native/commands";
 /** The LiveKit data topics the agent and the desktop share (contract interview-session). */
 export const STATE_TOPIC = "hv.state";
 export const CONTROL_TOPIC = "hv.control";
-export type ControlAction = "done_answering" | "repeat" | "need_a_moment";
+/** "help": the candidate asked for a person or is ready to go on; the interviewer looks at once. */
+export type ControlAction = "done_answering" | "repeat" | "need_a_moment" | "help";
 /** The interviewer's voice didn't reach the candidate for this long (Q21, ADR-0110). */
 export interface AudioGap {
   action: "audio_gap";
@@ -47,6 +48,8 @@ export function parseStateMessage(data: Uint8Array): Partial<InterviewState> | n
     patch.remaining_seconds = message.remaining_seconds;
   if ("notice" in message) patch.notice = (message.notice as InterviewState["notice"]) ?? null;
   if (typeof message.message === "string") patch.message = message.message;
+  if (typeof message.waiting_until === "string") patch.waiting_until = message.waiting_until;
+  else if (message.waiting_until === null) patch.waiting_until = null;
   return patch;
 }
 

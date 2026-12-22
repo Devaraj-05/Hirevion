@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
+import { type LiveHelp, LiveHelpContext } from "../help/provider";
 import type { Health } from "../interview/health";
 import type { StageNotice } from "../interview/notices";
 import type { Connection } from "../interview/speech";
 import type { Line } from "../interview/transcript";
-import type { Profile, Question, VoiceState } from "../native/commands";
+import type { HelpRequest, Profile, Question, VoiceState } from "../native/commands";
 import { CodingConsole } from "../screens/coding-console";
 import { CompletedScreen } from "../screens/completed";
 import { mediaSource, type VideoSource } from "../screens/interview/camera-tile";
@@ -111,6 +113,65 @@ const LONG: Line[] = [
   ),
 ];
 
+const HELP_WORDS: HelpRequest["messages"] = [
+  {
+    id: "h1",
+    sender: "candidate",
+    author: null,
+    text: "I can't hear the interviewer since the last question.",
+    sent_at: "2026-12-23T10:32:00+05:30",
+  },
+  {
+    id: "h2",
+    sender: "team",
+    author: "Priya Nair",
+    text: "Hello Meera, I'm here. Please open Windows Settings, then Sound, and check that your headset is chosen under Output. Take your time: your interview is waiting.",
+    sent_at: "2026-12-23T10:33:00+05:30",
+  },
+];
+
+/** The Help window's data without a server. */
+function useGalleryHelp(look: Look["help"]): LiveHelp {
+  const [open, setOpen] = useState(look?.open ?? false);
+  return useMemo(() => {
+    const until = look?.waits ? "2026-12-23T10:42:00+05:30" : null;
+    const request = look?.request
+      ? ({
+          id: "help",
+          status: "waiting",
+          reason: "sound",
+          created_at: "2026-12-23T10:32:00+05:30",
+          messages: HELP_WORDS.slice(0, 1),
+          overdue: false,
+          waiting_until: until,
+          ...look.request,
+        } satisfies HelpRequest)
+      : null;
+    const nothing = async () => undefined;
+    return {
+      topics: [{ id: "gallery", jobTitle: "Backend Engineer" }],
+      company: "Acme Talent",
+      stage: request ? (request.status === "closed" ? "solved" : request.status) : "ask",
+      answer: {
+        help: request,
+        company: "Acme Talent",
+        support_email: "talent@acme.example",
+        waiting_until: until,
+      },
+      unread: open ? null : (request?.messages.find((one) => one.sender === "team") ?? null),
+      waitingUntil: until,
+      open,
+      setOpen,
+      ask: nothing,
+      write: nothing,
+      close: nothing,
+      carryOn: nothing,
+      again: () => undefined,
+      changes: 0,
+    };
+  }, [look, open]);
+}
+
 interface Look {
   voice: VoiceState;
   connection: Connection;
@@ -123,6 +184,8 @@ interface Look {
   notices?: StageNotice[];
   lost?: Lost;
   dialog?: boolean;
+  /** Live help (ADR-0116): the request as it stands, and whether its window is open. */
+  help?: { request: Partial<HelpRequest> | null; open: boolean; waits?: boolean };
 }
 
 const LOOKS: Record<string, Look> = {
@@ -237,6 +300,50 @@ const LOOKS: Record<string, Look> = {
     question: CODE,
     lost: { error: "unknown", retrying: false, willRetry: false },
   },
+  // Live help: the window before a request, then each step of one.
+  help: {
+    voice: "listening",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    help: { request: null, open: true },
+  },
+  "help-waiting": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    help: { request: { status: "waiting" }, open: true, waits: true },
+  },
+  "help-overdue": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    help: { request: { status: "seen", overdue: true }, open: true, waits: true },
+  },
+  "help-answered": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    help: { request: { status: "answered", messages: HELP_WORDS }, open: true, waits: true },
+  },
+  "help-solved": {
+    voice: "listening",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    help: { request: { status: "closed", messages: HELP_WORDS }, open: true },
+  },
+  "help-unread": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1200,
+    lines: CONVERSATION,
+    question: CODE,
+    help: { request: { status: "answered", messages: HELP_WORDS }, open: false, waits: true },
+  },
   "end-dialog": {
     voice: "listening",
     connection: "connected",
@@ -349,53 +456,73 @@ function StageGallery({ name, params }: { name: string; params: URLSearchParams 
   const camera = useFakeCamera(0, look?.connection !== "connecting");
   const side = useFakeCamera(1, look?.phone === undefined || look.phone === "live");
   const [dialog, setDialog] = useState(look?.dialog ?? false);
+  const help = useGalleryHelp(look?.help);
+  const helpText = useTranslations("help.person");
   standInForRust();
   if (!look) return null;
+  const notices = [...(look.notices ?? [])];
+  if (help.waitingUntil) {
+    notices.push({
+      kind: "waiting",
+      text: helpText("paused", { time: "10:42 AM" }),
+      action: { label: helpText("continue"), run: () => undefined },
+    });
+  }
+  if (help.unread) {
+    notices.push({
+      kind: "answer",
+      text: helpText("answeredBy", { name: "Priya Nair", company: help.company }),
+      action: { label: helpText("read"), run: () => help.setOpen(true) },
+    });
+  }
   const question = look.question === undefined ? LAG : look.question;
   const lines = look.interim ? [...look.lines, look.interim] : look.lines;
   const phoneHealth: Health = look.phone === "missing" ? "problem" : "ok";
   return (
-    <div className="h-full bg-background text-foreground">
-      <InterviewStage
-        title={TITLE}
-        company="Acme Talent"
-        jobTitle="Backend Engineer"
-        question={question}
-        connection={look.connection}
-        indicators={{
-          camera: look.services?.camera ?? "ok",
-          face: look.services?.face ?? "ok",
-          microphone: look.services?.microphone ?? "ok",
-          screen: look.services?.screen ?? "ok",
-          phone: look.phone === "none" ? null : phoneHealth,
-        }}
-        remaining={look.remaining}
-        voice={look.voice}
-        lines={lines}
-        console={
-          question?.workspace === "code" ? (
-            <CodingConsole
-              interviewId="gallery"
-              questionId={question.id}
-              onSubmitted={() => undefined}
-              onClosed={() => undefined}
-              registerFlush={() => () => undefined}
-            />
-          ) : null
-        }
-        camera={camera}
-        phone={look.phone === "none" ? undefined : look.phone === "missing" ? null : side}
-        phoneNote="Your phone isn't connected. Keep its page open."
-        interviewerAudio={voice}
-        microphone={null}
-        notices={look.notices ?? []}
-        support={{ company: "Acme Talent", email: "talent@acme.example" }}
-        lost={look.lost ?? null}
-        onRetry={() => undefined}
-        onEnd={() => setDialog(true)}
-        candidateSpeaking={name === "candidate"}
-      />
-      <EndDialog open={dialog} onOpenChange={setDialog} onEnd={() => setDialog(false)} />
-    </div>
+    <LiveHelpContext.Provider value={help}>
+      <div className="h-full bg-background text-foreground">
+        <InterviewStage
+          title={TITLE}
+          company="Acme Talent"
+          jobTitle="Backend Engineer"
+          question={question}
+          connection={look.connection}
+          indicators={{
+            camera: look.services?.camera ?? "ok",
+            face: look.services?.face ?? "ok",
+            microphone: look.services?.microphone ?? "ok",
+            screen: look.services?.screen ?? "ok",
+            phone: look.phone === "none" ? null : phoneHealth,
+          }}
+          remaining={look.remaining}
+          voice={look.voice}
+          lines={lines}
+          console={
+            question?.workspace === "code" ? (
+              <CodingConsole
+                interviewId="gallery"
+                questionId={question.id}
+                onSubmitted={() => undefined}
+                onClosed={() => undefined}
+                registerFlush={() => () => undefined}
+                waits={help.waitingUntil !== null}
+              />
+            ) : null
+          }
+          camera={camera}
+          phone={look.phone === "none" ? undefined : look.phone === "missing" ? null : side}
+          phoneNote="Your phone isn't connected. Keep its page open."
+          interviewerAudio={voice}
+          microphone={null}
+          notices={notices}
+          support={{ company: "Acme Talent", email: "talent@acme.example" }}
+          lost={look.lost ?? null}
+          onRetry={() => undefined}
+          onEnd={() => setDialog(true)}
+          candidateSpeaking={name === "candidate"}
+        />
+        <EndDialog open={dialog} onOpenChange={setDialog} onEnd={() => setDialog(false)} />
+      </div>
+    </LiveHelpContext.Provider>
   );
 }

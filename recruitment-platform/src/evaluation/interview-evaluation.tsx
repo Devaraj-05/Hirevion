@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { HelpHistory } from "@/help/help-history";
 import { type Interview, interviewKeys } from "@/interviews/assigned-api";
 import { EvaluationCard } from "@/interviews/evaluation-card";
 import { InterviewSummary } from "@/interviews/interview-summary";
@@ -124,6 +125,7 @@ export function InterviewEvaluation({
                     <div className="grid gap-4 lg:col-span-2">
                       <InterviewSummary interviewId={interview.id} reportHref={null} />
                       <WorthChecking id={interview.id} canManage={access.manage} />
+                      {access.manage ? <HelpHistory interviewId={interview.id} /> : null}
                     </div>
                     <EvaluationCard id={interview.id} canRerun={access.rerun} />
                     <div className="grid gap-4 lg:col-span-2">

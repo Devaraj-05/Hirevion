@@ -17,6 +17,7 @@ export const KNOWN_ERRORS = [
   "otp-invalid",
   "otp-expired",
   "otp-attempts-exceeded",
+  "help-closed",
   "network",
 ] as const;
 export type ErrorKey = (typeof KNOWN_ERRORS)[number] | "unknown";

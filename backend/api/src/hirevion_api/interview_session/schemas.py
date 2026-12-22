@@ -159,6 +159,11 @@ class SessionState(BaseModel):
         None, description="What the AI said last (its acknowledgement and the question)."
     )
     notice: dict[str, Any] | None = None
+    waiting_until: datetime | None = Field(
+        None,
+        description="The interview waits for a person's help, its clock stopped, until then at "
+        "most (ADR-0116).",
+    )
 
 
 class StartResponse(BaseModel):

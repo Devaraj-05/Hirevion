@@ -206,6 +206,22 @@ export const commands = {
       question_id: questionId,
       events,
     }),
+  /** Live help (ADR-0116): the candidate's latest request and what was written. */
+  help: (interviewId: string) => interviewRequest<HelpAnswer>(interviewId, "help"),
+  /** Asks a person of the hiring team; a running interview waits. */
+  askForHelp: (interviewId: string, reason: HelpReason, note: string) =>
+    interviewRequest<HelpAnswer>(interviewId, "help_ask", {
+      reason,
+      note: note || null,
+      pause: true,
+    }),
+  writeForHelp: (interviewId: string, text: string) =>
+    interviewRequest<HelpAnswer>(interviewId, "help_message", { text }),
+  /** No more help is needed: a waiting interview goes on. */
+  closeHelp: (interviewId: string) => interviewRequest<HelpAnswer>(interviewId, "help_close"),
+  /** The candidate is ready to go on; the conversation stays open. */
+  continueInterview: (interviewId: string) =>
+    interviewRequest<HelpAnswer>(interviewId, "help_continue"),
   /** Starts the proctor session, the native monitor and recording; safe to call again. */
   servicesStart: (interviewId: string) =>
     invoke<ServicesStarted>("services_start", { interviewId }),
@@ -259,7 +275,12 @@ export type InterviewAction =
   | "complete"
   | "coding"
   | "coding_submit"
-  | "coding_telemetry";
+  | "coding_telemetry"
+  | "help"
+  | "help_ask"
+  | "help_message"
+  | "help_close"
+  | "help_continue";
 
 function interviewRequest<T>(interviewId: string, action: InterviewAction, body?: unknown) {
   return invoke<T>("interview_request", { interviewId, action, body: body ?? null });
@@ -353,6 +374,38 @@ export interface Question {
   languages: string[];
 }
 
+export const HELP_REASONS = ["sound", "camera", "computer", "interview", "other"] as const;
+export type HelpReason = (typeof HELP_REASONS)[number];
+
+/** One message between the candidate and the hiring team. */
+export interface HelpMessage {
+  id: string;
+  sender: "candidate" | "team";
+  /** Who of the hiring team wrote it. */
+  author: string | null;
+  text: string;
+  sent_at: string;
+}
+
+export interface HelpRequest {
+  id: string;
+  status: "waiting" | "seen" | "answered" | "closed";
+  reason: HelpReason;
+  created_at: string;
+  messages: HelpMessage[];
+  /** Nobody has answered in time: say who else to write to. */
+  overdue: boolean;
+  waiting_until: string | null;
+}
+
+/** `GET /interviews/{id}/help` (contract interview-session). */
+export interface HelpAnswer {
+  help: HelpRequest | null;
+  company: string;
+  support_email: string | null;
+  waiting_until: string | null;
+}
+
 export type VoiceState =
   | "listening"
   | "thinking"
@@ -370,6 +423,8 @@ export interface InterviewState {
   stage: string;
   message: string | null;
   notice: { kind: string; id?: string; text?: string } | null;
+  /** The interview waits for a person's help, its clock stopped, until then at most (ADR-0116). */
+  waiting_until?: string | null;
   third_eye?: string;
   workspace?: string;
 }

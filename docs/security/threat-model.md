@@ -582,6 +582,19 @@ By product-owner decision (2026-11-14) the `dev` profile sends screening work (j
 - NVIDIA publishes no per-token price for its hosted Nemotron, so those calls record no cost and the monthly budget doesn't stop them; NVIDIA's own key limits are the only cap.
 - Stored vectors don't record their embedding model, so vectors from different providers can be compared after a switch; re-process documents after switching.
 
+## Live help (ADR-0116)
+
+**Assets:** what candidates write when they are in trouble (it can be about their health), the interview's fairness, recruiters' attention.
+
+| Threat | Mitigation |
+|---|---|
+| A candidate asks for help to win time to think or to look something up | The interview waits ten minutes in all, whoever asks how often; only a person of the team can add more. The cameras, the recording and the monitoring go on, the question is asked again, and the history says how long it waited. |
+| Somebody asks again and again to flood the team | One open request per interview, 6 new ones in 10 minutes, 20 messages in 5 minutes, 100 messages a conversation, and one email for each request. |
+| A recruiter reads or answers a request of an interview they don't work on | `interviews.manage` and the reader's own scope are checked on every call; another organisation's request is hidden by row-level security and answers `404`. |
+| What a candidate wrote leaves the product | The email says who asks and about what, never the words. They are kept 180 days and deleted with the candidate. |
+| Asking for help is used against a candidate | No score, report or proctoring rule reads it. |
+| The page's own reads keep an unattended browser signed in | They carry `X-Hirevion-Background`, and the server doesn't count them as activity. The header can only shorten a session, never extend one. |
+
 ## The interviewer's voice (ADR-0113)
 
 ElevenLabs speaks and Deepgram listens; each is the other's backup.

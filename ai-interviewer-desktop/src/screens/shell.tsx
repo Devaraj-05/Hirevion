@@ -4,7 +4,7 @@ import type { SupportContact } from "../checks/app-list";
 import { organizationLabel, organizationLogo } from "../native/brand";
 import type { Profile } from "../native/commands";
 import { Mark } from "../ui/brand";
-import { HelpButton } from "../ui/help";
+import { HelpAnswered, HelpButton } from "../ui/help";
 import { Button } from "../ui/kit";
 
 /**
@@ -60,6 +60,7 @@ export function Shell({
           ) : null}
         </div>
       </header>
+      <HelpAnswered />
       {bare ? (
         <main className="min-h-0 flex-1">{children}</main>
       ) : (

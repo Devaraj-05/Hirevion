@@ -13875,6 +13875,11 @@ export interface components {
              */
             voice: "listening" | "thinking" | "speaking" | "waiting" | "paused" | "ended" | "error";
             /**
+             * Waiting Until
+             * @description The interview waits for a person's help, its clock stopped, until then at most (ADR-0116).
+             */
+            waiting_until?: string | null;
+            /**
              * Workspace
              * @enum {string}
              */
@@ -14589,6 +14594,8 @@ export interface components {
              * @enum {string}
              */
             asked_when: "before" | "during" | "after";
+            /** Candidate Name */
+            candidate_name: string;
             /** Closed At */
             closed_at: string | null;
             /** Closed By */
@@ -14612,6 +14619,13 @@ export interface components {
             interview_reference: string;
             /** Interview Status */
             interview_status: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Job Title */
+            job_title: string;
             /** Messages */
             messages: components["schemas"]["HelpWords"][];
             /**

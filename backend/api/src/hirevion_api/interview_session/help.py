@@ -28,7 +28,7 @@ from hirevion_core.branding import brand
 from hirevion_core.interview_session import live_help
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.lifecycle import By, reference
-from hirevion_core.models import Interview, Organization
+from hirevion_core.models import Candidate, HelpRequest, Interview, Job, Organization
 from hirevion_core.ratelimit import RateRule
 
 log = logging.getLogger(__name__)
@@ -106,6 +106,9 @@ class TeamHelp(BaseModel):
     id: UUID
     interview_id: UUID
     interview_reference: str
+    candidate_name: str
+    job_id: UUID
+    job_title: str
     interview_status: str
     """The interview's status now."""
     asked_when: Literal["before", "during", "after"]
@@ -281,12 +284,31 @@ async def carry_on(
 # The hiring team.
 
 
-def _team_help(interview: Interview, found: live_help.Conversation) -> TeamHelp:
+async def _team_help(
+    session: AsyncSession, interview: Interview, asked: HelpRequest | None = None
+) -> list[TeamHelp]:
+    """The one request, or every one of the interview's, newest first."""
+    found = (
+        await live_help.of_interview(session, interview)
+        if asked is None
+        else [await live_help.conversation(session, asked)]
+    )
+    candidate = await session.get_one(Candidate, interview.candidate_id)
+    job = await session.get_one(Job, interview.job_id)
+    return [_team_view(interview, candidate, job, one) for one in found]
+
+
+def _team_view(
+    interview: Interview, candidate: Candidate, job: Job, found: live_help.Conversation
+) -> TeamHelp:
     asked = found.request
     return TeamHelp(
         id=asked.id,
         interview_id=interview.id,
         interview_reference=reference(interview.number),
+        candidate_name=candidate.name,
+        job_id=job.id,
+        job_title=job.title,
         interview_status=interview.status,
         asked_when=live_help.asked_when(asked),
         status=found.status,
@@ -331,7 +353,7 @@ async def interview_help_requests(
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         interview = await assignment.get_interview(session, interview_id, scope)
-        return [_team_help(interview, c) for c in await live_help.of_interview(session, interview)]
+        return await _team_help(session, interview)
 
 
 @team_router.get("/help-requests/{request_id}")
@@ -339,7 +361,7 @@ async def get_help_request(request_id: UUID, request: Request, principal: Manage
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         asked, interview = await live_help.get_request(session, request_id, scope)
-        return _team_help(interview, await live_help.conversation(session, asked))
+        return (await _team_help(session, interview, asked))[0]
 
 
 @team_router.post("/help-requests/{request_id}/seen")
@@ -351,7 +373,7 @@ async def see_help_request(request_id: UUID, request: Request, principal: Manage
         await live_help.see(
             session, principal.actor(request), asked, now=interview_clock(request)()
         )
-        return _team_help(interview, await live_help.conversation(session, asked))
+        return (await _team_help(session, interview, asked))[0]
 
 
 @team_router.post("/help-requests/{request_id}/messages", status_code=201)
@@ -365,7 +387,7 @@ async def reply_to_help_request(
         await live_help.reply(
             session, principal.actor(request), asked, body.text, now=interview_clock(request)()
         )
-        return _team_help(interview, await live_help.conversation(session, asked))
+        return (await _team_help(session, interview, asked))[0]
 
 
 @team_router.post("/help-requests/{request_id}/more-time")
@@ -387,7 +409,7 @@ async def give_more_time(request_id: UUID, request: Request, principal: Manages)
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
         asked, interview = await live_help.get_request(session, request_id, scope)
-        return _team_help(interview, await live_help.conversation(session, asked))
+        return (await _team_help(session, interview, asked))[0]
 
 
 @team_router.post("/help-requests/{request_id}/close")
@@ -399,4 +421,4 @@ async def close_help_request(request_id: UUID, request: Request, principal: Mana
         await live_help.close(
             session, principal.actor(request), interview, asked, now=interview_clock(request)()
         )
-        return _team_help(interview, await live_help.conversation(session, asked))
+        return (await _team_help(session, interview, asked))[0]

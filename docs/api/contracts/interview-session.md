@@ -186,7 +186,9 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
 - **Silence** (ADR-0109): the agent prompts at 12 s of quiet, repeats the question at 30 s, sends the microphone notice at 60 s, and closes the question at 90 s. After two questions in a row like that it ends the interview. The desktop needs no timer of its own; "I need a moment" (`need_a_moment`) makes every step wait longer.
 - **Requests** ("can you hear me?", "can I have a hint?", "I'd like to stop", a question about the job) are answered aloud. `question` stays the same, so the same question can be spoken about several times.
 
-**`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" }`, or:
+- **`waiting_until`** (ADR-0116): the interview waits for a person's help until then at most; `null` when it doesn't. The state's clock stands still, so the desktop stops its own countdown while it is set. `GET /session`'s state has it too.
+
+**`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" | "help" }` (`help`: the candidate asked for a person or is ready to go on, so look at the state now), or:
 
 - `{ "action": "audio_gap", "seconds": 4.2 }`: the interviewer's voice didn't reach the candidate for that long while the interviewer was speaking (1.5 s or more without a packet), or the connection was made again in the same room (0.5 s or more). It is sent once per gap, when the gap is over. The interviewer says again what may have been missed; if the candidate was speaking, it tells them their answer so far is kept (ADR-0113). The seconds are added to the question's time limit, at most 120 for one question; `seconds` that isn't a finite number, or under 0.5, is ignored. The message is never evidence. An agent that doesn't know the action ignores it.
 
@@ -202,8 +204,34 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
 - **Coding:** the coding console (the question, one submission, integrity events) is [coding.md](coding.md). Drafts still go to `POST /workspace`. Nothing is executed.
 - **Every answer is spoken,** a coding question's too: what the candidate says while coding is transcribed and read with the code. There is no endpoint for a typed answer (ADR-0104).
 
+### Live help (Q69, ADR-0116)
+
+The candidate's side, with the interview-session token. Every call answers with the same body:
+
+```json
+{
+  "help": {
+    "id": "uuid", "status": "waiting | seen | answered | closed", "reason": "sound",
+    "created_at": "…", "overdue": false, "waiting_until": "… | null",
+    "messages": [{ "id": "uuid", "sender": "candidate | team", "author": "Priya Nair | null", "text": "…", "sent_at": "…" }]
+  },
+  "company": "Acme", "support_email": "hr@acme.example | null", "waiting_until": "… | null"
+}
+```
+
+| Call | Body | What it does |
+|---|---|---|
+| `POST /interviews/{id}/help` | `{ "reason": "sound \| camera \| computer \| interview \| other", "note": "… \| null", "pause": true }` | `201`. Tells the hiring team at once. A running interview waits when `pause` is true and it has waiting time left. While a request is open, asking again adds the note to it. |
+| `GET /interviews/{id}/help` | — | The latest request; `help` is `null` before the first. Read it every 4 s while it is open. |
+| `POST /interviews/{id}/help/messages` | `{ "text": "…" }` (1000 characters) | `201`; `409 help-closed` when it is over. |
+| `POST /interviews/{id}/help/continue` | — | The interview goes on; the conversation stays open. |
+| `POST /interviews/{id}/help/close` | — | No more help is needed; a waiting interview goes on. |
+
+`overdue` means that nobody has answered in two minutes: show `support_email` too. The hiring team's side needs `interviews.manage` and reaches only its own interviews: `GET /help-requests/waiting`, `GET /interviews/{id}/help-requests`, `GET /help-requests/{id}`, and `POST /help-requests/{id}/seen`, `/messages`, `/more-time` (`409 help-no-more-time`) and `/close`.
+
 ## Changes
 
+- 2026-12-23 (audit Q69; ADR-0116): added live help, `waiting_until` in the state and in `hv.state`, and `hv.control`'s `help`.
 - 2026-12-23 (audit Q127; ADR-0115): added `POST /app-check/challenge` and `POST /app-check`; `start` can refuse with `app-check-needed`, `app-outdated` or `app-not-verified`.
 - 2026-12-22 (audit Q19, Q21; ADR-0110): added `POST /network-check/upload` and `POST /network-check/room`, and `hv.control`'s `audio_gap`. The `network` check's `value` has the measured figures, and a slow connection is sent as `pass`.
 - 2026-12-22 (C8-43, ADR-0104): **every answer is spoken; code is the only thing typed.** Removed: `POST /answer`, `GET /workspace/{question_id}`, the `whiteboard` workspace, `answer_mode` in the briefing and the state, and the `text_answers` accommodation. Added: `kept_days` in the briefing. The entries below about them are history.

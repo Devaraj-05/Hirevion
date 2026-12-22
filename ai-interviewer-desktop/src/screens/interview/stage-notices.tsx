@@ -39,6 +39,7 @@ export function StageNotices({ notices }: { notices: StageNotice[] }) {
           <Notice
             key={kind}
             role={noticeRole(kind)}
+            tone={kind === "waiting" || kind === "answer" ? "accent" : "warning"}
             className="min-h-[2.9rem] items-center rounded-none border-x-0 border-t-0 px-5 py-2"
             action={
               action ? (

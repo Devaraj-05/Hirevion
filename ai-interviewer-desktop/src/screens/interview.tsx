@@ -1,9 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { ConnectionQuality, type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
 import { measuredUpload } from "../checks/measure-network";
+import { useLiveHelp } from "../help/provider";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
@@ -27,6 +28,7 @@ import { InterviewServices, type LocalTracks } from "../interview/services";
 import {
   audioGapMessage,
   CONTROL_TOPIC,
+  controlMessage,
   mergeState,
   parseStateMessage,
   STATE_TOPIC,
@@ -97,6 +99,8 @@ export function InterviewScreen({
   onError: (error: unknown) => void;
 }) {
   const t = useTranslations("interview");
+  const helpText = useTranslations("help.person");
+  const format = useFormatter();
   const [state, setState] = useState<InterviewState>(start.state);
   const [remaining, setRemaining] = useState(start.state.remaining_seconds);
   const [lines, setLines] = useState<Line[]>([]);
@@ -213,13 +217,46 @@ export function InterviewScreen({
     () => setRemaining((local) => reconcile(local, state.remaining_seconds)),
     [state.remaining_seconds, clockSync],
   );
+  // Not while the interview waits for a person's help: the server's clock stands still too.
+  const waitingUntil = state.waiting_until ?? null;
+  const waits = waitingUntil !== null;
   useEffect(() => {
+    if (waits) return;
     const timer = window.setInterval(
       () => setRemaining((seconds) => Math.max(0, seconds - 1)),
       1000,
     );
     return () => window.clearInterval(timer);
-  }, []);
+  }, [waits]);
+
+  // Live help (ADR-0116): the server's answer about the wait may come by the Help window or by
+  // the interviewer's own messages, whichever is first. After the candidate asks for help or is
+  // ready to go on, the interviewer is told to look at once.
+  const help = useLiveHelp();
+  const helpKnown = help?.answer != null;
+  const helpUntil = help?.waitingUntil ?? null;
+  const helpChanges = help?.changes ?? 0;
+  useEffect(() => {
+    if (helpKnown) setState((now) => ({ ...now, waiting_until: helpUntil }));
+  }, [helpKnown, helpUntil]);
+  useEffect(() => {
+    if (helpChanges === 0) return;
+    void room.current?.localParticipant
+      .publishData(controlMessage("help"), { reliable: true, topic: CONTROL_TOPIC })
+      .catch((failure) => console.warn("interview: the interviewer wasn't told", failure));
+  }, [helpChanges]);
+  const [goingOn, setGoingOn] = useState(false);
+  async function goOn() {
+    if (!help || goingOn) return;
+    setGoingOn(true);
+    try {
+      await help.carryOn();
+    } catch (failure) {
+      onError(failure);
+    } finally {
+      setGoingOn(false);
+    }
+  }
 
   useEffect(() => {
     if (state.status === "completed" || state.voice === "ended") void finish("finished");
@@ -230,7 +267,8 @@ export function InterviewScreen({
   // agent), the app submits it itself, after the interviewer's closing words.
   // Not while the room reconnects: the server may pause the clock and give the time back.
   useEffect(() => {
-    if (remaining > 0 || connection === "connecting" || connection === "reconnecting") return;
+    if (remaining > 0 || waits) return;
+    if (connection === "connecting" || connection === "reconnecting") return;
     const timer = window.setTimeout(async () => {
       const now = await commands.session(interviewId).catch(() => null);
       if (now && now.state.status === "in_progress" && now.state.remaining_seconds > 0) {
@@ -240,7 +278,7 @@ export function InterviewScreen({
       void finish("finished");
     }, TIME_UP_GRACE_MS);
     return () => window.clearTimeout(timer);
-  }, [remaining, connection, interviewId, finish, adopt]);
+  }, [remaining, waits, connection, interviewId, finish, adopt]);
 
   // Without a room the app opens the camera and microphone itself; the screen shows the same tracks.
   const openShown = useCallback(async (): Promise<LocalTracks> => {
@@ -540,6 +578,25 @@ export function InterviewScreen({
   const sideNote = t(`cameras.side.${phoneNote(phone)}`);
   const servicesNotice = servicesNoticeKey(problems);
   const notices: StageNotice[] = [];
+  if (waitingUntil) {
+    notices.push({
+      kind: "waiting",
+      text: helpText("paused", {
+        time: format.dateTime(new Date(waitingUntil), { timeStyle: "short" }),
+      }),
+      action: { label: helpText("continue"), run: () => void goOn() },
+    });
+  }
+  if (help?.unread) {
+    notices.push({
+      kind: "answer",
+      text: helpText("answeredBy", {
+        name: help.unread.author ?? help.company,
+        company: help.company,
+      }),
+      action: { label: helpText("read"), run: () => help.setOpen(true) },
+    });
+  }
   if (soundBlocked) {
     notices.push({
       kind: "sound",
@@ -571,6 +628,7 @@ export function InterviewScreen({
         questionId={question.id}
         onSubmitted={adopt}
         registerFlush={registerFlush}
+        waits={waits}
         onClosed={() => void refresh()}
       />
     ) : null;

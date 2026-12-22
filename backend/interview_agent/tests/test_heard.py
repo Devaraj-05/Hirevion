@@ -65,6 +65,7 @@ class Bridge:
         self.calls: list[tuple[str, bool]] = []
         self.coding: str | None = None
         self.confirming = False
+        self.helped = False
         self.answers_since = None
         self.last_view = SimpleNamespace(question=SimpleNamespace(id="q2"))
 
@@ -82,6 +83,13 @@ def speaker(*handles: Handle) -> tuple[Speaker, Session, Bridge]:
     room = SimpleNamespace(local_participant=SimpleNamespace(publish_data=publish_data))
     made = Speaker(SimpleNamespace(room=room), session, bridge, acks)  # type: ignore[arg-type]
     return made, session, bridge
+
+
+async def test_nobody_is_thanked_while_a_person_helps_them() -> None:
+    made, session, bridge = speaker(Handle(ASK))
+    bridge.helped = True  # live help (ADR-0116): what is said now isn't an answer
+    await made.answered(ANSWER, 1.0)
+    assert "Thanks." not in session.said
 
 
 @pytest.mark.parametrize(

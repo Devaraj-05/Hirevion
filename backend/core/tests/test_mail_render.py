@@ -65,7 +65,7 @@ CONTEXTS.update(
             "interview": "IV-0042",
             "reason": "sound",
             "when": "during",
-            "link": "https://app.hirevion.localhost/interviews/abc?help=def",
+            "link": "https://app.hirevion.localhost/interviews?help=def",
         },
     }
 )

@@ -37,6 +37,14 @@ pub enum InterviewAction {
     CodingSubmit,
     /// The console's integrity events: kinds, times and lengths, never text or keystrokes.
     CodingTelemetry,
+    /// A person of the hiring team (live help, ADR-0116): what they wrote and whether the
+    /// interview waits.
+    Help,
+    HelpAsk,
+    HelpMessage,
+    HelpClose,
+    /// The candidate is ready: a waiting interview goes on.
+    HelpContinue,
 }
 
 impl InterviewAction {
@@ -54,6 +62,11 @@ impl InterviewAction {
             Self::Coding => (Method::GET, "coding"),
             Self::CodingSubmit => (Method::POST, "coding/submissions"),
             Self::CodingTelemetry => (Method::POST, "coding/telemetry"),
+            Self::Help => (Method::GET, "help"),
+            Self::HelpAsk => (Method::POST, "help"),
+            Self::HelpMessage => (Method::POST, "help/messages"),
+            Self::HelpClose => (Method::POST, "help/close"),
+            Self::HelpContinue => (Method::POST, "help/continue"),
         }
     }
 }
@@ -281,6 +294,18 @@ mod tests {
         let telemetry: InterviewAction =
             serde_json::from_str("\"coding_telemetry\"").expect("known");
         assert_eq!(telemetry.route(), (Method::POST, "coding/telemetry"));
+        // Live help (ADR-0116).
+        assert_eq!(InterviewAction::Help.route(), (Method::GET, "help"));
+        for (name, rest) in [
+            ("help_ask", "help"),
+            ("help_message", "help/messages"),
+            ("help_close", "help/close"),
+            ("help_continue", "help/continue"),
+        ] {
+            let action: InterviewAction =
+                serde_json::from_value(serde_json::json!(name)).expect("known");
+            assert_eq!(action.route(), (Method::POST, rest));
+        }
     }
 
     #[test]

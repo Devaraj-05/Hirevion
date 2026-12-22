@@ -21,6 +21,36 @@ pub const PASSWORD: &str = "stub";
 pub const CODE: &str = "123456";
 const CHALLENGE: &str = "stub-challenge";
 
+/// How long the stub's interview waits for help, as the server's first wait does.
+const HELP_WAIT: Duration = Duration::from_secs(600);
+/// The reads at which the stub recruiter has seen the request, and has answered it.
+const HELP_SEEN_AT: usize = 2;
+const HELP_ANSWERED_AT: usize = 3;
+
+struct StubHelp {
+    reason: String,
+    asked_at: SystemTime,
+    waits: bool,
+    closed: bool,
+    reads: usize,
+    /// Who wrote it, the text and when.
+    words: Vec<(&'static str, String, SystemTime)>,
+}
+
+impl StubHelp {
+    fn status(&self) -> &'static str {
+        if self.closed {
+            "closed"
+        } else if self.reads >= HELP_ANSWERED_AT {
+            "answered"
+        } else if self.reads >= HELP_SEEN_AT {
+            "seen"
+        } else {
+            "waiting"
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Stub {
     email: Mutex<Option<String>>,
@@ -34,6 +64,9 @@ pub struct Stub {
     third_eye_polls: Mutex<usize>,
     /// App checks before Start: the first finds a blocked app, the next find it closed.
     app_checks: Mutex<usize>,
+    /// The candidate's request for a person's help: a stub recruiter sees it on the second read
+    /// and answers on the third.
+    help: Mutex<Option<StubHelp>>,
     /// `HV_DESKTOP_STUB_NATIVE=1`: the native system checks answer "pass" without touching the
     /// machine, so the end-to-end test runs the same on any runner.
     canned_native: bool,
@@ -482,6 +515,11 @@ impl Stub {
                 }
                 json!({ "accepted": events.len() })
             }
+            InterviewAction::Help
+            | InterviewAction::HelpAsk
+            | InterviewAction::HelpMessage
+            | InterviewAction::HelpClose
+            | InterviewAction::HelpContinue => self.live_help(action, body)?,
             InterviewAction::Complete => {
                 if let Ok(mut count) = self.answered.lock() {
                     *count = 0;
@@ -490,6 +528,89 @@ impl Stub {
                 json!({ "status": "completed" })
             }
         })
+    }
+
+    /// Live help (ADR-0116) with nobody there: the request, then a canned recruiter.
+    fn live_help(&self, action: InterviewAction, body: Option<&Value>) -> CommandResult<Value> {
+        let said = |name: &str| {
+            body.and_then(|body| body[name].as_str())
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let mut help = self
+            .help
+            .lock()
+            .map_err(|_| CommandError::new("unexpected-response", None))?;
+        match action {
+            InterviewAction::HelpAsk => {
+                let now = SystemTime::now();
+                *help = Some(StubHelp {
+                    reason: said("reason").unwrap_or_else(|| "other".into()),
+                    asked_at: now,
+                    waits: body.is_some_and(|body| body["pause"] == true),
+                    closed: false,
+                    reads: 0,
+                    words: said("note")
+                        .map(|text| ("candidate", text, now))
+                        .into_iter()
+                        .collect(),
+                });
+            }
+            InterviewAction::HelpMessage => {
+                let text = said("text").ok_or_else(|| CommandError::new("text-required", None))?;
+                match help.as_mut() {
+                    Some(open) if !open.closed => {
+                        open.words.push(("candidate", text, SystemTime::now()));
+                    }
+                    _ => return Err(CommandError::new("help-closed", None)),
+                }
+            }
+            InterviewAction::HelpClose => {
+                if let Some(open) = help.as_mut() {
+                    open.closed = true;
+                    open.waits = false;
+                }
+            }
+            InterviewAction::HelpContinue => {
+                if let Some(open) = help.as_mut() {
+                    open.waits = false;
+                }
+            }
+            _ => {
+                if let Some(open) = help.as_mut().filter(|open| !open.closed) {
+                    open.reads += 1;
+                    if open.reads == HELP_ANSWERED_AT {
+                        let text = "Hello, I'm here. Tell me what you see on the screen.";
+                        open.words.push(("team", text.into(), SystemTime::now()));
+                    }
+                }
+            }
+        }
+        let waiting_until = help
+            .as_ref()
+            .filter(|open| open.waits)
+            .map(|open| iso(open.asked_at + HELP_WAIT));
+        Ok(json!({
+            "help": help.as_ref().map(|open| json!({
+                "id": "stub-help",
+                "status": open.status(),
+                "reason": open.reason,
+                "created_at": iso(open.asked_at),
+                "messages": open.words.iter().enumerate().map(|(n, (sender, text, at))| json!({
+                    "id": format!("stub-help-{n}"),
+                    "sender": sender,
+                    "author": (*sender == "team").then_some("Priya Nair"),
+                    "text": text,
+                    "sent_at": iso(*at),
+                })).collect::<Vec<_>>(),
+                "overdue": false,
+                "waiting_until": waiting_until,
+            })),
+            "company": "Acme Careers (stub)",
+            "support_email": "help@acme.example.test",
+            "waiting_until": waiting_until,
+        }))
     }
 
     /// Closes the open question (its submission) and moves to the next one.
@@ -646,6 +767,43 @@ mod tests {
             briefing["app_rules"]["blocked"]
                 .as_array()
                 .is_some_and(|r| !r.is_empty())
+        );
+    }
+
+    #[test]
+    fn the_canned_recruiter_sees_a_request_for_help_and_answers_it() {
+        let stub = Stub::default();
+        stub.sign_in("asha@x.test", PASSWORD).expect("signed in");
+        let read = || {
+            stub.interview("iv", InterviewAction::Help, None)
+                .expect("help")
+        };
+        assert!(read()["help"].is_null());
+        let asked = json!({ "reason": "sound", "note": " I hear nothing ", "pause": true });
+        let first = stub
+            .interview("iv", InterviewAction::HelpAsk, Some(&asked))
+            .expect("asked");
+        assert_eq!(first["help"]["status"], "waiting");
+        assert_eq!(first["help"]["messages"][0]["text"], "I hear nothing");
+        assert!(first["waiting_until"].is_string());
+        read();
+        assert_eq!(read()["help"]["status"], "seen");
+        let answered = read();
+        assert_eq!(answered["help"]["status"], "answered");
+        assert_eq!(answered["help"]["messages"][1]["sender"], "team");
+        // Going on keeps the conversation open; closing it ends it.
+        let on = stub
+            .interview("iv", InterviewAction::HelpContinue, None)
+            .expect("goes on");
+        assert!(on["waiting_until"].is_null() && on["help"]["status"] == "answered");
+        stub.interview("iv", InterviewAction::HelpClose, None)
+            .expect("closed");
+        let text = json!({ "text": "hello?" });
+        assert_eq!(
+            stub.interview("iv", InterviewAction::HelpMessage, Some(&text))
+                .unwrap_err()
+                .code,
+            "help-closed"
         );
     }
 

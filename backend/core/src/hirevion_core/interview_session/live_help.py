@@ -496,6 +496,6 @@ async def _tell(
                 "interview": reference(interview.number),
                 "reason": request.reason,
                 "when": asked_when(request),
-                "link": f"{origin}/interviews/{interview.id}?help={request.id}",
+                "link": f"{origin}/interviews?help={request.id}",
             },
         )

@@ -44,6 +44,15 @@ describe("the agent's hv.state messages", () => {
     });
   });
 
+  it("knows until when the interview waits for help, and that it goes on", () => {
+    const until = "2026-12-23T05:10:00Z";
+    const waiting = parseStateMessage(encode({ voice: "paused", waiting_until: until }));
+    expect(waiting).toEqual({ voice: "paused", waiting_until: until });
+    expect(parseStateMessage(encode({ waiting_until: null }))).toEqual({ waiting_until: null });
+    // An interviewer from before live help says nothing about it.
+    expect(parseStateMessage(encode({ voice: "listening" }))).toEqual({ voice: "listening" });
+  });
+
   it("ignores malformed or unknown messages instead of crashing the screen", () => {
     expect(parseStateMessage(new TextEncoder().encode("not json"))).toBeNull();
     expect(parseStateMessage(encode({ voice: "dancing" }))).toEqual({});

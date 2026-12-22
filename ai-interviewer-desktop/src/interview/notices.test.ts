@@ -37,6 +37,9 @@ describe("the stage's notices (C8-42: in every layout, coding included)", () => 
   it("interrupts a screen reader for a problem, and waits its turn otherwise", () => {
     expect(noticeRole("reconnecting")).toBe("status");
     expect(noticeRole("look")).toBe("status");
+    // They asked for the wait themselves; the answer is what they are waiting for.
+    expect(noticeRole("waiting")).toBe("status");
+    expect(noticeRole("answer")).toBe("alert");
     expect(noticeRole("microphone")).toBe("alert");
     expect(noticeRole("sound")).toBe("alert");
     expect(noticeRole("phone")).toBe("alert");

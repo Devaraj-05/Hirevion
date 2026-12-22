@@ -119,6 +119,7 @@ def state_body(view: SessionView) -> SessionState:
         stage=view.stage,
         message=view.message,
         notice=view.notice,
+        waiting_until=view.waiting_until,
     )
 
 

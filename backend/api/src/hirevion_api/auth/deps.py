@@ -16,6 +16,10 @@ from hirevion_core.identity.passkeys import PasskeyService
 from hirevion_core.identity.service import AuthService
 from hirevion_core.identity.sessions import SessionContext, hash_token, resolve_session
 
+BACKGROUND_HEADER = "X-Hirevion-Background"
+"""A read that the page made by itself, every few seconds. It doesn't keep a session alive, so
+somebody who left their desk is still signed out (ADR-0116)."""
+
 
 def auth_service(request: Request) -> AuthService:
     state = request.app.state
@@ -30,8 +34,13 @@ async def optional_session(request: Request) -> SessionContext | None:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None
+    by_itself = request.method in SAFE_METHODS and request.headers.get(BACKGROUND_HEADER) == "1"
     context = await resolve_session(
-        get_db(request), token, settings=request.app.state.identity, now=datetime.now(UTC)
+        get_db(request),
+        token,
+        settings=request.app.state.identity,
+        now=datetime.now(UTC),
+        active=not by_itself,
     )
     if context is None:
         return None

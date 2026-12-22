@@ -4,7 +4,8 @@ import { IconButton, Sheet, SheetContent, SheetTrigger } from "@hirevion/ui";
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
-import type { Session } from "@/auth/permissions";
+import { can, type Session } from "@/auth/permissions";
+import { HelpDesk } from "@/help/help-desk";
 import { OrganizationMark } from "./brand-mark";
 import { Sidebar } from "./sidebar";
 import { UserMenu } from "./user-menu";
@@ -63,6 +64,8 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
             <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
           </span>
         </header>
+        {/* A development session has no account behind it, so nobody can ask it for help. */}
+        {session.source !== "dev" && can(session, "interviews.manage") ? <HelpDesk /> : null}
         <main id="main" tabIndex={-1} className="flex-1 outline-none">
           <div className="mx-auto w-full max-w-[1280px] px-6 pt-8 pb-12 lg:px-10">{children}</div>
         </main>

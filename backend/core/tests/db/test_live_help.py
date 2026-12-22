@@ -197,7 +197,7 @@ async def test_the_team_is_told_once_whatever_the_candidate_clicks(
     assert {mail["to"] for mail in sent} == {recruiter, "help@acme.example.test"}
     # What the candidate wrote stays in the app.
     assert not any("I hear nothing" in str(mail) for mail in sent)
-    assert sent[0]["context"]["link"].endswith(f"/interviews/{scene.interview_id}?help={first}")
+    assert sent[0]["context"]["link"].endswith(f"/interviews?help={first}")
     assert sent[0]["context"]["when"] == "before"
 
 

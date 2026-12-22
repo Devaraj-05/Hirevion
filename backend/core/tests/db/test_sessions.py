@@ -144,6 +144,16 @@ async def test_last_seen_is_written_at_most_once_a_minute(
     await resolve_session(app_db, token, settings=SETTINGS, now=NOW + timedelta(seconds=90))
     assert await last_seen() == NOW + timedelta(seconds=90)
 
+    # What a page reads by itself is nobody's activity: the idle time runs on and ends it.
+    async def by_itself(after: timedelta) -> object:
+        return await resolve_session(
+            app_db, token, settings=SETTINGS, now=NOW + after, active=False
+        )
+
+    assert await by_itself(timedelta(minutes=20)) is not None
+    assert await last_seen() == NOW + timedelta(seconds=90)
+    assert await by_itself(timedelta(minutes=32)) is None
+
 
 async def test_revoking_everything_else_keeps_this_session(
     app_db: Database, make_organization: MakeOrganization, make_user
