@@ -25,9 +25,12 @@ export interface CommandPaletteProps {
   placeholder: string;
   emptyLabel: string;
   groups: readonly CommandGroup[];
+  /** What is typed, for a palette whose `groups` a server finds: they're shown as they are,
+   * instead of being narrowed down here by what is typed. */
+  query?: { value: string; onChange: (value: string) => void };
 }
 
-/** Ctrl/⌘+K: jump to any page the user may open. */
+/** A box to type into and what it finds, for the keyboard: arrows choose, Enter opens. */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -35,6 +38,7 @@ export function CommandPalette({
   placeholder,
   emptyLabel,
   groups,
+  query,
 }: CommandPaletteProps) {
   // There is no Radix trigger to return focus to (a shortcut or any button opens the palette),
   // so remember what had focus when it opened and go back there when it closes.
@@ -62,8 +66,9 @@ export function CommandPalette({
           className="fixed top-[15vh] left-1/2 z-50 w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface shadow-md"
         >
           <DialogPrimitive.Title className="sr-only">{label}</DialogPrimitive.Title>
-          <Command label={label}>
+          <Command label={label} shouldFilter={query === undefined}>
             <Command.Input
+              {...(query ? { value: query.value, onValueChange: query.onChange } : {})}
               placeholder={placeholder}
               className="h-11 w-full border-b border-border bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
@@ -85,9 +90,11 @@ export function CommandPalette({
                       onSelect={() => run(item)}
                       className="flex cursor-default items-center justify-between rounded-sm px-2 py-2 text-sm text-foreground data-[selected=true]:bg-surface-muted"
                     >
-                      <span>{item.label}</span>
+                      <span className="min-w-0 truncate">{item.label}</span>
                       {item.hint ? (
-                        <span className="text-xs text-muted-foreground">{item.hint}</span>
+                        <span className="max-w-1/2 shrink-0 truncate pl-3 text-xs text-muted-foreground">
+                          {item.hint}
+                        </span>
                       ) : null}
                     </Command.Item>
                   ))}

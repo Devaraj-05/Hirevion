@@ -1159,6 +1159,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/candidates/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Candidates
+         * @description Finds candidates by name, email, phone, skills or the words of their resumes, among those
+         *     the reader reaches: people found by who they are first, then the most recently updated. A
+         *     resume counts only for a reader who reaches the job it was sent for.
+         */
+        post: operations["search_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/candidates/{candidate_id}": {
         parameters: {
             query?: never;
@@ -7477,6 +7499,51 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * CandidateSearchBody
+         * @description What to find. It travels in the body, not the address: addresses end up in logs, and what
+         *     is typed here is often a person's name or phone number.
+         */
+        CandidateSearchBody: {
+            /** Cursor */
+            cursor?: string | null;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Limit
+             * @default 25
+             */
+            limit: number;
+            /** Round Id */
+            round_id?: string | null;
+            /** Skills */
+            skills?: string[];
+            /** Statuses */
+            statuses?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
+            /**
+             * Words
+             * @description Name, email, phone, skills or words of the resume. Every word has to be there; the start of a word is enough from three letters on.
+             * @default
+             */
+            words: string;
+        };
+        /** CandidateSearchPage */
+        CandidateSearchPage: {
+            /** Items */
+            items: components["schemas"]["FoundCandidate"][];
+            /**
+             * More
+             * @description There are more than `total`.
+             */
+            more: boolean;
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Total
+             * @description How many match; counted up to 1,000.
+             */
+            total: number;
+        };
         /** CandidateSkillResponse */
         CandidateSkillResponse: {
             /** Name */
@@ -8931,6 +8998,13 @@ export interface components {
             /** Upload Url */
             upload_url: string;
         };
+        /** ExcerptPiece */
+        ExcerptPiece: {
+            /** Hit */
+            hit: boolean;
+            /** Text */
+            text: string;
+        };
         /**
          * ExcusedQuestion
          * @description A question that was asked, not answered and not counted, with why.
@@ -9041,6 +9115,81 @@ export interface components {
         ForgotPasswordRequest: {
             /** Email */
             email: string;
+        };
+        /** FoundApplication */
+        FoundApplication: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Hiring Status
+             * @enum {string}
+             */
+            hiring_status: "under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Job Reference */
+            job_reference: string;
+            /** Job Title */
+            job_title: string;
+            /** Round Name */
+            round_name: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
+        };
+        /** FoundCandidate */
+        FoundCandidate: {
+            /** Applications */
+            applications: components["schemas"]["FoundApplication"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string | null;
+            /**
+             * Excerpt
+             * @description Where a resume has the words, for someone found by their resume alone.
+             */
+            excerpt: components["schemas"]["ExcerptPiece"][] | null;
+            /** Flags */
+            flags: {
+                [key: string]: unknown;
+            };
+            /** Headline */
+            headline: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location */
+            location: string | null;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string | null;
+            /** Skills */
+            skills: string[];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** GapItem */
         GapItem: {
@@ -18480,6 +18629,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CandidateSummary_"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateSearchBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateSearchPage"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

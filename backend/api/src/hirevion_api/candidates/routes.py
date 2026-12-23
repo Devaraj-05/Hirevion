@@ -5,6 +5,7 @@ job or candidate outside it doesn't exist for the reader (ADR-0014)."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Annotated, Literal, Protocol, cast
 from uuid import UUID
 
@@ -22,8 +23,13 @@ from hirevion_api.candidates.schemas import (
     CandidateDocument,
     CandidateRef,
     CandidateResponse,
+    CandidateSearchBody,
+    CandidateSearchPage,
     CandidateSkillResponse,
     CandidateSummary,
+    ExcerptPiece,
+    FoundApplication,
+    FoundCandidate,
     ResumeDocumentResponse,
     ResumeSummary,
     Stage,
@@ -32,12 +38,20 @@ from hirevion_api.deps import get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
 from hirevion_api.jobs.routes import reference
 from hirevion_api.jobs.schemas import DocumentStatus
-from hirevion_api.pagination import Page, PageParams, page_params, paginate
+from hirevion_api.pagination import (
+    Page,
+    PageParams,
+    decode_cursor,
+    encode_cursor,
+    page_params,
+    paginate,
+)
+from hirevion_api.problems import ProblemError
 from hirevion_api.routing import api_router
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, NotFound, Refused
 from hirevion_core.access.scope import resource_scope
-from hirevion_core.candidates import candidates
+from hirevion_core.candidates import candidates, search
 from hirevion_core.candidates.candidates import CandidateFilters
 from hirevion_core.documents import intake
 from hirevion_core.documents.archive import MAX_ARCHIVE_BYTES
@@ -299,6 +313,78 @@ async def list_candidates(
         )
         summaries = await _summaries(session, rows)
         return Page(items=[summaries[row.id] for row in rows], next_cursor=next_cursor)
+
+
+def _position(cursor: str | None) -> search.Position | None:
+    if cursor is None:
+        return None
+    values = decode_cursor("candidate-search", cursor)
+    match values:
+        case [bool() as who, datetime() as updated_at, UUID() as candidate_id]:
+            return search.Position(who, updated_at, candidate_id)
+        case _:
+            raise ProblemError(400, "invalid-cursor", "Invalid cursor")
+
+
+@router.post("/candidates/search")
+async def search_candidates(
+    body: CandidateSearchBody, request: Request, principal: ViewsCandidates
+) -> CandidateSearchPage:
+    """Finds candidates by name, email, phone, skills or the words of their resumes, among those
+    the reader reaches: people found by who they are first, then the most recently updated. A
+    resume counts only for a reader who reaches the job it was sent for."""
+    async with own_tenant(request, principal) as session:
+        page = await search.search(
+            session,
+            await resource_scope(session, principal.user_id),
+            search.SearchFilters(
+                words=body.words,
+                job_id=body.job_id,
+                round_id=body.round_id,
+                statuses=body.statuses,
+                skills=body.skills,
+            ),
+            limit=body.limit,
+            after=_position(body.cursor),
+        )
+        summaries = await _summaries(session, [found.candidate for found in page.found])
+        return CandidateSearchPage(
+            items=[
+                FoundCandidate(
+                    **summaries[found.candidate.id].model_dump(),
+                    phone=found.candidate.phone,
+                    applications=[
+                        FoundApplication(
+                            id=a.application.id,
+                            job_id=a.job.id,
+                            job_reference=reference(a.job.number),
+                            job_title=a.job.title,
+                            round_name=a.round_name,
+                            stage=a.application.stage,  # type: ignore[arg-type]
+                            hiring_status=a.application.hiring_status,  # type: ignore[arg-type]
+                            created_at=a.application.created_at,
+                        )
+                        for a in found.applications
+                    ],
+                    excerpt=(
+                        [ExcerptPiece(text=text, hit=hit) for text, hit in found.excerpt]
+                        if found.excerpt is not None
+                        else None
+                    ),
+                )
+                for found in page.found
+            ],
+            next_cursor=(
+                encode_cursor(
+                    "candidate-search",
+                    [page.after.who, page.after.updated_at, page.after.candidate_id],
+                )
+                if page.after is not None
+                else None
+            ),
+            total=min(page.total, search.COUNT_TO),
+            more=page.total > search.COUNT_TO,
+        )
 
 
 @router.get("/candidates/{candidate_id}")

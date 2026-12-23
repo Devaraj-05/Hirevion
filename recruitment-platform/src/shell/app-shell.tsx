@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { can, type Session } from "@/auth/permissions";
 import { HelpDesk } from "@/help/help-desk";
 import { OrganizationMark } from "./brand-mark";
+import { CandidateSearch } from "./candidate-search";
 import { Sidebar } from "./sidebar";
 import { UserMenu } from "./user-menu";
 
@@ -28,6 +29,8 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
   const t = useTranslations("shell");
   const app = useTranslations("app");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // A development session has no account behind it: there is nobody it could find.
+  const searches = session.source !== "dev" && can(session, "candidates.view");
 
   return (
     <div className="flex min-h-dvh">
@@ -38,6 +41,11 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
         <div className="flex h-16 items-center gap-2.5 px-5 font-semibold text-[1.0625rem] tracking-tight">
           <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
         </div>
+        {searches ? (
+          <div className="px-3 pb-1">
+            <CandidateSearch />
+          </div>
+        ) : null}
         <div className="flex-1 overflow-y-auto px-3 py-2">
           <Sidebar session={session} />
         </div>
@@ -63,6 +71,11 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
           <span className="flex items-center gap-2 font-semibold tracking-tight">
             <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
           </span>
+          {searches ? (
+            <span className="ml-auto">
+              <CandidateSearch compact />
+            </span>
+          ) : null}
         </header>
         {/* A development session has no account behind it, so nobody can ask it for help. */}
         {session.source !== "dev" && can(session, "interviews.manage") ? <HelpDesk /> : null}

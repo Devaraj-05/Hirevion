@@ -13,6 +13,9 @@ export type CandidateSummary = Schemas["CandidateSummary"];
 export type Candidate = Schemas["CandidateResponse"];
 export type Application = Schemas["ApplicationResponse"];
 export type Stage = Application["stage"];
+export type FoundCandidate = Schemas["FoundCandidate"];
+export type CandidateSearchPage = Schemas["CandidateSearchPage"];
+export type HiringStatus = FoundCandidate["applications"][number]["hiring_status"];
 export type StageGroup = "screening" | "shortlisted" | "interview" | "completed" | "decision";
 
 export interface Page<T> {
@@ -38,6 +41,20 @@ function cleanQuery<T extends object>(query: T): Defined<T> {
 interface Paging {
   limit?: number | undefined;
   cursor?: string | null | undefined;
+}
+
+/** Finds candidates. A POST: what is typed is often a name or a phone number, and an address would
+ * put it into logs. */
+export async function searchCandidates(
+  body: Partial<Schemas["CandidateSearchBody"]>,
+): Promise<CandidateSearchPage> {
+  return required(
+    (
+      await apiClient().POST("/api/v1/candidates/search", {
+        body: { words: "", statuses: [], skills: [], limit: 25, ...body },
+      })
+    ).data,
+  );
 }
 
 export async function uploadResume(

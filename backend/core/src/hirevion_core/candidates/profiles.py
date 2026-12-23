@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.candidates import search
 from hirevion_core.candidates.dedupe import match
 from hirevion_core.candidates.resumes import resume_skills
 from hirevion_core.documents.pii import normalise_phone
@@ -127,6 +128,7 @@ async def build(
 
     await ensure_application(session, document, candidate)
     await session.flush()
+    await search.refresh(session, candidate.id)
     await _audit.append(
         session,
         document.organization_id,

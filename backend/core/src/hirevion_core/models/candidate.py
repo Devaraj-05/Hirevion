@@ -16,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, JSONB
+from sqlalchemy.dialects.postgresql import CITEXT, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
@@ -79,6 +79,7 @@ class Candidate(IdMixin, TenantMixin, TimestampMixin, Base):
             postgresql_where=text("email IS NOT NULL"),
         ),
         Index("ix_candidates_organization_id_phone", "organization_id", "phone"),
+        Index("ix_candidates_organization_id_updated_at", "organization_id", "updated_at", "id"),
         Index(
             "ix_candidates_name_trgm",
             "name",
@@ -109,6 +110,7 @@ class CandidateSkill(Base):
             ["candidates.organization_id", "candidates.id"],
             ondelete="CASCADE",
         ),
+        Index("ix_candidate_skills_name", "organization_id", text("lower(name)")),
     )
 
     organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -117,6 +119,34 @@ class CandidateSkill(Base):
     name: Mapped[str] = mapped_column(Text)
     skill_id: Mapped[UUID | None] = mapped_column(ForeignKey("skills.id"))
     years: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+
+
+class CandidateSearch(IdMixin, TenantMixin, Base):
+    """The words a candidate is found by (ADR-0125): one row for what is known about them, and one
+    for each of their resumes. Made anew by `refresh_candidate_search`, never written by hand."""
+
+    __tablename__ = "candidate_search"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "candidate_id"],
+            ["candidates.organization_id", "candidates.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "document_id"],
+            ["documents.organization_id", "documents.id"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_candidate_search_words", "words", postgresql_using="gin"),
+        Index("ix_candidate_search_candidate_id", "candidate_id"),
+        Index("ix_candidate_search_document_id", "document_id"),
+    )
+
+    candidate_id: Mapped[UUID]
+    document_id: Mapped[UUID | None]
+    who: Mapped[str] = mapped_column(TSVECTOR)
+    """Name, email and phone alone: someone found by these comes first."""
+    words: Mapped[str] = mapped_column(TSVECTOR)
 
 
 class Application(IdMixin, TenantMixin, TimestampMixin, Base):

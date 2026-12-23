@@ -4044,6 +4044,131 @@
         "title": "CandidateResponse",
         "type": "object"
       },
+      "CandidateSearchBody": {
+        "additionalProperties": false,
+        "description": "What to find. It travels in the body, not the address: addresses end up in logs, and what\nis typed here is often a person's name or phone number.",
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Skills",
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "enum": [
+                "under_review",
+                "shortlisted",
+                "interview_invited",
+                "interview_started",
+                "interview_completed",
+                "additional_review",
+                "selected",
+                "rejected",
+                "on_hold"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Statuses",
+            "type": "array"
+          },
+          "words": {
+            "default": "",
+            "description": "Name, email, phone, skills or words of the resume. Every word has to be there; the start of a word is enough from three letters on.",
+            "maxLength": 200,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "title": "CandidateSearchBody",
+        "type": "object"
+      },
+      "CandidateSearchPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FoundCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "description": "There are more than `total`.",
+            "title": "More",
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "total": {
+            "description": "How many match; counted up to 1,000.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "total",
+          "more"
+        ],
+        "title": "CandidateSearchPage",
+        "type": "object"
+      },
       "CandidateSkillResponse": {
         "properties": {
           "name": {
@@ -8095,6 +8220,24 @@
         "title": "EvidenceUploadResponse",
         "type": "object"
       },
+      "ExcerptPiece": {
+        "properties": {
+          "hit": {
+            "title": "Hit",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "hit"
+        ],
+        "title": "ExcerptPiece",
+        "type": "object"
+      },
       "ExcusedQuestion": {
         "description": "A question that was asked, not answered and not counted, with why.",
         "properties": {
@@ -8368,6 +8511,204 @@
           "email"
         ],
         "title": "ForgotPasswordRequest",
+        "type": "object"
+      },
+      "FoundApplication": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "hiring_status": {
+            "enum": [
+              "under_review",
+              "shortlisted",
+              "interview_invited",
+              "interview_started",
+              "interview_completed",
+              "additional_review",
+              "selected",
+              "rejected",
+              "on_hold"
+            ],
+            "title": "Hiring Status",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_reference": {
+            "title": "Job Reference",
+            "type": "string"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "round_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Name"
+          },
+          "stage": {
+            "enum": [
+              "uploaded",
+              "parsed",
+              "screened",
+              "ranked",
+              "review",
+              "shortlisted",
+              "rejected",
+              "on_hold",
+              "interview",
+              "interviewed"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "job_reference",
+          "job_title",
+          "stage",
+          "hiring_status",
+          "created_at",
+          "round_name"
+        ],
+        "title": "FoundApplication",
+        "type": "object"
+      },
+      "FoundCandidate": {
+        "properties": {
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/FoundApplication"
+            },
+            "title": "Applications",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExcerptPiece"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a resume has the words, for someone found by their resume alone.",
+            "title": "Excerpt"
+          },
+          "flags": {
+            "additionalProperties": true,
+            "title": "Flags",
+            "type": "object"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "location",
+          "headline",
+          "skills",
+          "flags",
+          "created_at",
+          "updated_at",
+          "phone",
+          "applications",
+          "excerpt"
+        ],
+        "title": "FoundCandidate",
         "type": "object"
       },
       "GapItem": {
@@ -31639,6 +31980,58 @@
           }
         },
         "summary": "List Candidates",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
+    "/api/v1/candidates/search": {
+      "post": {
+        "description": "Finds candidates by name, email, phone, skills or the words of their resumes, among those\nthe reader reaches: people found by who they are first, then the most recently updated. A\nresume counts only for a reader who reaches the job it was sent for.",
+        "operationId": "search_candidates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateSearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSearchPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Search Candidates",
         "tags": [
           "candidates"
         ]

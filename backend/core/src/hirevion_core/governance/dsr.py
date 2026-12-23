@@ -56,9 +56,10 @@ BUNDLE_VERSION = 1
 SECRET_COLUMNS = frozenset(
     {"password_hash", "token_hash", "device_hash", "secret", "public_key", "embedding", "otp_hash"}
 )
-# Tables that hold no data about the person (only ids and machine state) or are the audit log,
-# which the organisation must keep (PRD §97) and which names no personal details.
-NOT_PERSONAL = frozenset({"outbox_events", "idempotency_keys", "audit_logs"})
+# Tables that hold no data about the person (only ids and machine state), are made from the others
+# (the search's words), or are the audit log, which the organisation must keep (PRD §97) and which
+# names no personal details.
+NOT_PERSONAL = frozenset({"outbox_events", "idempotency_keys", "audit_logs", "candidate_search"})
 # How a table ties to the candidate, in order of preference.
 LINKS = ("candidate_id", "application_id", "interview_id", "account_id")
 

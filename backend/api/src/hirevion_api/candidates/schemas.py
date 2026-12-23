@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from hirevion_api.jobs.schemas import DocumentStatus
 from hirevion_api.review.schemas import HiringStatus
@@ -99,6 +99,50 @@ class CandidateApplication(BaseModel):
     stage: Stage
     hiring_status: HiringStatus
     created_at: datetime
+
+
+class CandidateSearchBody(BaseModel):
+    """What to find. It travels in the body, not the address: addresses end up in logs, and what
+    is typed here is often a person's name or phone number."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    words: str = Field(
+        "",
+        max_length=200,
+        description="Name, email, phone, skills or words of the resume. Every word has to be "
+        "there; the start of a word is enough from three letters on.",
+    )
+    job_id: UUID | None = None
+    round_id: UUID | None = None
+    statuses: list[HiringStatus] = Field(default_factory=list, max_length=9)
+    skills: list[str] = Field(default_factory=list, max_length=10)
+    limit: int = Field(25, ge=1, le=100)
+    cursor: str | None = Field(None, max_length=1024)
+
+
+class FoundApplication(CandidateApplication):
+    round_name: str | None
+
+
+class ExcerptPiece(BaseModel):
+    text: str
+    hit: bool
+
+
+class FoundCandidate(CandidateSummary):
+    phone: str | None
+    applications: list[FoundApplication]
+    excerpt: list[ExcerptPiece] | None = Field(
+        description="Where a resume has the words, for someone found by their resume alone."
+    )
+
+
+class CandidateSearchPage(BaseModel):
+    items: list[FoundCandidate]
+    next_cursor: str | None
+    total: int = Field(description="How many match; counted up to 1,000.")
+    more: bool = Field(description="There are more than `total`.")
 
 
 class CandidateDocument(BaseModel):

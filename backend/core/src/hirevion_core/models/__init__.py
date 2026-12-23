@@ -5,7 +5,12 @@ from hirevion_core.models.api_key import ApiKey
 from hirevion_core.models.audit_log import AuditLog
 from hirevion_core.models.auth_token import AuthToken
 from hirevion_core.models.branding import BrandLogo
-from hirevion_core.models.candidate import Application, Candidate, CandidateSkill
+from hirevion_core.models.candidate import (
+    Application,
+    Candidate,
+    CandidateSearch,
+    CandidateSkill,
+)
 from hirevion_core.models.candidate_account import CandidateAccount, CandidateToken
 from hirevion_core.models.candidate_device import (
     CandidateDevice,
@@ -115,6 +120,7 @@ __all__ = [
     "CandidateQuestion",
     "CandidateRefreshToken",
     "CandidateRequest",
+    "CandidateSearch",
     "CandidateSkill",
     "CandidateToken",
     "CandidateWebSession",

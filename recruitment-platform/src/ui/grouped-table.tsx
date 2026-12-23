@@ -56,6 +56,8 @@ export function GroupedTable<T>({
                         "h-9 px-4 font-medium text-muted-foreground text-xs",
                         column.align === "end" ? "text-right" : "text-left",
                         column.className,
+                        // A column of tall cells may start at the top; its heading never does.
+                        "align-middle",
                       )}
                     >
                       {column.header}

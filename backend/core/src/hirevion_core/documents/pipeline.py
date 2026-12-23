@@ -33,7 +33,7 @@ from hirevion_core.ai.types import (
     AiOutputInvalid,
     AiRequestError,
 )
-from hirevion_core.candidates import dedupe, intelligence, profiles
+from hirevion_core.candidates import dedupe, intelligence, profiles, search
 from hirevion_core.candidates.resumes import resume_profile
 from hirevion_core.db.session import Database
 from hirevion_core.documents import archive, hidden, ocr, pii
@@ -467,6 +467,8 @@ async def _reuse_copy(
         document.status, document.error_code = "parsed", None
         # The same words, so the same passages: no AI call (C8-38).
         await passages.copy(session, source=copy.id, target=document.id)
+        await session.flush()
+        await search.refresh(session, candidate.id)
     return True
 
 

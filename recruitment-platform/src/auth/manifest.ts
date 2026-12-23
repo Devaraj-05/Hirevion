@@ -10,6 +10,7 @@ import type { Permission } from "./permissions";
 
 export type Section =
   | "jobs"
+  | "candidates"
   | "interviews"
   | "evaluation"
   | "account"
@@ -52,6 +53,14 @@ export const ROUTES = [
     titleKey: "jobsDetail",
     owner: "SP-04",
     detail: true,
+  }),
+  // Reached from the search at the top of the sidebar, and Ctrl K.
+  route({
+    path: "/candidates",
+    permission: "candidates.view",
+    section: "candidates",
+    titleKey: "candidates",
+    owner: "SP-04",
   }),
   route({
     path: "/interviews",

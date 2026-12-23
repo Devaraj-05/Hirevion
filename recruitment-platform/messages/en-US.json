@@ -267,6 +267,7 @@
   "routes": {
     "jobs": "Jobs",
     "jobsDetail": "Job",
+    "candidates": "Candidates",
     "interviews": "Interviews",
     "evaluation": "Evaluation",
     "recruiters": "Recruiters",
@@ -338,6 +339,17 @@
     "languages": {
       "en-IN": "English (India)",
       "en-US": "English (United States)"
+    },
+    "candidateSearch": {
+      "label": "Search candidates",
+      "placeholder": "Name, email, phone, skill or a word from a resume",
+      "start": "Type a name, an email, a phone number, a skill or a word from a resume.",
+      "searching": "Searching…",
+      "nobody": "Nobody found",
+      "failed": "The search didn't work. Try again.",
+      "candidates": "Candidates",
+      "more": "More",
+      "all": "All results for “{words}”"
     }
   },
   "data": {
@@ -2023,7 +2035,34 @@
       "interview": "Interview",
       "interviewed": "Interviewed"
     },
-    "newTab": "(opens in a new tab)"
+    "newTab": "(opens in a new tab)",
+    "search": {
+      "words": "Find a candidate",
+      "wordsHint": "Name, email, phone, skill or a word from a resume",
+      "find": "Search",
+      "job": "Job",
+      "anyJob": "Any job",
+      "thisJob": "The chosen job",
+      "round": "Round",
+      "anyRound": "Any round",
+      "status": "Status",
+      "anyStatus": "Any status",
+      "skill": "Skill",
+      "caption": "Candidates found",
+      "candidate": "Candidate",
+      "contact": "Contact",
+      "skills": "Skills",
+      "applications": "Applied for",
+      "noApplications": "No job",
+      "inResume": "In the resume:",
+      "count": "{count, plural, =0 {No candidates} one {{count, number} candidate} other {{count, number} candidates}}",
+      "moreThan": "More than {count, number} candidates. Add a word or a filter to narrow it down.",
+      "nobodyTitle": "Nobody found",
+      "nobody": "Every word has to match. Try fewer words, or remove a filter.",
+      "noneTitle": "No candidates yet",
+      "none": "Candidates appear here once a job has resumes.",
+      "clear": "Clear the search"
+    }
   },
   "screening": {
     "factors": {

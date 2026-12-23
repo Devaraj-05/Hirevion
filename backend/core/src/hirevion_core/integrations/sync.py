@@ -29,6 +29,7 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
 from hirevion_core.candidates.dedupe import match
+from hirevion_core.candidates.search import refresh as refresh_search
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.hiring.scores import latest_evaluation, score_view
 from hirevion_core.integrations.model import (
@@ -139,6 +140,7 @@ async def _candidate(
             )
             session.add(candidate)
             await session.flush()
+            await refresh_search(session, candidate.id)
             counts["candidates_created"] += 1
         await links.put("candidate", external.external_id, candidate.id)
     return candidate
