@@ -187,8 +187,8 @@ test("a candidate sets a password from the invitation, sees the interview and as
   await noAxeViolations(candidate);
 
   // The recruiter finds it and answers it.
-  await page.goto("/candidates/requests");
-  await page.getByLabel("Status").selectOption("open");
+  await page.goto("/requests");
+  await expect(page.getByLabel("Status")).toHaveValue("open");
   const row = page.getByRole("row").filter({ hasText: CANDIDATE }).first();
   await expect(row.getByText("Reschedule an interview")).toBeVisible();
   await row.getByRole("button", { name: /^Update RQ-/ }).click();

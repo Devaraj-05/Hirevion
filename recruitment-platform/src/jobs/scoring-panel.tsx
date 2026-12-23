@@ -17,9 +17,11 @@ import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import {
   getScreeningConfig,
+  getScreeningDefaults,
   resetScreeningConfig,
   type ScreeningConfig,
   saveScreeningConfig,
+  saveScreeningDefaults,
 } from "@/screening/api";
 import { keys } from "@/screening/keys";
 
@@ -58,9 +60,10 @@ const policyOf = (config: ScreeningConfig): Policy =>
  * scores the match categories start at, what a gate skill not shown does, and whether the AI
  * screens blind; whether these are the job's own or inherited. `canEdit` is `jobs.create`,
  * which edits them in a sheet or goes back to the organisation's default; the API checks it
- * again. Blind screening is the organisation's to turn off, so it's only shown here.
+ * again. Without a job these are the organisation's defaults (Settings > Resume ranking), where
+ * blind screening is turned on and off; a job only shows it.
  */
-export function ScoringPanel({ jobId, canEdit }: { jobId: string; canEdit: boolean }) {
+export function ScoringPanel({ jobId, canEdit }: { jobId: string | null; canEdit: boolean }) {
   const t = useTranslations("jobs.scoring");
   const headingId = useId();
   const weightsId = useId();
@@ -68,7 +71,7 @@ export function ScoringPanel({ jobId, canEdit }: { jobId: string; canEdit: boole
   const [editing, setEditing] = useState(false);
   const config = useQuery({
     queryKey: keys.config(jobId),
-    queryFn: () => getScreeningConfig(jobId),
+    queryFn: () => (jobId ? getScreeningConfig(jobId) : getScreeningDefaults()),
   });
   const data = config.data;
 
@@ -79,7 +82,7 @@ export function ScoringPanel({ jobId, canEdit }: { jobId: string; canEdit: boole
           <h2 id={headingId} className="font-semibold text-[0.9375rem]">
             {t("title")}
           </h2>
-          <p className="text-muted-foreground text-xs">{t("lead")}</p>
+          <p className="text-muted-foreground text-xs">{t(jobId ? "lead" : "leadDefaults")}</p>
         </div>
         {canEdit && data ? (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
@@ -131,7 +134,9 @@ export function ScoringPanel({ jobId, canEdit }: { jobId: string; canEdit: boole
             <span className="text-muted-foreground">{t("gatePolicy")}</span>
             <span className="font-medium">{t(`policy.${policyOf(data)}`)}</span>
           </div>
-          <p className="px-5 py-3">{data.blind ? t("blind.on") : t("blind.off")}</p>
+          {jobId ? (
+            <p className="px-5 py-3">{data.blind ? t("blind.on") : t("blind.off")}</p>
+          ) : null}
         </div>
       ) : null}
       {editing && data ? (
@@ -156,7 +161,7 @@ function ScoringSheet({
   config,
   onClose,
 }: {
-  jobId: string;
+  jobId: string | null;
   config: ScreeningConfig;
   onClose: () => void;
 }) {
@@ -192,8 +197,8 @@ function ScoringSheet({
     onClose();
   };
   const save = useMutation({
-    mutationFn: () =>
-      saveScreeningConfig(jobId, {
+    mutationFn: () => {
+      const body = {
         weights: Object.fromEntries(CATEGORIES.map((name) => [name, Number(weights[name])])),
         credits: Object.fromEntries(CREDITS.map((name) => [name, Number(credits[name])])),
         thresholds: {
@@ -201,12 +206,14 @@ function ScoringSheet({
           coverage: Number(coverage) / 100,
         },
         policies: { gate_skills: policy },
-      }),
+      };
+      return jobId ? saveScreeningConfig(jobId, body) : saveScreeningDefaults(body);
+    },
     onSuccess: (saved) => settle(saved, t("sheet.saved")),
     onError: problems.show,
   });
   const reset = useMutation({
-    mutationFn: () => resetScreeningConfig(jobId),
+    mutationFn: () => resetScreeningConfig(jobId ?? ""),
     onSuccess: (saved) => settle(saved, t("sheet.resetDone")),
     onError: problems.show,
   });
@@ -343,7 +350,7 @@ function ScoringSheet({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {config.source === "job" ? (
+            {jobId && config.source === "job" ? (
               <Button
                 type="button"
                 variant="ghost"

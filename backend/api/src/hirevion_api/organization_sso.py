@@ -3,8 +3,7 @@ to an OpenID or SAML 2.0 provider and the email domains it has verified; and its
 (D4-4, ADR-0101), which only an organisation admin issues and anyone here can revoke.
 
 `admin.security.manage`; changes need a recent confirmation (step-up) and are audited. The
-client secret is write-only. There is no web page for it (the owner removed the admin settings
-pages, ADR-0079): the API only, like the two-step policy (ADR-0086).
+client secret is write-only. The web page is Settings > Sign-in and security (ADR-0126).
 """
 
 from __future__ import annotations

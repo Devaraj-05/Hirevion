@@ -10,6 +10,8 @@ type Schemas = components["schemas"];
 export type User = Schemas["UserResponse"];
 export type UserInvite = Schemas["UserInvite"];
 export type Role = Schemas["RoleResponse"];
+export type OrganizationProfile = Schemas["OrganizationProfileResponse"];
+export type OrganizationProfileUpdate = Schemas["OrganizationProfileUpdate"];
 export type OrganizationListing = Schemas["OrganizationListingResponse"];
 export type OrganizationCreate = Schemas["OrganizationCreate"];
 
@@ -143,6 +145,18 @@ export async function inviteOrganizationAdmin(
     params: { path: { organization_id: id } },
     body,
   });
+}
+
+// The organisation itself
+
+export async function getOrganization(): Promise<OrganizationProfile> {
+  return required((await apiClient().GET("/api/v1/organization")).data);
+}
+
+export async function updateOrganization(
+  body: OrganizationProfileUpdate,
+): Promise<OrganizationProfile> {
+  return required((await apiClient().PATCH("/api/v1/organization", { body })).data);
 }
 
 /** How candidates sign in to the desktop app (SP-07c): the new-device code. */

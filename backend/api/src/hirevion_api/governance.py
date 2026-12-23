@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
@@ -18,6 +19,7 @@ from uuid import UUID
 from fastapi import Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
@@ -27,7 +29,8 @@ from hirevion_core.access.errors import NotFound
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.candidates.candidates import CandidateFilters, candidates_statement
 from hirevion_core.governance import dsr, holds, retention
-from hirevion_core.models import Candidate
+from hirevion_core.interviews.lifecycle import reference
+from hirevion_core.models import Candidate, LegalHold
 
 router = api_router(tags=["governance"])
 
@@ -64,6 +67,10 @@ class Hold(BaseModel):
     id: UUID
     subject_type: str
     subject_id: UUID
+    candidate_name: str | None = None
+    """Whom it is about; null once a released hold's candidate has been erased."""
+    interview_reference: str | None = None
+    """IV-0042, for a hold on one interview."""
     reason: str
     placed_by: UUID | None
     created_at: datetime
@@ -79,8 +86,21 @@ class Erased(BaseModel):
     files: int
 
 
-def _hold(row: Any) -> Hold:
-    return Hold.model_validate(row, from_attributes=True)
+async def _holds(session: AsyncSession, rows: Sequence[LegalHold]) -> list[Hold]:
+    about = await holds.subjects(session, rows)
+    out = []
+    for row in rows:
+        hold = Hold.model_validate(row, from_attributes=True)
+        if subject := about.get(row.id):
+            hold.candidate_name = subject.candidate_name
+            if subject.interview_number is not None:
+                hold.interview_reference = reference(subject.interview_number)
+        out.append(hold)
+    return out
+
+
+async def _hold(session: AsyncSession, row: LegalHold) -> Hold:
+    return (await _holds(session, [row]))[0]
 
 
 @router.get("/organization/retention")
@@ -105,7 +125,7 @@ async def list_holds(
 ) -> list[Hold]:
     """Active holds, newest first; `released=true` lists the released ones too."""
     async with own_tenant(request, principal) as session:
-        return [_hold(row) for row in await holds.listing(session, include_released=released)]
+        return await _holds(session, await holds.listing(session, include_released=released))
 
 
 @router.post("/legal-holds", status_code=201)
@@ -118,7 +138,7 @@ async def place_hold(body: HoldBody, request: Request, principal: ManagesRetenti
             subject_id=body.subject_id,
             reason=body.reason,
         )
-        return _hold(hold)
+        return await _hold(session, hold)
 
 
 @router.post("/legal-holds/{hold_id}/release")
@@ -129,7 +149,7 @@ async def release_hold(
         hold = await holds.release(
             session, principal.actor(request), hold_id, reason=body.reason, now=datetime.now(UTC)
         )
-        return _hold(hold)
+        return await _hold(session, hold)
 
 
 @router.get("/candidates/{candidate_id}/data-export", response_class=Response)

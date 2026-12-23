@@ -13,10 +13,16 @@ export type Section =
   | "candidates"
   | "interviews"
   | "evaluation"
+  | "requests"
+  | "analytics"
   | "account"
   | "admin"
   | "settings"
   | "platform";
+
+/** The parts of the Settings area, in the order its list shows them. */
+export const SETTINGS_GROUPS = ["organization", "hiring", "data", "connections"] as const;
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 
 export type RouteTitleKey = keyof (typeof catalogue)["routes"];
 
@@ -30,6 +36,8 @@ export interface RouteEntry {
   nav?: true;
   /** A page about one record ("/jobs/[id]"): guarded, but reached from its list, never listed. */
   detail?: true;
+  /** A settings page's part of the area. */
+  group?: SettingsGroup;
 }
 
 // Keeps each entry's literal path (for RoutePath) while checking it against RouteEntry.
@@ -86,6 +94,23 @@ export const ROUTES = [
     owner: "SP-17",
     nav: true,
   }),
+  // What candidates ask for in the portal (ADR-0022): another time, their data, an adjustment.
+  route({
+    path: "/requests",
+    permission: "candidates.requests.view",
+    section: "requests",
+    titleKey: "candidateRequests",
+    owner: "SP-07b",
+    nav: true,
+  }),
+  route({
+    path: "/analytics",
+    permission: "reports.analytics.view",
+    section: "analytics",
+    titleKey: "analytics",
+    owner: "SP-21",
+    nav: true,
+  }),
   route({
     path: "/account",
     permission: "account.manage",
@@ -109,8 +134,8 @@ export const ROUTES = [
     owner: "SP-02",
     detail: true,
   }),
-  // The organisation's settings (C9). A page joins the area with an entry here, a hint in
-  // `routeHints`, an icon in section-index.ts and a page that calls `guardedPage`.
+  // The organisation's settings (C9, ADR-0126). A page joins the area with an entry here, a hint
+  // in `routeHints`, an icon in section-index.ts and a page that calls `guardedPage`.
   route({
     path: "/settings",
     permission: "admin.organization.manage",
@@ -120,11 +145,76 @@ export const ROUTES = [
     nav: true,
   }),
   route({
+    path: "/settings/organization",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsOrganization",
+    owner: "SP-02",
+    group: "organization",
+  }),
+  route({
+    path: "/settings/branding",
+    permission: "admin.branding.manage",
+    section: "settings",
+    titleKey: "settingsBranding",
+    owner: "SP-22",
+    group: "organization",
+  }),
+  route({
+    path: "/settings/security",
+    permission: "admin.security.manage",
+    section: "settings",
+    titleKey: "settingsSecurity",
+    owner: "SP-19",
+    group: "organization",
+  }),
+  route({
+    path: "/settings/usage",
+    permission: "admin.usage.view",
+    section: "settings",
+    titleKey: "settingsUsage",
+    owner: "SP-22",
+    group: "organization",
+  }),
+  route({
     path: "/settings/interviews",
     permission: "admin.organization.manage",
     section: "settings",
     titleKey: "settingsInterviews",
     owner: "SP-06",
+    group: "hiring",
+  }),
+  route({
+    path: "/settings/briefing",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsBriefing",
+    owner: "SP-07",
+    group: "hiring",
+  }),
+  route({
+    path: "/settings/ranking",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsRanking",
+    owner: "SP-05",
+    group: "hiring",
+  }),
+  route({
+    path: "/settings/rounds",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsRounds",
+    owner: "SP-04",
+    group: "hiring",
+  }),
+  route({
+    path: "/settings/proctoring",
+    permission: "admin.proctoring.manage",
+    section: "settings",
+    titleKey: "settingsProctoring",
+    owner: "SP-22",
+    group: "hiring",
   }),
   route({
     path: "/settings/candidate-feedback",
@@ -132,6 +222,7 @@ export const ROUTES = [
     section: "settings",
     titleKey: "settingsCandidateFeedback",
     owner: "SP-17",
+    group: "hiring",
   }),
   route({
     path: "/settings/emails",
@@ -139,6 +230,7 @@ export const ROUTES = [
     section: "settings",
     titleKey: "settingsEmails",
     owner: "SP-05",
+    group: "hiring",
   }),
   route({
     path: "/settings/scoring",
@@ -146,6 +238,39 @@ export const ROUTES = [
     section: "settings",
     titleKey: "settingsScoring",
     owner: "SP-10",
+    group: "hiring",
+  }),
+  route({
+    path: "/settings/retention",
+    permission: "admin.retention.manage",
+    section: "settings",
+    titleKey: "settingsRetention",
+    owner: "SP-22",
+    group: "data",
+  }),
+  route({
+    path: "/settings/audit",
+    permission: "admin.audit.view",
+    section: "settings",
+    titleKey: "settingsAudit",
+    owner: "SP-22",
+    group: "data",
+  }),
+  route({
+    path: "/settings/integrations",
+    permission: "admin.integrations.manage",
+    section: "settings",
+    titleKey: "settingsIntegrations",
+    owner: "SP-20",
+    group: "connections",
+  }),
+  route({
+    path: "/settings/api-keys",
+    permission: "admin.api_keys.manage",
+    section: "settings",
+    titleKey: "settingsApiKeys",
+    owner: "SP-20",
+    group: "connections",
   }),
   route({
     path: "/platform",

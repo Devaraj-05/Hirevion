@@ -1,25 +1,52 @@
+import type { ComponentType } from "react";
+import { AuditLogPanel } from "@/admin/audit/audit-log-panel";
 import { AdminDevNotice } from "@/admin/dev-notice";
+import { can } from "@/auth/permissions";
 import { EmailTexts } from "@/messages/email-texts";
 import type { PageBodyProps } from "@/page/bodies";
+import { ApiKeysSettings } from "./api-keys-settings";
+import { BrandingSettings } from "./branding-settings";
+import { BriefingSettings } from "./briefing-settings";
 import { CandidateFeedbackSettings } from "./candidate-feedback-settings";
+import { IntegrationsSettings } from "./integrations-settings";
 import { InterviewSettings } from "./interview-settings";
+import { OrganizationSettings } from "./organization-settings";
+import { ProctoringSettings } from "./proctoring-settings";
+import { RankingSettings } from "./ranking-settings";
+import { RetentionSettings } from "./retention-settings";
+import { RoundsSettings } from "./rounds-settings";
 import { ScoringAgreement } from "./scoring-agreement";
+import { SecuritySettings } from "./security-settings";
+import { UsageSettings } from "./usage-settings";
 
-/** The settings pages' bodies (C9). Development sessions have no account behind them, so they
- * see the notice instead. */
-
-export async function InterviewSettingsBody({ session }: PageBodyProps) {
-  return session.source === "dev" ? <AdminDevNotice /> : <InterviewSettings />;
+/** The settings pages' bodies (C9, ADR-0126). Development sessions have no account behind them, so
+ * they see the notice instead. */
+function body(Page: ComponentType) {
+  return async function SettingsBody({ session }: PageBodyProps) {
+    return session.source === "dev" ? <AdminDevNotice /> : <Page />;
+  };
 }
 
-export async function CandidateFeedbackSettingsBody({ session }: PageBodyProps) {
-  return session.source === "dev" ? <AdminDevNotice /> : <CandidateFeedbackSettings />;
-}
+export const OrganizationSettingsBody = body(OrganizationSettings);
+export const BrandingSettingsBody = body(BrandingSettings);
+export const SecuritySettingsBody = body(SecuritySettings);
+export const InterviewSettingsBody = body(InterviewSettings);
+export const BriefingSettingsBody = body(BriefingSettings);
+export const RankingSettingsBody = body(RankingSettings);
+export const RoundsSettingsBody = body(RoundsSettings);
+export const ProctoringSettingsBody = body(ProctoringSettings);
+export const CandidateFeedbackSettingsBody = body(CandidateFeedbackSettings);
+export const EmailTextsBody = body(EmailTexts);
+export const ScoringSettingsBody = body(ScoringAgreement);
+export const RetentionSettingsBody = body(RetentionSettings);
+export const AuditSettingsBody = body(AuditLogPanel);
+export const IntegrationsSettingsBody = body(IntegrationsSettings);
+export const ApiKeysSettingsBody = body(ApiKeysSettings);
 
-export async function EmailTextsBody({ session }: PageBodyProps) {
-  return session.source === "dev" ? <AdminDevNotice /> : <EmailTexts />;
-}
-
-export async function ScoringSettingsBody({ session }: PageBodyProps) {
-  return session.source === "dev" ? <AdminDevNotice /> : <ScoringAgreement />;
+export async function UsageSettingsBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? (
+    <AdminDevNotice />
+  ) : (
+    <UsageSettings managesAi={can(session, "admin.ai.manage")} />
+  );
 }

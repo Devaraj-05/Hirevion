@@ -44,13 +44,15 @@ function wrong(rounds: readonly Draft[], at: number): "nameNeeded" | "nameTwice"
 /**
  * Arranges a job's rounds: add, rename, reorder with the up and down buttons (they work with the
  * keyboard alone), choose each one's kind, owner and set-up, and put rounds away. Nothing is
- * saved until Save, and then all of it is.
+ * saved until Save, and then all of it is. `shared` is for the organisation's rounds, which new
+ * jobs start from: who runs one and its interview's set-up are each job's own.
  */
 export function RoundEditor({
   rounds,
   choices,
   pending,
   error,
+  shared = false,
   onSave,
   onCancel,
 }: {
@@ -58,6 +60,7 @@ export function RoundEditor({
   choices: JobChoices | undefined;
   pending: boolean;
   error: unknown;
+  shared?: boolean;
   onSave: (rounds: RoundBody[]) => void;
   onCancel: () => void;
 }) {
@@ -128,6 +131,7 @@ export function RoundEditor({
             index={index}
             count={drafts.length}
             choices={choices}
+            shared={shared}
             problem={checked ? wrong(drafts, index) : null}
             onChange={(next) => change(item.key, next)}
             onShift={(by) => shift(index, by)}
@@ -179,6 +183,7 @@ function RoundRow({
   index,
   count,
   choices,
+  shared,
   problem,
   onChange,
   onShift,
@@ -188,6 +193,7 @@ function RoundRow({
   index: number;
   count: number;
   choices: JobChoices | undefined;
+  shared: boolean;
   problem: "nameNeeded" | "nameTwice" | null;
   onChange: (next: Partial<Draft>) => void;
   onShift: (by: -1 | 1) => void;
@@ -274,16 +280,18 @@ function RoundRow({
           options={ROUND_KINDS.map((kind) => ({ value: kind, label: t(`kinds.${kind}`) }))}
         />
       </div>
-      <div className="grid content-start gap-1.5">
-        <Label htmlFor={`${id}-owner`}>{t("owner")}</Label>
-        <NativeSelect
-          id={`${id}-owner`}
-          value={item.ownerId}
-          onChange={(event) => onChange({ ownerId: event.target.value })}
-          options={[{ value: "", label: t("nobody") }, ...offered(choices?.people, item.ownerId)]}
-        />
-      </div>
-      {item.kind === "ai_interview" ? (
+      {shared ? null : (
+        <div className="grid content-start gap-1.5">
+          <Label htmlFor={`${id}-owner`}>{t("owner")}</Label>
+          <NativeSelect
+            id={`${id}-owner`}
+            value={item.ownerId}
+            onChange={(event) => onChange({ ownerId: event.target.value })}
+            options={[{ value: "", label: t("nobody") }, ...offered(choices?.people, item.ownerId)]}
+          />
+        </div>
+      )}
+      {item.kind === "ai_interview" && !shared ? (
         <div className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-template`}>{t("template")}</Label>
           <NativeSelect

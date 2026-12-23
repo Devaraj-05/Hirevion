@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Skeleton, toast } from "@hirevion/ui";
+import { Skeleton, toast } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import {
   saveFeedbackSettings,
 } from "@/reports/api";
 import { SwitchField } from "./fields";
+import { SaveBar } from "./save-bar";
 import { SettingsSection } from "./settings-section";
 
 /** Settings > Candidate feedback (Q83): the parts recruiters may share with a candidate at all.
@@ -75,11 +76,7 @@ function Form({ value }: { value: Record<string, boolean> }) {
           />
         ))}
       </SettingsSection>
-      <div className="flex justify-end">
-        <Button type="submit" disabled={!changed || save.isPending}>
-          {t("save")}
-        </Button>
-      </div>
+      <SaveBar changed={changed} pending={save.isPending} />
     </form>
   );
 }

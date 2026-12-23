@@ -10488,6 +10488,8 @@ export interface components {
         };
         /** Hold */
         Hold: {
+            /** Candidate Name */
+            candidate_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -10498,6 +10500,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Interview Reference */
+            interview_reference?: string | null;
             /** Placed By */
             placed_by: string | null;
             /** Reason */

@@ -3,11 +3,13 @@ import { DEV_SESSIONS } from "@/auth/dev-sessions";
 import { isActive, navRoutes } from "./nav";
 
 describe("navRoutes", () => {
-  it("gives a recruiter the job workflow and nothing else", () => {
+  it("gives a recruiter the job workflow, the candidates' requests and the figures", () => {
     expect(navRoutes(DEV_SESSIONS.recruiter).map((route) => route.path)).toEqual([
       "/jobs",
       "/interviews",
       "/evaluation",
+      "/requests",
+      "/analytics",
     ]);
   });
 
@@ -16,6 +18,8 @@ describe("navRoutes", () => {
       "/jobs",
       "/interviews",
       "/evaluation",
+      "/requests",
+      "/analytics",
       "/recruiters",
       "/settings",
     ]);

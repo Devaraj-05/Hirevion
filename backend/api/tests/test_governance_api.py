@@ -60,6 +60,21 @@ async def test_a_hold_blocks_erasure_until_released(
     assert placed.status_code == 201, placed.text
     listed = (await admin.get("/api/v1/legal-holds")).json()
     assert [h["subject_id"] for h in listed] == [candidate]
+    # The list says whom each hold is about, so nobody has to know an id by heart.
+    assert listed[0]["candidate_name"] and listed[0]["interview_reference"] is None
+    assert placed.json()["candidate_name"] == listed[0]["candidate_name"]
+    meeting = await admin.post(
+        "/api/v1/legal-holds",
+        json={
+            "subject_type": "interview",
+            "subject_id": str(scene.interview_id),
+            "reason": "Dispute",
+        },
+    )
+    assert meeting.status_code == 201, meeting.text
+    assert meeting.json()["candidate_name"] == listed[0]["candidate_name"]
+    assert meeting.json()["interview_reference"].startswith("IV-")
+    await admin.post(f"/api/v1/legal-holds/{meeting.json()['id']}/release", json={"reason": "Done"})
     refused = await admin.post(f"/api/v1/candidates/{candidate}/erase")
     assert refused.status_code == 409 and refused.json()["code"] == "legal-hold"
     released = await admin.post(
@@ -67,12 +82,16 @@ async def test_a_hold_blocks_erasure_until_released(
     )
     assert released.status_code == 200 and released.json()["released_at"]
     assert (await admin.get("/api/v1/legal-holds")).json() == []
-    assert len((await admin.get("/api/v1/legal-holds", params={"released": "true"})).json()) == 1
+    everything = {"released": "true"}
+    assert len((await admin.get("/api/v1/legal-holds", params=everything)).json()) == 2
     erased = await admin.post(f"/api/v1/candidates/{candidate}/erase")
     assert erased.status_code == 200, erased.text
     assert erased.json()["interviews"] == 1
     gone = await admin.get(f"/api/v1/candidates/{candidate}/data-export")
     assert gone.status_code == 404
+    # Released holds stay on record after an erasure, without a name.
+    after = (await admin.get("/api/v1/legal-holds", params=everything)).json()
+    assert [h["candidate_name"] for h in after] == [None, None]
 
 
 async def test_erasure_needs_a_confirmed_password(

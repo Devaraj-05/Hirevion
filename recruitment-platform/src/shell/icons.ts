@@ -1,7 +1,9 @@
 import {
   Briefcase,
+  ChartNoAxesColumn,
   CircleUser,
   ClipboardCheck,
+  Inbox,
   type LucideIcon,
   Search,
   Settings,
@@ -16,6 +18,8 @@ export const SECTION_ICONS: Record<Section, LucideIcon> = {
   candidates: Search,
   interviews: Video,
   evaluation: ClipboardCheck,
+  requests: Inbox,
+  analytics: ChartNoAxesColumn,
   account: CircleUser,
   admin: Users,
   settings: Settings,

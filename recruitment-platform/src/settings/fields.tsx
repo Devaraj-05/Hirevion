@@ -61,7 +61,7 @@ export function SwitchField({
   disabled = false,
 }: {
   label: string;
-  hint?: string;
+  hint?: string | undefined;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;

@@ -147,3 +147,32 @@ async def listing(session: AsyncSession, *, include_released: bool = False) -> S
     if not include_released:
         statement = statement.where(LegalHold.released_at.is_(None))
     return (await session.scalars(statement)).all()
+
+
+@dataclass(frozen=True, slots=True)
+class Subject:
+    """Whom a hold is about, for the person reading the list: an id tells them nothing."""
+
+    candidate_name: str
+    interview_number: int | None
+
+
+async def subjects(session: AsyncSession, holds: Sequence[LegalHold]) -> dict[UUID, Subject]:
+    """Each hold's subject by the hold's id; a candidate erased since a hold was released is left
+    out."""
+    people = [hold.subject_id for hold in holds if hold.subject_type == "candidate"]
+    meetings = [hold.subject_id for hold in holds if hold.subject_type == "interview"]
+    found: dict[UUID, Subject] = {}
+    if people:
+        rows = await session.execute(
+            select(Candidate.id, Candidate.name).where(Candidate.id.in_(people))
+        )
+        found |= {row.id: Subject(row.name, None) for row in rows}
+    if meetings:
+        rows = await session.execute(
+            select(Interview.id, Interview.number, Candidate.name)
+            .join(Candidate, Candidate.id == Interview.candidate_id)
+            .where(Interview.id.in_(meetings))
+        )
+        found |= {row.id: Subject(row.name, row.number) for row in rows}
+    return {hold.id: found[hold.subject_id] for hold in holds if hold.subject_id in found}

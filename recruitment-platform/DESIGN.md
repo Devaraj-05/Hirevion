@@ -292,6 +292,14 @@ Every list and record has all three:
 
 A record that doesn't exist says so ("This recruiter doesn't exist") with a reason, and no retry.
 
+### Settings
+
+- **Where:** one page per subject under Settings, in four parts (Organisation, Hiring, Data, Connections), with the list beside it. Below `lg` the list is one menu above the page.
+- **A page:** one sentence on what it is for, then cards (`SettingsSection`), at most 48 rem wide.
+- **Saving:** one `SaveBar` at the foot of each form. Save is off until something changed, "You have changes that aren't saved." stands beside it, and leaving asks first. A single switch that stands alone saves at once.
+- **Something to connect or make** opens a sheet; the page itself shows what exists and how it is doing.
+- **Before something others will notice** (`Confirm`): what will happen in one or two sentences, a way back, and a red button that names the act.
+
 ### Motion
 
 - **What moves:** colour and background transitions only (150 to 300 ms ease-out) on hover, selection and the pipeline fill. Sheets, dialogs and menus appear without choreography.
@@ -314,5 +322,5 @@ A record that doesn't exist says so ("This recruiter doesn't exist") with a reas
 - **Don't** build KPI card grids. Counts go in one `Figures` group or the pipeline strip.
 - **Don't** put video or footage on the page's ground; it belongs on the dark stage.
 - **Don't** use translucency outside chrome, or stack translucent layers.
-- **Don't** add sidebar sections. The app has four destinations, and records are reached from their lists.
+- **Don't** add sidebar entries for settings. The sidebar holds daily work and one entry, Settings; a new setting is a page in one of its four parts.
 - **Don't** confirm non-destructive actions. Resend, reactivate, pause and shortlist act at once; deactivate, reject, close and archive ask.

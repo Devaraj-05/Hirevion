@@ -362,7 +362,21 @@
     "settingsCandidateFeedback": "Candidate feedback",
     "settingsScoring": "Scoring checks",
     "interviewQuestions": "Interview questions",
-    "settingsEmails": "Email texts"
+    "settingsEmails": "Email texts",
+    "candidateRequests": "Candidate requests",
+    "analytics": "Analytics",
+    "settingsOrganization": "Organisation",
+    "settingsBranding": "Branding",
+    "settingsSecurity": "Sign-in and security",
+    "settingsUsage": "Usage and cost",
+    "settingsBriefing": "Interview briefing",
+    "settingsRanking": "Resume ranking",
+    "settingsRounds": "Interview rounds",
+    "settingsProctoring": "Proctoring rules",
+    "settingsRetention": "Data retention",
+    "settingsAudit": "Audit log",
+    "settingsIntegrations": "Integrations",
+    "settingsApiKeys": "API keys"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -955,7 +969,8 @@
         "coverageHint": "Below it, the match category is Review.",
         "invalidNumber": "Use numbers in range: weights and scores 0 to 100, credits 0 to 1."
       },
-      "coverage": "Review when under {share}% of the job could be judged"
+      "coverage": "Review when under {share}% of the job could be judged",
+      "leadDefaults": "How a resume's score is made up for jobs without rules of their own. A change applies to resumes scored after it; scores that exist stay until someone scores them again."
     },
     "closeConfirm": {
       "title": "Close {title}?",
@@ -1388,7 +1403,16 @@
       "sheet-not-found": "This scoring was taken back.",
       "invalid-reviewer": "Choose someone in your organisation.",
       "reviewer-cannot-see-interviews": "This person isn't allowed to see interviews. Choose someone else.",
-      "answer-required": "Write what the candidate was told."
+      "answer-required": "Write what the candidate was told.",
+      "sso-not-configured": "Connect single sign-on and switch it on first.",
+      "sso-provider-unavailable": "The provider didn't answer at that address. Check the address, or try again in a moment.",
+      "sso-secret-unreadable": "The stored secret can't be read any more. Enter it again.",
+      "invalid-role-mapping": "Use up to 50 groups, each with a name of 200 characters at most.",
+      "domain-claimed": "Another organisation has already verified this domain. Contact support if it's yours.",
+      "domain-taken": "This domain is already on your list.",
+      "domain-unverified": "The DNS record isn't there yet. It can take up to a day after you add it.",
+      "integrations-key-missing": "Integrations aren't set up on this server yet: it has no key to encrypt sign-in details with. Whoever runs Hirevion has to add one (HV_INTEGRATIONS_KEY).",
+      "sso-key-missing": "Single sign-on isn't set up on this server yet: it has no key to encrypt secrets with. Whoever runs Hirevion has to add one (HV_SSO_KEY)."
     },
     "users": {
       "name": "Name",
@@ -1424,16 +1448,12 @@
     "organization": {
       "title": "Profile",
       "name": "Organisation name",
-      "website": "Website",
-      "websiteHint": "Starts with https://",
-      "country": "Country",
       "timezone": "Time zone",
       "timezoneHint": "Interview times and reports use it.",
       "language": "Default language",
       "languageHint": "New users and invitations start in it.",
       "slug": "Short name",
       "slugHint": "Set when the organisation was created; ask support to change it.",
-      "save": "Save profile",
       "saved": "Profile saved.",
       "nameRequired": "Enter the organisation's name.",
       "platformTitle": "The platform has no profile",
@@ -1459,17 +1479,21 @@
         "answer": "Answer",
         "remove": "Remove question {number}",
         "add": "Add a question",
-        "save": "Save briefing",
         "saved": "Interview briefing saved",
         "loadFailed": "The interview briefing didn't load. Try again in a moment.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "intro": "What candidates read before they start, and what the interviewer may answer at the end.",
+        "tooManyLines": "Use at most {max} lines.",
+        "half": "Give both the question and its answer, or remove it.",
+        "noFaq": "No questions yet. The interviewer passes every question on to your team."
       },
       "candidateReport": {
         "title": "What candidates may see of their report",
         "hint": "Choose which of the five items a recruiter can release to a candidate. A recruiter still approves every release, and internal reports always stay confidential.",
         "save": "Save",
         "saved": "Candidate report settings saved."
-      }
+      },
+      "intro": "Your organisation's details. Candidates see the name and the support address."
     },
     "departments": {
       "caption": "Departments",
@@ -1514,33 +1538,31 @@
     },
     "retention": {
       "policyTitle": "How long data is kept",
-      "policyLead": "Each class is deleted automatically once it is this old, unless a legal hold covers it. Recordings count from the end of the interview.",
+      "policyLead": "Data is deleted by itself once it's this old, unless a legal hold covers it. Recordings count from the end of the interview.",
       "classes": {
         "screen_recordings": "Screen recordings",
         "camera_recordings": "Camera and audio recordings",
         "third_eye_recordings": "Third-eye recordings",
         "proctor_events": "Proctoring events and evidence",
         "interview_reports": "Stored report files",
-        "audit_logs": "Audit log"
+        "audit_logs": "Audit log",
+        "help_messages": "Messages sent to support during an interview"
       },
-      "days": "days",
       "auditNote": "Kept at least a year and never deleted early: the audit log can't be changed.",
-      "save": "Save retention",
-      "saved": "Retention saved",
+      "saved": "Data retention saved",
       "holds": {
         "title": "Legal holds",
         "lead": "A hold keeps a candidate's or an interview's data from deletion and erasure until you release it.",
         "empty": "No active holds",
         "emptyHint": "Data is deleted on schedule.",
         "subjects": {
-          "candidate": "Candidate",
-          "interview": "Interview"
+          "candidate": "Everything about a candidate",
+          "interview": "One interview"
         },
         "since": "Held since {date}",
         "release": "Release",
         "placeTitle": "Place a hold",
-        "subjectType": "Hold a",
-        "subjectId": "Its ID",
+        "subjectType": "What to keep",
         "reason": "Reason",
         "place": "Place hold",
         "placed": "Hold placed",
@@ -1548,12 +1570,40 @@
         "releaseLead": "Its data will be deleted on schedule again. Say why it can be released.",
         "releaseConfirm": "Release hold",
         "released": "Hold released",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "interviewOf": "Interview {reference}, {name}",
+        "everythingOf": "Everything about {name}",
+        "erased": "someone whose data was erased",
+        "releaseOf": "Release the hold on: {subject}",
+        "placeLead": "Use this when data must be kept, for example because of a dispute.",
+        "find": {
+          "candidate": "Find the candidate by name or email",
+          "interview": "Find the interview by candidate or reference"
+        },
+        "search": "Search",
+        "nobody": "Nothing found. Try another spelling.",
+        "choose": {
+          "candidate": "Choose the candidate",
+          "interview": "Choose the interview"
+        },
+        "moreFound": "There are more matches. Type more of the name to narrow them down.",
+        "reasonNeeded": "Say why, so that others understand it later.",
+        "subjectNeeded": "Choose what to keep first."
+      },
+      "inDays": "{what} (days)",
+      "range": "Use {low} to {high} days.",
+      "notCovered": "Profiles, resumes, transcripts and scores aren't deleted by age. They go when a candidate's data is erased.",
+      "shorter": {
+        "title": "Keep data for less time?",
+        "lead": "Anything already older than the new limit is deleted at the next nightly run. It can't be brought back.",
+        "line": "{what}: {from} days now, {to} days after this",
+        "cancel": "Go back",
+        "confirm": "Save and delete older data"
       }
     },
     "proctoring": {
       "presetsTitle": "Proctoring levels",
-      "presetsLead": "Each interview template picks a level; these are the checks each level runs.",
+      "presetsLead": "The level is chosen when an interview is scheduled. These are the checks each level runs.",
       "levels": {
         "off": "Off",
         "basic": "Basic",
@@ -1594,8 +1644,7 @@
         "relaxed_gaze": "Relaxed gaze and face distance",
         "third_eye_waiver": "No phone camera"
       },
-      "save": "Save policy",
-      "saved": "Proctoring policy saved",
+      "saved": "Proctoring rules saved",
       "rules": {
         "title": "App rules",
         "lead": "Apps that are blocked or allowed during interviews. The platform's rules apply to everyone; yours add to them.",
@@ -1624,9 +1673,32 @@
         "label": "Label (optional)",
         "add": "Add rule",
         "added": "Rule added",
-        "matchValue": "{match}: {value}"
+        "matchValue": "{match}: {value}",
+        "empty": "You have no rules of your own.",
+        "removed": "Rule removed",
+        "inherited": "{count, plural, one {# rule for everyone} other {# rules for everyone}}",
+        "removeTitle": "Remove the rule for {rule}?",
+        "removeBlock": "Candidates can have this app open during interviews that start after this.",
+        "removeAllow": "This app is judged by the general rules again.",
+        "keep": "Keep rule"
       },
-      "invalidSeconds": "Give seconds as a number (or leave it empty for never) in the highlighted boxes."
+      "intro": "How strictly interviews are watched. Signals help a person look at the right moment; they never decide anything themselves.",
+      "orderOf": "{event}: the critical time must be longer than the warning time.",
+      "secondsOf": "{event}: use seconds from 0 to 3600, or leave the box empty.",
+      "nudges": {
+        "title": "Reminders to the candidate",
+        "lead": "A short, polite message on the candidate's screen, for example to come back to the interview window.",
+        "enabled": "Show reminders",
+        "from": "Remind from",
+        "severity": {
+          "WARNING": "A warning",
+          "CRITICAL": "A critical event only"
+        },
+        "cooldown": "Seconds between reminders",
+        "cooldownRange": "Use 10 to 3600 seconds.",
+        "most": "Most reminders in one interview",
+        "mostRange": "Use 0 to 50."
+      }
     },
     "ai": {
       "budgetTitle": "Monthly AI budget",
@@ -1672,7 +1744,10 @@
         "ai_cost_usd": "AI spend (USD)",
         "ai_llm_input_tokens": "AI input tokens",
         "ai_llm_output_tokens": "AI output tokens",
-        "storage_bytes": "Storage (bytes)"
+        "storage_bytes": "Storage (bytes)",
+        "ai_embedding_input_tokens": "AI tokens for search and matching",
+        "ai_stt_seconds": "Speech recognised (seconds)",
+        "ai_tts_characters": "Speech spoken (characters)"
       },
       "noLimit": "{used} · no limit",
       "ofLimit": "{used} of {limit}",
@@ -1721,7 +1796,7 @@
     },
     "branding": {
       "identityTitle": "Name and accent",
-      "identityLead": "What candidates see in emails, on the candidate portal, in the interview app and on the phone camera page.",
+      "identityLead": "What candidates see in emails, on the candidate portal, in the interview app and on the phone's camera page.",
       "displayName": "Name candidates see",
       "displayNameHint": "Leave empty to use your organisation's name. Up to 80 characters.",
       "accent": "Accent colour",
@@ -1729,7 +1804,6 @@
       "accentHint": "White text on it reaches {ratio}:1 (4.5:1 needed).",
       "accentFormat": "Give a colour like #1f6feb.",
       "accentTooLight": "White text on it reaches only {ratio}:1; choose a darker one (4.5:1 needed).",
-      "save": "Save name and accent",
       "saved": "Branding saved",
       "logoTitle": "Logo",
       "logoLead": "Shown at the top of emails and candidate pages, and in this app's sidebar.",
@@ -1747,70 +1821,81 @@
       "previewFooter": "{name} · sent with Hirevion"
     },
     "apiKeys": {
-      "lead": "Keys let your organisation's own systems (an ATS, a data warehouse) read from Hirevion's public API. Give each the fewest scopes it needs. See the API guide for the calls.",
+      "lead": "A key lets one of your own systems read from Hirevion's public API. Give each system its own key, with only the access it needs.",
       "new": "New API key",
       "newTitle": "New API key",
-      "newLead": "You'll see the key once, right after creating it.",
-      "name": "Name (what uses it)",
-      "scopes": "Scopes",
+      "newLead": "You'll see the key once, right after it's made.",
+      "name": "Name (which system uses it)",
+      "scopes": "What it may read",
       "scopeHints": {
-        "jobs_read": "List jobs.",
-        "candidates_read": "List a job's applications with each candidate's name and email.",
-        "interviews_read": "List interviews and their status.",
-        "results_read": "Read an interview's scores once it is evaluated."
+        "jobs_read": "Your jobs and their status.",
+        "candidates_read": "A job's applications with each candidate's name and email address.",
+        "interviews_read": "Interviews and their status.",
+        "results_read": "An interview's scores, once it has been evaluated."
       },
-      "expires": "Expires after (optional)",
+      "expires": "Stops working on (optional)",
       "create": "Create key",
       "cancel": "Cancel",
       "copyTitle": "Copy this key now",
-      "copyLead": "It won't be shown again; only a fingerprint of it is kept. Store it in your system's secret store.",
-      "copy": "Copy",
-      "copied": "Copied",
-      "done": "I've stored it",
-      "empty": "No API keys yet.",
-      "revoke": "Revoke",
+      "copyLead": "It won't be shown again. Store it where your system keeps its secrets.",
+      "empty": "No API keys yet",
+      "revoke": "Revoke key",
       "revokeTitle": "Revoke {name}?",
       "revokeLead": "Calls with this key stop working at once. This can't be undone.",
       "revoked": "Key revoked",
       "revokedOn": "Revoked {date}",
       "never": "never",
-      "dates": "Created {created} · last used {used} · expires {expires}",
-      "expiredOn": "Expired {date}"
+      "dates": "Made {created}. Last used: {used}. Expires: {expires}.",
+      "expiredOn": "Expired {date}",
+      "scopeNames": {
+        "jobs_read": "Jobs",
+        "candidates_read": "Candidates",
+        "interviews_read": "Interviews",
+        "results_read": "Results",
+        "scim": "Accounts from your directory (SCIM)"
+      },
+      "expiresHint": "Leave it empty for a key that keeps working until you revoke it.",
+      "expiresPast": "Choose a day in the future.",
+      "nameNeeded": "Give the key a name.",
+      "scopesNeeded": "Choose at least one.",
+      "theKey": "API key",
+      "emptyHint": "Make one when a system of yours needs to read from Hirevion.",
+      "works": "Active",
+      "revokeOf": "Revoke {name}",
+      "revokeMore": "Revoke…"
     },
     "integrations": {
-      "lead": "Connect your organisation's applicant tracking system. Each sync brings its jobs (as drafts to complete) and candidates in, once, and sends interview results back.",
+      "lead": "Connect your applicant tracking system (ATS). A sync brings its jobs and candidates in and sends interview results back. Jobs arrive as drafts for you to complete.",
       "connect": "Connect an ATS",
       "connectTitle": "Connect an ATS",
-      "connectLead": "Choose your ATS and give its API key. Any other ATS with a JSON REST API connects through a field mapping. Credentials are sealed and never shown again.",
+      "connectLead": "What you enter here is stored encrypted and isn't shown again.",
       "name": "Name",
-      "baseUrl": "API base URL (https)",
-      "auth": "How to send the token",
-      "bearer": "Authorization: Bearer",
-      "header": "A header of its own",
+      "baseUrl": "API address",
+      "auth": "How the token is sent",
+      "bearer": "In the Authorization header (Bearer)",
+      "header": "In a header of its own",
       "headerName": "Header name",
       "token": "API token",
       "mapping": "Field mapping (JSON)",
-      "mappingHint": "JSON pointers into the ATS's answers, and the names to send results under.",
-      "mappingInvalid": "This isn't a JSON object.",
+      "mappingHint": "Where each field is in the ATS's answers, as JSON pointers, and the names to send results under.",
       "cancel": "Cancel",
       "connected": "Integration connected",
-      "empty": "No integrations yet.",
+      "empty": "No integrations yet",
       "on": "On",
       "off": "Off",
       "syncNow": "Sync now",
       "switchOff": "Switch off",
       "switchOn": "Switch on",
-      "remove": "Remove",
+      "remove": "Remove integration",
       "removeTitle": "Remove {name}?",
       "removeLead": "Syncing stops. The jobs and candidates it brought in stay.",
       "removed": "Integration removed",
       "synced": "Sync finished",
-      "syncFailed": "The sync failed; see the error",
+      "syncFailed": "The sync failed. The reason is shown on the integration.",
       "lastSync": "Last sync: {when}",
-      "lastError": "Last error: {error}",
-      "never": "never",
+      "lastError": "The last sync failed: {error}",
       "count": "{what}: {value}",
-      "nothingChanged": "Nothing changed",
+      "nothingChanged": "Nothing new",
       "provider": "ATS",
       "providers": {
         "custom_rest": "Any REST ATS (field mapping)",
@@ -1821,8 +1906,8 @@
         "workday": "Workday",
         "icims": "iCIMS"
       },
-      "baseUrlOptional": "API base URL (leave empty for the vendor's own)",
-      "writeAs": "Write results as (the ATS user id; leave empty not to write back)",
+      "baseUrlOptional": "API address (leave it empty for the provider's usual one)",
+      "writeAs": "ATS user the results are written as (optional)",
       "apiKey": "API key",
       "username": "Integration user name",
       "password": "Password",
@@ -1834,7 +1919,47 @@
         "tenant": "Workday tenant name",
         "customer_id": "iCIMS customer id"
       },
-      "usernameSf": "API user (user@companyId)"
+      "usernameSf": "API user (user@companyId)",
+      "nameHint": "Choose any name. You see it only here.",
+      "baseUrlMoves": "If you change the address, enter the sign-in details again.",
+      "writeAsHint": "The user's ID in the ATS. Without it, results aren't sent back.",
+      "secretKept": "Leave the sign-in details empty to keep the ones that are stored.",
+      "needs": {
+        "name": "Give it a name.",
+        "baseUrl": "Give an address that starts with https://",
+        "extra": "This is needed.",
+        "token": "This is needed.",
+        "password": "This is needed.",
+        "refresh": "This is needed.",
+        "header": "Give the header's name.",
+        "mapping": "This isn't a JSON object. Check the brackets and commas."
+      },
+      "changed": "Integration changed",
+      "changeTitle": "Change {name}",
+      "change": "Change…",
+      "changeOf": "Change {name}",
+      "save": "Save changes",
+      "at": "{provider}, {address}",
+      "emptyHint": "Without one, you add jobs and resumes in Hirevion yourself.",
+      "syncing": "Syncing",
+      "neverSynced": "Not synced yet.",
+      "switchOffOf": "Switch off {name}",
+      "switchOnOf": "Switch on {name}",
+      "removeOf": "Remove {name}",
+      "removeMore": "Remove…",
+      "history": "Sync history",
+      "noHistory": "Nothing has been synced yet.",
+      "finished": "Finished",
+      "failed": "Failed",
+      "counts": {
+        "jobs_created": "{count, plural, one {# job added} other {# jobs added}}",
+        "jobs_updated": "{count, plural, one {# job changed} other {# jobs changed}}",
+        "jobs_skipped": "{count, plural, one {# job skipped} other {# jobs skipped}}",
+        "candidates_created": "{count, plural, one {# candidate added} other {# candidates added}}",
+        "candidates_skipped": "{count, plural, one {# candidate skipped} other {# candidates skipped}}",
+        "applications_created": "{count, plural, one {# application added} other {# applications added}}",
+        "results_pushed": "{count, plural, one {# result sent} other {# results sent}}"
+      }
     }
   },
   "platform": {
@@ -3771,7 +3896,19 @@
     "settingsInterviews": "Length, coding, question approval, proctoring and scoring",
     "settingsCandidateFeedback": "What recruiters may share with a candidate",
     "settingsScoring": "How closely people and the automated scores agree",
-    "settingsEmails": "What emails to candidates begin with"
+    "settingsEmails": "What emails to candidates begin with",
+    "settingsOrganization": "Name, support address, time zone and language",
+    "settingsBranding": "Your logo and colour in emails and candidate pages",
+    "settingsSecurity": "Two-step sign-in, single sign-on and account provisioning",
+    "settingsUsage": "What you've used this month, against your limits",
+    "settingsBriefing": "What candidates read first, and questions they may ask",
+    "settingsRanking": "How resumes are scored when a job has no rules of its own",
+    "settingsRounds": "The rounds a new job starts with",
+    "settingsProctoring": "When a signal becomes a warning, and which apps are blocked",
+    "settingsRetention": "How long data is kept, and legal holds",
+    "settingsAudit": "Who did what, and when",
+    "settingsIntegrations": "Jobs and candidates in from your ATS, results back",
+    "settingsApiKeys": "Keys your own systems use to read from Hirevion"
   },
   "ui": {
     "pipeline": {
@@ -3890,10 +4027,7 @@
     "navigation": "Settings pages",
     "interviews": {
       "intro": "What a new interview starts with in your organisation. Interviews already scheduled keep their own settings.",
-      "save": "Save changes",
       "saved": "Interview settings saved",
-      "unsaved": "You have changes that aren't saved.",
-      "check": "Some settings need another look before they can be saved.",
       "standard": "The interview",
       "duration": "Length in minutes",
       "questionCount": "Number of questions",
@@ -3981,7 +4115,6 @@
         "next_step": "What happens now with their application."
       },
       "never": "Scores, proctoring signals and how someone speaks are never part of it.",
-      "save": "Save changes",
       "saved": "Candidate feedback settings saved"
     },
     "scoring": {
@@ -4017,6 +4150,176 @@
       "open": {
         "title": "Scores given on the evaluation page",
         "hint": "People can also score answers after opening an evaluation. They may have seen the AI's scores, so this says less."
+      }
+    },
+    "groups": {
+      "organization": "Organisation",
+      "hiring": "Hiring",
+      "data": "Data",
+      "connections": "Connections"
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "lead": "Your changes on this page aren't saved yet.",
+      "stay": "Stay on this page",
+      "leave": "Leave without saving"
+    },
+    "bar": {
+      "check": "Some settings need another look before they can be saved.",
+      "unsaved": "You have changes that aren't saved.",
+      "save": "Save changes"
+    },
+    "once": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Your browser didn't allow copying. Select the text and copy it yourself.",
+      "done": "I've stored it"
+    },
+    "ranking": {
+      "intro": "Used for every job that has no scoring rules of its own. Change a single job's rules on its Ranking tab.",
+      "blindTitle": "Fair scoring",
+      "blind": "Take personal details out before a resume is scored",
+      "blindHint": "The automated scoring doesn't get the name, contact details, age, gender, religion or nationality. Recruiters still see the whole resume.",
+      "saved": "Resume ranking settings saved"
+    },
+    "rounds": {
+      "intro": "A new job starts with these rounds. Jobs that already exist keep their own.",
+      "emptyTitle": "No rounds yet",
+      "empty": "New jobs start with a single AI interview. Add rounds if you usually hold more."
+    },
+    "security": {
+      "intro": "How people in your organisation sign in. Candidates sign in separately and aren't affected.",
+      "policy": {
+        "title": "Two-step sign-in",
+        "lead": "A second step is a code from an authenticator app or a passkey.",
+        "mfa": "Who must use a second step",
+        "mfaHint": "People who haven't set one up are asked to the next time they sign in.",
+        "rules": {
+          "everyone": "Everyone",
+          "admins": "Administrators only",
+          "optional": "Nobody: each person chooses"
+        },
+        "ssoOnly": "Only allow single sign-on",
+        "ssoOnlyHint": "Passwords and passkeys stop working for everyone except administrators. Administrators keep theirs, so a broken provider can't lock you out.",
+        "ssoFirst": "Connect single sign-on first, then you can turn this on.",
+        "saved": "Sign-in rules saved"
+      },
+      "sso": {
+        "title": "Single sign-on",
+        "lead": "People sign in with your organisation's own account system, such as Microsoft Entra ID.",
+        "none": "Not connected. People sign in with an email address and a password.",
+        "on": "On",
+        "off": "Off",
+        "issuer": "Provider",
+        "clientId": "Client ID",
+        "certificate": "Certificate",
+        "until": "{subject}, valid until {date}",
+        "jit": "Someone who signs in for the first time gets an account.",
+        "noJit": "Only people who already have an account can sign in.",
+        "ours": "Values your provider asks for",
+        "callback": "Redirect address (OpenID Connect)",
+        "entityId": "Entity ID (SAML)",
+        "acs": "Reply address (SAML)",
+        "metadata": "Metadata address (SAML)",
+        "connect": "Connect single sign-on",
+        "change": "Change connection",
+        "removeMore": "Remove connection…",
+        "saved": "Single sign-on saved",
+        "removeTitle": "Remove {name}?",
+        "removeLead": "People sign in with a password again. Anyone who never had one uses \"Forgot password\" to set it.",
+        "keep": "Keep it",
+        "remove": "Remove connection",
+        "removed": "Single sign-on removed",
+        "removeLocksOut": "Only single sign-on is allowed right now, so nobody but an administrator can sign in once it's removed. Turn off \"Only allow single sign-on\" first if people still need to get in."
+      },
+      "connection": {
+        "title": "Connect single sign-on",
+        "changeTitle": "Change single sign-on",
+        "lead": "Create an application for Hirevion in your provider first, then copy its values here.",
+        "provider": "Provider",
+        "providers": {
+          "entra": "Microsoft Entra ID",
+          "oidc": "Another provider with OpenID Connect",
+          "saml": "Another provider with SAML 2.0"
+        },
+        "fields": {
+          "name": "Name",
+          "tenant_id": "Directory (tenant) ID",
+          "issuer": "Issuer address",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
+          "metadata_xml": "The provider's metadata (XML)",
+          "email_attribute": "Attribute that holds the email address (optional)",
+          "role_claim": "Claim that holds the groups"
+        },
+        "nameHint": "People see it when they sign in.",
+        "issuerHint": "Starts with https://, for example https://login.example.com",
+        "metadataHint": "Paste the whole file you downloaded from your provider.",
+        "metadataAgain": "Paste it again to change this connection. It also brings in renewed certificates.",
+        "emailHint": "Leave it empty if the provider sends the email address as the name ID.",
+        "secretKept": "Leave it empty to keep the one that's stored.",
+        "needed": "This is needed.",
+        "enabled": "Let people sign in with it",
+        "jit": "Create an account the first time someone signs in",
+        "jitHint": "Only for email addresses on a domain you've verified below.",
+        "defaultRole": "Role for new accounts",
+        "usualRole": "Recruiter (the usual role)",
+        "mapping": "Roles from groups (optional)",
+        "mappingHint": "Give people a role by the group they're in at your provider. It's checked each time they sign in.",
+        "mappingValue": "Group {number}",
+        "mappingRole": "Role {number}",
+        "chooseRole": "Choose a role",
+        "removeMapping": "Remove group {number}",
+        "addMapping": "Add a group",
+        "claimNeeded": "Name the claim that holds the groups.",
+        "cancel": "Cancel",
+        "save": "Save connection",
+        "offLocksOut": "Only single sign-on is allowed right now. With this off, nobody but an administrator can sign in."
+      },
+      "domains": {
+        "title": "Email domains",
+        "lead": "Prove that a domain is yours. Then its addresses can sign in with single sign-on and get accounts.",
+        "none": "No domains yet.",
+        "isVerified": "Verified",
+        "waiting": "Waiting for the DNS record",
+        "record": "Add this TXT record where you manage the domain's DNS. It can take a while to be seen.",
+        "recordName": "Name",
+        "recordValue": "Value",
+        "check": "Check now",
+        "checkOf": "Check {domain} now",
+        "removeMore": "Remove…",
+        "removeOf": "Remove {domain}",
+        "add": "Add a domain",
+        "addButton": "Add",
+        "invalid": "That isn't a domain name. Write it like example.com.",
+        "verified": "Domain verified",
+        "removed": "Domain removed",
+        "removeTitle": "Remove {domain}?",
+        "removeLead": "People with this domain's addresses can't sign in with single sign-on until you add it again.",
+        "keep": "Keep it",
+        "remove": "Remove domain"
+      },
+      "scim": {
+        "title": "Accounts from your directory",
+        "lead": "Your directory can create, change and switch off accounts here by itself (SCIM 2.0).",
+        "address": "SCIM address",
+        "token": "Token",
+        "none": "Not set up. Make a token and give it to your directory together with the address.",
+        "dates": "Made {created}. Last used: {used}.",
+        "never": "never",
+        "make": "Make a token",
+        "replaceMore": "Replace token…",
+        "revokeMore": "Stop provisioning…",
+        "replaceTitle": "Replace the token?",
+        "replaceLead": "The current token stops working at once. Your directory needs the new one to go on.",
+        "replace": "Replace token",
+        "revokeTitle": "Stop provisioning?",
+        "revokeLead": "Your directory can't change accounts here any more. The accounts it made stay.",
+        "revoke": "Stop provisioning",
+        "revoked": "Provisioning stopped",
+        "keep": "Cancel",
+        "copyTitle": "Copy this token now",
+        "copyLead": "It won't be shown again. Paste it into your directory's provisioning settings."
       }
     }
   },
@@ -4408,5 +4711,62 @@
       "interview-live": "They are in an interview now. Change the address afterwards.",
       "not-blocked": "This address isn't marked as failing any more."
     }
+  },
+  "candidateRequests": {
+    "intro": "What candidates asked for in the portal. Each one was confirmed by email. Your reply appears in the portal.",
+    "caption": "Candidate requests",
+    "allStatuses": "All statuses",
+    "statusFilter": "Status",
+    "columns": {
+      "reference": "Reference",
+      "candidate": "Candidate",
+      "kind": "Request",
+      "interview": "Interview",
+      "received": "Received",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "empty": "No requests",
+    "emptyHint": "Requests candidates make in the portal appear here.",
+    "loadFailed": "The requests couldn't be loaded.",
+    "more": "Show more",
+    "update": "Update {reference}",
+    "updateShort": "Update",
+    "dialogTitle": "Update the request",
+    "message": "Their message",
+    "details": {
+      "preferred": "Preferred time",
+      "kinds": "Adjustments",
+      "purposes": "Consent to withdraw",
+      "nominee_name": "Nominee",
+      "nominee_email": "Nominee's email",
+      "relationship": "Relationship",
+      "field": "Detail"
+    },
+    "adjustmentsOnInterview": "Approve or decline each adjustment on the interview itself, then close this request.",
+    "newStatus": "New status",
+    "response": "Reply to the candidate",
+    "responseHint": "The candidate sees this in the portal.",
+    "save": "Save",
+    "saved": "Request updated.",
+    "closed": "This request is closed.",
+    "exportData": "Download the data for request {reference}",
+    "exportDataShort": "Download data",
+    "eraseData": "Erase the data for request {reference}",
+    "eraseDataShort": "Erase data",
+    "erase": {
+      "title": "Erase {name}'s data?",
+      "lead": "Everything about this candidate is deleted: their profile, applications, interviews, recordings, evidence and reports. It can't be undone.",
+      "holds": "Refused while a legal hold covers them. The audit log keeps a record that it was done, without their details.",
+      "confirm": "I understand this can't be undone",
+      "action": "Erase data",
+      "cancel": "Keep data",
+      "done": "{name}'s data was erased"
+    },
+    "about": "About interview {reference}",
+    "emptyFiltered": "No requests with this status",
+    "rescheduleOnJob": "Give the interview a new time on the job's Interviews tab, then close this request.",
+    "sayWhy": "Say why, so the candidate understands.",
+    "cancel": "Cancel"
   }
 }

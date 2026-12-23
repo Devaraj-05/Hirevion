@@ -13,7 +13,9 @@ export const DEV_ROLE_COOKIE = "hv_dev_role";
 export const PATH_HEADER = "x-hv-path";
 
 const DEFAULT_API = "http://127.0.0.1:8000";
-const TIMEOUT_MS = 2_000;
+/** How long each try may take. A web server that has just started can be too busy to read an
+ * answer that came in time, and someone signed in must not land on "Sign in" for that. */
+const TRIES_MS = [2_000, 6_000];
 
 type Env = Record<string, string | undefined>;
 
@@ -66,20 +68,24 @@ export async function resolveSession(
     .join("; ");
   if (!header) return null;
 
-  // SP-02 serves this endpoint. Until then, and whenever the API is down, nobody is signed in.
-  try {
-    const response = await fetcher(
-      `${env.HV_API_INTERNAL_URL ?? DEFAULT_API}/api/v1/auth/session`,
-      {
-        headers: { cookie: header, accept: "application/json" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      },
-    );
-    if (!response.ok) return null;
-    const parsed = sessionSchema.safeParse(await response.json());
-    return parsed.success ? { ...parsed.data, source: "api" } : null;
-  } catch {
-    return null;
+  // An answer is final; only silence, or an API that couldn't answer, is asked again.
+  for (const timeout of TRIES_MS) {
+    try {
+      const response = await fetcher(
+        `${env.HV_API_INTERNAL_URL ?? DEFAULT_API}/api/v1/auth/session`,
+        {
+          headers: { cookie: header, accept: "application/json" },
+          cache: "no-store",
+          signal: AbortSignal.timeout(timeout),
+        },
+      );
+      if (response.status >= 500) continue;
+      if (!response.ok) return null;
+      const parsed = sessionSchema.safeParse(await response.json());
+      return parsed.success ? { ...parsed.data, source: "api" } : null;
+    } catch {
+      // Asked again below; while the API is down, nobody is signed in.
+    }
   }
+  return null;
 }

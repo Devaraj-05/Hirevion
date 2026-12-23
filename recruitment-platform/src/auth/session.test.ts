@@ -92,6 +92,23 @@ describe("resolveSession", () => {
     ).toBeNull();
   });
 
+  it("asks once more after no answer, so a slow moment doesn't look like a sign-out", async () => {
+    const slow = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new DOMException("too slow", "TimeoutError"))
+      .mockImplementation(respond(200, apiSession));
+    expect((await resolveSession({ hv_session: "abc" }, {}, slow))?.source).toBe("api");
+    const failing = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(respond(503))
+      .mockImplementation(respond(200, apiSession));
+    expect((await resolveSession({ hv_session: "abc" }, {}, failing))?.source).toBe("api");
+    // "You aren't signed in" is an answer, and isn't asked twice.
+    const refused = respond(401);
+    expect(await resolveSession({ hv_session: "abc" }, {}, refused)).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
   it("doesn't call the API without cookies", async () => {
     const fetcher = respond(200, apiSession);
     expect(await resolveSession({}, {}, fetcher)).toBeNull();

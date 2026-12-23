@@ -10725,6 +10725,17 @@
       },
       "Hold": {
         "properties": {
+          "candidate_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Name"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10734,6 +10745,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "interview_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Reference"
           },
           "placed_by": {
             "anyOf": [

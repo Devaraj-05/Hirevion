@@ -222,6 +222,15 @@ export async function saveScreeningConfig(
   );
 }
 
+/** The organisation's default scoring, which jobs without settings of their own use. */
+export async function getScreeningDefaults(): Promise<ScreeningConfig> {
+  return required((await apiClient().GET("/api/v1/screening-config")).data);
+}
+
+export async function saveScreeningDefaults(body: ScreeningConfigUpdate): Promise<ScreeningConfig> {
+  return required((await apiClient().PUT("/api/v1/screening-config", { body })).data);
+}
+
 /** Drops the job's own settings: it uses the organisation's default again. */
 export async function resetScreeningConfig(jobId: string): Promise<ScreeningConfig> {
   return required(

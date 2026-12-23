@@ -296,6 +296,14 @@ export async function passSecondStep(page: Page, email: string): Promise<void> {
     await page.getByRole("button", { name: "I've saved them, continue" }).click();
     return;
   }
-  await code.fill(await nextCode(email));
-  await page.getByRole("button", { name: "Verify" }).click();
+  // Two tests may sign in as one person at once. The API refuses a code older than the last one
+  // it took, so the test whose code came second types the next one, as a person would.
+  for (const last of [false, true]) {
+    await code.fill(await nextCode(email));
+    const [answer] = await Promise.all([
+      page.waitForResponse((response) => response.url().includes("/auth/login/mfa")),
+      page.getByRole("button", { name: "Verify" }).click(),
+    ]);
+    if (answer.ok() || last) return;
+  }
 }

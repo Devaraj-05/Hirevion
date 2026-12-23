@@ -6,5 +6,8 @@ export const keys = {
   application: (id: string) => ["applications", id, "screening"] as const,
   unranked: (jobId: string) => ["jobs", "detail", jobId, "unranked"] as const,
   notes: (candidateId: string) => ["candidates", candidateId, "notes"] as const,
-  config: (jobId: string) => ["jobs", "detail", jobId, "screening-config"] as const,
+  config: (jobId: string | null) =>
+    jobId
+      ? (["jobs", "detail", jobId, "screening-config"] as const)
+      : (["organization", "screening-config"] as const),
 };

@@ -69,6 +69,15 @@ describe("routeFor", () => {
 
   it("lists the owner's pages in the navigation (2026-12-05), and the settings (C9)", () => {
     const sections = ROUTES.filter((route) => route.nav).map((route) => route.section);
-    expect(sections).toEqual(["jobs", "interviews", "evaluation", "admin", "settings", "platform"]);
+    expect(sections).toEqual([
+      "jobs",
+      "interviews",
+      "evaluation",
+      "requests",
+      "analytics",
+      "admin",
+      "settings",
+      "platform",
+    ]);
   });
 });

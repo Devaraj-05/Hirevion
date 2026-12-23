@@ -35,6 +35,7 @@ GENERATED_BASE64_KEYS: dict[str, int] = {
     "HV_MFA_KEY": 32,
     "HV_SSO_KEY": 32,
     "HV_MAIL_KEY": 32,
+    "HV_INTEGRATIONS_KEY": 32,
 }
 # Signing keys: base64 PKCS #8 P-256 private keys (the candidate tokens' key, ADR-0021).
 GENERATED_SIGNING_KEYS: tuple[str, ...] = ("HV_CANDIDATE_TOKEN_KEY",)

@@ -1,6 +1,6 @@
 # ADR-0079: The recruiter web app's new look, and the pages it no longer has
 
-- **Status:** Accepted (C8-22); supersedes the C8-13 look of the recruiter web app
+- **Status:** Accepted (C8-22); supersedes the C8-13 look of the recruiter web app. ADR-0126 brings the settings, candidate requests and analytics pages back.
 - **Date:** 2026-12-05
 - **Sub-project:** C8-22 (the owner's request of 2026-12-05; the first of C8-22 to C8-28)
 - **Request:** the product owner: "Redesign the Ui and funcationalities of the Admin and Recruiter side … implement all this with professional ui/ux and apple design. the current ui design is very basic i dont require that. only implement whatever i mentioned above and remove the all existing UI which is not required."

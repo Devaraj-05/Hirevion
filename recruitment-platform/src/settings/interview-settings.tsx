@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Label, NativeSelect, Skeleton, toast } from "@hirevion/ui";
+import { Label, NativeSelect, Skeleton, toast } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
@@ -28,6 +28,7 @@ import {
   TRACKS,
   total,
 } from "./interview-settings-model";
+import { SaveBar } from "./save-bar";
 import { SettingsSection } from "./settings-section";
 
 /**
@@ -290,14 +291,7 @@ function SettingsForm({ value }: { value: InterviewDefaults }) {
         </FieldGroup>
       </SettingsSection>
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <p role="status" className="text-muted-foreground text-sm">
-          {tried && blocked ? t("check") : changed ? t("unsaved") : null}
-        </p>
-        <Button type="submit" disabled={!changed || save.isPending}>
-          {t("save")}
-        </Button>
-      </div>
+      <SaveBar changed={changed} pending={save.isPending} problem={tried && blocked} />
     </form>
   );
 }

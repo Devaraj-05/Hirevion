@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { QueryFailed } from "@/data/query-failed";
 import { type AiConfiguration, aiKeys, getAiPage, getUsage, saveAlertPercent } from "./api";
 
 const TIERS = ["fast", "strong", "vision"] as const;
@@ -64,7 +65,7 @@ export function RoutesCard({ configuration }: { configuration: AiConfiguration }
   );
 }
 
-/** Administration → AI (D5-3 SP-22): what runs, what was used, and the monthly budget. */
+/** Settings > AI and usage (D5-3 SP-22): what runs, what was used, and the monthly budget. */
 export function AiPanel() {
   const t = useTranslations("admin.ai");
   const format = useFormatter();
@@ -85,6 +86,7 @@ export function AiPanel() {
     },
     onError: problems.show,
   });
+  if (page.isError) return <QueryFailed onRetry={() => void page.refetch()} />;
   if (!page.data) return <Skeleton className="h-64 w-full" />;
   const { budget, configuration, purposes } = page.data;
   const money = (value: number) =>
@@ -93,7 +95,7 @@ export function AiPanel() {
   const value = Number(percent);
   const valid = Number.isInteger(value) && value >= 1 && value <= 100;
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Card className="max-w-4xl">
         <CardHeader>
           <CardTitle>{t("budgetTitle")}</CardTitle>
@@ -206,11 +208,12 @@ export function meterKey(meter: string) {
   return `meters.${meter.replaceAll(".", "_")}` as "meters.storage_bytes";
 }
 
-/** Administration → Usage (D5-3 SP-22): each meter this month and last, against quotas. */
+/** Settings > AI and usage (D5-3 SP-22): each meter this month and last, against quotas. */
 export function UsagePanel() {
   const t = useTranslations("admin.usage");
   const format = useFormatter();
   const usage = useQuery({ queryKey: aiKeys.usage, queryFn: getUsage });
+  if (usage.isError) return <QueryFailed onRetry={() => void usage.refetch()} />;
   if (!usage.data) return <Skeleton className="h-48 w-full" />;
   return (
     <Card className="max-w-4xl">

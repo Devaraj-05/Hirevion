@@ -2,7 +2,7 @@ import { EmptyState } from "@hirevion/ui";
 import { Construction, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { type ManifestRoute, ROUTES } from "@/auth/manifest";
+import { type ManifestRoute, ROUTES, SETTINGS_GROUPS } from "@/auth/manifest";
 import { can, type Session } from "@/auth/permissions";
 import { INDEX_ICONS, indexed } from "./section-index";
 
@@ -25,9 +25,9 @@ export async function PlaceholderBody({ route }: PageBodyProps) {
   );
 }
 
-/** A section's own page: links to the section's pages the session may open. */
+/** A section's own page: links to the section's pages the session may open, in the section's parts
+ * when it has them (Settings). */
 export async function SectionIndexBody({ session, route }: PageBodyProps) {
-  const titles = await getTranslations("routes");
   const pages = ROUTES.filter(
     (entry) =>
       entry.section === route.section &&
@@ -35,6 +35,28 @@ export async function SectionIndexBody({ session, route }: PageBodyProps) {
       !entry.detail &&
       can(session, entry.permission),
   );
+  const parts = await getTranslations("settings.groups");
+  const groups = SETTINGS_GROUPS.map((key) => ({
+    key,
+    pages: pages.filter((page) => page.group === key),
+  })).filter((group) => group.pages.length > 0);
+  if (groups.length === 0) return <PageCards pages={pages} />;
+  return (
+    <div className="grid gap-8">
+      {groups.map((group) => (
+        <section key={group.key} aria-labelledby={`part-${group.key}`} className="grid gap-3">
+          <h2 id={`part-${group.key}`} className="font-semibold text-[1.0625rem]">
+            {parts(group.key)}
+          </h2>
+          <PageCards pages={group.pages} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+async function PageCards({ pages }: { pages: readonly ManifestRoute[] }) {
+  const titles = await getTranslations("routes");
   const hints = await getTranslations("routeHints");
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

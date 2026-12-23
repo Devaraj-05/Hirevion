@@ -1,8 +1,8 @@
 """The organisation's sign-in security (D4-1 and D4-5 SP-19, ADR-0086, ADR-0102): who must use
 two-step sign-in, and whether members must sign in through the organisation's identity provider.
 
-`admin.security.manage`; a change needs a recent password confirmation and is audited. There
-is no web page for it (the owner removed the admin settings pages, ADR-0079): the API only.
+`admin.security.manage`; a change needs a recent password confirmation and is audited. The web
+page is Settings > Sign-in and security (ADR-0126).
 """
 
 from __future__ import annotations

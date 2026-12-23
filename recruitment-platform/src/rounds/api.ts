@@ -8,6 +8,7 @@ export type JobRounds = Schemas["JobRounds"];
 export type RoundItem = Schemas["RoundItem"];
 export type RoundBody = Schemas["RoundBody"];
 export type RoundKind = RoundItem["kind"];
+export type DefaultRound = Schemas["DefaultRound"];
 export type MoveResult = Schemas["MoveResponse"];
 export type ApplicationRounds = Schemas["ApplicationRounds"];
 export type RoundNoteBody = Schemas["HiringInputBody"];
@@ -32,6 +33,7 @@ export const MAX_ROUNDS = 12;
 export const keys = {
   job: (jobId: string) => ["jobs", "detail", jobId, "rounds"] as const,
   application: (id: string) => ["applications", id, "rounds"] as const,
+  defaults: ["organization", "rounds"] as const,
 };
 
 function required<T>(data: T | undefined): T {
@@ -58,6 +60,17 @@ export async function saveJobRounds(jobId: string, rounds: RoundBody[]): Promise
       })
     ).data,
   );
+}
+
+/** The rounds a new job is offered; none until the organisation chooses its own. */
+export async function getDefaultRounds(): Promise<DefaultRound[]> {
+  return required((await apiClient().GET("/api/v1/hiring-rounds/defaults")).data).rounds;
+}
+
+export async function saveDefaultRounds(rounds: DefaultRound[]): Promise<DefaultRound[]> {
+  return required(
+    (await apiClient().PUT("/api/v1/hiring-rounds/defaults", { body: { rounds } })).data,
+  ).rounds;
 }
 
 export async function moveToRound(
