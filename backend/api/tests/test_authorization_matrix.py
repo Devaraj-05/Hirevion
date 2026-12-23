@@ -434,6 +434,23 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/pipeline": (("candidates.view",), False),
     "GET /api/v1/candidates/{candidate_id}/360": (("candidates.view",), False),
     "GET /api/v1/candidates/{candidate_id}/timeline": (("candidates.view",), False),
+    "GET /api/v1/message-templates": (("candidates.manage",), False),
+    "POST /api/v1/message-templates": (("candidates.manage",), False),
+    "PUT /api/v1/message-templates/{template_id}": (("candidates.manage",), False),
+    "GET /api/v1/message-templates/{template_id}/versions": (("candidates.manage",), False),
+    "DELETE /api/v1/message-templates/{template_id}": (("candidates.manage",), False),
+    "POST /api/v1/messages/preview": (("candidates.manage",), False),
+    "POST /api/v1/messages": (("candidates.manage",), False),
+    "GET /api/v1/messages/{batch_id}": (("candidates.view",), False),
+    "POST /api/v1/messages/{batch_id}/cancel": (("candidates.manage",), False),
+    "GET /api/v1/jobs/{job_id}/messages": (("candidates.view",), False),
+    "GET /api/v1/jobs/{job_id}/not-told": (("candidates.view",), False),
+    "GET /api/v1/applications/{application_id}/emails": (("candidates.view",), False),
+    "PUT /api/v1/applications/{application_id}/emails/address": (("candidates.manage",), False),
+    "POST /api/v1/applications/{application_id}/emails/retry-address": (
+        ("candidates.manage",),
+        False,
+    ),
 }
 
 

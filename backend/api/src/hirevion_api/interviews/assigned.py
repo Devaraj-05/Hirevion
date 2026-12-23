@@ -240,8 +240,11 @@ def _response(detail: InterviewDetail, standing: _Standing) -> InterviewResponse
                 locale=item.locale,
                 contents=item.contents,
                 created_at=item.created_at,
+                delivery_status=sent.status if sent else None,  # type: ignore[arg-type]
+                delivery_detail=sent.detail if sent else None,
             )
             for item in detail.invitations
+            for sent in [detail.deliveries.get(item.delivery_id) if item.delivery_id else None]
         ],
         invited_at=interview.invited_at,
         completed_at=interview.completed_at,

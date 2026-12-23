@@ -134,6 +134,13 @@ export const ROUTES = [
     owner: "SP-17",
   }),
   route({
+    path: "/settings/emails",
+    permission: "candidates.manage",
+    section: "settings",
+    titleKey: "settingsEmails",
+    owner: "SP-05",
+  }),
+  route({
     path: "/settings/scoring",
     permission: "reports.analytics.view",
     section: "settings",

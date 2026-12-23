@@ -2,6 +2,7 @@ import { toast } from "@hirevion/ui";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerMessages } from "@/messages/test-data";
 import * as review from "@/review/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
@@ -10,6 +11,12 @@ import { InterviewsTable } from "./interviews-table";
 
 vi.setConfig({ testTimeout: 20_000 });
 
+vi.mock("@/messages/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/messages/api")>()),
+  listTemplates: vi.fn(),
+  previewMessage: vi.fn(),
+  getCandidateEmails: vi.fn(),
+}));
 vi.mock("@hirevion/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hirevion/ui")>()),
   toast: { success: vi.fn(), error: vi.fn() },
@@ -86,6 +93,7 @@ async function rowOf(name: string) {
 
 beforeEach(() => {
   resetNavigation("/jobs/j-1", "tab=interviews");
+  answerMessages();
   vi.mocked(api.listInterviews).mockReset();
   vi.mocked(review.changeHiringStatus).mockReset();
   vi.mocked(toast.success).mockReset();
@@ -132,14 +140,16 @@ describe("InterviewsTable", () => {
         .map((choice) => choice.textContent),
     ).toEqual(["Selected", "Rejected", "On hold", "Additional review"]);
     await userEvent.click(within(choices).getByRole("button", { name: "Rejected" }));
-    const reason = await screen.findByLabelText("Why rejected?");
-    expect(screen.getByText("Reject Ravi Kumar for Backend Engineer?")).toBeVisible();
-    expect(screen.getByText(/Ravi Kumar isn't told automatically/)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Reject candidate" }));
-    expect(await screen.findByText("Give a reason in a few words.")).toBeVisible();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Reject Ravi Kumar for Backend Engineer?",
+    });
+    const reason = within(dialog).getByLabelText("Why rejected?");
+    const confirm = within(dialog).getByRole("button", { name: "Reject without email" });
+    await userEvent.click(confirm);
+    expect(await within(dialog).findByText("Write the reason first.")).toBeVisible();
     expect(review.changeHiringStatus).not.toHaveBeenCalled();
     await userEvent.type(reason, "Too little PostgreSQL depth");
-    await userEvent.click(screen.getByRole("button", { name: "Reject candidate" }));
+    await userEvent.click(confirm);
     await waitFor(() =>
       expect(review.changeHiringStatus).toHaveBeenCalledWith("a-2", {
         status: "rejected",

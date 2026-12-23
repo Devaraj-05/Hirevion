@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from hirevion_api.candidates.schemas import Stage
 from hirevion_api.interviews.assigned_schemas import InterviewStatus
+from hirevion_api.messages.schemas import EmailOutcome, EmailText
 from hirevion_core.screening.runner import RANK_COUNT_MAX
 
 Action = Literal[
@@ -291,6 +292,11 @@ class ActionRequest(BaseModel):
     action: Action
     reason: str | None = Field(None, max_length=1000)
     user_id: UUID | None = Field(None, description="For the assign actions; null clears.")
+    email: EmailText | None = Field(
+        None,
+        description="The email to send with a shortlist or a rejection (at most 200 candidates); "
+        "none decides without telling anybody.",
+    )
 
 
 class DecisionRequest(BaseModel):
@@ -312,3 +318,4 @@ class ApplicationState(BaseModel):
 
 class ActionResult(BaseModel):
     applications: list[ApplicationState]
+    email: EmailOutcome | None = None

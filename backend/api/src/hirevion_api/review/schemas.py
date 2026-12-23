@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from hirevion_api.evaluation.schemas import WithheldReason
+from hirevion_api.messages.schemas import EmailOutcome, EmailText
 
 HiringStatus = Literal[
     "under_review",
@@ -146,6 +147,11 @@ class HiringInputResponse(BaseModel):
 class HiringStatusBody(BaseModel):
     status: HiringStatus
     reason: str | None = Field(default=None, max_length=1000)
+    email: EmailText | None = Field(
+        default=None,
+        description="The email to send with a shortlist, a selection or a rejection; none decides "
+        "without telling the candidate.",
+    )
 
 
 class HiringStateResponse(BaseModel):
@@ -161,6 +167,8 @@ class HiringStateResponse(BaseModel):
     """The latest final decision, if one was made and still stands."""
     history: list[HistoryItem]
     inputs: list[HiringInputResponse]
+    email: EmailOutcome | None = None
+    """What became of the email sent with the change just made."""
 
 
 class PendingReviewItem(BaseModel):

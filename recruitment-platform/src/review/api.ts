@@ -66,7 +66,11 @@ export async function changeScore(
 
 export async function changeHiringStatus(
   applicationId: string,
-  body: { status: HiringStatus; reason: string | null },
+  body: {
+    status: HiringStatus;
+    reason: string | null;
+    email?: Schemas["EmailText"] | null;
+  },
 ): Promise<HiringState> {
   return required(
     (

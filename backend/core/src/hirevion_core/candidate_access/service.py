@@ -947,6 +947,7 @@ class CandidateAuthService:
             template="candidate_code",
             to=account.email,
             locale=account.locale,
+            candidate_id=candidate.id,
             context={
                 "name": candidate.name,
                 "code": code,

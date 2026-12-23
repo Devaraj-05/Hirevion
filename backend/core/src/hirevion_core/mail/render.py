@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
@@ -24,6 +25,7 @@ MailTemplate = Literal[
     "candidate_code",
     "candidate_request_received",
     "help_requested",
+    "candidate_message",
 ]
 MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "reset_password",
@@ -38,6 +40,7 @@ MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "candidate_code",
     "candidate_request_received",
     "help_requested",
+    "candidate_message",
 )
 
 LOCALES = SHIPPED_LOCALES
@@ -49,6 +52,9 @@ class RenderedMail:
     subject: str
     text: str
     html: str
+    reference: str | None = None
+    """How the email names itself, so a report about it can be matched (`mail.deliveries`)."""
+    headers: Mapping[str, str] = field(default_factory=dict)
 
 
 _environment = Environment(
@@ -58,6 +64,24 @@ _environment = Environment(
     # A missing value is an error, never a silently blank link.
     undefined=StrictUndefined,
 )
+
+
+_LINK = re.compile(r"https?://[^\s<>\"]+[^\s<>\".,;:!?)\]']")
+
+
+def _links(line: str) -> list[dict[str, str | bool]]:
+    """A line as its pieces, the web addresses in it apart: the template escapes each."""
+    pieces: list[dict[str, str | bool]] = []
+    at = 0
+    for found in _LINK.finditer(line):
+        pieces.append({"text": line[at : found.start()], "link": False})
+        pieces.append({"text": found[0], "link": True})
+        at = found.end()
+    pieces.append({"text": line[at:], "link": False})
+    return [piece for piece in pieces if piece["text"]]
+
+
+_environment.filters["links"] = _links
 
 
 # The product's own look, for mail queued before branding (D5-4b) or with none set.

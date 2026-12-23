@@ -5,6 +5,7 @@ import {
   ListChecks,
   Lock,
   type LucideIcon,
+  Mail,
   MessageSquareText,
   MonitorDown,
   Scale,
@@ -30,6 +31,7 @@ export const INDEX_ICONS: Record<IndexedKey, LucideIcon> = {
   platformHealth: Activity,
   settingsInterviews: ListChecks,
   settingsCandidateFeedback: MessageSquareText,
+  settingsEmails: Mail,
   settingsScoring: Scale,
 };
 

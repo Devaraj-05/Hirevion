@@ -25,6 +25,10 @@ candidate.hirevion.localhost {
 	handle /api/v1/branding/logos/* {
 		reverse_proxy host.docker.internal:8000
 	}
+	# "No more of these" at the foot of a recruiter's email (ADR-0121): a signed link, no session.
+	handle /api/v1/mail/preferences/* {
+		reverse_proxy host.docker.internal:8000
+	}
 	handle /api/* {
 		respond 404
 	}

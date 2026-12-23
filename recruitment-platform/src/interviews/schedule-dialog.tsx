@@ -14,13 +14,14 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
 import { keys as jobKeys } from "@/jobs/queries";
 import { TRANSITIONS } from "@/jobs/status";
 import { CODING_LANGUAGES, type CodingLanguage } from "@/questions/api";
+import { useTimeZoneName } from "@/ui/use-time-zone-name";
 import { defaultsKey, getInterviewDefaults, type InterviewDefaults } from "./api";
 import {
   assignInterviews,
@@ -474,19 +475,6 @@ export function ScheduleDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** The reader's time zone in words ("India Standard Time"), as it's called on a date: the
- * window's times are typed and shown in it. */
-function useTimeZoneName() {
-  const locale = useLocale();
-  return (local: string) => {
-    const date = new Date(local);
-    const parts = new Intl.DateTimeFormat(locale, { timeZoneName: "long" }).formatToParts(
-      Number.isNaN(date.getTime()) ? new Date() : date,
-    );
-    return parts.find((part) => part.type === "timeZoneName")?.value ?? "UTC";
-  };
 }
 
 /** What scheduling did: how many were scheduled and invited, then who was left out and why. */

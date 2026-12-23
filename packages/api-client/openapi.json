@@ -251,6 +251,17 @@
             "title": "Application Ids",
             "type": "array"
           },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email to send with a shortlist or a rejection (at most 200 candidates); none decides without telling anybody."
+          },
           "reason": {
             "anyOf": [
               {
@@ -292,12 +303,73 @@
             },
             "title": "Applications",
             "type": "array"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "applications"
         ],
         "title": "ActionResult",
+        "type": "object"
+      },
+      "AddressBlock": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "reason": {
+            "enum": [
+              "bounced",
+              "complaint",
+              "unsubscribed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "detail",
+          "created_at"
+        ],
+        "title": "AddressBlock",
+        "type": "object"
+      },
+      "AddressBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "AddressBody",
         "type": "object"
       },
       "AgreementComparison": {
@@ -2344,6 +2416,207 @@
         "title": "AuditEntry",
         "type": "object"
       },
+      "BatchDetail": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many emails are in each state.",
+            "propertyNames": {
+              "enum": [
+                "scheduled",
+                "waiting",
+                "sent",
+                "delivered",
+                "bounced",
+                "failed",
+                "skipped",
+                "cancelled"
+              ]
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send At"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "subject",
+          "template_name",
+          "send_at",
+          "created_at",
+          "created_by_name",
+          "counts",
+          "body",
+          "items"
+        ],
+        "title": "BatchDetail",
+        "type": "object"
+      },
+      "BatchSummary": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many emails are in each state.",
+            "propertyNames": {
+              "enum": [
+                "scheduled",
+                "waiting",
+                "sent",
+                "delivered",
+                "bounced",
+                "failed",
+                "skipped",
+                "cancelled"
+              ]
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send At"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "subject",
+          "template_name",
+          "send_at",
+          "created_at",
+          "created_by_name",
+          "counts"
+        ],
+        "title": "BatchSummary",
+        "type": "object"
+      },
       "Body_import_job": {
         "properties": {
           "file": {
@@ -3191,6 +3464,211 @@
           "created_at"
         ],
         "title": "CandidateDocument",
+        "type": "object"
+      },
+      "CandidateEmail": {
+        "description": "One email to the candidate: a message, or one about an interview.",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "message",
+              "invitation",
+              "reminder",
+              "reschedule",
+              "cancellation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "shortlisted",
+                  "selected",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_address",
+                  "undeliverable",
+                  "stopped",
+                  "already_sent",
+                  "not_decided",
+                  "cancelled",
+                  "decision_changed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "scheduled",
+                  "waiting",
+                  "sent",
+                  "delivered",
+                  "bounced",
+                  "failed",
+                  "skipped",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for one from before this was kept.",
+            "title": "Status"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "kind",
+          "purpose",
+          "subject",
+          "text",
+          "status",
+          "reason",
+          "detail",
+          "created_at",
+          "send_at",
+          "created_by_name"
+        ],
+        "title": "CandidateEmail",
+        "type": "object"
+      },
+      "CandidateEmails": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/AddressBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateEmail"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "address",
+          "blocks",
+          "items"
+        ],
+        "title": "CandidateEmails",
         "type": "object"
       },
       "CandidateHelp": {
@@ -6182,6 +6660,41 @@
         "title": "DefaultRounds",
         "type": "object"
       },
+      "DefaultTemplate": {
+        "description": "The product's own text, for a purpose the organisation has none for.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "name",
+          "subject",
+          "body"
+        ],
+        "title": "DefaultTemplate",
+        "type": "object"
+      },
       "Defaults": {
         "description": "What the platform sets before an organisation changes anything.",
         "properties": {
@@ -6946,6 +7459,124 @@
           "password"
         ],
         "title": "EmailChangeRequest",
+        "type": "object"
+      },
+      "EmailOutcome": {
+        "description": "What became of the email that went with a decision.",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when nobody could get it.",
+            "title": "Batch Id"
+          },
+          "recipients": {
+            "title": "Recipients",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "recipients",
+          "skipped"
+        ],
+        "title": "EmailOutcome",
+        "type": "object"
+      },
+      "EmailTemplateBody": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 400,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "body",
+          "purpose"
+        ],
+        "title": "EmailTemplateBody",
+        "type": "object"
+      },
+      "EmailText": {
+        "additionalProperties": false,
+        "description": "The email that goes with a decision: its purpose is the decision.",
+        "properties": {
+          "body": {
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes out; at once when none.",
+            "title": "Send At"
+          },
+          "subject": {
+            "maxLength": 400,
+            "title": "Subject",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ],
+        "title": "EmailText",
         "type": "object"
       },
       "EmailVerifyRequest": {
@@ -9316,6 +9947,16 @@
               }
             ]
           },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "has_interview": {
             "title": "Has Interview",
             "type": "boolean"
@@ -9376,6 +10017,17 @@
       },
       "HiringStatusBody": {
         "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email to send with a shortlist, a selection or a rejection; none decides without telling the candidate."
+          },
           "reason": {
             "anyOf": [
               {
@@ -11530,6 +12182,36 @@
             "title": "Created At",
             "type": "string"
           },
+          "delivery_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Detail"
+          },
+          "delivery_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "waiting",
+                  "sent",
+                  "delivered",
+                  "bounced",
+                  "failed",
+                  "skipped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Status"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -11560,7 +12242,9 @@
           "sent_to",
           "locale",
           "contents",
-          "created_at"
+          "created_at",
+          "delivery_status",
+          "delivery_detail"
         ],
         "title": "InvitationResponse",
         "type": "object"
@@ -14000,6 +14684,259 @@
         "title": "MemberResponse",
         "type": "object"
       },
+      "MessageBody": {
+        "additionalProperties": false,
+        "properties": {
+          "again": {
+            "default": false,
+            "description": "Also to those who had this message before.",
+            "title": "Again",
+            "type": "boolean"
+          },
+          "application_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Application Ids",
+            "type": "array"
+          },
+          "body": {
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "general",
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes out; at once when none.",
+            "title": "Send At"
+          },
+          "subject": {
+            "maxLength": 400,
+            "title": "Subject",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "application_ids"
+        ],
+        "title": "MessageBody",
+        "type": "object"
+      },
+      "MessageItem": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the mail server said.",
+            "title": "Detail"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_address",
+                  "undeliverable",
+                  "stopped",
+                  "already_sent",
+                  "not_decided",
+                  "cancelled",
+                  "decision_changed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "waiting",
+              "sent",
+              "delivered",
+              "bounced",
+              "failed",
+              "skipped",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "candidate_id",
+          "name",
+          "email",
+          "status",
+          "reason",
+          "detail",
+          "subject",
+          "text",
+          "send_at",
+          "sent_at",
+          "settled_at"
+        ],
+        "title": "MessageItem",
+        "type": "object"
+      },
+      "MessagePreview": {
+        "properties": {
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewRecipient"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "required": [
+          "recipients",
+          "to",
+          "subject",
+          "text"
+        ],
+        "title": "MessagePreview",
+        "type": "object"
+      },
       "Meter": {
         "properties": {
           "last_month": {
@@ -14459,6 +15396,50 @@
           "name"
         ],
         "title": "NewPasskeyIn",
+        "type": "object"
+      },
+      "NotTold": {
+        "properties": {
+          "application_ids": {
+            "description": "The first of them, as many as one send takes.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Application Ids",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "application_ids"
+        ],
+        "title": "NotTold",
+        "type": "object"
+      },
+      "NotToldYet": {
+        "description": "Those decided about who have had no email about it since.",
+        "properties": {
+          "rejected": {
+            "$ref": "#/components/schemas/NotTold"
+          },
+          "selected": {
+            "$ref": "#/components/schemas/NotTold"
+          },
+          "shortlisted": {
+            "$ref": "#/components/schemas/NotTold"
+          }
+        },
+        "required": [
+          "shortlisted",
+          "selected",
+          "rejected"
+        ],
+        "title": "NotToldYet",
         "type": "object"
       },
       "NoteBody": {
@@ -15265,6 +16246,35 @@
           "next_cursor"
         ],
         "title": "Page[AuditEntry]",
+        "type": "object"
+      },
+      "Page_BatchSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to get the next page; null on the last page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[BatchSummary]",
         "type": "object"
       },
       "Page_CandidateRequestItem_": {
@@ -17139,6 +18149,193 @@
           "organization"
         ],
         "title": "PortalSessionResponse",
+        "type": "object"
+      },
+      "Preference": {
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "company",
+          "stopped"
+        ],
+        "title": "Preference",
+        "type": "object"
+      },
+      "PreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "again": {
+            "default": false,
+            "description": "Also to those who had this message before.",
+            "title": "Again",
+            "type": "boolean"
+          },
+          "application_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Application Ids",
+            "type": "array"
+          },
+          "body": {
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "deciding": {
+            "default": false,
+            "description": "The decision isn't made yet: this is the email it would go with.",
+            "title": "Deciding",
+            "type": "boolean"
+          },
+          "purpose": {
+            "default": "general",
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes out; at once when none.",
+            "title": "Send At"
+          },
+          "show": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose email to show; the first who gets one.",
+            "title": "Show"
+          },
+          "subject": {
+            "maxLength": 400,
+            "title": "Subject",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "application_ids"
+        ],
+        "title": "PreviewBody",
+        "type": "object"
+      },
+      "PreviewRecipient": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sent_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they last had this message.",
+            "title": "Sent Before"
+          },
+          "skip": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_address",
+                  "undeliverable",
+                  "stopped",
+                  "already_sent",
+                  "not_decided"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they would get nothing.",
+            "title": "Skip"
+          }
+        },
+        "required": [
+          "application_id",
+          "candidate_id",
+          "name",
+          "email",
+          "job_title",
+          "skip",
+          "sent_before"
+        ],
+        "title": "PreviewRecipient",
         "type": "object"
       },
       "PreviewResponse": {
@@ -26674,6 +27871,90 @@
         "title": "TemplateCreate",
         "type": "object"
       },
+      "TemplateItem": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "general",
+              "shortlisted",
+              "selected",
+              "rejected"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "name",
+          "subject",
+          "body",
+          "version",
+          "updated_at"
+        ],
+        "title": "TemplateItem",
+        "type": "object"
+      },
+      "TemplateList": {
+        "properties": {
+          "defaults": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultTemplate"
+            },
+            "title": "Defaults",
+            "type": "array"
+          },
+          "fields": {
+            "description": "The fields a text may hold, without their braces.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "defaults",
+          "fields"
+        ],
+        "title": "TemplateList",
+        "type": "object"
+      },
       "TemplateResponse": {
         "properties": {
           "coding": {
@@ -26886,6 +28167,67 @@
           "updated_at"
         ],
         "title": "TemplateSummary",
+        "type": "object"
+      },
+      "TemplateText": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 400,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "body"
+        ],
+        "title": "TemplateText",
+        "type": "object"
+      },
+      "TemplateVersion": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "subject",
+          "body",
+          "created_at"
+        ],
+        "title": "TemplateVersion",
         "type": "object"
       },
       "TemplateVersionResponse": {
@@ -28673,6 +30015,178 @@
         "summary": "Export Analytics",
         "tags": [
           "analytics"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/emails": {
+      "get": {
+        "description": "Every email to the candidate about this job, with what became of it, and whether their\naddress still takes email.",
+        "operationId": "list_application_emails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateEmails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Application Emails",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/emails/address": {
+      "put": {
+        "description": "Puts the candidate's address right. Their sign-in moves with it and starts over there.",
+        "operationId": "change_candidate_address",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateEmails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Change Candidate Address",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/emails/retry-address": {
+      "post": {
+        "description": "The address bounced, and works again: email may be sent to it once more. Someone who asked\nfor no more messages can only change that themselves.",
+        "operationId": "retry_address",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateEmails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Retry Address",
+        "tags": [
+          "messages"
         ]
       }
     },
@@ -39754,6 +41268,147 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/messages": {
+      "get": {
+        "description": "What was sent to the job's candidates, the latest first.",
+        "operationId": "list_job_messages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many items to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` from the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` from the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BatchSummary_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Job Messages",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/not-told": {
+      "get": {
+        "description": "Those shortlisted, selected or rejected who have had no email about it since.",
+        "operationId": "candidates_not_told",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotToldYet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Candidates Not Told",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
     "/api/v1/jobs/{job_id}/resumes": {
       "get": {
         "description": "The job's resumes and archives, newest first, with their progress.",
@@ -41123,6 +42778,778 @@
         "summary": "Livekit Webhook",
         "tags": [
           "interview-session"
+        ]
+      }
+    },
+    "/api/v1/mail/events/bounce-message": {
+      "post": {
+        "description": "An email a mail server returned, as it is (RFC 3464), posted with its HMAC-SHA256.",
+        "operationId": "bounce_message",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Bounce Message",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/mail/events/sendgrid": {
+      "post": {
+        "description": "SendGrid's signed event webhook.",
+        "operationId": "sendgrid_events",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Sendgrid Events",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/mail/events/ses": {
+      "post": {
+        "description": "Amazon SES's reports, through an SNS topic. The topic's own \"confirm this address\" is\nanswered here too.",
+        "operationId": "ses_events",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Ses Events",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/mail/preferences/{token}": {
+      "get": {
+        "description": "Whether the person this link was sent to still gets messages. Changes nothing: mail\nprograms open the links in an email before anybody does.",
+        "operationId": "get_mail_preference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Mail Preference",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/mail/preferences/{token}/resume": {
+      "post": {
+        "operationId": "resume_messages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Resume Messages",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/mail/preferences/{token}/stop": {
+      "post": {
+        "description": "No more messages from this organisation's recruiters; its emails about an interview still\ncome. Also what a mail program's own \"unsubscribe\" button sends (RFC 8058).",
+        "operationId": "stop_messages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Stop Messages",
+        "tags": [
+          "mail"
+        ]
+      }
+    },
+    "/api/v1/message-templates": {
+      "get": {
+        "description": "The organisation's texts, and the product's own to start from.",
+        "operationId": "list_message_templates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Message Templates",
+        "tags": [
+          "messages"
+        ]
+      },
+      "post": {
+        "operationId": "create_message_template",
+        "parameters": [
+          {
+            "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Create Message Template",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/message-templates/{template_id}": {
+      "delete": {
+        "description": "Takes the text off the list; what was sent with it stays as it was.",
+        "operationId": "archive_message_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Archive Message Template",
+        "tags": [
+          "messages"
+        ]
+      },
+      "put": {
+        "description": "A changed text is a new version; the earlier ones are kept.",
+        "operationId": "update_message_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Update Message Template",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/message-templates/{template_id}/versions": {
+      "get": {
+        "operationId": "list_message_template_versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateVersion"
+                  },
+                  "title": "Response List Message Template Versions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Message Template Versions",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/messages": {
+      "post": {
+        "description": "Sends one private email to each candidate chosen who can get it, now or at `send_at`.",
+        "operationId": "send_message",
+        "parameters": [
+          {
+            "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Send Message",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/messages/preview": {
+      "post": {
+        "description": "Who would get the message, who wouldn't and why, and the email as one of them would read\nit. Changes nothing.",
+        "operationId": "preview_message",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Preview Message",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/messages/{batch_id}": {
+      "get": {
+        "description": "What was sent, and what became of each email.",
+        "operationId": "get_message",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Message",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/v1/messages/{batch_id}/cancel": {
+      "post": {
+        "description": "Stops the emails that are still waiting for their time.",
+        "operationId": "cancel_message",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Cancel Message",
+        "tags": [
+          "messages"
         ]
       }
     },

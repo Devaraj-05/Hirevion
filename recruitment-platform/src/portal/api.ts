@@ -140,3 +140,21 @@ export async function createPortalRequest(body: PortalRequestCreate): Promise<Re
     return { ok: false, reason: "unavailable" };
   }
 }
+
+/** Stops the company's recruiters' emails, or takes that back, with the link's own signed token:
+ * what they get now, or null when it couldn't be changed. */
+export async function changeEmailPreference(
+  token: string,
+  action: "stop" | "resume",
+): Promise<components["schemas"]["Preference"] | null> {
+  const link = { params: { path: { token } } };
+  try {
+    const { data } =
+      action === "stop"
+        ? await portalClient().POST("/api/v1/mail/preferences/{token}/stop", link)
+        : await portalClient().POST("/api/v1/mail/preferences/{token}/resume", link);
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}

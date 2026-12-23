@@ -21,16 +21,14 @@ _NONCE = 12
 _PURPOSE = b"mail:"
 
 
-def _key(settings: MailSettings) -> bytes:
+def mail_key(settings: MailSettings) -> bytes:
     raw = settings.mail_key.get_secret_value()
     try:
         key = base64.b64decode(raw, validate=True) if raw else b""
     except (binascii.Error, ValueError):
         key = b""
     if len(key) != 32:
-        raise Unavailable(
-            "mail-key-missing", "Emails with a password can't be sent: HV_MAIL_KEY isn't set"
-        )
+        raise Unavailable("mail-key-missing", "This email can't be sent: HV_MAIL_KEY isn't set")
     return key
 
 
@@ -40,12 +38,14 @@ def _associated(to: str) -> bytes:
 
 def seal(settings: MailSettings, to: str, value: str) -> str:
     nonce = os.urandom(_NONCE)
-    sealed = nonce + AESGCM(_key(settings)).encrypt(nonce, value.encode("utf-8"), _associated(to))
+    sealed = nonce + AESGCM(mail_key(settings)).encrypt(
+        nonce, value.encode("utf-8"), _associated(to)
+    )
     return PREFIX + base64.urlsafe_b64encode(sealed).decode("ascii")
 
 
 def unseal(settings: MailSettings, to: str, value: str) -> str:
-    key = _key(settings)
+    key = mail_key(settings)
     try:
         if not value.startswith(PREFIX):
             raise ValueError("not a sealed value")

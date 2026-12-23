@@ -61,6 +61,14 @@ from hirevion_core.models.interview_session import (
 )
 from hirevion_core.models.job import Job, JobRequirement, JobSkill, JobVersion
 from hirevion_core.models.job_round import JobRound, RoundMove
+from hirevion_core.models.message import (
+    CandidateMessage,
+    MailBlock,
+    MailDelivery,
+    MessageBatch,
+    MessageTemplate,
+    MessageTemplateVersion,
+)
 from hirevion_core.models.organization import Organization
 from hirevion_core.models.outbox_event import OutboxEvent
 from hirevion_core.models.passage import DocumentPassage
@@ -115,6 +123,7 @@ __all__ = [
     "Candidate",
     "CandidateAccount",
     "CandidateDevice",
+    "CandidateMessage",
     "CandidateNote",
     "CandidateOtp",
     "CandidateQuestion",
@@ -159,6 +168,11 @@ __all__ = [
     "JobSkill",
     "JobVersion",
     "LegalHold",
+    "MailBlock",
+    "MailDelivery",
+    "MessageBatch",
+    "MessageTemplate",
+    "MessageTemplateVersion",
     "MfaRecoveryCode",
     "Organization",
     "OrganizationSettings",

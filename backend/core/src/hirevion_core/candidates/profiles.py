@@ -17,6 +17,7 @@ from hirevion_core.candidates.dedupe import match
 from hirevion_core.candidates.resumes import resume_skills
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.documents.resume import ResumeResult
+from hirevion_core.mail.deliveries import undeliverable
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
 
 _audit = AuditService()
@@ -115,7 +116,9 @@ async def build(
         )
         session.add(candidate)
     candidate.name = parsed_name or candidate.name
-    candidate.email = email or candidate.email
+    if email and not (candidate.email and await undeliverable(session, email)):
+        # An address that bounced and was put right doesn't come back with the same resume.
+        candidate.email = email
     candidate.phone = phone or candidate.phone
     candidate.location = _value(profile, "location") or candidate.location
     candidate.headline = headline(profile) or candidate.headline

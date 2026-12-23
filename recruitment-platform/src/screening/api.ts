@@ -166,9 +166,15 @@ export async function clearRequirement(applicationId: string, key: string): Prom
  * ranking, needs a reason. */
 export async function actOnApplications(
   jobId: string,
-  body: { application_ids: string[]; action: ApplicationAction; reason?: string | null },
-): Promise<void> {
-  required(
+  body: {
+    application_ids: string[];
+    action: ApplicationAction;
+    reason?: string | null;
+    /** The email that tells them, when the person deciding chose to send one (ADR-0121). */
+    email?: components["schemas"]["EmailText"] | null;
+  },
+): Promise<components["schemas"]["ActionResult"]> {
+  return required(
     (
       await apiClient().POST("/api/v1/jobs/{job_id}/applications/actions", {
         params: job(jobId),

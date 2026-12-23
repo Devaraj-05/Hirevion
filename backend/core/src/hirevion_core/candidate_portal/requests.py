@@ -230,6 +230,7 @@ async def _acknowledge(
         template="candidate_request_received",
         to=account.email,
         locale=account.locale,
+        candidate_id=account.candidate_id,
         context={
             "name": account.name,
             "organization": (await brand(session, organization.id)).name,

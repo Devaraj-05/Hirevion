@@ -5,6 +5,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as defaultsApi from "@/interviews/api";
 import * as assignApi from "@/interviews/assigned-api";
+import { answerMessages } from "@/messages/test-data";
 import * as roundsApi from "@/rounds/api";
 import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
@@ -22,6 +23,12 @@ vi.mock("./api", async (importOriginal) => ({
   rankNext: vi.fn(),
   actOnApplications: vi.fn(),
   listUnranked: vi.fn(),
+}));
+vi.mock("@/messages/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/messages/api")>()),
+  listTemplates: vi.fn(),
+  previewMessage: vi.fn(),
+  getCandidateEmails: vi.fn(),
 }));
 vi.mock("@/rounds/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/rounds/api")>()),
@@ -154,6 +161,7 @@ const inRounds = (...names: string[]): roundsApi.JobRounds => ({
 
 beforeEach(() => {
   resetNavigation("/jobs/j-1", "tab=ranking");
+  answerMessages();
   vi.mocked(roundsApi.getJobRounds).mockResolvedValue(NO_ROUNDS);
   vi.mocked(roundsApi.getApplicationRounds).mockResolvedValue({
     current: null,
@@ -170,7 +178,7 @@ beforeEach(() => {
   vi.mocked(api.listUnranked).mockResolvedValue({ items: UNRANKED, next_cursor: null });
   vi.mocked(api.rankResumes).mockReset();
   vi.mocked(api.rankNext).mockReset();
-  vi.mocked(api.actOnApplications).mockReset().mockResolvedValue(undefined);
+  vi.mocked(api.actOnApplications).mockReset().mockResolvedValue({ applications: [], email: null });
   vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
     duration_minutes: 45,
   } as defaultsApi.InterviewDefaults);
@@ -448,11 +456,20 @@ describe("RankingTab", () => {
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
     await user.click(await screen.findByRole("checkbox", { name: "Select all on this page" }));
     const bar = screen.getByRole("region", { name: "2 selected" });
-    await user.click(within(bar).getByRole("button", { name: "Shortlist" }));
+    await user.click(within(bar).getByRole("button", { name: "Shortlist…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Shortlist 2 candidates?" });
+    expect(api.actOnApplications).not.toHaveBeenCalled();
+    await user.click(await within(dialog).findByRole("button", { name: "Shortlist 2 and email" }));
     await waitFor(() =>
       expect(api.actOnApplications).toHaveBeenCalledWith("j-1", {
         application_ids: ["a-1", "a-2"],
         action: "shortlist",
+        email: {
+          subject: "About {{job}}: shortlisted",
+          body: "Hello {{first_name}}, shortlisted.",
+          template_id: null,
+          send_at: null,
+        },
       }),
     );
     await waitFor(() =>
@@ -472,10 +489,13 @@ describe("RankingTab", () => {
     );
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
     await user.click(await screen.findByRole("checkbox", { name: "Select Ravi Kumar" }));
-    await user.click(screen.getByRole("button", { name: "Shortlist" }));
+    await user.click(screen.getByRole("button", { name: "Shortlist…" }));
     const dialog = await screen.findByRole("dialog", { name: "Shortlist Ravi Kumar?" });
-    await user.type(within(dialog).getByLabelText("Why"), "Strong referral");
-    await user.click(within(dialog).getByRole("button", { name: "Shortlist" }));
+    const without = within(dialog).getByRole("button", { name: "Shortlist without email" });
+    await user.click(without);
+    expect(await within(dialog).findByText(/goes against the ranking/)).toBeVisible();
+    await user.type(within(dialog).getByLabelText("Why shortlisted?"), "Strong referral");
+    await user.click(without);
     await waitFor(() =>
       expect(api.actOnApplications).toHaveBeenLastCalledWith("j-1", {
         application_ids: ["a-2"],
@@ -493,10 +513,11 @@ describe("RankingTab", () => {
     const dialog = await screen.findByRole("dialog", { name: "Reject 2 candidates?" });
     expect(dialog).toHaveTextContent("Asha Rao");
     expect(dialog).toHaveTextContent("Ravi Kumar");
-    const confirm = within(dialog).getByRole("button", { name: "Reject 2 candidates" });
-    expect(confirm).toBeDisabled();
+    const confirm = within(dialog).getByRole("button", { name: "Reject without email" });
+    await user.click(confirm);
+    expect(within(dialog).getByText("Write the reason first.")).toBeVisible();
     expect(api.actOnApplications).not.toHaveBeenCalled();
-    await user.type(within(dialog).getByLabelText("Why"), "Not enough backend work");
+    await user.type(within(dialog).getByLabelText("Why rejected?"), "Not enough backend work");
     await user.click(confirm);
     await waitFor(() =>
       expect(api.actOnApplications).toHaveBeenCalledWith("j-1", {
@@ -566,7 +587,8 @@ describe("RankingTab", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select Asha Rao" }));
     const bar = screen.getByRole("region", { name: "1 selected" });
     expect(within(bar).queryByRole("button", { name: "Schedule interviews" })).toBeNull();
-    expect(within(bar).getByRole("button", { name: "Shortlist" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Shortlist…" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Email…" })).toBeEnabled();
   });
 
   it("stops polling a run while its tab is hidden, and goes on when it is shown again", async () => {

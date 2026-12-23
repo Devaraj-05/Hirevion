@@ -14,6 +14,8 @@ from hirevion_api.interviews.schemas import FollowUpRule, _python
 from hirevion_api.review.schemas import HiringStatus
 from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
 
+DeliveryStatus = Literal["waiting", "sent", "delivered", "bounced", "failed", "skipped"]
+
 InterviewStatus = Literal[
     "scheduled",
     "invited",
@@ -176,6 +178,9 @@ class InvitationResponse(BaseModel):
     locale: str
     contents: dict[str, Any]
     created_at: datetime
+    delivery_status: DeliveryStatus | None
+    """What became of the email; none for one sent before that was kept (ADR-0121)."""
+    delivery_detail: str | None
 
 
 class InterviewResponse(InterviewSummary):

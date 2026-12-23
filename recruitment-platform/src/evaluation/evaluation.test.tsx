@@ -71,6 +71,8 @@ const ACCESS: EvaluationAccess = {
   rerun: false,
   manage: true,
   feedback: false,
+  candidates: false,
+  manageCandidates: false,
   release: false,
 };
 

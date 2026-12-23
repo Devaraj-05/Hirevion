@@ -20,14 +20,16 @@ from hirevion_api.access.deps import own_tenant, scoped_interview
 from hirevion_api.access.viewing import audit_view, may_see_scores
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import get_storage
+from hirevion_api.messages.routes import email_decision
 from hirevion_api.review import schemas
 from hirevion_api.routing import api_router
 from hirevion_core.access.audit import record
-from hirevion_core.access.errors import NotFound
+from hirevion_core.access.errors import Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, job_scope_clause, resource_scope
 from hirevion_core.candidates.candidates import get_candidate
 from hirevion_core.hiring import inputs, notes, scores, workflow
 from hirevion_core.interviews.lifecycle import reference
+from hirevion_core.messages.service import DECISIONS
 from hirevion_core.models import (
     Application,
     ApplicationStatusHistory,
@@ -378,7 +380,18 @@ async def change_hiring_status(
             session, principal.actor(request), application.id, body.status, reason=body.reason
         )
         await session.refresh(application)
-        return await _hiring_state(session, principal, application, job)
+        sent = None
+        if body.email is not None:
+            if body.status not in DECISIONS:
+                raise Invalid(
+                    "no-email-for-status", "This status has no email of its own", field="email"
+                )
+            sent = await email_decision(
+                session, request, principal, [application.id], body.status, body.email
+            )
+        state = await _hiring_state(session, principal, application, job)
+        state.email = sent
+        return state
 
 
 @router.post("/applications/{application_id}/hiring-inputs", status_code=201)

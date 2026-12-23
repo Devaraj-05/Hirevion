@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerMessages } from "@/messages/test-data";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -8,6 +9,12 @@ import { EvaluationSheet } from "./evaluation-sheet";
 
 vi.setConfig({ testTimeout: 20_000 });
 
+vi.mock("@/messages/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/messages/api")>()),
+  listTemplates: vi.fn(),
+  previewMessage: vi.fn(),
+  getCandidateEmails: vi.fn(),
+}));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   getApplicationScreening: vi.fn(),
@@ -231,6 +238,7 @@ function open(overrides: { canManage?: boolean } = {}) {
 
 beforeEach(() => {
   resetNavigation("/jobs/j-1", "tab=ranking");
+  answerMessages();
   vi.mocked(api.getApplicationScreening).mockResolvedValue(screening());
   vi.mocked(api.listCandidateNotes).mockResolvedValue([]);
   vi.mocked(api.verifyRequirement).mockReset();
@@ -330,21 +338,25 @@ describe("EvaluationSheet", () => {
 
   it("decides from the sheet, a rejection only with a reason", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.actOnApplications).mockResolvedValue(undefined);
+    vi.mocked(api.actOnApplications).mockResolvedValue({ applications: [], email: null });
     open();
     const decide = await screen.findByRole("region", { name: "Decide" });
-    await user.click(within(decide).getByRole("button", { name: "Shortlist" }));
+    await user.click(within(decide).getByRole("button", { name: "Shortlist…" }));
+    const shortlist = await screen.findByRole("dialog", { name: "Shortlist Asha Rao?" });
+    await user.click(within(shortlist).getByRole("button", { name: "Shortlist without email" }));
     await waitFor(() =>
       expect(api.actOnApplications).toHaveBeenCalledWith("j-1", {
         application_ids: ["a-1"],
         action: "shortlist",
       }),
     );
-    await user.click(within(decide).getByRole("button", { name: "Reject" }));
-    const reject = within(decide).getByRole("button", { name: "Reject Asha Rao" });
-    expect(reject).toBeDisabled();
-    await user.type(within(decide).getByLabelText("Why reject"), "No payments work");
-    await user.click(reject);
+    await user.click(await within(decide).findByRole("button", { name: "Reject…" }));
+    const reject = await screen.findByRole("dialog", { name: "Reject Asha Rao?" });
+    const confirm = within(reject).getByRole("button", { name: "Reject without email" });
+    await user.click(confirm);
+    expect(api.actOnApplications).toHaveBeenCalledTimes(1);
+    await user.type(within(reject).getByLabelText("Why rejected?"), "No payments work");
+    await user.click(confirm);
     await waitFor(() =>
       expect(api.actOnApplications).toHaveBeenCalledWith("j-1", {
         application_ids: ["a-1"],

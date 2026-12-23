@@ -23,6 +23,15 @@ CONTEXTS: dict[str, dict[str, str]] = {
         "link": "https://app.hirevion.localhost/set-password/abc",
         "hours": "72",
     },
+    "candidate_message": {
+        "subject": "About your application",
+        "body": "Hello Asha,\n\nThank you.",
+        "organization": "Acme Talent",
+        "support_email": "help@acme.example.test",
+        "stop_link": "https://candidate.hirevion.localhost/emails/x",
+        "link": "https://candidate.hirevion.localhost/emails/x",
+        "name": "Asha",
+    },
 }
 INTERVIEW = {
     "name": "Asha",

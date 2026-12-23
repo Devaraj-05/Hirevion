@@ -27,6 +27,10 @@ export interface EvaluationAccess {
   modifyScores: boolean;
   /** `admin.ai.manage`: repeating the evaluation. */
   rerun: boolean;
+  /** `candidates.view`: the emails to the candidate. */
+  candidates: boolean;
+  /** `candidates.manage`: writing to them. */
+  manageCandidates: boolean;
   /** `interviews.manage`: marking the candidate's questions as handled. */
   manage: boolean;
   /** `reports.candidate.view`: the Candidate feedback tab; `reports.release`: changing it. */

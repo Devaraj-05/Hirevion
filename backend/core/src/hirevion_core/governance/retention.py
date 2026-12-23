@@ -33,6 +33,7 @@ from hirevion_core.governance.holds import Held, active
 from hirevion_core.models import (
     HelpRequest,
     Interview,
+    MailDelivery,
     OrganizationSettings,
     ProctorEvent,
     ProctorEvidence,
@@ -384,6 +385,7 @@ async def sweep(
     policy = await get_policy(session, organization_id)
     held = await active(session)
     report = SweepReport()
+    await _staff_deliveries(session, now - timedelta(days=DELIVERY_DAYS))
     for klass in RECORDING_CLASSES:
         cutoff = now - timedelta(days=policy[klass])
         await _recordings(session, organization_id, klass, cutoff, held, blobs, report)
@@ -444,6 +446,19 @@ async def _help(
         await _note(
             session, organization_id, "interview", interview_id, {"class": klass, "rows": 1}
         )
+
+
+DELIVERY_DAYS = 90
+
+
+async def _staff_deliveries(session: AsyncSession, cutoff: datetime) -> None:
+    """The states of emails to the organisation's own people (a sign-in link, a reset), which
+    nobody looks back at. A candidate's stay with the candidate and go with them."""
+    await session.execute(
+        delete(MailDelivery).where(
+            MailDelivery.candidate_id.is_(None), MailDelivery.created_at < cutoff
+        )
+    )
 
 
 async def organizations(db: Any) -> list[UUID]:

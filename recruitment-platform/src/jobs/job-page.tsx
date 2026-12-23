@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { InterviewsTable } from "@/interviews/interviews-table";
+import { JobMessages } from "@/messages/job-messages";
 import { SectionTabs } from "@/page/section-tabs";
 import { RoundsTab } from "@/rounds/rounds-tab";
 import { RankingTab } from "@/screening/ranking-tab";
@@ -22,7 +23,15 @@ import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
 
-const TABS = ["description", "rounds", "resumes", "ranking", "interviews", "evaluation"] as const;
+const TABS = [
+  "description",
+  "rounds",
+  "resumes",
+  "ranking",
+  "interviews",
+  "evaluation",
+  "messages",
+] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -122,7 +131,7 @@ export function JobPage({
 
   const current = job.data;
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div className="grid gap-3">
         <Link
           href="/jobs"
@@ -201,6 +210,8 @@ export function JobPage({
                   canSchedule={canManageInterviews}
                   active={shown === tab}
                 />
+              ) : tab === "messages" ? (
+                <JobMessages jobId={id} canManage={canManageCandidates} active={shown === tab} />
               ) : tab === "interviews" ? (
                 <InterviewsTable
                   jobId={id}

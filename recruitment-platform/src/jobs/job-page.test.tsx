@@ -144,6 +144,7 @@ describe("JobPage", () => {
       ["Rounds", "/jobs/j-1?tab=rounds"],
       ["Resumes", "/jobs/j-1?tab=resumes"],
       ["Ranking", "/jobs/j-1?tab=ranking"],
+      ["Messages", "/jobs/j-1?tab=messages"],
     ]);
     expect(within(tabs).getByRole("link", { name: "Resumes" })).toHaveAttribute(
       "aria-current",

@@ -212,6 +212,10 @@ class Invitation(IdMixin, TenantMixin, Base):
             ["interviews.organization_id", "interviews.id"],
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["organization_id", "delivery_id"],
+            ["mail_deliveries.organization_id", "mail_deliveries.id"],
+        ),
         CheckConstraint(_in("kind", INVITATION_KINDS), name="kind"),
     )
 
@@ -220,5 +224,7 @@ class Invitation(IdMixin, TenantMixin, Base):
     sent_to: Mapped[str] = mapped_column(CITEXT)
     locale: Mapped[str] = mapped_column(Text)
     contents: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    delivery_id: Mapped[UUID | None] = mapped_column(index=True)
+    """What became of the email (ADR-0121); none for one sent before that was kept."""
     created_by: Mapped[UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -15,7 +15,8 @@
       "report": "Your report",
       "requests": "Requests and data rights",
       "policy": "Policy",
-      "consent": "Your consent"
+      "consent": "Your consent",
+      "emails": "Emails from recruiters"
     },
     "nav": {
       "label": "Candidate portal",
@@ -262,6 +263,15 @@
         "proctoring_events": "What was noticed",
         "ai_evaluation": "Scores by AI"
       }
+    },
+    "emails": {
+      "unknown": "This link isn't valid. Use the one at the foot of the newest email you got.",
+      "getting": "You get emails from the recruiters at {company}.",
+      "stopped": "The recruiters at {company} don't email you any more.",
+      "still": "Emails about an interview you have been invited to, and about your account, still come.",
+      "stop": "Stop these emails",
+      "resume": "Get these emails again",
+      "failed": "That didn't work. Try again in a moment."
     }
   },
   "routes": {
@@ -285,7 +295,8 @@
     "settingsInterviews": "Interviews",
     "settingsCandidateFeedback": "Candidate feedback",
     "settingsScoring": "Scoring checks",
-    "interviewQuestions": "Interview questions"
+    "interviewQuestions": "Interview questions",
+    "settingsEmails": "Email texts"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -540,7 +551,8 @@
         "resumes": "Resumes",
         "ranking": "Ranking",
         "interviews": "Interviews",
-        "evaluation": "Evaluation"
+        "evaluation": "Evaluation",
+        "messages": "Messages"
       },
       "loadFailed": "This job couldn't be loaded.",
       "notFound": "This job doesn't exist, or you can't see it.",
@@ -2182,28 +2194,19 @@
       "scheduleMax": "Interviews are scheduled for at most {max} candidates at a time.",
       "decide": {
         "rejectButton": "Reject…",
-        "shortlistButton": "Shortlist",
-        "people": "Candidates",
-        "reason": "Why",
-        "reasonHint": "Kept with the decision in the audit log.",
-        "cancel": "Cancel",
+        "shortlistButton": "Shortlist…",
         "reject": {
-          "title": "{count, plural, one {Reject {name}?} other {Reject # candidates?}}",
-          "body": "They aren't told automatically.",
-          "confirm": "{count, plural, one {Reject candidate} other {Reject # candidates}}",
           "done": "{count, plural, one {# candidate rejected} other {# candidates rejected}}"
         },
         "shortlist": {
-          "title": "{count, plural, one {Shortlist {name}?} other {Shortlist # candidates?}}",
-          "body": "This goes against the ranking, so it needs a reason.",
-          "confirm": "{count, plural, one {Shortlist} other {Shortlist # candidates}}",
           "done": "{count, plural, one {# candidate shortlisted} other {# candidates shortlisted}}"
         }
       },
       "round": "Round",
       "anyRound": "Any round",
       "noRound": "In no round",
-      "moveToRound": "Move to round…"
+      "moveToRound": "Move to round…",
+      "email": "Email…"
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",
@@ -2368,11 +2371,9 @@
       "noEvidence": "Nothing needed the AI's judgement.",
       "judgedBy": "Judged by {model} with {prompt}; scoring v{version}.",
       "decide": "Decide",
-      "shortlist": "Shortlist",
+      "shortlist": "Shortlist…",
       "review": "Mark for review",
-      "reject": "Reject",
-      "rejectReason": "Why reject",
-      "rejectSave": "Reject {name}",
+      "reject": "Reject…",
       "acted": "Done: {name} is {stage}.",
       "notes": "Notes",
       "noteLabel": "Add a note",
@@ -2382,7 +2383,6 @@
       "noteAdded": "Note added.",
       "againstRanking": "This goes against the ranking, so it needs a reason.",
       "decideReason": "Why, against the ranking",
-      "shortlistSave": "Shortlist {name}",
       "reviewSave": "Mark {name} for review",
       "matchScore": "Match {score}",
       "reshared": "A category with nothing to judge gives its points to the others.",
@@ -2890,8 +2890,6 @@
       "resultButton": "Result for {name}: {result}",
       "resultFor": "Result for {name}",
       "whys": {
-        "selected": "Why selected?",
-        "rejected": "Why rejected?",
         "on_hold": "Why on hold?",
         "additional_review": "Why another review?"
       },
@@ -2909,15 +2907,11 @@
       "emptyAllTitle": "No interviews yet",
       "empty": "Schedule interviews from a job's Ranking tab: select candidates, then Schedule interviews.",
       "asks": {
-        "selected": "Select {name} for {job}?",
-        "rejected": "Reject {name} for {job}?",
         "on_hold": "Put {name} on hold for {job}?",
         "additional_review": "Ask for another review of {name}?"
       },
       "consequence": "{name} isn't told automatically. You can change this later, with a reason.",
       "confirm": {
-        "selected": "Select candidate",
-        "rejected": "Reject candidate",
         "on_hold": "Put on hold",
         "additional_review": "Ask for review"
       },
@@ -3628,7 +3622,8 @@
     "platformHealth": "Database, queues, AI and storage at a glance",
     "settingsInterviews": "Length, coding, question approval, proctoring and scoring",
     "settingsCandidateFeedback": "What recruiters may share with a candidate",
-    "settingsScoring": "How closely people and the automated scores agree"
+    "settingsScoring": "How closely people and the automated scores agree",
+    "settingsEmails": "What emails to candidates begin with"
   },
   "ui": {
     "pipeline": {
@@ -3985,6 +3980,284 @@
     "history": {
       "title": "Help from the team",
       "hint": "The candidate asked a person for help. It explains a pause in the recording, and no score uses it."
+    }
+  },
+  "emails": {
+    "editor": {
+      "begin": "Begin with",
+      "standard": "{name} (standard text)",
+      "defaults": {
+        "general": "Blank message",
+        "shortlisted": "Shortlisted",
+        "selected": "Selected",
+        "rejected": "Not selected"
+      },
+      "subject": "Subject",
+      "text": "Text",
+      "insert": "Put in:",
+      "unknown": "{count, plural, one {{names} isn't a detail we can fill in. Check its spelling, or use the buttons below.} other {{names} aren't details we can fill in. Check their spelling, or use the buttons below.}}",
+      "when": "When to send",
+      "whens": {
+        "now": "Now",
+        "tomorrow": "Tomorrow: {time}",
+        "chosen": "At another time"
+      },
+      "at": "Date and time",
+      "zone": "In your time zone: {zone}.",
+      "late": "Choose a time that is still to come.",
+      "cancelHint": "Until then you can cancel it in the job's Messages tab.",
+      "cancelHintDecision": "Until then you can cancel it in the job's Messages tab. It is also cancelled if the decision changes."
+    },
+    "fields": {
+      "name": "Full name",
+      "first_name": "First name",
+      "job": "Job",
+      "company": "Company",
+      "sender": "Your name",
+      "support_email": "Support address",
+      "portal_link": "Candidate page"
+    },
+    "examples": {
+      "name": "Asha Rao",
+      "first_name": "Asha",
+      "job": "Backend Engineer",
+      "company": "Your company",
+      "sender": "Your name",
+      "support_email": "help@example.com",
+      "portal_link": "https://candidate.example.com"
+    },
+    "preview": {
+      "title": "What they receive",
+      "to": "To {address}",
+      "private": "Each person gets their own email. Nobody sees who else was written to.",
+      "failed": "The preview couldn't be made. Try again."
+    },
+    "leftOut": {
+      "title": "{count, plural, one {# person won't get it:} other {# people won't get it:}}",
+      "label": "Who won't get it",
+      "person": "{name}: {why}",
+      "alreadySentOn": "already had it on {date}",
+      "why": {
+        "no_address": "no email address",
+        "undeliverable": "their address doesn't take email",
+        "stopped": "asked for no more emails",
+        "already_sent": "already had it",
+        "not_decided": "this hasn't been decided about them"
+      }
+    },
+    "purposes": {
+      "general": "General",
+      "shortlisted": "Shortlisted",
+      "selected": "Selected",
+      "rejected": "Not selected"
+    },
+    "statuses": {
+      "scheduled": "Scheduled",
+      "waiting": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "skipped": "Not sent",
+      "cancelled": "Cancelled"
+    },
+    "counts": {
+      "scheduled": "{count} scheduled",
+      "waiting": "{count} sending",
+      "sent": "{count} sent",
+      "delivered": "{count} delivered",
+      "bounced": "{count} bounced",
+      "failed": "{count} failed",
+      "skipped": "{count} not sent",
+      "cancelled": "{count} cancelled"
+    },
+    "outcome": {
+      "goesAt": "Goes out {time}",
+      "said": "The mail server said: {detail}",
+      "why": {
+        "no_address": "They have no email address.",
+        "undeliverable": "Their address doesn't take email.",
+        "stopped": "They asked for no more emails.",
+        "already_sent": "They already had this message.",
+        "not_decided": "This hasn't been decided about them.",
+        "cancelled": "Cancelled before it went out.",
+        "decision_changed": "The decision changed before it went out."
+      }
+    },
+    "people": {
+      "label": "Who it was for",
+      "noAddress": "No email address"
+    },
+    "compose": {
+      "title": "{count, plural, one {Email the candidate} other {Email # candidates}}",
+      "lead": "One private email each. Read it as they will before you send it.",
+      "sentTitle": "Emails",
+      "sentLead": "You can follow these later in the job's Messages tab.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "again": "{count, plural, one {Send it again to the person who already had it} other {Send it again to the # people who already had it}}",
+      "unwritten": "Your message is still blank. Write it between the greeting and your name.",
+      "batches": "{done, plural, =0 {Goes out in {count} batches of up to {max}.} other {Batch {done} of {count} sent.}}",
+      "send": "{count, plural, =0 {Send} one {Send email} other {Send # emails}}",
+      "schedule": "{count, plural, =0 {Schedule} one {Schedule email} other {Schedule # emails}}",
+      "sendAll": "{count, plural, one {Send # email} other {Send # emails}}",
+      "batch": "Batch {number} of {count}",
+      "nobody": "Nobody could get this email."
+    },
+    "decide": {
+      "people": "Candidates",
+      "cancel": "Cancel",
+      "againstRanking": "This goes against the ranking, so it needs a reason.",
+      "reasonOptional": "Why (optional)",
+      "reasonHint": "Kept with the decision in the audit log. The candidate doesn't see it.",
+      "reasonMissing": "Write the reason first.",
+      "emailTitle": "{count, plural, one {Tell {name} by email} other {Tell them by email}}",
+      "emailLead": "Nothing goes out unless you choose the button that emails. Without it, you can tell them later from the job's Messages tab.",
+      "tooMany": "An email goes to at most {max} people at a time. Decide without email, then tell them from the job's Messages tab.",
+      "shortlisted": {
+        "title": "{count, plural, one {Shortlist {name}?} other {Shortlist # candidates?}}",
+        "titleFor": "Shortlist {name} for {job}?",
+        "body": "You can change this later, with a reason.",
+        "reason": "Why shortlisted?",
+        "with": "{count, plural, one {Shortlist and email} other {Shortlist # and email}}",
+        "without": "Shortlist without email"
+      },
+      "selected": {
+        "title": "{count, plural, one {Select {name}?} other {Select # candidates?}}",
+        "titleFor": "Select {name} for {job}?",
+        "body": "You can change this later, with a reason.",
+        "reason": "Why selected?",
+        "with": "{count, plural, one {Select and email} other {Select # and email}}",
+        "without": "Select without email"
+      },
+      "rejected": {
+        "title": "{count, plural, one {Reject {name}?} other {Reject # candidates?}}",
+        "titleFor": "Reject {name} for {job}?",
+        "body": "You can change this later, with a reason.",
+        "reason": "Why rejected?",
+        "with": "{count, plural, one {Reject and email} other {Reject # and email}}",
+        "without": "Reject without email"
+      }
+    },
+    "note": {
+      "sent": "{count, plural, one {The email is on its way.} other {# emails are on their way.}}",
+      "some": "{count, plural, one {# email is on its way.} other {# emails are on their way.}} {skipped, plural, one {# person can't get one.} other {# people can't get one.}}",
+      "nobody": "No email went out: nobody here can get one.",
+      "later": "{count, plural, one {The email goes} other {# emails go}} out {time}."
+    },
+    "batch": {
+      "title": "Message",
+      "by": "{name}, {when}",
+      "someone": "Someone who has left",
+      "words": "Text",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "close": "Close",
+      "cancel": "{count, plural, one {Cancel the email that hasn't gone} other {Cancel the # emails that haven't gone}}",
+      "cancelled": "{count, plural, one {# email cancelled} other {# emails cancelled}}"
+    },
+    "job": {
+      "title": "Emails sent",
+      "lead": "Every email your team sent to this job's candidates, and what became of it.",
+      "caption": "Emails sent for this job",
+      "subject": "Subject",
+      "about": "About",
+      "state": "What became of them",
+      "sent": "Sent",
+      "someone": "Someone who has left",
+      "openHint": "Open the message",
+      "emptyTitle": "No emails yet",
+      "empty": "Choose candidates in the ranking and press Email, or decide with an email.",
+      "editTexts": "Change the standard texts",
+      "untoldTitle": "Not told yet",
+      "untoldLead": "Candidates decided about who have had no email about it since.",
+      "untoldNone": "Nobody is waiting to be told.",
+      "untold": {
+        "shortlisted": "{count, plural, one {# shortlisted candidate hasn't been told.} other {# shortlisted candidates haven't been told.}}",
+        "selected": "{count, plural, one {# selected candidate hasn't been told.} other {# selected candidates haven't been told.}}",
+        "rejected": "{count, plural, one {# candidate who wasn't selected hasn't been told.} other {# candidates who weren't selected haven't been told.}}"
+      },
+      "tell": "{count, plural, one {Write to them…} other {Write to # people…}}"
+    },
+    "candidate": {
+      "title": "Emails",
+      "write": "Write an email",
+      "none": "No emails about this job yet.",
+      "by": "{name}, {when}",
+      "system": "Hirevion",
+      "read": "Read it",
+      "kinds": {
+        "message": "Message",
+        "invitation": "Interview invitation",
+        "reminder": "Interview reminder",
+        "reschedule": "New interview time",
+        "cancellation": "Interview cancelled"
+      },
+      "noAddress": "No email address",
+      "change": "Change address",
+      "add": "Add an address",
+      "newAddress": "Email address",
+      "addressHint": "If they have signed in before, they set a new password at the new address with their next interview email.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "addressChanged": "Address changed.",
+      "failing": "This address doesn't take email",
+      "failingLead": "An email to it came back. No more are sent to it until it is put right.",
+      "said": "The mail server said: {detail} No more are sent to it until it is put right.",
+      "retry": "It works again: send to it",
+      "retried": "Emails will be sent to this address again.",
+      "stopped": "They asked for no more emails from your team. Emails about their interviews still go. Only they can change this, with the link in any of your emails."
+    },
+    "texts": {
+      "intro": "What emails to candidates begin with. Whoever sends one can still change it. Emails already sent stay as they were.",
+      "hints": {
+        "general": "For any message to a candidate.",
+        "shortlisted": "Offered when somebody is shortlisted.",
+        "selected": "Offered when somebody is selected.",
+        "rejected": "Offered when somebody isn't selected. The reason isn't in it unless you write it."
+      },
+      "add": "Add a text",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "versions": "Versions",
+      "versionsNamed": "Versions of {name}",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "standard": "Standard text",
+      "readStandard": "Read it",
+      "addTitle": "New text",
+      "editTitle": "Edit {name}",
+      "name": "Name",
+      "nameHint": "Such as: Kind rejection",
+      "purpose": "For",
+      "example": "Example",
+      "exampleHint": "With made-up details. The real ones are filled in for each candidate.",
+      "save": "Save",
+      "saved": "Text saved.",
+      "cancel": "Cancel",
+      "close": "Close",
+      "versionsTitle": "Versions of {name}",
+      "versionsLead": "Each change is kept.",
+      "version": "Version {number}, {when}",
+      "removeTitle": "Remove {name}?",
+      "removeLead": "It can't be chosen any more. Emails sent with it stay in the record.",
+      "removed": "Text removed."
+    },
+    "problems": {
+      "unknown-field": "The text has a detail in double braces that we can't fill in. Check its spelling.",
+      "message-empty": "Write a subject and a text.",
+      "invalid-time": "Choose a date and time.",
+      "too-far-ahead": "Choose a time within the next 30 days.",
+      "nobody-to-email": "None of them can get this email now. The list shows why.",
+      "daily-limit": "Your organisation has reached today's limit for emails to candidates. Try again tomorrow.",
+      "already-sent": "It has already gone out, so it can't be cancelled.",
+      "template-not-found": "That text was removed. Choose another one.",
+      "name-taken": "Another text has this name.",
+      "no-email-for-status": "There is no email for this decision.",
+      "invalid-email": "Enter a valid email address.",
+      "same-email": "This is already their address.",
+      "email-taken": "Another candidate has this email address.",
+      "interview-live": "They are in an interview now. Change the address afterwards.",
+      "not-blocked": "This address isn't marked as failing any more."
     }
   }
 }

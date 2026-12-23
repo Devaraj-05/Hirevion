@@ -11,6 +11,7 @@ export const PORTAL_PAGES = [
   { key: "consent", path: "/consent" },
   { key: "report", path: "/report" },
   { key: "requests", path: "/requests" },
+  { key: "emails", path: "/emails/[token]" },
 ] as const;
 
 export type PortalPageKey = (typeof PORTAL_PAGES)[number]["key"];

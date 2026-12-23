@@ -192,8 +192,9 @@ async def send(
     details = contents(
         interview, organization, job, settings, (await brand(session, organization.id)).name
     )
-    await queue_mail(
+    delivery_id = await queue_mail(
         session,
+        candidate_id=candidate.id,
         organization_id=interview.organization_id,
         template=_TEMPLATES[kind],
         to=account.email,
@@ -226,6 +227,7 @@ async def send(
         sent_to=account.email,
         locale=interview.locale,
         contents={**details, **({"reminder": reminder} if kind == "reminder" else {})},
+        delivery_id=delivery_id,
         created_by=sent_by,
     )
     session.add(invitation)

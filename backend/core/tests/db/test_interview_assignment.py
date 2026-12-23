@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -591,7 +592,8 @@ async def test_the_invitation_reaches_mailpit_with_all_eight_contents(
     relay = OutboxRelay(relay_db, valkey)
     while await relay.run_once():
         pass
-    consumer = MailConsumer(valkey, SmtpSender(MailSettings(smtp_host="127.0.0.1", smtp_port=1025)))
+    port = int(os.environ.get("MAILPIT_SMTP_PORT", "1025"))
+    consumer = MailConsumer(valkey, SmtpSender(MailSettings(smtp_host="127.0.0.1", smtp_port=port)))
     # Earlier tests queued mail too; send until the stream is drained.
     while await consumer.run_once():
         pass
@@ -617,7 +619,7 @@ async def test_the_invitation_reaches_mailpit_with_all_eight_contents(
 
 
 async def _mailpit_message(to: str) -> dict[str, Any]:
-    api = "http://127.0.0.1:8025/api/v1"
+    api = os.environ.get("MAILPIT_API", "http://127.0.0.1:8025/api/v1")
     async with aiohttp.ClientSession() as http:
         for _ in range(50):
             async with http.get(f"{api}/search", params={"query": f'to:"{to}"'}) as response:

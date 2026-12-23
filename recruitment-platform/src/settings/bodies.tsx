@@ -1,4 +1,5 @@
 import { AdminDevNotice } from "@/admin/dev-notice";
+import { EmailTexts } from "@/messages/email-texts";
 import type { PageBodyProps } from "@/page/bodies";
 import { CandidateFeedbackSettings } from "./candidate-feedback-settings";
 import { InterviewSettings } from "./interview-settings";
@@ -13,6 +14,10 @@ export async function InterviewSettingsBody({ session }: PageBodyProps) {
 
 export async function CandidateFeedbackSettingsBody({ session }: PageBodyProps) {
   return session.source === "dev" ? <AdminDevNotice /> : <CandidateFeedbackSettings />;
+}
+
+export async function EmailTextsBody({ session }: PageBodyProps) {
+  return session.source === "dev" ? <AdminDevNotice /> : <EmailTexts />;
 }
 
 export async function ScoringSettingsBody({ session }: PageBodyProps) {

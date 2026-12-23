@@ -28,7 +28,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from sqlalchemy import Table, delete, or_, select, update
+from sqlalchemy import Table, delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
@@ -41,9 +41,11 @@ from hirevion_core.models import (
     Application,
     Candidate,
     CandidateAccount,
+    CandidateMessage,
     CandidateRequest,
     Document,
     Interview,
+    MessageBatch,
     ProctorEvidence,
     Recording,
     RecordingSegment,
@@ -276,7 +278,22 @@ async def erase(
     doomed = or_(Document.candidate_id == candidate_id, Document.parent_id.in_(own))
     await session.execute(update(Document).where(doomed).values(parent_id=None))
     await session.execute(delete(Document).where(Document.candidate_id == candidate_id))
+    # What was written to this person alone may name them; a text sent to others too stays.
+    written = (
+        await session.scalars(
+            select(CandidateMessage.batch_id).where(CandidateMessage.candidate_id == candidate_id)
+        )
+    ).all()
     await session.execute(delete(Candidate).where(Candidate.id == candidate_id))
+    if written:
+        await session.execute(
+            delete(MessageBatch).where(
+                MessageBatch.id.in_(written),
+                ~exists(
+                    select(CandidateMessage.id).where(CandidateMessage.batch_id == MessageBatch.id)
+                ),
+            )
+        )
     await session.flush()
     await record(
         session,

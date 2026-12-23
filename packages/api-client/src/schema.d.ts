@@ -47,6 +47,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Application Emails
+         * @description Every email to the candidate about this job, with what became of it, and whether their
+         *     address still takes email.
+         */
+        get: operations["list_application_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/emails/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Candidate Address
+         * @description Puts the candidate's address right. Their sign-in moves with it and starts over there.
+         */
+        put: operations["change_candidate_address"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/emails/retry-address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Address
+         * @description The address bounced, and works again: email may be sent to it once more. Someone who asked
+         *     for no more messages can only change that themselves.
+         */
+        post: operations["retry_address"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/hiring": {
         parameters: {
             query?: never;
@@ -3391,6 +3453,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Job Messages
+         * @description What was sent to the job's candidates, the latest first.
+         */
+        get: operations["list_job_messages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/not-told": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Candidates Not Told
+         * @description Those shortlisted, selected or rejected who have had no email about it since.
+         */
+        get: operations["candidates_not_told"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/resumes": {
         parameters: {
             query?: never;
@@ -3688,6 +3790,269 @@ export interface paths {
          * @description Room events from LiveKit, signed with the server's API secret.
          */
         post: operations["livekit_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/events/bounce-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bounce Message
+         * @description An email a mail server returned, as it is (RFC 3464), posted with its HMAC-SHA256.
+         */
+        post: operations["bounce_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/events/sendgrid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sendgrid Events
+         * @description SendGrid's signed event webhook.
+         */
+        post: operations["sendgrid_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/events/ses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ses Events
+         * @description Amazon SES's reports, through an SNS topic. The topic's own "confirm this address" is
+         *     answered here too.
+         */
+        post: operations["ses_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/preferences/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mail Preference
+         * @description Whether the person this link was sent to still gets messages. Changes nothing: mail
+         *     programs open the links in an email before anybody does.
+         */
+        get: operations["get_mail_preference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/preferences/{token}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Messages */
+        post: operations["resume_messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/preferences/{token}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Messages
+         * @description No more messages from this organisation's recruiters; its emails about an interview still
+         *     come. Also what a mail program's own "unsubscribe" button sends (RFC 8058).
+         */
+        post: operations["stop_messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/message-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Message Templates
+         * @description The organisation's texts, and the product's own to start from.
+         */
+        get: operations["list_message_templates"];
+        put?: never;
+        /** Create Message Template */
+        post: operations["create_message_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/message-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Message Template
+         * @description A changed text is a new version; the earlier ones are kept.
+         */
+        put: operations["update_message_template"];
+        post?: never;
+        /**
+         * Archive Message Template
+         * @description Takes the text off the list; what was sent with it stays as it was.
+         */
+        delete: operations["archive_message_template"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/message-templates/{template_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Message Template Versions */
+        get: operations["list_message_template_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Message
+         * @description Sends one private email to each candidate chosen who can get it, now or at `send_at`.
+         */
+        post: operations["send_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Message
+         * @description Who would get the message, who wouldn't and why, and the email as one of them would read
+         *     it. Changes nothing.
+         */
+        post: operations["preview_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Message
+         * @description What was sent, and what became of each email.
+         */
+        get: operations["get_message"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Message
+         * @description Stops the emails that are still waiting for their time.
+         */
+        post: operations["cancel_message"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6104,6 +6469,8 @@ export interface components {
             action: "shortlist" | "reject" | "hold" | "review" | "assign_recruiter" | "assign_hiring_manager";
             /** Application Ids */
             application_ids: string[];
+            /** @description The email to send with a shortlist or a rejection (at most 200 candidates); none decides without telling anybody. */
+            email?: components["schemas"]["EmailText"] | null;
             /** Reason */
             reason?: string | null;
             /**
@@ -6116,6 +6483,27 @@ export interface components {
         ActionResult: {
             /** Applications */
             applications: components["schemas"]["ApplicationState"][];
+            email?: components["schemas"]["EmailOutcome"] | null;
+        };
+        /** AddressBlock */
+        AddressBlock: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "bounced" | "complaint" | "unsubscribed";
+        };
+        /** AddressBody */
+        AddressBody: {
+            /** Email */
+            email: string;
         };
         /**
          * AgreementComparison
@@ -6840,6 +7228,76 @@ export interface components {
             /** Via Platform */
             via_platform: boolean;
         };
+        /** BatchDetail */
+        BatchDetail: {
+            /** Body */
+            body: string;
+            /**
+             * Counts
+             * @description How many emails are in each state.
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["MessageItem"][];
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /** Send At */
+            send_at: string | null;
+            /** Subject */
+            subject: string;
+            /** Template Name */
+            template_name: string | null;
+        };
+        /** BatchSummary */
+        BatchSummary: {
+            /**
+             * Counts
+             * @description How many emails are in each state.
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /** Send At */
+            send_at: string | null;
+            /** Subject */
+            subject: string;
+            /** Template Name */
+            template_name: string | null;
+        };
         /** Body_import_job */
         Body_import_job: {
             /**
@@ -7173,6 +7631,57 @@ export interface components {
              * @enum {string}
              */
             status: "uploaded" | "scanning" | "extracting" | "ocr" | "parsing" | "parsed" | "quarantined" | "failed";
+        };
+        /**
+         * CandidateEmail
+         * @description One email to the candidate: a message, or one about an interview.
+         */
+        CandidateEmail: {
+            /** Batch Id */
+            batch_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "message" | "invitation" | "reminder" | "reschedule" | "cancellation";
+            /** Purpose */
+            purpose: ("general" | "shortlisted" | "selected" | "rejected") | null;
+            /** Reason */
+            reason: ("no_address" | "undeliverable" | "stopped" | "already_sent" | "not_decided" | "cancelled" | "decision_changed") | null;
+            /** Send At */
+            send_at: string | null;
+            /**
+             * Status
+             * @description None for one from before this was kept.
+             */
+            status: ("scheduled" | "waiting" | "sent" | "delivered" | "bounced" | "failed" | "skipped" | "cancelled") | null;
+            /** Subject */
+            subject: string | null;
+            /** Text */
+            text: string | null;
+        };
+        /** CandidateEmails */
+        CandidateEmails: {
+            /** Address */
+            address: string | null;
+            /** Blocks */
+            blocks: components["schemas"]["AddressBlock"][];
+            /** Items */
+            items: components["schemas"]["CandidateEmail"][];
         };
         /** CandidateHelp */
         CandidateHelp: {
@@ -8285,6 +8794,23 @@ export interface components {
             rounds: components["schemas"]["DefaultRound"][];
         };
         /**
+         * DefaultTemplate
+         * @description The product's own text, for a purpose the organisation has none for.
+         */
+        DefaultTemplate: {
+            /** Body */
+            body: string;
+            /** Name */
+            name: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /** Subject */
+            subject: string;
+        };
+        /**
          * Defaults
          * @description What the platform sets before an organisation changes anything.
          */
@@ -8580,6 +9106,52 @@ export interface components {
             new_email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * EmailOutcome
+         * @description What became of the email that went with a decision.
+         */
+        EmailOutcome: {
+            /**
+             * Batch Id
+             * @description None when nobody could get it.
+             */
+            batch_id: string | null;
+            /** Recipients */
+            recipients: number;
+            /** Skipped */
+            skipped: number;
+        };
+        /** EmailTemplateBody */
+        EmailTemplateBody: {
+            /** Body */
+            body: string;
+            /** Name */
+            name: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /** Subject */
+            subject: string;
+        };
+        /**
+         * EmailText
+         * @description The email that goes with a decision: its purpose is the decision.
+         */
+        EmailText: {
+            /** Body */
+            body: string;
+            /**
+             * Send At
+             * @description When it goes out; at once when none.
+             */
+            send_at?: string | null;
+            /** Subject */
+            subject: string;
+            /** Template Id */
+            template_id?: string | null;
         };
         /** EmailVerifyRequest */
         EmailVerifyRequest: {
@@ -9419,6 +9991,7 @@ export interface components {
              */
             candidate_id: string;
             decision: components["schemas"]["HistoryItem"] | null;
+            email?: components["schemas"]["EmailOutcome"] | null;
             /** Has Interview */
             has_interview: boolean;
             /** History */
@@ -9440,6 +10013,8 @@ export interface components {
         };
         /** HiringStatusBody */
         HiringStatusBody: {
+            /** @description The email to send with a shortlist, a selection or a rejection; none decides without telling the candidate. */
+            email?: components["schemas"]["EmailText"] | null;
             /** Reason */
             reason?: string | null;
             /**
@@ -10155,6 +10730,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Delivery Detail */
+            delivery_detail: string | null;
+            /** Delivery Status */
+            delivery_status: ("waiting" | "sent" | "delivered" | "bounced" | "failed" | "skipped") | null;
             /**
              * Id
              * Format: uuid
@@ -10836,6 +11415,89 @@ export interface components {
              */
             status: "invited" | "active" | "disabled";
         };
+        /** MessageBody */
+        MessageBody: {
+            /**
+             * Again
+             * @description Also to those who had this message before.
+             * @default false
+             */
+            again: boolean;
+            /** Application Ids */
+            application_ids: string[];
+            /** Body */
+            body: string;
+            /**
+             * Purpose
+             * @default general
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /**
+             * Send At
+             * @description When it goes out; at once when none.
+             */
+            send_at?: string | null;
+            /** Subject */
+            subject: string;
+            /** Template Id */
+            template_id?: string | null;
+        };
+        /** MessageItem */
+        MessageItem: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Detail
+             * @description What the mail server said.
+             */
+            detail: string | null;
+            /** Email */
+            email: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: ("no_address" | "undeliverable" | "stopped" | "already_sent" | "not_decided" | "cancelled" | "decision_changed") | null;
+            /** Send At */
+            send_at: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Settled At */
+            settled_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "waiting" | "sent" | "delivered" | "bounced" | "failed" | "skipped" | "cancelled";
+            /** Subject */
+            subject: string;
+            /** Text */
+            text: string;
+        };
+        /** MessagePreview */
+        MessagePreview: {
+            /** Recipients */
+            recipients: components["schemas"]["PreviewRecipient"][];
+            /** Subject */
+            subject: string;
+            /** Text */
+            text: string;
+            /** To */
+            to: string | null;
+        };
         /** Meter */
         Meter: {
             /** Last Month */
@@ -11009,6 +11671,25 @@ export interface components {
             };
             /** Name */
             name: string;
+        };
+        /** NotTold */
+        NotTold: {
+            /**
+             * Application Ids
+             * @description The first of them, as many as one send takes.
+             */
+            application_ids: string[];
+            /** Count */
+            count: number;
+        };
+        /**
+         * NotToldYet
+         * @description Those decided about who have had no email about it since.
+         */
+        NotToldYet: {
+            rejected: components["schemas"]["NotTold"];
+            selected: components["schemas"]["NotTold"];
+            shortlisted: components["schemas"]["NotTold"];
         };
         /** NoteBody */
         NoteBody: {
@@ -11343,6 +12024,16 @@ export interface components {
         Page_AuditEntry_: {
             /** Items */
             items: components["schemas"]["AuditEntry"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` to get the next page; null on the last page.
+             */
+            next_cursor: string | null;
+        };
+        /** Page[BatchSummary] */
+        Page_BatchSummary_: {
+            /** Items */
+            items: components["schemas"]["BatchSummary"][];
             /**
              * Next Cursor
              * @description Pass as `cursor` to get the next page; null on the last page.
@@ -12090,6 +12781,81 @@ export interface components {
         PortalSessionResponse: {
             account: components["schemas"]["PortalAccount"];
             organization: components["schemas"]["PortalOrganization"];
+        };
+        /** Preference */
+        Preference: {
+            /** Company */
+            company: string;
+            /** Stopped */
+            stopped: boolean;
+        };
+        /** PreviewBody */
+        PreviewBody: {
+            /**
+             * Again
+             * @description Also to those who had this message before.
+             * @default false
+             */
+            again: boolean;
+            /** Application Ids */
+            application_ids: string[];
+            /** Body */
+            body: string;
+            /**
+             * Deciding
+             * @description The decision isn't made yet: this is the email it would go with.
+             * @default false
+             */
+            deciding: boolean;
+            /**
+             * Purpose
+             * @default general
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /**
+             * Send At
+             * @description When it goes out; at once when none.
+             */
+            send_at?: string | null;
+            /**
+             * Show
+             * @description Whose email to show; the first who gets one.
+             */
+            show?: string | null;
+            /** Subject */
+            subject: string;
+            /** Template Id */
+            template_id?: string | null;
+        };
+        /** PreviewRecipient */
+        PreviewRecipient: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Email */
+            email: string | null;
+            /** Job Title */
+            job_title: string;
+            /** Name */
+            name: string;
+            /**
+             * Sent Before
+             * @description When they last had this message.
+             */
+            sent_before: string | null;
+            /**
+             * Skip
+             * @description Why they would get nothing.
+             */
+            skip: ("no_address" | "undeliverable" | "stopped" | "already_sent" | "not_decided") | null;
         };
         /**
          * PreviewResponse
@@ -15591,6 +16357,44 @@ export interface components {
             /** Use Resume */
             use_resume?: boolean | null;
         };
+        /** TemplateItem */
+        TemplateItem: {
+            /** Body */
+            body: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "general" | "shortlisted" | "selected" | "rejected";
+            /** Subject */
+            subject: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** TemplateList */
+        TemplateList: {
+            /** Defaults */
+            defaults: components["schemas"]["DefaultTemplate"][];
+            /**
+             * Fields
+             * @description The fields a text may hold, without their braces.
+             */
+            fields: string[];
+            /** Items */
+            items: components["schemas"]["TemplateItem"][];
+        };
         /** TemplateResponse */
         TemplateResponse: {
             /** Coding */
@@ -15681,6 +16485,31 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** TemplateText */
+        TemplateText: {
+            /** Body */
+            body: string;
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
+        };
+        /** TemplateVersion */
+        TemplateVersion: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
             /** Version */
             version: number;
         };
@@ -16280,6 +17109,130 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_application_emails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateEmails"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_candidate_address: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateEmails"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retry_address: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateEmails"];
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {
@@ -23826,6 +24779,91 @@ export interface operations {
             };
         };
     };
+    list_job_messages: {
+        parameters: {
+            query?: {
+                /** @description How many items to return. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_BatchSummary_"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    candidates_not_told: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotToldYet"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_resumes: {
         parameters: {
             query?: {
@@ -24623,6 +25661,606 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    bounce_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sendgrid_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ses_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_mail_preference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preference"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preference"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preference"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_message_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateList"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_message_template: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateItem"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_message_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateItem"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archive_message_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_message_template_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateVersion"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_message: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetail"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagePreview"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetail"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetail"];
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

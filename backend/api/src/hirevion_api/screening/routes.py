@@ -21,6 +21,7 @@ from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.candidates.files import can_open
 from hirevion_api.jobs.routes import reference
+from hirevion_api.messages.routes import email_decision
 from hirevion_api.pagination import (
     Page,
     PageParams,
@@ -55,7 +56,7 @@ from hirevion_api.screening.schemas import (
 )
 from hirevion_core.access import UNSET
 from hirevion_core.access.audit import record
-from hirevion_core.access.errors import NotFound
+from hirevion_core.access.errors import Invalid, NotFound
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.db.search import like_escape
 from hirevion_core.hiring.rounds import job_rounds
@@ -595,6 +596,10 @@ async def clear_requirement_verification(
 # Actions
 
 
+# The decisions that have an email, and what it is about.
+EMAILED = {"shortlist": "shortlisted", "reject": "rejected"}
+
+
 @router.post("/jobs/{job_id}/applications/actions")
 async def act_on_applications(
     job_id: UUID, body: ActionRequest, request: Request, principal: ManagesCandidates
@@ -611,7 +616,16 @@ async def act_on_applications(
             reason=body.reason,
             user_id=body.user_id,
         )
-        return _states(applications)
+        result = _states(applications)
+        if body.email is not None:
+            if body.action not in EMAILED:
+                raise Invalid(
+                    "no-email-for-action", "This action has no email of its own", field="email"
+                )
+            result.email = await email_decision(
+                session, request, principal, body.application_ids, EMAILED[body.action], body.email
+            )
+        return result
 
 
 async def _decide(

@@ -65,6 +65,9 @@ from hirevion_api.interviews.plan_review import router as plan_review_router
 from hirevion_api.interviews.routes import router as interviews_router
 from hirevion_api.jobs.rounds import router as rounds_router
 from hirevion_api.jobs.routes import router as jobs_router
+from hirevion_api.messages.reports import AwsPages
+from hirevion_api.messages.reports import router as mail_reports_router
+from hirevion_api.messages.routes import router as messages_router
 from hirevion_api.middleware import (
     BodySizeLimitMiddleware,
     HostCheckMiddleware,
@@ -112,6 +115,7 @@ from hirevion_core.identity.sso_config import dns_txt
 from hirevion_core.integrations.crypto import IntegrationSettings
 from hirevion_core.interview_session.media import MediaControl, build_media
 from hirevion_core.mail.runner import run_workers
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.ratelimit import RateRule
 from hirevion_core.reports.pdf import PdfRenderer, PlaywrightPdfRenderer
 from hirevion_core.settings import CoreSettings, load_core_settings
@@ -216,6 +220,9 @@ def create_app(
     app.state.storage = storage
     app.state.ai = ai
     app.state.identity = identity_settings
+    # Emails to candidates and the reports about them (ADR-0121); tests replace both.
+    app.state.mail = load_mail_settings()
+    app.state.aws_pages = AwsPages()
     # ATS integrations (ADR-0064): the credentials key, and a transport tests can replace.
     app.state.integrations = IntegrationSettings()
     app.state.integration_transport = None
@@ -255,6 +262,8 @@ def create_app(
     app.include_router(jobs_router)
     app.include_router(rounds_router)
     app.include_router(candidates_router)
+    app.include_router(messages_router)
+    app.include_router(mail_reports_router)
     app.include_router(screening_router)
     app.include_router(interviews_router)
     app.include_router(assigned_interviews_router)

@@ -17,6 +17,8 @@ export async function EvaluationBody({ session }: PageBodyProps) {
         modifyScores: can(session, "reports.score.modify"),
         rerun: can(session, "admin.ai.manage"),
         manage: can(session, "interviews.manage"),
+        candidates: can(session, "candidates.view"),
+        manageCandidates: can(session, "candidates.manage"),
         feedback: can(session, "reports.candidate.view"),
         release: can(session, "reports.release"),
       }}

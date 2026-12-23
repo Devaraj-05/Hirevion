@@ -143,6 +143,14 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/proctoring/heartbeat": "interview",
     "POST /api/v1/proctoring/evidence-uploads": "interview",
     "POST /api/v1/livekit/webhook": "webhook",
+    # Reports about emails (ADR-0121): each is believed for its signature.
+    "POST /api/v1/mail/events/sendgrid": "webhook",
+    "POST /api/v1/mail/events/ses": "webhook",
+    "POST /api/v1/mail/events/bounce-message": "webhook",
+    # The signed link in each message, which works without signing in.
+    "GET /api/v1/mail/preferences/{token}": "public",
+    "POST /api/v1/mail/preferences/{token}/stop": "public",
+    "POST /api/v1/mail/preferences/{token}/resume": "public",
     "GET /api/v1/desktop/releases/check": "public",
     "GET /api/v1/desktop/update-manifest/{target}/{arch}/{current_version}": "public",
     "POST /api/v1/portal/auth/login": "public",

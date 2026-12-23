@@ -582,14 +582,14 @@ async def test_odd_choices_and_unsent_interviews_are_refused(
 # Notices
 
 
-def test_the_six_policies_and_ten_disclosures_are_served() -> None:
+def test_the_six_policies_and_the_disclosures_are_served() -> None:
     policies = notices.load_policies(POLICIES)
     assert [policy.key for policy in policies] == list(notices.POLICY_KEYS)
     assert len(policies) == 6
     privacy = policies[0]
     assert privacy.title == "Privacy policy"
     assert not privacy.body.startswith("# ")
-    assert len(notices.DISCLOSURES) == 10
+    assert len(notices.DISCLOSURES) == 11
     assert notices.load_policies(POLICIES / "missing") == []
 
 

@@ -227,6 +227,7 @@ class PortalAuthService:
                     template="reset_password",
                     to=account.email,
                     locale=account.locale,
+                    candidate_id=account.candidate_id,
                     context={
                         "name": account.name,
                         "link": f"{self._portal()}{path}{link}",

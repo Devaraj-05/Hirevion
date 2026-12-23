@@ -1,0 +1,5 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+{% for paragraph in body.split("\n\n") if paragraph.strip() %}<p>{% for line in paragraph.strip().split("\n") %}{% if not loop.first %}<br>{% endif %}{% for piece in line | links %}{% if piece.link %}<a href="{{ piece.text }}">{{ piece.text }}</a>{% else %}{{ piece.text }}{% endif %}{% endfor %}{% endfor %}</p>
+{% endfor %}<p style="margin:24px 0 0;color:#475569;font-size:13px">Questions? Write to {{ support_email }}. <a href="{{ stop_link }}" style="color:#475569">Stop emails like this one</a></p>
+{% endblock %}

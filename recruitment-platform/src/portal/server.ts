@@ -21,6 +21,7 @@ export type Notices = components["schemas"]["NoticesResponse"];
 export type PolicyDocument = components["schemas"]["PolicyResponse"];
 export type ConsentRecord = components["schemas"]["ConsentRecord"];
 export type Downloads = components["schemas"]["DownloadsResponse"];
+export type EmailPreferenceState = components["schemas"]["Preference"];
 
 const DEFAULT_API = "http://127.0.0.1:8000";
 const TIMEOUT_MS = 3_000;

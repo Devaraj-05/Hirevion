@@ -40,8 +40,10 @@ from hirevion_core.interview_session.transcripts import TOPIC as COMPLETED_TOPIC
 from hirevion_core.interviews.plan import PLAN_TOPIC, give_up_plan, handle_plan_event
 from hirevion_core.interviews.scheduler import InterviewScheduler
 from hirevion_core.mail.consumer import MailConsumer
+from hirevion_core.mail.mailbox import BounceMailbox
 from hirevion_core.mail.sender import SmtpSender
 from hirevion_core.mail.settings import MailSettings, load_mail_settings
+from hirevion_core.messages.scheduler import MessageScheduler
 from hirevion_core.observability import health_sampler
 from hirevion_core.outbox import OutboxRelay
 from hirevion_core.proctoring.service import ProctorEngine
@@ -94,7 +96,17 @@ async def run_workers(
                 SmtpSender(mail_settings),
                 web_origin=mail_settings.web_origin,
                 settings=mail_settings,
+                db=app_db,
+                at_once=mail_settings.smtp_connections,
             ).run_forever(stop),
+            # What the mail server returned as undeliverable (ADR-0121).
+            *(
+                [BounceMailbox(app_db, mail_settings).run_forever(stop)]
+                if mail_settings.bounce_pop3_host
+                else []
+            ),
+            # Messages to candidates that were given a time (ADR-0121).
+            MessageScheduler(app_db, mail_settings).run_forever(stop),
             InterviewScheduler(app_db, load_identity_settings()).run_forever(stop),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).
             ProctorWatcher(ProctorEngine(app_db, redis)).run_forever(stop),

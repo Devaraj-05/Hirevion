@@ -15,7 +15,14 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, CalendarPlus, ChevronRight, CircleCheck, ListOrdered } from "lucide-react";
+import {
+  ArrowRightLeft,
+  CalendarPlus,
+  ChevronRight,
+  CircleCheck,
+  ListOrdered,
+  Mail,
+} from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
@@ -26,6 +33,11 @@ import { useCursorPage } from "@/data/use-cursor-page";
 import { STATUS_TONES } from "@/interviews/assigned-api";
 import { ScheduleDialog } from "@/interviews/schedule-dialog";
 import type { JobStatus } from "@/jobs/api";
+import { type EmailText, messageKeys } from "@/messages/api";
+import { ComposeDialog } from "@/messages/compose-dialog";
+import { DecisionDialog } from "@/messages/decision-dialog";
+import { useEmailNote } from "@/messages/email-note";
+import { useMessageProblem } from "@/messages/problems";
 import { getJobRounds, keys as roundKeys } from "@/rounds/api";
 import { MoveDialog } from "@/rounds/move-dialog";
 import { Figures } from "@/ui/figures";
@@ -46,7 +58,6 @@ import {
   type ScreeningSummary,
   type UnrankedApplication,
 } from "./api";
-import { DecideDialog } from "./decide-dialog";
 import { CATEGORY_TONES, ELIGIBILITY_TONES, EvaluationSheet } from "./evaluation-sheet";
 import { keys } from "./keys";
 
@@ -205,20 +216,35 @@ export function RankingTab({
   const [moving, setMoving] = useState(false);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const canChoose = canSchedule || canRank;
-  const problems = useAdminProblem();
-  // The decision on those chosen that waits for its reason.
+  const problems = useMessageProblem();
+  const emailNote = useEmailNote();
+  // The decision on those chosen being made, and whether it goes against the ranking (the API
+  // says so, and then wants a reason).
   const [asking, setAsking] = useState<"shortlist" | "reject" | null>(null);
+  const [against, setAgainst] = useState(false);
+  const [writing, setWriting] = useState(false);
   const decide = useMutation({
-    mutationFn: (input: { ids: string[]; action: "shortlist" | "reject"; reason?: string }) =>
+    mutationFn: (input: {
+      ids: string[];
+      action: "shortlist" | "reject";
+      reason: string;
+      email: EmailText | null;
+    }) =>
       actOnApplications(jobId, {
         application_ids: input.ids,
         action: input.action,
         ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.email ? { email: input.email } : {}),
       }),
-    onSuccess: (_, { ids, action }) => {
+    onSuccess: (result, { ids, action, email }) => {
       setAsking(null);
       setSelected(new Map());
-      toast.success(t(`decide.${action}.done`, { count: ids.length }), {});
+      const note = emailNote(result.email, email);
+      toast.success(
+        t(`decide.${action}.done`, { count: ids.length }),
+        note ? { description: note } : {},
+      );
+      void queryClient.invalidateQueries({ queryKey: messageKeys.all });
       void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
       void queryClient.invalidateQueries({ queryKey: keys.summary(jobId) });
       // Shortlisting starts the first round for those in none.
@@ -228,8 +254,8 @@ export function RankingTab({
         void queryClient.invalidateQueries({ queryKey: roundKeys.application(id) });
       }
     },
-    onError: (error, { action }) => {
-      if (isApiProblem(error) && error.code === "reason-required") setAsking(action);
+    onError: (error) => {
+      if (isApiProblem(error) && error.code === "reason-required") setAgainst(true);
       else problems.show(error);
     },
   });
@@ -690,11 +716,21 @@ export function RankingTab({
                       size="sm"
                       variant="secondary"
                       disabled={decide.isPending || selected.size > DECIDE_MAX}
-                      onClick={() =>
-                        decide.mutate({ ids: [...selected.keys()], action: "shortlist" })
-                      }
+                      onClick={() => {
+                        setAgainst(false);
+                        setAsking("shortlist");
+                      }}
                     >
                       {t("decide.shortlistButton")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={decide.isPending}
+                      onClick={() => setWriting(true)}
+                    >
+                      <Mail className="size-4" aria-hidden />
+                      {t("email")}
                     </Button>
                     {live.length > 0 ? (
                       <Button
@@ -731,14 +767,25 @@ export function RankingTab({
       </section>
 
       {asking ? (
-        <DecideDialog
-          action={asking}
-          names={[...selected.values()]}
+        <DecisionDialog
+          decision={asking === "reject" ? "rejected" : "shortlisted"}
+          people={[...selected].map(([id, name]) => ({ id, name }))}
+          reasonNeeded={asking === "reject" || against}
+          againstRanking={asking === "shortlist" && against}
           pending={decide.isPending}
-          onDecide={(reason) =>
-            decide.mutate({ ids: [...selected.keys()], action: asking, reason })
+          onDecide={(decided) =>
+            decide.mutate({ ids: [...selected.keys()], action: asking, ...decided })
           }
           onCancel={() => setAsking(null)}
+        />
+      ) : null}
+      {writing ? (
+        <ComposeDialog
+          applicationIds={[...selected.keys()]}
+          onClose={(sent) => {
+            setWriting(false);
+            if (sent) setSelected(new Map());
+          }}
         />
       ) : null}
       {moving ? (

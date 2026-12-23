@@ -19,6 +19,11 @@ import { type ReactNode, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { OpenFile } from "@/candidates/open-file";
 import { QueryFailed } from "@/data/query-failed";
+import { type EmailText, messageKeys } from "@/messages/api";
+import { CandidateEmails } from "@/messages/candidate-emails";
+import { DecisionDialog } from "@/messages/decision-dialog";
+import { useEmailNote } from "@/messages/email-note";
+import { useMessageProblem } from "@/messages/problems";
 import { keys as roundKeys } from "@/rounds/api";
 import { CandidateRounds } from "@/rounds/candidate-rounds";
 import {
@@ -276,6 +281,7 @@ export function EvaluationSheet({
           <div className="grid gap-4 text-sm">
             <p>{t("evidence.noResult")}</p>
             <CandidateRounds applicationId={applicationId} />
+            <CandidateEmails applicationId={applicationId} canManage={canManage} />
             <History entries={detail.data?.history ?? []} />
           </div>
         ) : result.scoring_version === 2 ? (
@@ -283,6 +289,7 @@ export function EvaluationSheet({
         ) : (
           <div className="grid gap-6">
             <CandidateRounds applicationId={applicationId} />
+            <CandidateEmails applicationId={applicationId} canManage={canManage} />
             <Factors result={result} history={detail.data.history} />
           </div>
         )}
@@ -374,6 +381,7 @@ function Evaluation({
           name={screening.candidate.name}
         />
       ) : null}
+      <CandidateEmails applicationId={screening.application_id} canManage={canManage} />
       <Notes candidateId={screening.candidate.id} />
       <History entries={screening.history} />
       {result.blind != null ? (
@@ -733,26 +741,34 @@ function Decide({
 }) {
   const t = useTranslations("screening.sheet");
   const stages = useTranslations("candidates.stages");
-  const problems = useAdminProblem();
+  const problems = useMessageProblem();
   const queryClient = useQueryClient();
-  const field = useId();
-  // The decision waiting for its reason: a rejection always, and a decision against the
-  // ranking once the API says it needs one (PRD §18).
-  const [asking, setAsking] = useState<ApplicationAction | null>(null);
-  const [reason, setReason] = useState("");
+  const emailNote = useEmailNote();
+  // The decision being made, and whether it goes against the ranking: the API says so, and then
+  // wants a reason (PRD §18).
+  const [asking, setAsking] = useState<"shortlist" | "reject" | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [against, setAgainst] = useState(false);
   const act = useMutation({
-    mutationFn: (input: { action: ApplicationAction; reason: string | null }) =>
+    mutationFn: (input: {
+      action: ApplicationAction;
+      reason: string | null;
+      email: EmailText | null;
+    }) =>
       actOnApplications(jobId, {
         application_ids: [applicationId],
         action: input.action,
         ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.email ? { email: input.email } : {}),
       }),
-    onSuccess: (_, { action }) => {
+    onSuccess: (result, { action, email }) => {
       setAsking(null);
-      setReason("");
+      setReviewing(false);
       const stage =
         action === "shortlist" ? "shortlisted" : action === "reject" ? "rejected" : "review";
-      toast.success(t("acted", { name, stage: stages(stage) }), {});
+      const note = emailNote(result.email, email);
+      toast.success(t("acted", { name, stage: stages(stage) }), note ? { description: note } : {});
+      void queryClient.invalidateQueries({ queryKey: messageKeys.all });
       void queryClient.invalidateQueries({ queryKey: keys.application(applicationId) });
       void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
       void queryClient.invalidateQueries({ queryKey: keys.summary(jobId) });
@@ -761,17 +777,15 @@ function Decide({
       void queryClient.invalidateQueries({ queryKey: roundKeys.job(jobId) });
     },
     onError: (error, { action }) => {
-      if (isApiProblem(error) && error.code === "reason-required") setAsking(action);
-      else problems.show(error);
+      if (!isApiProblem(error) || error.code !== "reason-required") problems.show(error);
+      else if (action === "review") setReviewing(true);
+      else setAgainst(true);
     },
   });
-  const choose = (action: ApplicationAction) => {
-    setReason("");
-    if (action === "reject") setAsking("reject");
-    else {
-      setAsking(null);
-      act.mutate({ action, reason: null });
-    }
+  const choose = (action: "shortlist" | "reject") => {
+    setAgainst(false);
+    setReviewing(false);
+    setAsking(action);
   };
   return (
     <Section title={t("decide")}>
@@ -783,7 +797,7 @@ function Decide({
           size="sm"
           variant="secondary"
           disabled={act.isPending}
-          onClick={() => choose("review")}
+          onClick={() => act.mutate({ action: "review", reason: null, email: null })}
         >
           {t("review")}
         </Button>
@@ -791,50 +805,74 @@ function Decide({
           {t("reject")}
         </Button>
       </div>
+      {reviewing ? (
+        <ReviewReason
+          name={name}
+          pending={act.isPending}
+          onSave={(reason) => act.mutate({ action: "review", reason, email: null })}
+          onCancel={() => setReviewing(false)}
+        />
+      ) : null}
       {asking ? (
-        <form
-          method="post"
-          noValidate
-          className="grid gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (reason.trim()) act.mutate({ action: asking, reason: reason.trim() });
-          }}
-        >
-          {asking === "reject" ? null : (
-            <p className="text-muted-foreground text-xs">{t("againstRanking")}</p>
-          )}
-          <Label htmlFor={field}>
-            {asking === "reject" ? t("rejectReason") : t("decideReason")}
-          </Label>
-          <Textarea
-            id={field}
-            rows={2}
-            maxLength={1000}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={!reason.trim() || act.isPending}>
-              {asking === "reject"
-                ? t("rejectSave", { name })
-                : t(asking === "shortlist" ? "shortlistSave" : "reviewSave", { name })}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setAsking(null);
-                setReason("");
-              }}
-            >
-              {t("verifyCancel")}
-            </Button>
-          </div>
-        </form>
+        <DecisionDialog
+          decision={asking === "reject" ? "rejected" : "shortlisted"}
+          people={[{ id: applicationId, name }]}
+          reasonNeeded={asking === "reject" || against}
+          againstRanking={asking === "shortlist" && against}
+          pending={act.isPending}
+          onDecide={({ reason, email }) =>
+            act.mutate({ action: asking, reason: reason || null, email })
+          }
+          onCancel={() => setAsking(null)}
+        />
       ) : null}
     </Section>
+  );
+}
+
+/** Taking back a decision needs a reason when it goes against the ranking. */
+function ReviewReason({
+  name,
+  pending,
+  onSave,
+  onCancel,
+}: {
+  name: string;
+  pending: boolean;
+  onSave: (reason: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations("screening.sheet");
+  const field = useId();
+  const [reason, setReason] = useState("");
+  return (
+    <form
+      method="post"
+      noValidate
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (reason.trim()) onSave(reason.trim());
+      }}
+    >
+      <p className="text-muted-foreground text-xs">{t("againstRanking")}</p>
+      <Label htmlFor={field}>{t("decideReason")}</Label>
+      <Textarea
+        id={field}
+        rows={2}
+        maxLength={1000}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!reason.trim() || pending}>
+          {t("reviewSave", { name })}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          {t("verifyCancel")}
+        </Button>
+      </div>
+    </form>
   );
 }
 

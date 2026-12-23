@@ -47,6 +47,7 @@ from hirevion_core.models import (
     InterviewTemplateVersion,
     Invitation,
     Job,
+    MailDelivery,
     Organization,
     User,
 )
@@ -166,6 +167,8 @@ class InterviewDetail:
     reviewers: list[User]
     events: list[InterviewEvent]
     invitations: list[Invitation]
+    deliveries: dict[UUID, MailDelivery]
+    """What became of each invitation's email, by `Invitation.delivery_id` (ADR-0121)."""
 
 
 def _now() -> datetime:
@@ -739,6 +742,11 @@ async def describe(session: AsyncSession, interview: Interview) -> InterviewDeta
             .order_by(Invitation.created_at, Invitation.id)
         )
     ).all()
+    deliveries = await session.scalars(
+        select(MailDelivery).where(
+            MailDelivery.id.in_([item.delivery_id for item in sent if item.delivery_id])
+        )
+    )
     return InterviewDetail(
         interview=interview,
         candidate=candidate,
@@ -747,6 +755,7 @@ async def describe(session: AsyncSession, interview: Interview) -> InterviewDeta
         reviewers=list(reviewers),
         events=list(events),
         invitations=list(sent),
+        deliveries={row.id: row for row in deliveries},
     )
 
 

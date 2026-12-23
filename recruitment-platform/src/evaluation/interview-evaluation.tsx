@@ -11,6 +11,7 @@ import { type Interview, interviewKeys } from "@/interviews/assigned-api";
 import { EvaluationCard } from "@/interviews/evaluation-card";
 import { InterviewSummary } from "@/interviews/interview-summary";
 import { ResultControl } from "@/interviews/result-control";
+import { CandidateEmails } from "@/messages/candidate-emails";
 import { SectionTabs } from "@/page/section-tabs";
 import { getReviewMedia, reviewKeys } from "@/review/api";
 import { EvidenceJumpContext } from "@/review/jump-context";
@@ -128,6 +129,14 @@ export function InterviewEvaluation({
                       <WorthChecking id={interview.id} canManage={access.manage} />
                       {access.manage ? <HelpHistory interviewId={interview.id} /> : null}
                       <ConsentGiven interviewId={interview.id} />
+                      {access.candidates ? (
+                        <div className="surface-card p-5">
+                          <CandidateEmails
+                            applicationId={interview.application_id}
+                            canManage={access.manageCandidates}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                     <EvaluationCard id={interview.id} canRerun={access.rerun} />
                     <div className="grid gap-4 lg:col-span-2">
