@@ -2,7 +2,8 @@
 
 Documented at https://developer-community.icims.com (Applicant Tracking):
 - Base: `https://api.icims.com/customers/{customerId}`.
-- Auth: HTTP Basic with an integration user (a member of the Integration User group).
+- Auth: HTTP Basic with an integration user (a member of the Integration User group). iCIMS calls
+  this its legacy sign-in; its newer one (OAuth) is described to its partners only.
 - Search API: `POST /search/{profile}` with `{"filters": [{name, value: [...], operator}],
   "operator": "&"}` answers `{"searchResults": [{"id": …}]}`, at most 1,000 per call; the next
   page asks for ids greater than the last one (`job.id` / `applicantworkflow.id` > n).
@@ -26,6 +27,7 @@ from hirevion_core.integrations.adapters.common import (
     first_value,
     full_name,
     guard_pages,
+    probed,
     query,
     required,
     segment,
@@ -37,6 +39,8 @@ from hirevion_core.integrations.model import (
     ExternalCandidate,
     ExternalJob,
     OutboundResult,
+    Probe,
+    Probed,
 )
 from hirevion_core.integrations.net import check_shape
 
@@ -96,39 +100,74 @@ class IcimsAdapter:
         last = 0
         for page in range(1_000_000):
             guard_pages(page, profile)
-            answer = await self._http.post_json(
-                f"{self._prefix}/search/{profile}",
-                {
-                    "filters": [
-                        *filters,
-                        {
-                            "name": f"{profile.rstrip('s')}.id",
-                            "value": [str(last)],
-                            "operator": ">",
-                        },
-                    ],
-                    "operator": "&",
-                },
-                self._headers,
-            )
-            results = answer.get("searchResults") if isinstance(answer, dict) else None
-            if not isinstance(results, list):
-                raise AdapterError(f"POST /search/{profile}: expected searchResults")
-            found = sorted(
-                {
-                    int(r["id"])
-                    for r in results
-                    if isinstance(r, dict) and digits(str(r.get("id", "")))
-                }
-            )
+            found, full = await self._search_after(profile, filters, last)
             new = [i for i in found if i > last]
             ids.extend(str(i) for i in new)
             if len(ids) > MAX_IDS:
                 raise AdapterError(f"/search/{profile}: more than {MAX_IDS} results; stopping")
-            if len(results) < SEARCH_PAGE or not new:
+            if not full or not new:
                 return ids
             last = new[-1]
         return ids
+
+    async def _search_after(
+        self, profile: str, filters: list[dict[str, Any]], last: int
+    ) -> tuple[list[int], bool]:
+        """One search: the ids above `last`, in order, and whether there may be more."""
+        after = {"name": f"{profile.rstrip('s')}.id", "value": [str(last)], "operator": ">"}
+        answer = await self._http.post_json(
+            f"{self._prefix}/search/{profile}",
+            {"filters": [*filters, after], "operator": "&"},
+            self._headers,
+        )
+        results = answer.get("searchResults") if isinstance(answer, dict) else None
+        if not isinstance(results, list):
+            raise AdapterError(f"POST /search/{profile}: expected searchResults")
+        ids = {
+            int(r["id"]) for r in results if isinstance(r, dict) and digits(str(r.get("id", "")))
+        }
+        return sorted(ids), len(results) >= SEARCH_PAGE
+
+    def probes(self) -> list[Probe]:
+        workflows: list[int] = []
+
+        async def jobs() -> Probed:
+            found, _ = await self._search_after("jobs", [], 0)
+            if found:
+                await self._http.get_json(
+                    query(f"{self._prefix}/jobs/{found[0]}", fields="jobtitle"), self._headers
+                )
+            return probed(found)
+
+        async def applications() -> Probed:
+            found, _ = await self._search_after("applicantworkflows", [], 0)
+            workflows.extend(found[:1])
+            return probed(found)
+
+        async def people() -> Probed:
+            person = await self._person_of(str(workflows[0])) if workflows else None
+            if not person:
+                return "skip"  # nobody to read yet
+            await self._http.get_json(
+                query(f"{self._prefix}/people/{segment(person)}", fields="firstname"),
+                self._headers,
+            )
+            return "ok"
+
+        return [("jobs", jobs), ("applications", applications), ("candidates", people)]
+
+    async def _person_of(self, workflow_id: str) -> str | None:
+        """The person of an applicant workflow that is still going on."""
+        workflow = await self._http.get_json(
+            f"{self._prefix}/applicantworkflows/{segment(workflow_id)}", self._headers
+        )
+        if not isinstance(workflow, dict):
+            return None
+        status = (_value(workflow.get("status")) or "").lower()
+        if any(word in status for word in self._config["skip_statuses"]):
+            return None
+        profile = workflow.get("associatedprofile")
+        return text(profile.get("id")) if isinstance(profile, dict) else None
 
     async def jobs(self) -> list[ExternalJob]:
         jobs: list[ExternalJob] = []
@@ -164,16 +203,7 @@ class IcimsAdapter:
         )
         found: list[ExternalCandidate] = []
         for workflow_id in workflows:
-            workflow = await self._http.get_json(
-                f"{self._prefix}/applicantworkflows/{segment(workflow_id)}", self._headers
-            )
-            if not isinstance(workflow, dict):
-                continue
-            status = (_value(workflow.get("status")) or "").lower()
-            if any(word in status for word in self._config["skip_statuses"]):
-                continue
-            profile = workflow.get("associatedprofile")
-            person_id = text(profile.get("id")) if isinstance(profile, dict) else None
+            person_id = await self._person_of(workflow_id)
             if not person_id:
                 continue
             person = await self._http.get_json(

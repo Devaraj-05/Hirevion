@@ -18,6 +18,8 @@ from hirevion_core.integrations.model import AdapterError
 from hirevion_core.models import Integration, IntegrationRun
 
 UNSET: Any = object()
+ADDRESSES = ("base_url", "token_url", "auth")
+"""The settings that decide where the credentials are sent, and how."""
 
 
 def describe(row: Integration) -> dict[str, Any]:
@@ -119,7 +121,7 @@ async def update_integration(
         changed.append("name")
     if config is not UNSET:
         new = _config(row.provider, config)
-        moves = any(new.get(k) != row.config.get(k) for k in ("base_url", "auth"))
+        moves = any(new.get(k) != row.config.get(k) for k in ADDRESSES)
         if moves and secrets is UNSET:
             # The stored token must never follow the integration to another address.
             raise Invalid(
@@ -147,6 +149,20 @@ async def update_integration(
             details={"changed": changed, "enabled": row.enabled},
         )
     return row
+
+
+async def record_test(
+    session: AsyncSession, actor: Actor, integration_id: UUID, *, works: bool
+) -> None:
+    """A test sends the credentials to the ATS, so who asked for it is on record."""
+    await record(
+        session,
+        actor,
+        "integration.tested",
+        "integration",
+        integration_id,
+        details={"works": works},
+    )
 
 
 async def delete_integration(session: AsyncSession, actor: Actor, integration_id: UUID) -> None:

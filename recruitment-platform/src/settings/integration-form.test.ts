@@ -17,7 +17,7 @@ describe("an integration's form", () => {
       PROVIDERS.map((provider) => [provider, draftProblems(draft({ provider }), false)]),
     );
     expect(needed).toEqual({
-      greenhouse: ["name", "token"],
+      greenhouse: ["name", "token", "password"],
       lever: ["name", "token"],
       successfactors: ["name", "baseUrl", "token", "password"],
       oracle_recruiting: ["name", "baseUrl", "token", "password"],
@@ -28,7 +28,12 @@ describe("an integration's form", () => {
   });
 
   it("refuses an address that isn't https, even an optional one", () => {
-    const wrong = draft({ name: "ATS", token: "k", baseUrl: "http://ats.example.test" });
+    const wrong = draft({
+      provider: "lever",
+      name: "ATS",
+      token: "k",
+      baseUrl: "http://ats.example.test",
+    });
     expect(draftProblems(wrong, false)).toEqual(["baseUrl"]);
   });
 
@@ -57,6 +62,12 @@ describe("an integration's form", () => {
       name: "ATS",
       config: { base_url: "https://ats.example.test", tenant: "acme" },
       secrets: { client_id: "id", client_secret: "pw", refresh_token: "rt" },
+    });
+    expect(integrationBody(draft({ ...filled, provider: "greenhouse", baseUrl: "" }))).toEqual({
+      provider: "greenhouse",
+      name: "ATS",
+      config: {},
+      secrets: { client_id: "id", client_secret: "pw" },
     });
     expect(
       integrationBody(draft({ ...filled, provider: "successfactors", writeBack: true })),
@@ -95,14 +106,32 @@ describe("an integration's form", () => {
     expect(body.secrets).toEqual({ token: "tok" });
   });
 
-  it("changes a connection without losing settings the form doesn't show", () => {
-    const config = {
-      base_url: "https://wd",
-      tenant: "acme",
-      paths: { jobs: "jobRequisitions" },
+  it("takes Workday's applicants query, checks it, and lets it be cleared", () => {
+    const query = "SELECT a FROM b WHERE c = '{job_id}'";
+    const row = {
+      provider: "workday",
+      name: "WD",
+      config: { base_url: "https://wd", tenant: "t" },
     };
-    const changed = { ...draftFrom({ provider: "workday", name: "WD", config }), extra: "acme2" };
-    expect(integrationBody(changed, config).config).toEqual({ ...config, tenant: "acme2" });
+    const asked = { ...draftFrom(row), query: `${query}\n` };
+    expect(draftProblems(asked, true)).toEqual([]);
+    expect(integrationBody(asked, row.config).config).toMatchObject({ candidates_query: query });
+    for (const wrong of ["DELETE '{job_id}'", "SELECT a FROM b"]) {
+      expect(draftProblems({ ...asked, query: wrong }, true)).toEqual(["query"]);
+    }
+    const stored = { ...row.config, candidates_query: query };
+    const shown = draftFrom({ ...row, config: stored });
+    expect(shown.query).toBe(query);
+    expect(integrationBody({ ...shown, query: "" }, stored).config).toEqual(row.config);
+  });
+
+  it("changes a connection without losing settings the form doesn't show", () => {
+    const config = { base_url: "https://fa", fields: { email: "WorkEmail" } };
+    const changed = {
+      ...draftFrom({ provider: "oracle_recruiting", name: "O", config }),
+      baseUrl: "https://fb",
+    };
+    expect(integrationBody(changed, config).config).toEqual({ ...config, base_url: "https://fb" });
     // A custom ATS shows its whole mapping, so what's typed is what's saved.
     const rest = { base_url: "https://a", auth: { scheme: "bearer" }, jobs: { path: "/j" } };
     const custom = draftFrom({ provider: "custom_rest", name: "A", config: rest });

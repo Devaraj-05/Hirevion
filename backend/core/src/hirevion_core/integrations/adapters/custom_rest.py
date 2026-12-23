@@ -33,6 +33,8 @@ from hirevion_core.integrations.model import (
     ExternalCandidate,
     ExternalJob,
     OutboundResult,
+    Probe,
+    Probed,
 )
 from hirevion_core.integrations.net import check_shape
 
@@ -133,7 +135,7 @@ class CustomRestAdapter:
         self._config = validate_config(config)
         token = str(secrets.get("token") or "")
         if not token:
-            raise AdapterError("The ATS token is missing")
+            raise AdapterError("The ATS token is missing", "settings")
         auth = self._config["auth"]
         header = "Authorization" if auth["scheme"] == "bearer" else str(auth["header"])
         value = f"Bearer {token}" if auth["scheme"] == "bearer" else token
@@ -149,14 +151,47 @@ class CustomRestAdapter:
             raise AdapterError(f"The answer to {path} has no list at {items or '/'}")
         return found
 
+    def probes(self) -> list[Probe]:
+        first: list[ExternalJob] = []
+
+        async def jobs() -> Probed:
+            items = await self._job_items()
+            first.extend(self._read_jobs(items)[:1])
+            if items and not first:
+                raise AdapterError(
+                    f"{len(items)} jobs came, but none has an id and a title "
+                    "where the mapping looks"
+                )
+            return "ok" if first else "empty"
+
+        async def applications() -> Probed:
+            if not first:
+                return "skip"  # its address needs a job
+            items = await self._candidate_items(first[0])
+            if items and not self._read_candidates(items):
+                raise AdapterError(
+                    f"{len(items)} applications came, but none has its ids and a name "
+                    "where the mapping looks"
+                )
+            return "ok" if items else "empty"
+
+        return [("jobs", jobs), ("applications", applications)]
+
+    async def _job_items(self) -> list[Any]:
+        section = self._config["jobs"]
+        return await self._get_items(section["path"], section.get("items", ""))
+
     async def jobs(self) -> list[ExternalJob]:
+        return self._read_jobs(await self._job_items())
+
+    def _read_jobs(self, items: list[Any]) -> list[ExternalJob]:
         section = self._config["jobs"]
         fields, closed = (
             section["fields"],
             {str(v).lower() for v in section.get("closed_values", [])},
         )
         jobs: list[ExternalJob] = []
-        for item in await self._get_items(section["path"], section.get("items", "")):
+        for item in items:
             external_id, title = (
                 _text(pointer(item, fields["external_id"])),
                 _text(pointer(item, fields["title"])),
@@ -179,12 +214,18 @@ class CustomRestAdapter:
             )
         return jobs
 
-    async def candidates(self, job: ExternalJob) -> list[ExternalCandidate]:
+    async def _candidate_items(self, job: ExternalJob) -> list[Any]:
         section = self._config["candidates"]
-        fields = section["fields"]
         path = section["path"].replace("{job_id}", quote(job.external_id, safe=""))
+        return await self._get_items(path, section.get("items", ""))
+
+    async def candidates(self, job: ExternalJob) -> list[ExternalCandidate]:
+        return self._read_candidates(await self._candidate_items(job))
+
+    def _read_candidates(self, items: list[Any]) -> list[ExternalCandidate]:
+        fields = self._config["candidates"]["fields"]
         found: list[ExternalCandidate] = []
-        for item in await self._get_items(path, section.get("items", "")):
+        for item in items:
             values = {name: _text(pointer(item, p)) for name, p in fields.items()}
             if (
                 not values.get("application_external_id")

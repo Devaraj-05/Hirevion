@@ -7,6 +7,7 @@ Documented at https://hire.lever.co/developer/documentation:
 - `GET /postings?state=published`: `id`, `text` (the title), `categories.location`, `content`.
 - `GET /opportunities?posting_id=&archived=false`: `id` (one per application), `contact` (the
   person, the same across their applications), `name`, `emails[]`, `phones[].value`.
+- Errors: 401 no valid API key, 403 the account's settings don't allow it, 429 too many requests.
 - `POST /opportunities/{id}/notes?perform_as=` with `{value}`: how results are written back
   (`perform_as` is a Lever user id).
 """
@@ -21,6 +22,7 @@ from hirevion_core.integrations.adapters.common import (
     first_value,
     guard_pages,
     note,
+    probed,
     query,
     required,
     segment,
@@ -32,6 +34,8 @@ from hirevion_core.integrations.model import (
     ExternalCandidate,
     ExternalJob,
     OutboundResult,
+    Probe,
+    Probed,
 )
 from hirevion_core.integrations.net import check_shape
 
@@ -60,16 +64,27 @@ class LeverAdapter:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    async def _page(self, path: str, **params: object) -> dict[str, Any]:
+        answer = await self._http.get_json(query(path, **params), self._headers)
+        if not isinstance(answer, dict) or not isinstance(answer.get("data"), list):
+            raise AdapterError(f"GET {path}: expected {{data, hasNext, next}}")
+        return answer
+
+    def probes(self) -> list[Probe]:
+        async def one(path: str, **params: object) -> Probed:
+            return probed((await self._page(path, limit=1, **params))["data"])
+
+        return [
+            ("jobs", lambda: one("/postings", state="published")),
+            ("applications", lambda: one("/opportunities", archived="false")),
+        ]
+
     async def _list(self, path: str, **params: object) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         offset: str | None = None
         for page in range(1_000_000):
             guard_pages(page, path)
-            answer = await self._http.get_json(
-                query(path, limit=PAGE, offset=offset, **params), self._headers
-            )
-            if not isinstance(answer, dict) or not isinstance(answer.get("data"), list):
-                raise AdapterError(f"GET {path}: expected {{data, hasNext, next}}")
+            answer = await self._page(path, limit=PAGE, offset=offset, **params)
             found.extend(item for item in answer["data"] if isinstance(item, dict))
             offset = text(answer.get("next"))
             if not answer.get("hasNext") or not offset:

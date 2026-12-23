@@ -6263,6 +6263,81 @@
         "title": "Connection",
         "type": "object"
       },
+      "ConnectionPart": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the ATS answered; never the credentials.",
+            "title": "Detail"
+          },
+          "outcome": {
+            "description": "`ok`, `empty` and `not_set_up` are fine; the others name the trouble.",
+            "enum": [
+              "ok",
+              "empty",
+              "not_set_up",
+              "credentials",
+              "permission",
+              "not_found",
+              "address",
+              "unreachable",
+              "down",
+              "busy",
+              "settings",
+              "unexpected"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "part": {
+            "enum": [
+              "sign_in",
+              "jobs",
+              "applications",
+              "opt_outs",
+              "candidates"
+            ],
+            "title": "Part",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "outcome",
+          "detail"
+        ],
+        "title": "ConnectionPart",
+        "type": "object"
+      },
+      "ConnectionTest": {
+        "properties": {
+          "parts": {
+            "description": "In the order they were tried. Trouble that every later part would repeat (a refused sign-in, no answer) ends the test.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "works": {
+            "title": "Works",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "works",
+          "parts"
+        ],
+        "title": "ConnectionTest",
+        "type": "object"
+      },
       "ConsentAnswerItem": {
         "properties": {
           "accepted": {
@@ -46077,6 +46152,60 @@
           }
         },
         "summary": "Sync Integration",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/organization/integrations/{integration_id}/test": {
+      "post": {
+        "description": "Signs in to the ATS with the stored credentials and reads one record of each part. Works\nfor a connection that is switched off too: it's how to see whether to switch it on.",
+        "operationId": "test_integration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Test Integration",
         "tags": [
           "integrations"
         ]

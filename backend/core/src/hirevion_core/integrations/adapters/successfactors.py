@@ -2,7 +2,9 @@
 
 Documented in SAP's "SAP SuccessFactors Recruiting OData API" reference:
 - Base: the data centre's API server, e.g. `https://api4.successfactors.com/odata/v2`.
-- Auth: HTTP Basic with `user@companyId` and the password (secrets `username`, `password`).
+- Auth: HTTP Basic with `user@companyId` and the password (secrets `username`, `password`). SAP
+  deletes Basic sign-in for its APIs on 12 November 2027 (Knowledge Base article 3796078):
+  before then this adapter needs OAuth (a signed SAML assertion, or OIDC).
 - Answers: `{"d": {"results": [...], "__next": "<url>"}}` with `$format=json`; paging is
   server-driven: no `$top` (which would cap the whole answer); `__next` is followed.
 - `JobRequisition`: `jobReqId`, `location`, `closedDateTime`, and `jobReqLocale` (expanded)
@@ -18,7 +20,6 @@ Requisition templates differ per company, so the title and location fields can b
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlsplit
 
 from hirevion_core.integrations.adapters.common import (
     NAME,
@@ -27,10 +28,11 @@ from hirevion_core.integrations.adapters.common import (
     full_name,
     guard_pages,
     note,
+    probed,
     query,
     required,
-    same_origin,
     text,
+    within,
 )
 from hirevion_core.integrations.adapters.http import HttpClient
 from hirevion_core.integrations.model import (
@@ -38,6 +40,8 @@ from hirevion_core.integrations.model import (
     ExternalCandidate,
     ExternalJob,
     OutboundResult,
+    Probe,
+    Probed,
 )
 from hirevion_core.integrations.net import check_shape
 
@@ -82,20 +86,18 @@ class SuccessFactorsAdapter:
             "Authorization": basic(user, required(secrets, "password", "the password")),
         }
         self._http = http
-        self._base_path = urlsplit(self._config["base_url"]).path.rstrip("/")
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    def _relative(self, url: str) -> str:
-        """`__next` is absolute; it must stay on the configured API."""
-        parts = urlsplit(url)
-        if not same_origin(url, self._config["base_url"]) or not parts.path.startswith(
-            self._base_path + "/"
-        ):
-            raise AdapterError("The OData API pointed its next page somewhere else")
-        rest = parts.path[len(self._base_path) :]
-        return f"{rest}?{parts.query}" if parts.query else rest
+    async def _page(self, path: str) -> tuple[list[dict[str, Any]], str | None]:
+        """One page and the address of the next (`__next`, an absolute URL)."""
+        answer = await self._http.get_json(path, self._headers)
+        body = answer.get("d") if isinstance(answer, dict) else None
+        results = body.get("results") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or not isinstance(results, list):
+            raise AdapterError(f"GET {path.split('?')[0]}: expected an OData answer (d.results)")
+        return [item for item in results if isinstance(item, dict)], text(body.get("__next"))
 
     async def _list(self, path: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
@@ -103,16 +105,22 @@ class SuccessFactorsAdapter:
         page = 0
         while next_path:
             guard_pages(page, path)
-            answer = await self._http.get_json(next_path, self._headers)
-            body = answer.get("d") if isinstance(answer, dict) else None
-            results = body.get("results") if isinstance(body, dict) else None
-            if not isinstance(results, list):
-                raise AdapterError(f"GET {path}: expected an OData answer (d.results)")
-            found.extend(item for item in results if isinstance(item, dict))
-            more = text(body.get("__next")) if isinstance(body, dict) else None
-            next_path = self._relative(more) if more else None
+            results, more = await self._page(next_path)
+            found.extend(results)
+            next_path = within(more, self._config["base_url"]) if more else None
             page += 1
         return found
+
+    def probes(self) -> list[Probe]:
+        async def one(entity: str, key: str) -> Probed:
+            # `$top` caps the whole answer: here that is the point.
+            path = query(entity, **{"$format": "json", "$top": 1, "$select": key})
+            return probed((await self._page(path))[0])
+
+        return [
+            ("jobs", lambda: one("/JobRequisition", "jobReqId")),
+            ("applications", lambda: one("/JobApplication", "applicationId")),
+        ]
 
     async def jobs(self) -> list[ExternalJob]:
         title_field, location_field = self._config["title_field"], self._config["location_field"]

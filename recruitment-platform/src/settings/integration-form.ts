@@ -1,13 +1,16 @@
 import type { NewIntegration } from "@/admin/integrations/api";
 
-/** What each ATS asks for (ADR-0065): its sign-in, a setting of its own, and how results go back. */
+/** What each ATS asks for (ADR-0065, ADR-0129): its sign-in, a setting of its own, and how results
+ * go back. */
 export interface Vendor {
-  /** One API key, a user name and password, or an OAuth client with a refresh token. */
-  login: "api_key" | "user_password" | "oauth_refresh";
+  /** One API key, a user name and password, or an OAuth client (some with a refresh token). */
+  login: "api_key" | "user_password" | "oauth_client" | "oauth_refresh";
   /** A required setting of the vendor's own (Workday's tenant, iCIMS's customer id). */
   extra?: "tenant" | "customer_id";
   /** The setting naming the vendor user results are written as, if the vendor has one. */
   writeAs?: string;
+  /** Whether the organisation gives the query that reads a job's applicants (Workday). */
+  query?: boolean;
   /** Whether results are written back by a switch (`write_back`). */
   writeBack?: boolean;
   /** Whether the base URL must be given (tenant hosts). */
@@ -16,11 +19,11 @@ export interface Vendor {
 
 export const CUSTOM = "custom_rest";
 export const VENDORS: Record<string, Vendor> = {
-  greenhouse: { login: "api_key", writeAs: "on_behalf_of" },
+  greenhouse: { login: "oauth_client", writeAs: "on_behalf_of" },
   lever: { login: "api_key", writeAs: "perform_as" },
   successfactors: { login: "user_password", writeBack: true, baseRequired: true },
   oracle_recruiting: { login: "user_password", baseRequired: true },
-  workday: { login: "oauth_refresh", baseRequired: true, extra: "tenant" },
+  workday: { login: "oauth_refresh", baseRequired: true, extra: "tenant", query: true },
   icims: { login: "user_password", extra: "customer_id" },
 };
 export const PROVIDERS = [...Object.keys(VENDORS), CUSTOM];
@@ -36,6 +39,7 @@ export interface IntegrationDraft {
   password: string;
   refresh: string;
   extra: string;
+  query: string;
   scheme: "bearer" | "header";
   header: string;
   mapping: string;
@@ -80,6 +84,7 @@ export const emptyDraft = (): IntegrationDraft => ({
   password: "",
   refresh: "",
   extra: "",
+  query: "",
   scheme: "bearer",
   header: "",
   mapping: MAPPING_TEMPLATE,
@@ -103,6 +108,7 @@ export function draftFrom(row: {
     writeAs: text(vendor?.writeAs),
     writeBack: row.config.write_back === true,
     extra: text(vendor?.extra),
+    query: vendor?.query ? text("candidates_query") : "",
     scheme: login.scheme === "header" ? "header" : "bearer",
     header: login.header ?? "",
     mapping: vendor ? MAPPING_TEMPLATE : JSON.stringify(mapping, null, 2),
@@ -127,11 +133,15 @@ export type DraftProblem =
   | "name"
   | "baseUrl"
   | "extra"
+  | "query"
   | "token"
   | "password"
   | "refresh"
   | "header"
   | "mapping";
+
+/** The start and the job's place that a query for a job's applicants must have. */
+const isQuery = (query: string) => /^select\s/i.test(query) && query.includes("{job_id}");
 
 /** Whether any credential was typed. */
 export const givesSecrets = (draft: IntegrationDraft) =>
@@ -148,6 +158,7 @@ export function draftProblems(draft: IntegrationDraft, stored: boolean): DraftPr
       !isHttps(draft.baseUrl) &&
       "baseUrl",
     vendor?.extra && draft.extra.trim() === "" && "extra",
+    vendor?.query && draft.query.trim() !== "" && !isQuery(draft.query.trim()) && "query",
     secrets && draft.token.trim() === "" && "token",
     secrets && vendor && vendor.login !== "api_key" && draft.password === "" && "password",
     secrets && vendor?.login === "oauth_refresh" && draft.refresh.trim() === "" && "refresh",
@@ -158,14 +169,14 @@ export function draftProblems(draft: IntegrationDraft, stored: boolean): DraftPr
 }
 
 /** The request a form makes. `current` is the settings a connection has now: those the form
- * doesn't show (Workday's renamed resources) stay as they are. */
+ * doesn't show (Oracle's renamed fields) stay as they are. */
 export function integrationBody(
   draft: IntegrationDraft,
   current: Record<string, unknown> = {},
 ): NewIntegration {
   const vendor = VENDORS[draft.provider];
   const base = draft.baseUrl.trim();
-  const shown = ["base_url", "write_back", vendor?.writeAs, vendor?.extra];
+  const shown = ["base_url", "write_back", "candidates_query", vendor?.writeAs, vendor?.extra];
   const kept = Object.fromEntries(Object.entries(current).filter(([key]) => !shown.includes(key)));
   const config: Record<string, unknown> = vendor
     ? {
@@ -176,6 +187,7 @@ export function integrationBody(
           : {}),
         ...(vendor.writeBack ? { write_back: draft.writeBack } : {}),
         ...(vendor.extra ? { [vendor.extra]: draft.extra.trim() } : {}),
+        ...(vendor.query && draft.query.trim() ? { candidates_query: draft.query.trim() } : {}),
       }
     : {
         ...(parseMapping(draft.mapping) ?? {}),
@@ -189,12 +201,12 @@ export function integrationBody(
     ? { token: draft.token }
     : vendor.login === "api_key"
       ? { api_key: draft.token }
-      : vendor.login === "oauth_refresh"
-        ? {
+      : vendor.login === "user_password"
+        ? { username: draft.token, password: draft.password }
+        : {
             client_id: draft.token,
             client_secret: draft.password,
-            refresh_token: draft.refresh,
-          }
-        : { username: draft.token, password: draft.password };
+            ...(vendor.login === "oauth_refresh" ? { refresh_token: draft.refresh } : {}),
+          };
   return { provider: draft.provider, name: draft.name.trim(), config, secrets };
 }

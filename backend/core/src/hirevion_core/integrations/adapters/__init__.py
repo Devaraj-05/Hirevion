@@ -65,10 +65,14 @@ async def build_adapter(
     *,
     allow_private: bool,
     transport: httpx.AsyncBaseTransport | None = None,
+    patient: bool = True,
 ) -> AtsAdapter:
     checked = validate(provider, config)
     http = await HttpClient.open(
-        str(checked["base_url"]), allow_private=allow_private, transport=transport
+        str(checked["base_url"]),
+        allow_private=allow_private,
+        transport=transport,
+        patient=patient,
     )
     try:
         return PROVIDERS[provider][1](checked, secrets, http)

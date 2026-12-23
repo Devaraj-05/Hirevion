@@ -4493,6 +4493,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/integrations/{integration_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Integration
+         * @description Signs in to the ATS with the stored credentials and reads one record of each part. Works
+         *     for a connection that is switched off too: it's how to see whether to switch it on.
+         */
+        post: operations["test_integration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/interview-briefing": {
         parameters: {
             query?: never;
@@ -8881,6 +8902,35 @@ export interface components {
              * @enum {string}
              */
             state: "ok" | "gap" | "interrupted" | "closed";
+        };
+        /** ConnectionPart */
+        ConnectionPart: {
+            /**
+             * Detail
+             * @description What the ATS answered; never the credentials.
+             */
+            detail: string | null;
+            /**
+             * Outcome
+             * @description `ok`, `empty` and `not_set_up` are fine; the others name the trouble.
+             * @enum {string}
+             */
+            outcome: "ok" | "empty" | "not_set_up" | "credentials" | "permission" | "not_found" | "address" | "unreachable" | "down" | "busy" | "settings" | "unexpected";
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "sign_in" | "jobs" | "applications" | "opt_outs" | "candidates";
+        };
+        /** ConnectionTest */
+        ConnectionTest: {
+            /**
+             * Parts
+             * @description In the order they were tried. Trouble that every later part would repeat (a refused sign-in, no answer) ends the test.
+             */
+            parts: components["schemas"]["ConnectionPart"][];
+            /** Works */
+            works: boolean;
         };
         /** ConsentAnswerItem */
         ConsentAnswerItem: {
@@ -28142,6 +28192,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_integration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

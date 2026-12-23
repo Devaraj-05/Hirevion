@@ -2,13 +2,14 @@
 
 Connecting, changing and removing an integration need a confirmed password (step-up), since
 they hand the organisation's data to another system; all are audited. A sync runs now, in the
-request (pull jobs and candidates, push results) and is recorded.
+request (pull jobs and candidates, push results) and is recorded. A connection test (ADR-0129)
+reads a little of each part and says what works; it changes nothing here or at the ATS.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Request
@@ -19,6 +20,7 @@ from hirevion_api.authz import Principal, requires
 from hirevion_api.routing import api_router
 from hirevion_core.access.errors import Invalid, Unavailable
 from hirevion_core.integrations import adapters, service
+from hirevion_core.integrations.check import CheckedPart, check_connection
 from hirevion_core.integrations.crypto import IntegrationSettings, open_sealed
 from hirevion_core.integrations.model import AdapterError
 from hirevion_core.integrations.sync import record_failure, run_sync
@@ -67,6 +69,33 @@ class RunView(BaseModel):
     error: str | None
     started_at: datetime
     finished_at: datetime | None
+
+
+class ConnectionPart(BaseModel):
+    part: Literal["sign_in", "jobs", "applications", "opt_outs", "candidates"]
+    outcome: Literal[
+        "ok",
+        "empty",
+        "not_set_up",
+        "credentials",
+        "permission",
+        "not_found",
+        "address",
+        "unreachable",
+        "down",
+        "busy",
+        "settings",
+        "unexpected",
+    ] = Field(description="`ok`, `empty` and `not_set_up` are fine; the others name the trouble.")
+    detail: str | None = Field(description="What the ATS answered; never the credentials.")
+
+
+class ConnectionTest(BaseModel):
+    works: bool
+    parts: list[ConnectionPart] = Field(
+        description="In the order they were tried. Trouble that every later part would repeat "
+        "(a refused sign-in, no answer) ends the test."
+    )
 
 
 def _settings(request: Request) -> IntegrationSettings:
@@ -167,6 +196,50 @@ async def sync_integration(integration_id: UUID, request: Request, principal: Ma
                 raise
             return _run(await record_failure(session, actor, integration, error.title))
         return _run(await run_sync(session, actor, integration, adapter))
+
+
+@router.post("/organization/integrations/{integration_id}/test")
+async def test_integration(
+    integration_id: UUID, request: Request, principal: Manages
+) -> ConnectionTest:
+    """Signs in to the ATS with the stored credentials and reads one record of each part. Works
+    for a connection that is switched off too: it's how to see whether to switch it on."""
+    settings = _settings(request)
+    async with own_tenant(request, principal) as session:
+        integration = await service.get_integration(session, integration_id)
+        provider, config, sealed = (
+            integration.provider,
+            integration.config,
+            integration.sealed_secrets,
+        )
+    # No transaction is held while another company's system answers.
+    try:
+        adapter = await adapters.build_adapter(
+            provider,
+            config,
+            open_sealed(settings, integration_id, sealed),
+            allow_private=settings.integrations_allow_private,
+            transport=request.app.state.integration_transport,
+            patient=False,
+        )
+    except AdapterError as error:
+        parts = [CheckedPart("sign_in", error.reason, str(error))]
+    except Unavailable as error:
+        if error.code != "integration-credentials-unreadable":
+            raise
+        parts = [CheckedPart("sign_in", "settings", error.title)]
+    else:
+        try:
+            parts = await check_connection(adapter)
+        finally:
+            await adapter.aclose()
+    works = all(part.works for part in parts)
+    async with own_tenant(request, principal) as session:
+        await service.record_test(session, principal.actor(request), integration_id, works=works)
+    return ConnectionTest(
+        works=works,
+        parts=[ConnectionPart(part=p.part, outcome=p.outcome, detail=p.detail) for p in parts],
+    )
 
 
 @router.get("/organization/integrations/{integration_id}/runs")

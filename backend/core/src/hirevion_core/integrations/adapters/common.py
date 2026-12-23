@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import re
+from collections.abc import Awaitable, Callable
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
-from hirevion_core.integrations.model import AdapterError, OutboundResult
+from hirevion_core.integrations.model import AdapterError, OutboundResult, Probed
 
 PAGE = 100
 NAME = re.compile(r"^[A-Za-z0-9_]{1,60}$")
@@ -90,13 +92,91 @@ def same_origin(url: str, base: str) -> bool:
     )
 
 
+def within(url: str, base: str) -> str:
+    """The path of a link the ATS gave (a next page), which must stay on the configured API."""
+    parts, root = urlsplit(url), urlsplit(base).path.rstrip("/")
+    if not same_origin(url, base) or not parts.path.startswith(root + "/"):
+        raise AdapterError("The ATS pointed its next page somewhere else")
+    rest = parts.path[len(root) :]
+    return f"{rest}?{parts.query}" if parts.query else rest
+
+
 def required(config: dict[str, Any], key: str, what: str) -> str:
     value = text(config.get(key))
     if not value:
-        raise AdapterError(f"Give {what} ({key})")
+        raise AdapterError(f"Give {what} ({key})", "settings")
     return value
+
+
+def probed(items: object) -> Probed:
+    """A read that worked: with something in it, or nothing."""
+    return "ok" if items else "empty"
+
+
+class Bearer:
+    """An OAuth access token, fetched when it is first needed. A call the ATS refuses with it is
+    made once more with a new one (a long run outlives a token)."""
+
+    def __init__(self, fetch: Callable[[], Awaitable[Any]]) -> None:
+        self._fetch = fetch
+        self._token: str | None = None
+
+    async def sign_in(self) -> Probed:
+        if self._token is None:
+            answer = await self._fetch()
+            self._token = text(answer.get("access_token")) if isinstance(answer, dict) else None
+            if self._token is None:
+                raise AdapterError("The ATS didn't give an access token")
+        return "ok"
+
+    async def call[T](self, send: Callable[[dict[str, str]], Awaitable[T]]) -> T:
+        for last in (False, True):
+            await self.sign_in()
+            headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
+            try:
+                return await send(headers)
+            except AdapterError as error:
+                if last or error.reason != "credentials":
+                    raise
+                self._token = None
+        raise AssertionError("unreachable")
+
+
+class _Plain(HTMLParser):
+    BREAKS = frozenset({"p", "div", "br", "li", "ul", "ol", "tr", "h1", "h2", "h3", "h4"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._skip += tag in ("script", "style")
+        if tag in self.BREAKS:
+            self.out.append("\n- " if tag == "li" else "\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        self._skip -= tag in ("script", "style") and self._skip > 0
+        if tag in self.BREAKS:
+            self.out.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip:
+            self.out.append(data)
+
+
+def plain(html: str | None) -> str | None:
+    """An ATS's HTML as the plain text a job's description is here."""
+    if not html:
+        return None
+    parser = _Plain()
+    parser.feed(html)
+    parser.close()
+    lines = [" ".join(line.split()) for line in "".join(parser.out).splitlines()]
+    kept = [line for i, line in enumerate(lines) if line or (i and lines[i - 1])]
+    return "\n".join(kept).strip() or None
 
 
 def guard_pages(page: int, path: str) -> None:
     if page >= MAX_PAGES:
-        raise AdapterError(f"{path}: more than {MAX_PAGES} pages; stopping")
+        raise AdapterError(f"{path.split('?')[0]}: more than {MAX_PAGES} pages; stopping")

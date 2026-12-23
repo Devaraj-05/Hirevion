@@ -16,7 +16,15 @@ from hirevion_core.integrations.model import AdapterError, ExternalJob
 
 from .test_vendor_contracts import RESULT, Mock
 
+# Workday's REST directory (https://community.workday.com/sites/default/files/file-hosting/restapi/):
+# recruiting v4 `GET /jobPostings` and wql v1 `GET /data`. It lists no resource for a job's
+# applications, so an organisation gives the query that reads them.
+
 WORKDAY = {"base_url": "https://wd5-impl.workday.test", "tenant": "acme_tenant"}
+QUERY = (
+    "SELECT workdayID AS application_id, candidate AS candidate, fullName AS name, "
+    "email AS email FROM jobApplications WHERE jobPosting = '{job_id}'"
+)
 API = "/ccx/api/recruiting/v4/acme_tenant"
 
 
@@ -34,42 +42,39 @@ def workday(request: httpx.Request) -> httpx.Response:
         )
         return httpx.Response(200, json={"access_token": "at-1", "token_type": "Bearer"})
     assert request.headers["authorization"] == "Bearer at-1"
-    if path == f"{API}/jobRequisitions":
+    if path == f"{API}/jobPostings":
         assert q["limit"] == "100"
         if q["offset"] == "0":
             open_one = {
-                "id": "R-1",
-                "descriptor": "R-1 Platform Engineer",
-                "jobPostingTitle": "Platform Engineer",
+                "id": "P-1",
+                "title": "Platform Engineer",
                 "primaryLocation": {"id": "L1", "descriptor": "Hyderabad"},
-                "status": {"descriptor": "Open"},
+                "jobDescription": "<p>Run the platform.</p>",
+                "startDate": "2026-01-05",
             }
             return httpx.Response(200, json={"total": 2, "data": [open_one]})
-        frozen = {
-            "id": "R-2",
-            "descriptor": "Old role",
-            "status": {"descriptor": "Closed - Filled"},
-        }
-        return httpx.Response(200, json={"total": 2, "data": [frozen]})
-    if path == f"{API}/jobApplications":
-        assert q["jobRequisition"] == "R-1"
+        ended = {"id": "P-2", "title": "Old role", "endDate": "2020-01-31"}
+        return httpx.Response(200, json={"total": 2, "data": [ended]})
+    if path == "/ccx/api/wql/v1/acme_tenant/data":
+        assert q["query"] == QUERY.replace("{job_id}", "P-1")
         row = {
-            "id": "JA-9",
-            "candidate": {
-                "id": "C-5",
-                "firstName": "Neha",
-                "lastName": "Shah",
-                "email": "neha@example.test",
-            },
+            "application_id": "JA-9",
+            "candidate": {"id": "C-5", "descriptor": "Neha Shah (C-5)"},
+            "name": "Neha Shah",
+            "email": "neha@example.test",
         }
         return httpx.Response(200, json={"total": 1, "data": [row]})
     return httpx.Response(404)
 
 
-async def wd(mock: Mock) -> Any:
+async def wd(mock: Mock, **config: Any) -> Any:
     secrets = {"client_id": "cid", "client_secret": "csecret", "refresh_token": "rt-1"}
     return await build_adapter(
-        "workday", WORKDAY, secrets, allow_private=False, transport=httpx.MockTransport(mock)
+        "workday",
+        {**WORKDAY, **config},
+        secrets,
+        allow_private=False,
+        transport=httpx.MockTransport(mock),
     )
 
 
@@ -78,31 +83,40 @@ async def test_workday_signs_in_once_with_the_refresh_token_and_pages_by_offset(
     adapter = await wd(mock)
     jobs = await adapter.jobs()
     assert [(j.external_id, j.title, j.location, j.state) for j in jobs] == [
-        ("R-1", "Platform Engineer", "Hyderabad", "open"),
-        ("R-2", "Old role", None, "closed"),
+        ("P-1", "Platform Engineer", "Hyderabad", "open"),
+        ("P-2", "Old role", None, "closed"),
     ]
+    assert jobs[0].description == "Run the platform."  # its HTML isn't a job's description
     tokens = [r for r in mock.requests if r.url.path.endswith("/token")]
     assert len(tokens) == 1
 
 
-async def test_workday_reads_a_requisitions_applications() -> None:
-    adapter = await wd(Mock(workday))
-    [candidate] = await adapter.candidates(ExternalJob(external_id="R-1", title="x"))
+async def test_workday_reads_applications_with_the_organisations_own_query() -> None:
+    adapter = await wd(Mock(workday), candidates_query=QUERY)
+    [candidate] = await adapter.candidates(ExternalJob(external_id="P-1", title="x"))
     assert (candidate.external_id, candidate.application_external_id, candidate.name) == (
         "C-5",
         "JA-9",
         "Neha Shah",
     )
+    assert candidate.email == "neha@example.test"
     assert await adapter.push_result(RESULT) is False  # no write endpoint certified yet
 
 
-def test_workday_names_are_checked() -> None:
+async def test_workday_brings_jobs_only_without_a_query_and_never_injects_an_id() -> None:
+    mock = Mock(workday)
+    assert await (await wd(mock)).candidates(ExternalJob(external_id="P-1", title="x")) == []
+    asked = await wd(mock, candidates_query=QUERY)
+    assert await asked.candidates(ExternalJob(external_id="1' OR '1'='1", title="x")) == []
+    assert mock.requests == []
+
+
+def test_workday_settings_are_checked() -> None:
     with pytest.raises(AdapterError):
         validate("workday", {**WORKDAY, "tenant": "acme/../x"})
-    with pytest.raises(AdapterError):
-        validate("workday", {**WORKDAY, "paths": {"requisitions": "a?b"}})
-    renamed = validate("workday", {**WORKDAY, "paths": {"applications": "candidates"}})
-    assert renamed["paths"]["applications"] == "candidates"
+    for query in ("DELETE everything", "SELECT a FROM b", "SELECT '{job_id}'" + "x" * 2000):
+        with pytest.raises(AdapterError):
+            validate("workday", {**WORKDAY, "candidates_query": query})
 
 
 ICIMS = {"customer_id": "1234"}
@@ -236,10 +250,3 @@ async def test_workday_signs_in_again_when_its_token_expires() -> None:
     adapter = await wd(Mock(answer))
     assert await adapter.jobs() == []
     assert calls == ["Bearer old", "Bearer new"]
-
-
-def test_workday_paths_of_the_wrong_shape_are_refused() -> None:
-    with pytest.raises(AdapterError):
-        validate("workday", {**WORKDAY, "paths": ["x"]})
-    with pytest.raises(AdapterError):
-        validate("workday", {**WORKDAY, "paths": {"application_filter": "offset"}})

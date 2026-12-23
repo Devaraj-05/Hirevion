@@ -137,37 +137,52 @@ def test_successfactors_filters_are_plain_clauses() -> None:
 
 
 # Oracle Recruiting Cloud (Fusion HCM REST)
+#
+# https://docs.oracle.com/en/cloud/saas/human-resources/farws/ (11.13.18.05):
+# op-recruitingjobrequisitions-get.html, op-recruitingjobapplications-get.html (an application
+# names its candidate by person id) and op-recruitingcandidates-get.html (`findByPersonId`).
 
 
 def oracle(request: httpx.Request) -> httpx.Response:
     path, q = request.url.path, params(request)
     base = "/hcmRestApi/resources/11.13.18.05"
-    if path == f"{base}/recruitingICEJobRequisitions":
+    if path == f"{base}/recruitingJobRequisitions":
         assert q["onlyData"] == "true" and q["limit"] == "100"
         if q["offset"] == "0":
-            item = {
-                "RequisitionId": 300,
-                "Title": "Data Engineer",
-                "PrimaryLocation": "Chennai",
-                "Status": "Open",
-            }
-            return httpx.Response(200, json={"items": [item], "hasMore": True, "count": 1})
-        assert q["offset"] == "1"
-        return httpx.Response(
-            200,
-            json={
-                "items": [{"RequisitionId": 301, "Title": "Analyst", "Status": "Filled"}],
-                "hasMore": False,
-            },
-        )
+            rows = [
+                {"RequisitionId": 300, "Title": "Data Engineer", "PhaseName": "Open"},
+                {"RequisitionId": 299, "Title": "Being written", "PhaseName": "Draft"},
+            ]
+            return httpx.Response(200, json={"items": rows, "hasMore": True, "count": 2})
+        assert q["offset"] == "2"
+        rows = [{"RequisitionId": 301, "Title": "Analyst", "PhaseName": "Filled"}]
+        return httpx.Response(200, json={"items": rows, "hasMore": False})
     if path == f"{base}/recruitingJobApplications":
         assert q["q"] == "RequisitionId=300"
+        rows = [
+            {
+                "JobApplicationId": 7001,
+                "CandidatePersonId": 42,
+                "CandidateName": "Kiran Das",
+                "StateName": "New",
+            },
+            {"JobApplicationId": 7002, "CandidatePersonId": 43, "DisqualifiedFlag": True},
+            {
+                "JobApplicationId": 7003,
+                "CandidatePersonId": 44,
+                "StateName": "Withdrawn by Candidate",
+            },
+        ]
+        return httpx.Response(200, json={"items": rows, "hasMore": False})
+    if path == f"{base}/recruitingCandidates":
+        assert q["finder"] == "findByPersonId;personId=42" and q["expand"] == "candidatePhones"
         row = {
-            "JobApplicationId": 7001,
-            "CandidateNumber": "C-42",
+            "CandidateNumber": "2647",
+            "PersonId": 42,
             "FirstName": "Kiran",
             "LastName": "Das",
             "Email": "kiran@example.test",
+            "candidatePhones": {"items": [{"PhoneNumber": "98450 00000"}], "hasMore": False},
         }
         return httpx.Response(200, json={"items": [row], "hasMore": False})
     return httpx.Response(404)
@@ -177,28 +192,30 @@ async def test_oracle_pages_with_offsets_and_reads_requisitions() -> None:
     mock = Mock(oracle)
     orc = await adapter("oracle_recruiting", mock, {"base_url": ORACLE})
     jobs = await orc.jobs()
-    assert [(j.external_id, j.title, j.location) for j in jobs] == [
-        ("300", "Data Engineer", "Chennai"),
-        ("301", "Analyst", None),
-    ]
-    assert [j.state for j in jobs] == ["open", "closed"]
+    assert [(j.external_id, j.title, j.state) for j in jobs] == [
+        ("300", "Data Engineer", "open"),
+        ("301", "Analyst", "closed"),
+    ]  # one still being written isn't a job yet
     assert mock.requests[0].headers["authorization"].startswith("Basic ")
 
 
-async def test_oracle_reads_a_requisitions_applications() -> None:
-    orc = await adapter("oracle_recruiting", Mock(oracle), {"base_url": ORACLE})
+async def test_oracle_reads_a_requisitions_applications_and_their_people() -> None:
+    mock = Mock(oracle)
+    orc = await adapter("oracle_recruiting", mock, {"base_url": ORACLE})
     [candidate] = await orc.candidates(ExternalJob(external_id="300", title="x"))
     assert (candidate.external_id, candidate.application_external_id, candidate.name) == (
-        "C-42",
+        "42",
         "7001",
         "Kiran Das",
     )
+    assert (candidate.email, candidate.phone) == ("kiran@example.test", "98450 00000")
+    assert len(mock.requests) == 2  # disqualified and withdrawn people aren't looked up
     assert await orc.push_result(RESULT) is False  # no write endpoint certified yet
 
 
 def test_oracle_names_can_be_renamed_but_not_injected() -> None:
     checked = validate("oracle_recruiting", {"base_url": ORACLE, "fields": {"email": "WorkEmail"}})
-    assert checked["fields"]["email"] == "WorkEmail"
+    assert checked["fields"] == {"email": "WorkEmail"}  # only what was renamed is kept
     with pytest.raises(AdapterError):
         validate("oracle_recruiting", {"base_url": ORACLE, "fields": {"email": "a;b"}})
     with pytest.raises(AdapterError):

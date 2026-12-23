@@ -277,6 +277,10 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         ("admin.integrations.manage",),
         False,
     ),
+    "POST /api/v1/organization/integrations/{integration_id}/test": (
+        ("admin.integrations.manage",),
+        False,
+    ),
     "GET /api/v1/organization/integrations/{integration_id}/runs": (
         ("admin.integrations.manage",),
         False,

@@ -18,6 +18,7 @@ import {
   createIntegration,
   type IntegrationView,
   integrationKeys,
+  testIntegration,
   updateIntegration,
 } from "@/admin/integrations/api";
 import { useAdminProblem } from "@/admin/problems";
@@ -37,7 +38,8 @@ import {
 } from "./integration-form";
 
 /** Connects an ATS, or changes a connection. The credentials are write-only: for a connection that
- * has them the boxes start empty, and leaving them empty keeps them. */
+ * has them the boxes start empty, and leaving them empty keeps them. Once saved, the connection is
+ * tested, and its card says what works. */
 export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onClose: () => void }) {
   const t = useTranslations("admin.integrations");
   const problems = useAdminProblem();
@@ -65,9 +67,15 @@ export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onCl
           : createIntegration({ provider, name, config, secrets }),
       );
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(row ? t("changed") : t("connected"), {});
       void queryClient.invalidateQueries({ queryKey: integrationKeys.all });
+      // The card shows how it went, whatever the answer.
+      void queryClient.prefetchQuery({
+        queryKey: integrationKeys.test(saved.id),
+        queryFn: () => testIntegration(saved.id),
+        retry: false,
+      });
       onClose();
     },
     onError: (error) => {
@@ -142,6 +150,11 @@ export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onCl
                   }))}
                 />
               ))}
+          {vendor ? (
+            <p className="rounded-lg bg-muted p-3 text-muted-foreground">
+              {t(`howTo.${draft.provider as "greenhouse"}`)}
+            </p>
+          ) : null}
           {field("name", t("name"), "name", t("nameHint"), (props) => (
             <Input
               {...props}
@@ -200,7 +213,7 @@ export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onCl
             : null}
           {field(
             "token",
-            vendor?.login === "oauth_refresh"
+            vendor?.login === "oauth_refresh" || vendor?.login === "oauth_client"
               ? t("clientId")
               : vendor?.login === "user_password"
                 ? t(draft.provider === "successfactors" ? "usernameSf" : "username")
@@ -222,7 +235,7 @@ export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onCl
           {vendor && vendor.login !== "api_key"
             ? field(
                 "password",
-                vendor.login === "oauth_refresh" ? t("clientSecret") : t("password"),
+                vendor.login === "user_password" ? t("password") : t("clientSecret"),
                 "password",
                 null,
                 (props) => (
@@ -244,6 +257,18 @@ export function IntegrationSheet({ row, onClose }: { row?: IntegrationView; onCl
                   autoComplete="new-password"
                   value={draft.refresh}
                   onChange={(event) => set({ refresh: event.target.value })}
+                />
+              ))
+            : null}
+          {vendor?.query
+            ? field("query", t("query"), "query", t("queryHint"), (props) => (
+                <Textarea
+                  {...props}
+                  rows={6}
+                  spellCheck={false}
+                  className="font-mono text-xs"
+                  value={draft.query}
+                  onChange={(event) => set({ query: event.target.value })}
                 />
               ))
             : null}

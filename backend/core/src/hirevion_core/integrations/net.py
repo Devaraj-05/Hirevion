@@ -36,10 +36,10 @@ async def public_addresses(host: str, port: int | None = None) -> list[str]:
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as error:
-        raise AdapterError(f"The ATS host {host} can't be found") from error
+        raise AdapterError(f"The ATS host {host} can't be found", "address") from error
     addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addresses or not all(_public(a) for a in addresses):
-        raise AdapterError(f"The ATS host {host} isn't a public address")
+        raise AdapterError(f"The ATS host {host} isn't a public address", "address")
     return addresses
 
 
@@ -47,20 +47,20 @@ def check_shape(url: str, *, allow_private: bool) -> str:
     """The URL without a trailing slash, if its form is acceptable; `AdapterError` otherwise."""
     # urlsplit drops tabs and newlines silently: refuse them, and any other space or control.
     if any(c.isspace() or ord(c) < 32 or c == "\x7f" for c in url):
-        raise AdapterError("The base URL can't hold spaces or control characters")
+        raise AdapterError("The base URL can't hold spaces or control characters", "address")
     try:
         parts = urlsplit(url)
         port = parts.port  # a port that isn't a number in range raises
     except ValueError as error:
-        raise AdapterError("The base URL isn't a valid address") from error
+        raise AdapterError("The base URL isn't a valid address", "address") from error
     if port == 0:
-        raise AdapterError("The base URL isn't a valid address")
+        raise AdapterError("The base URL isn't a valid address", "address")
     if parts.scheme not in ("https", "http") or not parts.hostname:
-        raise AdapterError("The base URL must be an https:// address")
+        raise AdapterError("The base URL must be an https:// address", "address")
     if parts.scheme == "http" and not allow_private:
-        raise AdapterError("The base URL must use https://")
+        raise AdapterError("The base URL must use https://", "address")
     if parts.username or parts.password or parts.fragment or parts.query:
-        raise AdapterError("The base URL can't hold credentials, a query or a fragment")
+        raise AdapterError("The base URL can't hold credentials, a query or a fragment", "address")
     return url.rstrip("/")
 
 

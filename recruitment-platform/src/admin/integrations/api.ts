@@ -6,12 +6,14 @@ import { apiClient } from "@/data/api";
 type Schemas = components["schemas"];
 export type IntegrationView = Schemas["IntegrationView"];
 export type RunView = Schemas["RunView"];
+export type ConnectionTest = Schemas["ConnectionTest"];
 export type NewIntegration = Schemas["NewIntegration"];
 export type IntegrationChanges = Schemas["IntegrationChanges"];
 
 export const integrationKeys = {
   all: ["organization", "integrations"] as const,
   runs: (id: string) => ["organization", "integrations", id, "runs"] as const,
+  test: (id: string) => ["organization", "integrations", id, "test"] as const,
 };
 
 function required<T>(data: T | undefined): T {
@@ -50,6 +52,14 @@ export async function removeIntegration(id: string): Promise<void> {
 export async function syncIntegration(id: string): Promise<RunView> {
   return required(
     (await apiClient().POST("/api/v1/organization/integrations/{integration_id}/sync", one(id)))
+      .data,
+  );
+}
+
+/** Signs in to the ATS and reads one record of each part; changes nothing here or there. */
+export async function testIntegration(id: string): Promise<ConnectionTest> {
+  return required(
+    (await apiClient().POST("/api/v1/organization/integrations/{integration_id}/test", one(id)))
       .data,
   );
 }

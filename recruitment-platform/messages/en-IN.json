@@ -1932,7 +1932,8 @@
         "password": "This is needed.",
         "refresh": "This is needed.",
         "header": "Give the header's name.",
-        "mapping": "This isn't a JSON object. Check the brackets and commas."
+        "mapping": "This isn't a JSON object. Check the brackets and commas.",
+        "query": "Start with SELECT, and write '{job_id}' where the job posting's ID goes."
       },
       "changed": "Integration changed",
       "changeTitle": "Change {name}",
@@ -1959,7 +1960,60 @@
         "candidates_skipped": "{count, plural, one {# candidate skipped} other {# candidates skipped}}",
         "applications_created": "{count, plural, one {# application added} other {# applications added}}",
         "results_pushed": "{count, plural, one {# result sent} other {# results sent}}"
-      }
+      },
+      "test": "Test connection",
+      "testOf": "Test the connection to {name}",
+      "testing": "Testing",
+      "testRunning": "Asking the ATS. This can take up to a minute.",
+      "testFailed": "The test couldn't be made. Try again.",
+      "testWorks": "The connection works",
+      "testTrouble": "The connection has a problem",
+      "testNotWriting": "Sending results back can't be tested without sending one. If one fails, the sync history says so.",
+      "whyOptOuts": "Hirevion leaves out people who opted out of AI review in the ATS, so no candidates come in until it can read this.",
+      "parts": {
+        "sign_in": "Sign-in",
+        "jobs": "Jobs",
+        "applications": "Applications",
+        "opt_outs": "Who opted out of AI review",
+        "candidates": "Candidates"
+      },
+      "outcomes": {
+        "ok": "Works",
+        "empty": "Works, but empty",
+        "not_set_up": "Not set up",
+        "credentials": "Sign-in refused",
+        "permission": "Not allowed",
+        "not_found": "Not found",
+        "address": "Wrong address",
+        "unreachable": "No answer",
+        "down": "ATS has a problem",
+        "busy": "ATS is busy",
+        "settings": "Settings incomplete",
+        "unexpected": "Unexpected answer"
+      },
+      "advice": {
+        "empty": "Nothing came back. If the ATS does have some, this sign-in may not be allowed to see them.",
+        "not_set_up": "Only jobs come in. To bring in their applicants, choose Change and add the applicants query.",
+        "credentials": "The ATS doesn't accept these sign-in details. Check in the ATS that they are right and may use its API, then choose Change and enter them again.",
+        "permission": "The sign-in works, but it isn't allowed to read this. Give it that permission in the ATS.",
+        "not_found": "The address answers, but it has nothing here. Check the API address.",
+        "address": "This isn't the address of the ATS's API. Choose Change and check it.",
+        "unreachable": "The ATS didn't answer. Check the API address, or try again later.",
+        "down": "The ATS reports a problem of its own. Try again later.",
+        "busy": "The ATS is getting too many requests. Try again in a few minutes.",
+        "settings": "Something this connection needs is missing. Choose Change and fill it in.",
+        "unexpected": "The ATS answered in a way Hirevion doesn't understand. Check the API address and the settings."
+      },
+      "howTo": {
+        "greenhouse": "In Greenhouse, open API Credentials and create a Harvest V3 (OAuth) credential. Allow it to list jobs, offices, applications, candidates and AI opt-out statuses. To send results back, also allow it to create notes.",
+        "lever": "In Lever, open Settings, then Integrations and API, and create a key that may read postings and opportunities. To send results back, it must also be allowed to write notes.",
+        "successfactors": "Use an API user that may read job requisitions and job applications. SAP ends this kind of sign-in on 12 November 2027.",
+        "oracle_recruiting": "Use an integration user whose role may read job requisitions, job applications and candidates.",
+        "workday": "Use an API client with a refresh token that never expires and the Recruiting scope. The applicants query also needs access to Workday Query Language.",
+        "icims": "Use a user in the Integration User group."
+      },
+      "query": "Applicants query in Workday Query Language (optional)",
+      "queryHint": "A query that lists one job's applicants. Name its columns application_id, candidate, name, email and phone, and write '{job_id}' where the job posting's ID goes. Without it, only jobs come in."
     }
   },
   "platform": {

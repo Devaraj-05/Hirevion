@@ -6,6 +6,7 @@ import { Cable } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import {
+  type ConnectionTest,
   type IntegrationView,
   integrationKeys,
   listIntegrations,
@@ -13,6 +14,7 @@ import {
   type RunView,
   removeIntegration,
   syncIntegration,
+  testIntegration,
   updateIntegration,
 } from "@/admin/integrations/api";
 import { useAdminProblem } from "@/admin/problems";
@@ -22,7 +24,8 @@ import { Confirm } from "./confirm";
 import { IntegrationSheet } from "./integration-sheet";
 
 /** Settings > Integrations (D6-2 SP-20; ADR-0064, ADR-0065): connections to the organisation's
- * applicant tracking system. A sync brings its jobs and candidates in and sends results back. */
+ * applicant tracking system. A sync brings its jobs and candidates in and sends results back. A
+ * test reads one record of each part and says in plain words what works (ADR-0129). */
 export function IntegrationsSettings() {
   const t = useTranslations("admin.integrations");
   const list = useQuery({ queryKey: integrationKeys.all, queryFn: listIntegrations });
@@ -84,7 +87,17 @@ function Connection({ row }: { row: IntegrationView }) {
     },
     onError: problems.show,
   });
+  // Asked for by the button, or by the form once it saved.
+  const test = useQuery({
+    queryKey: integrationKeys.test(row.id),
+    queryFn: () => testIntegration(row.id),
+    enabled: false,
+    retry: false,
+  });
   const base = String(row.config.base_url ?? "");
+  const writesBack = ["on_behalf_of", "perform_as", "write_back", "results"].some(
+    (key) => row.config[key],
+  );
   return (
     <li className="surface-card grid gap-4 p-5 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -99,13 +112,32 @@ function Connection({ row }: { row: IntegrationView }) {
             {t("at", { provider: t(`providers.${row.provider as "greenhouse"}`), address: base })}
           </p>
         </div>
-        <Button
-          variant="secondary"
-          disabled={!row.enabled || sync.isPending}
-          onClick={() => sync.mutate()}
-        >
-          {sync.isPending ? t("syncing") : t("syncNow")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={test.isFetching}
+            aria-label={t("testOf", { name: row.name })}
+            onClick={() => void test.refetch()}
+          >
+            {test.isFetching ? t("testing") : t("test")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!row.enabled || sync.isPending}
+            onClick={() => sync.mutate()}
+          >
+            {sync.isPending ? t("syncing") : t("syncNow")}
+          </Button>
+        </div>
+      </div>
+      <div role="status">
+        {test.isFetching ? (
+          <p className="text-muted-foreground">{t("testRunning")}</p>
+        ) : test.isError ? (
+          <p className="text-danger">{t("testFailed")}</p>
+        ) : test.data ? (
+          <Tested result={test.data} writesBack={writesBack} />
+        ) : null}
       </div>
       <p className="text-muted-foreground">
         {row.last_sync_at
@@ -163,6 +195,44 @@ function Connection({ row }: { row: IntegrationView }) {
         />
       ) : null}
     </li>
+  );
+}
+
+const FINE = ["ok", "empty", "not_set_up"];
+
+/** What a connection test found, part by part, and what to do about it. */
+function Tested({ result, writesBack }: { result: ConnectionTest; writesBack: boolean }) {
+  const t = useTranslations("admin.integrations");
+  return (
+    <div className="grid gap-3 rounded-lg border border-separator p-4">
+      <h3 className="font-medium">{result.works ? t("testWorks") : t("testTrouble")}</h3>
+      <ul className="grid gap-3">
+        {result.parts.map(({ part, outcome, detail }) => (
+          <li key={part} className="grid gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              {t(`parts.${part}`)}
+              <Badge
+                tone={outcome === "ok" ? "success" : FINE.includes(outcome) ? "neutral" : "danger"}
+              >
+                {t(`outcomes.${outcome}`)}
+              </Badge>
+            </span>
+            {outcome === "ok" ? null : (
+              <span className="text-muted-foreground">
+                {t(`advice.${outcome}`)}
+                {part === "opt_outs" ? ` ${t("whyOptOuts")}` : null}
+              </span>
+            )}
+            {detail ? (
+              <span className="break-words text-muted-foreground text-xs">{detail}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {result.works && writesBack ? (
+        <p className="text-muted-foreground">{t("testNotWriting")}</p>
+      ) : null}
+    </div>
   );
 }
 

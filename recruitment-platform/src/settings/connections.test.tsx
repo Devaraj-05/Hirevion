@@ -17,6 +17,7 @@ vi.mock("@/admin/integrations/api", async (original) => ({
   updateIntegration: vi.fn(),
   removeIntegration: vi.fn(),
   syncIntegration: vi.fn(),
+  testIntegration: vi.fn(),
   listRuns: vi.fn(),
 }));
 vi.mock("@/admin/api-keys/api", async (original) => ({
@@ -30,7 +31,7 @@ const ROW: integrationsApi.IntegrationView = {
   id: "i1",
   provider: "greenhouse",
   name: "Our ATS",
-  config: { base_url: "https://harvest.greenhouse.io/v1" },
+  config: { base_url: "https://harvest.greenhouse.io/v3" },
   has_secrets: true,
   enabled: true,
   last_sync_at: null,
@@ -50,6 +51,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(integrationsApi.listIntegrations).mockResolvedValue([ROW]);
   vi.mocked(integrationsApi.syncIntegration).mockResolvedValue(RUN);
+  vi.mocked(integrationsApi.testIntegration).mockResolvedValue({
+    works: true,
+    parts: [
+      { part: "sign_in", outcome: "ok", detail: null },
+      { part: "jobs", outcome: "ok", detail: null },
+    ],
+  });
   vi.mocked(integrationsApi.listRuns).mockResolvedValue([
     RUN,
     { ...RUN, id: "r0", status: "failed", counts: {}, error: "The key was refused" },
@@ -71,7 +79,52 @@ describe("Integrations", () => {
     expect(screen.getByText("The key was refused")).toBeVisible();
   });
 
-  it("connects one once every needed field is filled in", async () => {
+  it("tests a connection and says in words what is wrong and what to do", async () => {
+    vi.mocked(integrationsApi.testIntegration).mockResolvedValue({
+      works: false,
+      parts: [
+        { part: "sign_in", outcome: "ok", detail: null },
+        { part: "jobs", outcome: "empty", detail: null },
+        {
+          part: "opt_outs",
+          outcome: "permission",
+          detail: "GET /v3/ai_opt_out_statuses: the ATS doesn't allow this (403)",
+        },
+      ],
+    });
+    renderAdmin(<IntegrationsSettings />);
+    const button = await screen.findByRole("button", { name: "Test the connection to Our ATS" });
+    expect(integrationsApi.testIntegration).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    expect(integrationsApi.testIntegration).toHaveBeenCalledWith("i1");
+    const result = await screen.findByRole("status");
+    expect(
+      await within(result).findByRole("heading", { name: "The connection has a problem" }),
+    ).toBeVisible();
+    const [signIn, jobs, optOuts] = within(result).getAllByRole("listitem");
+    expect(signIn).toHaveTextContent(/^Sign-inWorks$/);
+    expect(jobs).toHaveTextContent("Nothing came back.");
+    expect(optOuts).toHaveTextContent("Who opted out of AI reviewNot allowed");
+    expect(optOuts).toHaveTextContent("Give it that permission in the ATS.");
+    expect(optOuts).toHaveTextContent("no candidates come in until it can read this");
+    expect(optOuts).toHaveTextContent("(403)");
+  });
+
+  it("says when a working connection's way back can't be tested, and when a test fails", async () => {
+    vi.mocked(integrationsApi.listIntegrations).mockResolvedValue([
+      { ...ROW, config: { ...ROW.config, on_behalf_of: "4080" } },
+    ]);
+    renderAdmin(<IntegrationsSettings />);
+    const button = await screen.findByRole("button", { name: "Test the connection to Our ATS" });
+    await userEvent.click(button);
+    expect(await screen.findByText("The connection works")).toBeVisible();
+    expect(screen.getByText(/can't be tested without sending one/)).toBeVisible();
+    vi.mocked(integrationsApi.testIntegration).mockRejectedValue(new Error("offline"));
+    await userEvent.click(button);
+    expect(await screen.findByText("The test couldn't be made. Try again.")).toBeVisible();
+  });
+
+  it("connects one once every needed field is filled in, and tests it", async () => {
     vi.mocked(integrationsApi.listIntegrations).mockResolvedValue([]);
     vi.mocked(integrationsApi.createIntegration).mockResolvedValue(ROW);
     renderAdmin(<IntegrationsSettings />);
@@ -79,17 +132,24 @@ describe("Integrations", () => {
     const sheet = screen.getByRole("dialog", { name: "Connect an ATS" });
     const connect = within(sheet).getByRole("button", { name: "Connect an ATS" });
     await userEvent.click(connect);
-    expect(within(sheet).getByLabelText("API key")).toHaveAccessibleDescription("This is needed.");
+    expect(within(sheet).getByText(/create a Harvest V3 \(OAuth\) credential/)).toBeVisible();
+    expect(within(sheet).getByLabelText("API client id")).toHaveAccessibleDescription(
+      "This is needed.",
+    );
     expect(integrationsApi.createIntegration).not.toHaveBeenCalled();
     await userEvent.type(within(sheet).getByLabelText("Name"), "Greenhouse");
-    await userEvent.type(within(sheet).getByLabelText("API key"), "harvest");
+    await userEvent.type(within(sheet).getByLabelText("API client id"), "id");
+    await userEvent.type(within(sheet).getByLabelText("API client secret"), "harvest");
+    vi.mocked(integrationsApi.listIntegrations).mockResolvedValue([ROW]);
     await userEvent.click(connect);
     expect(integrationsApi.createIntegration).toHaveBeenCalledWith({
       provider: "greenhouse",
       name: "Greenhouse",
       config: {},
-      secrets: { api_key: "harvest" },
+      secrets: { client_id: "id", client_secret: "harvest" },
     });
+    expect(await screen.findByText("The connection works")).toBeVisible();
+    expect(integrationsApi.testIntegration).toHaveBeenCalledWith("i1");
   });
 
   it("changes a name without sending or showing the stored key", async () => {
@@ -97,14 +157,14 @@ describe("Integrations", () => {
     renderAdmin(<IntegrationsSettings />);
     await userEvent.click(await screen.findByRole("button", { name: "Change Our ATS" }));
     const sheet = screen.getByRole("dialog", { name: "Change Our ATS" });
-    expect(within(sheet).getByLabelText("API key")).toHaveValue("");
+    expect(within(sheet).getByLabelText("API client secret")).toHaveValue("");
     const name = within(sheet).getByLabelText("Name");
     await userEvent.clear(name);
     await userEvent.type(name, "ATS");
     await userEvent.click(within(sheet).getByRole("button", { name: "Save changes" }));
     expect(integrationsApi.updateIntegration).toHaveBeenCalledWith("i1", {
       name: "ATS",
-      config: { base_url: "https://harvest.greenhouse.io/v1" },
+      config: { base_url: "https://harvest.greenhouse.io/v3" },
     });
   });
 

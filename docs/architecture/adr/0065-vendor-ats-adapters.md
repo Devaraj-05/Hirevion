@@ -1,6 +1,6 @@
 # ADR-0065: Vendor ATS adapters
 
-- **Status:** Accepted (Greenhouse and Lever, D6-3a; SuccessFactors and Oracle, D6-3b; Workday and iCIMS, D6-3c)
+- **Status:** Accepted (Greenhouse and Lever, D6-3a; SuccessFactors and Oracle, D6-3b; Workday and iCIMS, D6-3c). The Greenhouse, Oracle and Workday parts are replaced by [ADR-0129](0129-connection-tests-and-current-ats-apis.md).
 - **Date:** 2026-12-01
 - **Sub-project:** D6-3 (SP-20: ATS integrations and public API)
 - **Request:** the product owner, 2026-12-01: "continue with D6-2 then D6-3 and D7".

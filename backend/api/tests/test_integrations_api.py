@@ -372,3 +372,102 @@ async def test_closed_jobs_odd_records_and_missing_fields_are_handled(
         )
         == 1
     )
+
+
+async def test_a_connection_test_says_what_works_and_changes_nothing(
+    admin: AsyncClient, api: FastAPI, ats: MockAts, admin_engine: AsyncEngine, org: UUID
+) -> None:
+    integration = await connect(admin)
+    path = f"/api/v1/organization/integrations/{integration['id']}"
+    await admin.patch(path, json={"enabled": False})  # it can be tested before it is used
+    good = await admin.post(f"{path}/test")
+    assert good.status_code == 200, good.text
+    assert good.json() == {
+        "works": True,
+        "parts": [
+            {"part": "jobs", "outcome": "ok", "detail": None},
+            {"part": "applications", "outcome": "ok", "detail": None},
+        ],
+    }
+    assert (
+        await count(admin_engine, "SELECT count(*) FROM jobs WHERE organization_id = :o", o=org)
+        == 0
+    )
+    assert ats.pushed == []
+
+    api.state.integration_transport = httpx.MockTransport(lambda request: httpx.Response(401))
+    refused = (await admin.post(f"{path}/test")).json()
+    assert refused["works"] is False
+    assert [(p["part"], p["outcome"]) for p in refused["parts"]] == [("jobs", "credentials")]
+    assert "tok" not in refused["parts"][0]["detail"].split()
+    assert (await admin.get(f"{path}/runs")).json() == []  # a test isn't a sync
+    [row] = (await admin.get("/api/v1/organization/integrations")).json()
+    assert row["last_error"] is None and row["last_sync_at"] is None
+    async with admin_engine.connect() as conn:
+        audited = await conn.scalars(
+            text(
+                "SELECT details->>'works' FROM audit_logs WHERE organization_id = :o "
+                "AND action = 'integration.tested' ORDER BY id"
+            ),
+            {"o": org},
+        )
+        assert list(audited) == ["true", "false"]
+
+
+async def test_a_connection_test_reaches_no_private_address_and_names_unreadable_credentials(
+    admin: AsyncClient, api: FastAPI, ats: MockAts
+) -> None:
+    integration = await connect(admin)
+    path = f"/api/v1/organization/integrations/{integration['id']}"
+    api.state.integration_transport = None  # the real network path
+    await admin.patch(
+        path,
+        json={
+            "config": {**CONFIG, "base_url": "https://localhost/api"},
+            "secrets": {"token": "tok"},
+        },
+    )
+    [private] = (await admin.post(f"{path}/test")).json()["parts"]
+    assert private["outcome"] == "address" and "public address" in private["detail"]
+    api.state.integrations = IntegrationSettings(  # type: ignore[call-arg]
+        integrations_key=base64.b64encode(os.urandom(32)).decode()
+    )
+    [unreadable] = (await admin.post(f"{path}/test")).json()["parts"]
+    assert unreadable["outcome"] == "settings" and "enter them again" in unreadable["detail"]
+
+
+async def test_only_those_who_manage_connections_of_the_same_organization_can_test_one(
+    admin: AsyncClient,
+    ats: MockAts,
+    org: UUID,
+    make_user,  # type: ignore[no-untyped-def]
+    make_organization,  # type: ignore[no-untyped-def]
+    signed_in,  # type: ignore[no-untyped-def]
+) -> None:
+    integration = await connect(admin)
+    path = f"/api/v1/organization/integrations/{integration['id']}/test"
+    recruiter = await signed_in(org, await make_user(org, roles=["recruiter"]))
+    assert (await recruiter.post(path)).status_code == 403
+    other = await make_organization("Other")
+    stranger = await signed_in(other, await make_user(other, roles=["org_admin"]))
+    assert (await stranger.post(path)).status_code == 404
+
+
+async def test_a_new_sign_in_address_needs_the_credentials_again(
+    admin: AsyncClient, ats: MockAts
+) -> None:
+    created = await admin.post(
+        "/api/v1/organization/integrations",
+        json={
+            "provider": "greenhouse",
+            "name": "Greenhouse",
+            "config": {},
+            "secrets": {"client_id": "id", "client_secret": "hidden"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    moved = await admin.patch(
+        f"/api/v1/organization/integrations/{created.json()['id']}",
+        json={"config": {"token_url": "https://elsewhere.example.test/token"}},
+    )
+    assert moved.status_code == 422 and moved.json()["code"] == "secrets-required"
