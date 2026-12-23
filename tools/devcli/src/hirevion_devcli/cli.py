@@ -853,11 +853,19 @@ def eval_resumes_command(
     limit: Annotated[int | None, typer.Option(min=1, help="Only the first N resumes.")] = None,
     parallel: Annotated[int, typer.Option(min=1, max=8)] = 4,
     report: Annotated[Path, typer.Option(help="Where to write the results.")] = RESUME_REPORT,
+    labels: Annotated[
+        Path | None,
+        typer.Option(help="Your own labelled resumes instead, from `hv label-resumes`."),
+    ] = None,
 ) -> None:
     """Run the resume pipeline over the synthetic set with the configured AI, and score it."""
     from .resume_eval import TARGET_CONTACT, TARGET_OVERALL, evaluate
 
     _require_env(repo_root())
+    if labels is not None:
+        own_report = None if report == RESUME_REPORT else report
+        _own_set(labels, own_report, live=True, screening=False, parallel=min(parallel, 2))
+        return
     source = directory if directory.is_absolute() else repo_root() / directory
     if not (source / "truth.jsonl").exists():
         console.print(f"No synthetic set in {source}; run `uv run hv synth-resumes` first.")
@@ -881,6 +889,85 @@ def eval_resumes_command(
 
 
 SCREENING_REPORT = Path("docs/evals/2026-12-screening-v2.md")
+
+
+def _own_set(
+    directory: Path, report: Path | None, *, live: bool, screening: bool, parallel: int
+) -> None:
+    """Runs your own labelled resumes (Q30, ADR-0131). The report goes into the set's folder,
+    unless you name another place."""
+    from .labelled_eval import evaluate, markdown
+    from .labelled_set import SetProblem, read_labels, read_set, would_be_committed
+
+    try:
+        found = read_labels(read_set(directory))
+        if not found.consent:
+            raise SetProblem(["set.yaml: say under consent how the people agreed to this use"])
+        if would_be_committed(directory):
+            raise SetProblem(
+                ["Git would take this folder, and it holds personal data: move it elsewhere"]
+            )
+    except SetProblem as error:
+        for problem in error.problems:
+            typer.echo(problem)
+        raise typer.Exit(code=1) from None
+    outcome = asyncio.run(
+        evaluate(found, live=live, screening=screening, parallel=parallel, log=typer.echo)
+    )
+    name = "screening-report.md" if screening else "reading-report.md"
+    target = report or directory / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(markdown(outcome, screening=screening), encoding="utf-8", newline="\n")
+    typer.echo(
+        f"Report: {target}"
+        if outcome.accuracy
+        else f"This is a trial of the tool, not an accuracy result. Report: {target}"
+    )
+
+
+@app.command("label-resumes")
+def label_resumes_command(
+    directory: Annotated[Path, typer.Option("--dir", help="The set's folder, outside git.")],
+    people: Annotated[
+        int,
+        typer.Option(min=1, max=10, help="How many people label. Two show how far people agree."),
+    ] = 2,
+) -> None:
+    """Prepare your own resumes for labelling: the first run writes set.yaml to fill in, the
+    second the sheets and an offline page to label with. Then run `hv eval-screening --labels`."""
+    from .labelled_set import (
+        TEMPLATE,
+        SetProblem,
+        read_set,
+        would_be_committed,
+        write_sheets,
+    )
+
+    directory.mkdir(parents=True, exist_ok=True)
+    if would_be_committed(directory):
+        typer.echo("Git would take this folder, and it will hold personal data: choose another.")
+        raise typer.Exit(code=1)
+    source = directory / "set.yaml"
+    if not source.exists():
+        source.write_text(TEMPLATE, encoding="utf-8", newline="\n")
+        (directory / "resumes" / "backend").mkdir(parents=True, exist_ok=True)
+        typer.echo(
+            f"Wrote {source}. Say there how the people agreed and describe the jobs, put the "
+            "resumes into resumes/<job>/, then run this again."
+        )
+        return
+    try:
+        written, kept = write_sheets(read_set(directory), people)
+    except SetProblem as error:
+        for problem in error.problems:
+            typer.echo(problem)
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        f"Wrote {', '.join(path.name for path in written)}"
+        + (f"; kept {kept} sheet(s) that were there" if kept else "")
+        + ". Each person opens label.html, picks a number of their own and saves their labels "
+        "over their sheet."
+    )
 
 
 VISION_SET = Path("docs/evals/vision-set.json")
@@ -1008,6 +1095,10 @@ def eval_screening_command(
         bool, typer.Option(help="Choose credits and thresholds on dev, for test.")
     ] = True,
     report: Annotated[Path, typer.Option(help="Where to write the results.")] = SCREENING_REPORT,
+    labels: Annotated[
+        Path | None,
+        typer.Option(help="Your own labelled resumes instead, from `hv label-resumes`."),
+    ] = None,
 ) -> None:
     """Screen the labelled scenarios (C8-41): matching, eligibility, scoring and ranking on a
     perfect parse, calibrated on dev and checked once on test."""
@@ -1018,6 +1109,10 @@ def eval_screening_command(
         console.print("--split is dev, test or both; --ai is stand-ins or live.")
         raise typer.Exit(code=2)
     _require_env(repo_root())
+    if labels is not None:
+        own_report = None if report == SCREENING_REPORT else report
+        _own_set(labels, own_report, live=ai == "live", screening=True, parallel=2)
+        return
     outcome = asyncio.run(
         evaluate(
             in_split(scenarios(), split),

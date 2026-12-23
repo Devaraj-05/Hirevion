@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file: 'self'; frame-src file: 'self'; object-src file: 'self'">
+<title>Label resumes</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --soft: #8881; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; display: grid; grid-template-columns: minmax(20rem, 26rem) 1fr; height: 100vh; }
+  main { overflow: auto; padding: 1.25rem; border-right: 1px solid var(--line); display: grid; gap: 1.25rem; align-content: start; }
+  iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  h1 { font-size: 1.25rem; margin: 0; } h2 { font-size: 1rem; margin: 0; }
+  p, ul { margin: 0; } ul { padding-left: 1.2rem; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .35rem; }
+  legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+  label { display: flex; gap: .5rem; align-items: baseline; }
+  label.box { display: grid; gap: .25rem; font-weight: 600; }
+  input[type=text], input[type=number] { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .4rem; width: 100%; background: transparent; color: inherit; }
+  button, a.open { font: inherit; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); color: inherit; cursor: pointer; text-decoration: none; }
+  button.main { background: #0b62c4; border-color: #0b62c4; color: #fff; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; } .hint { opacity: .75; font-size: .875rem; }
+  @media (max-width: 50rem) { body { grid-template-columns: 1fr; height: auto; } iframe { height: 80vh; } main { border: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1 id="where" tabindex="-1"></h1></div>
+  <p class="hint">Judge the resume yourself, before you see any score. Leave out what you can't tell. Nothing leaves this computer; your answers stay in this browser until you save them.</p>
+  <section id="job"></section>
+  <form id="form"></form>
+  <div class="row">
+    <button type="button" id="back">Back</button>
+    <button type="button" id="next" class="main">Next</button>
+    <a class="open" id="open" target="_blank" rel="noopener">Open the resume</a>
+  </div>
+  <div class="row">
+    <label class="box">Your number <input type="number" id="who" min="1" max="20" value="1"></label>
+    <button type="button" id="save">Save my labels</button>
+  </div>
+  <p class="hint" id="told" role="status"></p>
+</main>
+<iframe id="resume" title="The resume"></iframe>
+<script>
+const DATA = __DATA__;
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+let at = 0;
+const store = () => `labels-${$("who").value}`;
+const read = () => { try { return JSON.parse(localStorage.getItem(store()) || "{}"); } catch { return {}; } };
+const keyOf = (one) => `${one.job}/${one.file}`;
+const NAMES = { strong: "Strong: invite them", good: "Good: worth a conversation", partial: "Partial: something important is missing", limited: "Limited: not for this job" };
+function keep() {
+  const one = DATA.files[at], form = new FormData($("form")), all = read();
+  const listed = form.get("skills_seen") ? form.getAll("skill").join("; ") || "-" : "";
+  all[keyOf(one)] = { category: form.get("category") || "", must_haves_met: form.get("met") || "", years: form.get("years") || "", skills_shown: listed,
+    name: form.get("name") || "", email: form.get("email") || "", phone: form.get("phone") || "", companies: form.get("companies") || "" };
+  try { localStorage.setItem(store(), JSON.stringify(all)); } catch { $("told").textContent = "This browser keeps nothing: save your labels before you close the page."; }
+}
+function choice(name, value, text, now, type = "radio") {
+  return make("label", {}, make("input", { type, name, value, checked: now }), text);
+}
+function show() {
+  const one = DATA.files[at], job = DATA.jobs[one.job], had = read()[keyOf(one)] || {};
+  $("where").textContent = `Resume ${at + 1} of ${DATA.files.length}`;
+  const must = job.skills.filter((s) => s.must).map((s) => s.name);
+  $("job").replaceChildren(make("h2", { textContent: job.title }),
+    make("p", { textContent: `At least ${job.years} years. Must have: ${must.join(", ") || "nothing named"}.` }),
+    make("ul", {}, ...job.work.map((line) => make("li", { textContent: line }))));
+  const seen = (had.skills_shown || "").split(";").map((s) => s.trim());
+  const box = (name, text, type = "text", hint = "") => make("label", { className: "box" }, text, make("input", { type, name, value: had[name] || "", step: "0.5", min: "0" }), hint);
+  const fields = (title, ...inside) => make("fieldset", {}, make("legend", { textContent: title }), ...inside);
+  $("form").replaceChildren(make("div", { style: "display:grid;gap:1.1rem" },
+    fields("How well does this person fit the job?", ...DATA.categories.map((c) => choice("category", c, NAMES[c], had.category === c))),
+    fields("Do they meet everything the job must have?", choice("met", "yes", "Yes", had.must_haves_met === "yes"), choice("met", "no", "No", had.must_haves_met === "no"), choice("met", "", "I can't tell", !had.must_haves_met)),
+    fields("Which of the job's skills does the resume show?", ...job.skills.map((s) => choice("skill", s.name, s.name, seen.includes(s.name), "checkbox")), choice("skills_seen", "1", "I have checked these", Boolean(had.skills_shown), "checkbox")),
+    box("years", "Years of professional work", "number"),
+    make("details", {}, make("summary", { textContent: "Was it read rightly? (optional)" }),
+      make("div", { style: "display:grid;gap:.8rem;margin-top:.6rem" }, box("name", "Name"), box("email", "Email address"), box("phone", "Phone number"), box("companies", "Companies, separated by ;")))));
+  const place = `resumes/${encodeURIComponent(one.job)}/${encodeURIComponent(one.file)}`;
+  $("open").href = place;
+  $("resume").src = one.shows ? place : "about:blank";
+  $("back").disabled = at === 0; $("next").disabled = at === DATA.files.length - 1;
+}
+function go(step) { keep(); at += step; show(); $("where").focus(); }
+$("form").addEventListener("change", (event) => { if (event.target.name === "skill") document.querySelector("[name=skills_seen]").checked = true; keep(); });
+$("form").addEventListener("submit", (event) => event.preventDefault());
+$("back").onclick = () => go(-1); $("next").onclick = () => go(1); $("who").onchange = () => { at = 0; show(); };
+$("save").onclick = () => {
+  keep();
+  const all = read(), cell = (v) => /[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
+  const lines = [DATA.columns, ...DATA.files.map((f) => { const l = { ...f, ...(all[keyOf(f)] || {}) }; return DATA.columns.map((c) => l[c] || ""); })];
+  const text = "\ufeff" + lines.map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n";
+  const link = make("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: `${store()}.csv` });
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  $("told").textContent = `Saved as ${store()}.csv in your downloads. Move it into the set's folder, over the empty one.`;
+};
+show();
+</script>
+</body>
+</html>
