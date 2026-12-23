@@ -26,6 +26,19 @@ RequestKind = Literal[
 RequestStatus = Literal["open", "in_progress", "resolved", "declined"]
 
 
+class PortalLinkRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=500)
+    kind: Literal["invitation", "reset"]
+
+
+class PortalLinkResponse(BaseModel):
+    """What an emailed link still opens. The rest is there only while it does."""
+
+    usable: bool
+    email: str | None = None
+    organization: str | None = None
+
+
 class PortalAccount(BaseModel):
     id: UUID
     name: str

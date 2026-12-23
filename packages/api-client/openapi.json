@@ -17899,6 +17899,66 @@
         "title": "PortalInterviewList",
         "type": "object"
       },
+      "PortalLinkRequest": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "invitation",
+              "reset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "kind"
+        ],
+        "title": "PortalLinkRequest",
+        "type": "object"
+      },
+      "PortalLinkResponse": {
+        "description": "What an emailed link still opens. The rest is there only while it does.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "usable": {
+            "title": "Usable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "usable"
+        ],
+        "title": "PortalLinkResponse",
+        "type": "object"
+      },
       "PortalOrganization": {
         "properties": {
           "brand": {
@@ -47268,6 +47328,58 @@
         ]
       }
     },
+    "/api/v1/portal/auth/link": {
+      "post": {
+        "description": "Whether an emailed link still works, and whose account it opens. Asking doesn't use it\nup: only choosing a password does.",
+        "operationId": "portal_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Portal Link",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
     "/api/v1/portal/auth/login": {
       "post": {
         "description": "Signs a candidate in to the portal: sets the candidate's session and CSRF cookies.",
@@ -47440,7 +47552,7 @@
     },
     "/api/v1/portal/auth/password/set": {
       "post": {
-        "description": "The invitation's link: sets the first password, activates the account and confirms the\nemail address.",
+        "description": "The invitation's link: the candidate's own first password. It activates the account,\nconfirms the email address and signs them in to the portal.",
         "operationId": "portal_set_password",
         "requestBody": {
           "content": {

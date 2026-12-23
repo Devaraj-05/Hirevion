@@ -31,6 +31,8 @@ from hirevion_api.portal.schemas import (
     PortalAccount,
     PortalInterviewItem,
     PortalInterviewList,
+    PortalLinkRequest,
+    PortalLinkResponse,
     PortalOrganization,
     PortalRequestCreate,
     PortalRequestItem,
@@ -42,6 +44,7 @@ from hirevion_api.reports.schemas import PortalReportItem, PortalReportList, Rel
 from hirevion_api.routing import api_router
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.candidate_portal import notices, requests
+from hirevion_core.candidate_portal.auth import PortalLoginOk
 from hirevion_core.candidate_portal.interviews import portal_interviews
 from hirevion_core.candidate_portal.requests import NewRequest
 from hirevion_core.desktop import releases
@@ -154,17 +157,33 @@ async def get_portal_session(auth: PortalAuth, context: CurrentCandidate) -> Por
     )
 
 
+@router.post("/portal/auth/link", dependencies=[Depends(rate_limited(TOKENS_BY_IP))])
+async def portal_link(body: PortalLinkRequest, auth: PortalAuth) -> PortalLinkResponse:
+    """Whether an emailed link still works, and whose account it opens. Asking doesn't use it
+    up: only choosing a password does."""
+    view = await auth.link(
+        body.token, "set_password" if body.kind == "invitation" else "reset_password"
+    )
+    if view is None:
+        return PortalLinkResponse(usable=False)
+    return PortalLinkResponse(usable=True, email=view.email, organization=view.brand.name)
+
+
 @router.post(
     "/portal/auth/password/set",
     status_code=204,
     dependencies=[Depends(rate_limited(TOKENS_BY_IP))],
 )
 async def portal_set_password(
-    body: TokenPasswordRequest, request: Request, auth: PortalAuth
+    body: TokenPasswordRequest, request: Request, response: Response, auth: PortalAuth
 ) -> None:
-    """The invitation's link: sets the first password, activates the account and confirms the
-    email address."""
-    _raise_for(await auth.set_password(body.token, body.password, **_where(request)))
+    """The invitation's link: the candidate's own first password. It activates the account,
+    confirms the email address and signs them in to the portal."""
+    result = await auth.set_password(body.token, body.password, **_where(request))
+    if not isinstance(result, PortalLoginOk):
+        _raise_for(result)
+        return
+    set_portal_cookies(response, result.session_token, result.csrf_token)
 
 
 @router.post(

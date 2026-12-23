@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Form, FormField, Input } from "@hirevion/ui";
+import { Button, Form, FormField, Input, Label, Skeleton } from "@hirevion/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -8,7 +8,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { usePasswordProblem } from "@/auth/forms/problems";
 import { z } from "@/config/zod";
-import { portalForgotPassword, portalSetPassword, portalSignIn } from "./api";
+import {
+  type LinkState,
+  portalForgotPassword,
+  portalLink,
+  portalSetPassword,
+  portalSignIn,
+} from "./api";
 import { safePortalNext } from "./paths";
 
 /**
@@ -146,12 +152,72 @@ export function PortalForgotForm() {
   );
 }
 
+/**
+ * What an emailed link opens: choosing a password, or, once the link has stopped working, asking
+ * for a new one right there. Opening the page only asks about the link; nothing uses it up but the
+ * password (ADR-0123).
+ */
+export function PortalLink({ token, mode }: { token: string; mode: "set" | "reset" }) {
+  const t = useTranslations("portal.password");
+  const [link, setLink] = useState<LinkState | null>(null);
+  useEffect(() => {
+    let current = true;
+    void portalLink(mode, token).then((state) => {
+      if (current) setLink(state);
+    });
+    return () => {
+      current = false;
+    };
+  }, [mode, token]);
+
+  if (link === null) {
+    return (
+      <div role="status" className="grid gap-4">
+        <span className="sr-only">{t("checking")}</span>
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+      </div>
+    );
+  }
+  if (link.state === "gone") {
+    return (
+      <>
+        <p role="status" className="rounded-md bg-warning-subtle px-3 py-2 text-sm">
+          {t("gone")}
+        </p>
+        <p className="text-muted-foreground text-sm">{t("goneHint")}</p>
+        <PortalForgotForm />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="text-muted-foreground text-sm">
+        {mode === "reset"
+          ? t("resetIntro")
+          : link.state === "usable"
+            ? t("setFor", { company: link.company })
+            : t("setIntro")}
+      </p>
+      <PortalPasswordForm
+        token={token}
+        mode={mode}
+        email={link.state === "usable" ? link.email : null}
+      />
+    </>
+  );
+}
+
 export function PortalPasswordForm({
   token,
   mode,
+  email = null,
   onDone = navigate,
 }: {
   token: string;
+  /** Whose password it is: shown, and what a password manager keeps it under. */
+  email?: string | null;
   /** `set`: the invitation's first password. `reset`: a forgotten one. */
   mode: "set" | "reset";
   onDone?: (target: string) => void;
@@ -183,7 +249,8 @@ export function PortalPasswordForm({
     setFailure(null);
     const result = await portalSetPassword(mode, token, password);
     if (result.ok) {
-      onDone(mode === "set" ? "/login?set=1" : "/login?reset=1");
+      // The invitation's link signs them in; after a reset they sign in with the new password.
+      onDone(mode === "set" ? "/?welcome=1" : "/login?reset=1");
       return;
     }
     if (result.reason === "rejected") {
@@ -207,6 +274,12 @@ export function PortalPasswordForm({
           ) : (
             <p>{t("unavailable")}</p>
           )}
+        </div>
+      ) : null}
+      {email ? (
+        <div className="grid gap-1.5">
+          <Label htmlFor="portal-username">{portal("username")}</Label>
+          <Input id="portal-username" type="email" autoComplete="username" readOnly value={email} />
         </div>
       ) : null}
       <FormField

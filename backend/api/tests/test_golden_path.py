@@ -3,7 +3,7 @@
 One organisation's whole hiring story through the real API, in order: a job, its description
 read and applied, resumes uploaded and parsed, screening with evidence, a shortlist, a template
 with coding, strict proctoring and the third eye, an invitation; the candidate signs in like the
-desktop with the username and password the invitation carried (and the emailed device code),
+desktop with the password they chose behind the invitation's link (and the emailed device code),
 asks for text answers and is granted them, and the interview simulator answers a
 voice-and-coding interview while sending the desktop's proctoring events and recording
 segments; then the evaluation, the
@@ -45,7 +45,7 @@ from hirevion_core.documents.scan import FakeScanner
 from hirevion_core.evaluation.service import evaluate_interview
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session.media import FakeMedia
-from hirevion_core.mail.sealing import unseal
+from hirevion_core.mail.sealing import opened_context
 from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.screening.runner import handle_screening_event
 from hirevion_core.storage.service import StorageService, ensure_storage, load_storage_settings
@@ -154,7 +154,12 @@ async def outbox_payloads(engine: AsyncEngine, organization: UUID) -> list[dict[
             ),
             {"o": organization},
         )
-        return [dict(row[0]) for row in rows]
+        # Links and codes wait sealed in the outbox (ADR-0123); opened as the consumer does.
+        found = [dict(row[0]) for row in rows]
+        return [
+            {**p, "context": opened_context(load_mail_settings(), p)} if "context" in p else p
+            for p in found
+        ]
 
 
 def found_token(payloads: list[dict[str, Any]], email: str, key: str) -> str:
@@ -300,10 +305,21 @@ async def test_the_golden_path(
         ok(await recruiter.post(f"/api/v1/interviews/{interview_id}/invitation"))
     email = PEOPLE["Asha Rao"][0]
 
-    # 6. The candidate signs in like the desktop with the username (their email address) and the
-    # password the invitation carried, sealed until the email was written (C8-34).
-    sealed = found_token(await outbox_payloads(admin_engine, org), email, "password")
-    password = unseal(load_mail_settings(), email, sealed)
+    # 6. The candidate opens the invitation's link, which works once, and chooses a password
+    # (ADR-0123); then they sign in like the desktop with it and their email address.
+    link = found_token(await outbox_payloads(admin_engine, org), email, "account_link")
+    password = f"{uuid4()} chosen by the candidate"
+    async with AsyncClient(
+        transport=ASGITransport(app=api, raise_app_exceptions=False), base_url=BASE
+    ) as browser:
+        ok(
+            await browser.post(
+                "/api/v1/portal/auth/password/set",
+                json={"token": link.rsplit("/", 1)[1], "password": password},
+                headers={"origin": "https://candidate.hirevion.localhost"},
+            ),
+            204,
+        )
     async with (
         AsyncClient(
             transport=ASGITransport(app=api, raise_app_exceptions=False), base_url=BASE

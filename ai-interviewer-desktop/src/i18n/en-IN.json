@@ -36,7 +36,7 @@
   },
   "signIn": {
     "title": "Sign in to your interview",
-    "intro": "Use the email address and password from your interview invitation.",
+    "intro": "Use your email address and the password you chose from your interview invitation.",
     "email": "Email address",
     "password": "Password",
     "submit": "Sign in",
@@ -44,7 +44,7 @@
     "updateAvailable": "A newer version of the app is available. You can update after your interview.",
     "sessionExpired": "You were signed out. Sign in again to continue.",
     "forgot": "Forgot your password?",
-    "forgotHow": "Open your interview invitation email and use the link in it to set a new password. If you can't find the email, ask the person at the company who invited you to send it again.",
+    "forgotHow": "Open the link in your interview invitation email. If it was used before, that page sends you a new one. If you can't find the email, ask the person at the company who invited you to send it again.",
     "needed": {
       "title": "Before you sign in, have ready",
       "room": "A quiet, well-lit room where you're alone.",

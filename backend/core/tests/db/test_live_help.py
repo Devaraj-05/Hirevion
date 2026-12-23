@@ -21,6 +21,8 @@ from hirevion_core.governance.dsr import export_bundle
 from hirevion_core.governance.retention import sweep
 from hirevion_core.interview_session import live_help
 from hirevion_core.interview_session.live_help import HelpSettings
+from hirevion_core.mail.sealing import opened_context
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.models import (
     HelpMessage,
     HelpRequest,
@@ -69,7 +71,11 @@ async def mails(admin: AsyncEngine, org: UUID) -> list[dict[str, Any]]:
             ),
             {"o": org},
         )
-        return [row.payload for row in rows]
+        # Links and codes wait sealed in the outbox (ADR-0123); opened as the consumer does.
+        return [
+            {**row.payload, "context": opened_context(load_mail_settings(), row.payload)}
+            for row in rows
+        ]
 
 
 async def history(db: Database, scene: Scene) -> list[tuple[str, dict[str, Any]]]:

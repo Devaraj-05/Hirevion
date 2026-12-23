@@ -21,6 +21,8 @@ from hirevion_core.identity.sessions import SessionContext, create_session, reso
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.identity.tokens import issue_token
 from hirevion_core.ids import uuid7
+from hirevion_core.mail.sealing import opened_context
+from hirevion_core.mail.settings import load_mail_settings
 
 pytestmark = pytest.mark.db
 
@@ -63,7 +65,11 @@ async def mails_to(engine: AsyncEngine, address: str) -> list[dict[str, Any]]:
             ),
             {"to": address},
         )
-        return [row.payload for row in rows]
+        # Links and codes wait sealed in the outbox (ADR-0123); opened as the consumer does.
+        return [
+            {**row.payload, "context": opened_context(load_mail_settings(), row.payload)}
+            for row in rows
+        ]
 
 
 def token_from(mail: dict[str, Any]) -> str:

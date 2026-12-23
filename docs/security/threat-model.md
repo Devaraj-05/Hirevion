@@ -186,13 +186,14 @@
 
 ## SP-07a Interviews and invitations
 
-**Assets:** interviews and their pinned policies; candidates' email addresses; the passwords invitations carry (ADR-0091) and set-password links; the invitation contents; the scheduler's cross-organisation view.
+**Assets:** interviews and their pinned policies; candidates' email addresses; the one-time links invitations carry (ADR-0123); the invitation contents; the scheduler's cross-organisation view.
 
 **Trust boundaries:** recruiter browser → API; API → outbox → mail consumer → SMTP → candidate inbox; the scheduler's SECURITY DEFINER listing across organisations.
 
 | Threat (STRIDE) | Example | Control |
 |---|---|---|
-| Spoofing | Someone uses a forwarded invitation to set the candidate's password | Single-use 256-bit links, stored hashed, expiring (7 days); each new email revokes the previous link; claiming happens inside the transaction that sets the password (SP-07b), so two uses can't both win |
+| Spoofing | Someone uses a forwarded invitation to set the candidate's password | Single-use 256-bit links, stored hashed, expiring (7 days); the first one used ends those in the candidate's other emails, and correcting the address ends them all; claiming happens inside the transaction that sets the password, so two uses can't both win; the owner of the mailbox then finds the link used, asks for a new one and takes the account back |
+| Spoofing | A mail scanner or a preview opens the link and uses it up, or gets in | Opening the page only asks whether the link works; nothing is used up and nobody is signed in before a password is chosen (ADR-0123) |
 | Tampering | A recruiter edits the template after scheduling to change an interview's rules | The interview pins the template version and copies the policy once; versions are insert-only (ADR-0017) |
 | Tampering | A recruiter assigns an interview for a job outside their teams | Assignment loads applications through the resource scope; out-of-scope ones are skipped as `application-not-found` |
 | Repudiation | "I never cancelled that interview" | Every status change is an `interview_events` row and an audit entry with the acting user, IP and user agent; reschedules and cancellations keep their reason |
@@ -242,9 +243,9 @@
 |---|---|---|
 | Spoofing | A recruiter's cookie, or a candidate's, used on the other side | Separate `__Host-` cookie names; only portal routes read the candidate's; CSRF pairs and allowed origins chosen by path; the candidate host's gateway reaches only `/api/v1/portal/*` |
 | Spoofing | Password guessing or stuffing on the portal | argon2id; identical refusals for unknown emails after the same work; the desktop's lockout key, so both doors share one budget; per-IP and per-email limits that fail closed |
-| Spoofing | Someone else follows a forwarded invitation link | Single-use, hashed, expiring links; a newer email revokes older links; setting the password only proves control of the inbox, which the invitation already assumes |
-| Spoofing | Someone else signs in with the password a forwarded invitation carries (ADR-0091) | A random 16-character password per candidate, only its hash stored; the desktop asks for an emailed code on a new computer (on by default); the next invitation replaces it; the candidate can set their own at any time |
-| Information disclosure | The invitation's password is read where the email waits (outbox row, stream, dead letters) | Sealed with AES-256-GCM under `HV_MAIL_KEY`, bound to the recipient's address; only the mail consumer opens it, to write the email; never logged |
+| Spoofing | Someone else follows a forwarded invitation link | Single-use, hashed, expiring links; setting the password only proves control of the inbox, which the invitation already assumes |
+| Spoofing | An old invitation is found in a mailbox months later | It holds no password (ADR-0123), and its link has been used or has expired. Passwords emailed before 2026-12-23 (ADR-0091) work until the candidate chooses one, which the next invitation asks for; the desktop asks for an emailed code on a new computer (on by default) |
+| Information disclosure | A link or a sign-in code is read where the email waits (outbox row, stream, dead letters) | Every one of them, for candidates and staff, is sealed with AES-256-GCM under `HV_MAIL_KEY`, bound to the recipient's address; only the mail consumer opens it, to write the email; never logged |
 | Tampering | Cross-site requests from another site using the candidate's cookie | Double-submit CSRF token that must belong to the session, plus the portal Origin; SameSite=Lax |
 | Tampering | A request about another candidate's interview | The interview must belong to the signed-in candidate (404 otherwise); details are filtered to what each kind takes |
 | Repudiation | "I never asked to delete my data" / "nobody answered" | Audit entries for sign-in, failures, lockout, password set and reset, requests created and every status change with who made it; the emailed acknowledgement |

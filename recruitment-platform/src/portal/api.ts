@@ -68,6 +68,27 @@ export async function portalForgotPassword(
   }
 }
 
+/** What an emailed link still opens. `unknown`: it couldn't be asked, so try it. */
+export type LinkState =
+  | { state: "usable"; email: string; company: string }
+  | { state: "gone" }
+  | { state: "unknown" };
+
+/** Asks about a link without using it up. */
+export async function portalLink(mode: "set" | "reset", token: string): Promise<LinkState> {
+  try {
+    const { data } = await portalClient().POST("/api/v1/portal/auth/link", {
+      body: { token, kind: mode === "set" ? "invitation" : "reset" },
+    });
+    if (!data) return { state: "unknown" };
+    if (!data.usable) return { state: "gone" };
+    return { state: "usable", email: data.email ?? "", company: data.organization ?? "" };
+  } catch (error) {
+    // An address that was cut short isn't a link at all.
+    return { state: isApiProblem(error) && error.status === 422 ? "gone" : "unknown" };
+  }
+}
+
 export type PasswordResult =
   | { ok: true }
   | { ok: false; reason: "expired" | "unavailable" }

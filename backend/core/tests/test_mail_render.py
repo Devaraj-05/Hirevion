@@ -141,28 +141,23 @@ def test_an_interview_invitation_holds_all_eight_contents(locale: str) -> None:
 def test_an_active_account_is_told_to_sign_in_rather_than_set_a_password() -> None:
     context = {**INTERVIEW, "account_action": "sign_in"}
     text = render("interview_invitation", "en-IN", context).text
-    assert "Set your password" not in text
+    assert "Choose your password" not in text
     assert "Sign in with your email address (asha@example.test) and your password" in text
 
 
 @pytest.mark.parametrize("locale", ["en-IN", "en-US"])
-def test_the_invitation_gives_the_username_and_password(locale: str) -> None:
-    """Owner, 2026-12-10: download the app from the link, then sign in with the username (the
-    email address) and the password in the email (C8-34)."""
-    context = {
-        **INTERVIEW,
-        "account_action": "credentials",
-        "password": "Xk7p-Rm4q-Tw9z-Hn3c",
-        "account_link": "https://candidate.hirevion.localhost/forgot-password",
-    }
-    mail = render("interview_invitation", locale, context)
+def test_the_invitation_gives_the_username_and_a_link_that_works_once(locale: str) -> None:
+    """No email carries a password (ADR-0123): the candidate chooses it behind the link."""
+    mail = render("interview_invitation", locale, INTERVIEW)
     text = " ".join(mail.text.split())
-    assert "Username: asha@example.test" in text
-    assert "Password: Xk7p-Rm4q-Tw9z-Hn3c" in text
+    assert "Your username is this email address: asha@example.test" in text
+    assert "Choose your password here: https://candidate.hirevion.localhost/invitation/abc" in text
+    assert "works once, for 7 days" in text
     assert "Download the Hirevion AI Interview app for Windows" in text
-    assert "sign in with the username and password above" in text
-    assert "/invitation/" not in text
-    assert "Xk7p-Rm4q-Tw9z-Hn3c" in mail.html and "asha@example.test" in mail.html
+    assert "sign in with your email address (asha@example.test) and your password" in text
+    assert ">Choose your password</a>" in mail.html and "asha@example.test" in mail.html
+    short = render("interview_invitation", locale, {**INTERVIEW, "link_hours": "36"}).text
+    assert "works once, for 36 hours" in short
 
 
 def test_the_reminder_says_whether_the_window_opens_or_closes() -> None:

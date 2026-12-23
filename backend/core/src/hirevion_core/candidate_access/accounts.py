@@ -1,9 +1,9 @@
 """Candidate accounts and their single-use links (SP-07a; ADR-0020).
 
-An account is created by a candidate's first invitation. Since C8-34 (ADR-0091) the invitation
-carries a password made for the candidate, which activates the account; a password the candidate
-sets themselves (`password_changed_at`) is never replaced. Accounts invited before then stay
-`invited` until they set a password from the emailed link.
+An account is created by a candidate's first invitation, which carries a link that works once
+(ADR-0123): behind it the candidate chooses their own password, which activates the account and
+signs them in. No email carries a password. Accounts that were given one before that (C8-34,
+`password_changed_at` empty) keep it until they choose their own.
 
 Accounts and links are found by email or token before the tenant is known
 (`auth_candidate_by_email`, `auth_candidate_token`, ADR-0013's pattern), then acted on inside
@@ -13,7 +13,6 @@ Only SHA-256 hashes of links are stored.
 
 from __future__ import annotations
 
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -23,40 +22,16 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.db.session import Database
-from hirevion_core.identity.passwords import hash_password_in_thread
 from hirevion_core.identity.sessions import hash_token, new_token
 from hirevion_core.models import Candidate, CandidateAccount, CandidateToken
 
 CandidateTokenPurpose = Literal["set_password", "reset_password"]
-# A password made for a candidate is typed from their email: no look-alikes (0 O, 1 l I).
-_PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"  # noqa: S105
-_PASSWORD_GROUPS = 4  # of four characters: 16 in all, about 93 bits
-
-
-def new_password() -> str:
-    """A password made for one candidate: `Xk7p-Rm4q-Tw9z-Hn3c`."""
-    return "-".join(
-        "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(4))
-        for _ in range(_PASSWORD_GROUPS)
-    )
 
 
 def chose_own_password(account: CandidateAccount) -> bool:
-    """Whether the candidate set their own password (a link, or "Forgot password?"): one made
-    for them leaves `password_changed_at` empty."""
+    """Whether the candidate set their own password: one made for them, as invitations did for a
+    while (ADR-0091), left `password_changed_at` empty."""
     return account.status == "active" and account.password_changed_at is not None
-
-
-async def issue_password(account: CandidateAccount) -> str:
-    """Gives the account a new password made for the candidate, for their invitation to carry,
-    and activates it; only the hash is kept. Any earlier one made for them stops working, so the
-    newest invitation's password is the one that signs in."""
-    password = new_password()
-    account.password_hash = await hash_password_in_thread(password)
-    account.password_changed_at = None
-    if account.status == "invited":
-        account.status = "active"
-    return password
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,9 +93,13 @@ async def issue_candidate_token(
     *,
     ttl: timedelta,
     now: datetime,
+    keep_earlier: bool = False,
 ) -> str:
-    """A fresh link for `purpose`; earlier unused links for the same purpose stop working."""
-    await revoke_candidate_tokens(session, account.id, now=now, purpose=purpose)
+    """A fresh link for `purpose`. Earlier unused ones for it stop working, unless they are
+    kept: an invitation, its reminder and a new time each hold a link, and a candidate may open
+    any of these emails. The first link used ends the others."""
+    if not keep_earlier:
+        await revoke_candidate_tokens(session, account.id, now=now, purpose=purpose)
     token = new_token()
     session.add(
         CandidateToken(

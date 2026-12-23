@@ -154,6 +154,7 @@ UNGUARDED: dict[str, str] = {
     "GET /api/v1/desktop/releases/check": "public",
     "GET /api/v1/desktop/update-manifest/{target}/{arch}/{current_version}": "public",
     "POST /api/v1/portal/auth/login": "public",
+    "POST /api/v1/portal/auth/link": "public",
     "POST /api/v1/portal/auth/password/set": "public",
     "POST /api/v1/portal/auth/password/forgot": "public",
     "POST /api/v1/portal/auth/password/reset": "public",

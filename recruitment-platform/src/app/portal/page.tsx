@@ -4,17 +4,24 @@ import { getTranslations } from "next-intl/server";
 import { InterviewCard } from "@/portal/interview-card";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
 import { getPortalInterviews, requirePortalSession } from "@/portal/server";
+import { Welcome } from "@/portal/welcome";
 
 export const generateMetadata = portalMetadata("status");
 
 /** The candidate's interviews, their windows and countdowns (master plan §6.3). */
-export default async function PortalHomePage() {
-  await requirePortalSession();
+export default async function PortalHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const session = await requirePortalSession();
+  const first = (await searchParams).welcome === "1";
   const t = await getTranslations("portal.interviews");
   const list = await getPortalInterviews();
   return (
     <>
       <PortalHeading page="status" intro={t("intro")} />
+      {first ? <Welcome email={session.account.email} /> : null}
       {list === null ? (
         <p role="alert" className="text-sm">
           {t("loadFailed")}

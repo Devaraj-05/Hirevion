@@ -109,16 +109,18 @@ async function resetLink(page: Page): Promise<string> {
   throw new Error("no reset link arrived");
 }
 
-/** Sets a password from an emailed link; false when the link was already spent. */
+/** Chooses a password behind an emailed link; false when the link has stopped working. */
 async function setPassword(page: Page, path: string, password: string): Promise<boolean> {
   await page.goto(`${PORTAL}${path}`);
-  await page.getByLabel("New password", { exact: true }).fill(password);
+  const field = page.getByLabel("New password", { exact: true });
+  const gone = page.getByText("This link has stopped working.");
+  await expect(field.or(gone)).toBeVisible({ timeout: 15_000 });
+  if (await gone.isVisible()) return false;
+  await field.fill(password);
   await page.getByLabel("Confirm the new password").fill(password);
   await page.getByRole("button", { name: /Set the password|Save the new password/ }).click();
-  const signIn = page.getByRole("heading", { level: 1, name: "Sign in to the candidate portal" });
-  const expired = page.getByText("This link has expired or was already used.");
-  await expect(signIn.or(expired)).toBeVisible({ timeout: 15_000 });
-  return signIn.isVisible();
+  await expect(field).toBeHidden({ timeout: 15_000 });
+  return true;
 }
 
 /** Meera's portal: the invitation's link when her account is new; once an earlier run (or the
@@ -128,9 +130,16 @@ async function candidatePortal(browser: Browser, job: string, password: string):
   const page = await context.newPage();
   const text = await invitation(job);
   const link = text.match(/\/invitation\/[\w-]+/)?.[0];
-  if (!link || !(await setPassword(page, link, password))) {
-    expect(await setPassword(page, await resetLink(page), password)).toBe(true);
+  if (link && (await setPassword(page, link, password))) {
+    // The link signs them in, and says what to do next. It works once: a second person with the
+    // same email gets a form for a new one.
+    await expect(page.getByText("You're signed in, and your password is set")).toBeVisible();
+    const other = await (await browser.newContext()).newPage();
+    expect(await setPassword(other, link, `${password} too`)).toBe(false);
+    await other.context().close();
+    return page;
   }
+  expect(await setPassword(page, await resetLink(page), password)).toBe(true);
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();

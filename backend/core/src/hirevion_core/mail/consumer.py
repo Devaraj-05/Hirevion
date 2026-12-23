@@ -31,7 +31,7 @@ from hirevion_core.branding import Brand
 from hirevion_core.db.session import Database
 from hirevion_core.mail import deliveries
 from hirevion_core.mail.render import render
-from hirevion_core.mail.sealing import unseal
+from hirevion_core.mail.sealing import opened_context
 from hirevion_core.mail.sender import MAIL_TOPIC, MailSender
 from hirevion_core.mail.settings import MailSettings, load_mail_settings
 from hirevion_core.mail.smtp import RecipientRefused, SmtpSender
@@ -67,7 +67,7 @@ class MailConsumer:
         at_once: int = 4,
     ) -> None:
         self._redis = redis
-        # Opens sealed values (ADR-0091); read from .env the first time one is needed.
+        # Opens sealed values (ADR-0123); read from .env the first time one is needed.
         self._settings = settings
         self._web_origin = web_origin.rstrip("/")
         self._sender = sender
@@ -250,14 +250,11 @@ class MailConsumer:
 
     def _opened(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """The email's context with its sealed values opened, only to write it."""
-        context = dict(payload["context"])
-        sealed = payload.get("sealed") or []
-        if sealed:
-            if self._settings is None:
-                self._settings = load_mail_settings()
-            for name in sealed:
-                context[name] = unseal(self._settings, payload["to"], str(context[name]))
-        return context
+        if not payload.get("sealed"):
+            return dict(payload["context"])
+        if self._settings is None:
+            self._settings = load_mail_settings()
+        return opened_context(self._settings, payload)
 
     async def _deliveries(self, message_id: str) -> int:
         pending = await self._redis.xpending_range(

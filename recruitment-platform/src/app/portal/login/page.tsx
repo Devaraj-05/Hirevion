@@ -14,7 +14,7 @@ export default async function PortalLoginPage({ searchParams }: LoginPageProps) 
   const t = await getTranslations("portal.login");
   const params = await searchParams;
   const next = safePortalNext(typeof params.next === "string" ? params.next : null);
-  const notice = params.set === "1" ? t("setDone") : params.reset === "1" ? t("resetDone") : null;
+  const notice = params.reset === "1" ? t("resetDone") : null;
   return (
     <PortalCard>
       <h1 className="font-semibold text-xl">{pages("login")}</h1>

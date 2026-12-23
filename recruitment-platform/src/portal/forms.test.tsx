@@ -2,18 +2,21 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render";
-import { portalForgotPassword, portalSetPassword, portalSignIn } from "./api";
-import { PortalForgotForm, PortalLoginForm, PortalPasswordForm } from "./forms";
+import { portalForgotPassword, portalLink, portalSetPassword, portalSignIn } from "./api";
+import { PortalForgotForm, PortalLink, PortalLoginForm, PortalPasswordForm } from "./forms";
+import { Welcome } from "./welcome";
 
 vi.mock("./api", () => ({
   portalSignIn: vi.fn(),
   portalForgotPassword: vi.fn(),
+  portalLink: vi.fn(),
   portalSetPassword: vi.fn(),
 }));
 
 beforeEach(() => {
   vi.mocked(portalSignIn).mockReset();
   vi.mocked(portalForgotPassword).mockReset();
+  vi.mocked(portalLink).mockReset();
   vi.mocked(portalSetPassword).mockReset();
 });
 
@@ -66,11 +69,11 @@ describe("PortalPasswordForm", () => {
     expect(portalSetPassword).not.toHaveBeenCalled();
   });
 
-  it("sets the first password from the invitation and goes to sign in", async () => {
+  it("sets the first password from the invitation, which signs them in", async () => {
     vi.mocked(portalSetPassword).mockResolvedValue({ ok: true });
     const onDone = await fill(PASSWORD);
     expect(portalSetPassword).toHaveBeenCalledWith("set", "abc", PASSWORD);
-    expect(onDone).toHaveBeenCalledWith("/login?set=1");
+    expect(onDone).toHaveBeenCalledWith("/?welcome=1");
   });
 
   it("shows the API's reasons and an expired link", async () => {
@@ -89,6 +92,58 @@ describe("PortalPasswordForm", () => {
     expect(screen.getByRole("link", { name: "Ask for a new link" })).toHaveAttribute(
       "href",
       "/forgot-password",
+    );
+  });
+});
+
+describe("PortalLink", () => {
+  it("asks about the link without using it, and shows whose password it is", async () => {
+    vi.mocked(portalLink).mockResolvedValue({
+      state: "usable",
+      email: "asha@example.test",
+      company: "Acme",
+    });
+    renderWithIntl(<PortalLink mode="set" token="abc" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your link…");
+    expect(await screen.findByText(/Acme has invited you to an interview/)).toBeVisible();
+    const username = screen.getByLabelText("Your username");
+    expect(username).toHaveValue("asha@example.test");
+    expect(username).toHaveAttribute("readonly");
+    expect(portalLink).toHaveBeenCalledExactlyOnceWith("set", "abc");
+    expect(portalSetPassword).not.toHaveBeenCalled();
+  });
+
+  it("sends a new link from the same page once this one has stopped working", async () => {
+    vi.mocked(portalLink).mockResolvedValue({ state: "gone" });
+    vi.mocked(portalForgotPassword).mockResolvedValue("sent");
+    const user = userEvent.setup();
+    renderWithIntl(<PortalLink mode="set" token="abc" />);
+    expect(await screen.findByText(/This link has stopped working/)).toBeVisible();
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login");
+    await user.type(screen.getByLabelText("Email"), "asha@example.test");
+    await user.click(screen.getByRole("button", { name: "Send the link" }));
+    expect(portalForgotPassword).toHaveBeenCalledWith("asha@example.test");
+    expect(await screen.findByText(/If an account exists for asha@example.test/)).toBeVisible();
+  });
+
+  it("lets them try when the link couldn't be asked about", async () => {
+    vi.mocked(portalLink).mockResolvedValue({ state: "unknown" });
+    renderWithIntl(<PortalLink mode="reset" token="abc" />);
+    expect(await screen.findByLabelText("New password")).toBeVisible();
+    expect(screen.queryByLabelText("Your username")).toBeNull();
+  });
+});
+
+describe("Welcome", () => {
+  it("says what is left to do, with the username to sign in to the app with", () => {
+    renderWithIntl(<Welcome email="asha@example.test" />);
+    const steps = screen.getAllByRole("listitem").map((step) => step.textContent);
+    expect(steps).toHaveLength(3);
+    expect(steps[1]).toContain("asha@example.test");
+    expect(screen.getByRole("link", { name: "Download the app" })).toHaveAttribute(
+      "href",
+      "/download",
     );
   });
 });

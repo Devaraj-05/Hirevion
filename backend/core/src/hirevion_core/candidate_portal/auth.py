@@ -6,8 +6,10 @@ a locked account isn't told whether its password was right. The lockout is the d
 (`candidate:<email>`), so the portal and the app share one budget. Passwords need 12 characters
 (ADR-0020): the desktop's device key and new-device code are a second factor.
 
-The invitation's link sets the first password and proves the email address. A reset ends every
-portal session and every desktop sign-in of the account.
+The invitation's link works once (ADR-0123). Opening it changes nothing, because mail programs
+and scanners open links too: it's used up by the password the candidate chooses there, which
+activates the account, proves the email address and signs them in. A reset ends every portal
+session and every desktop sign-in of the account.
 """
 
 from __future__ import annotations
@@ -25,11 +27,13 @@ from hirevion_core.branding import DEFAULT_BRAND, Brand, brand
 from hirevion_core.candidate_access.accounts import (
     AccountRow,
     CandidateTokenPurpose,
+    CandidateTokenRef,
     candidate_lockout_key,
     claim_candidate_token,
     find_accounts,
     issue_candidate_token,
     lookup_candidate_token,
+    revoke_candidate_tokens,
 )
 from hirevion_core.candidate_access.service import evaluate
 from hirevion_core.candidate_portal.sessions import (
@@ -57,6 +61,14 @@ class PortalLoginOk:
     session_token: str
     csrf_token: str
     context: PortalSession
+
+
+@dataclass(frozen=True, slots=True)
+class LinkView:
+    """What an emailed link is for: whose account it opens, in which company."""
+
+    email: str
+    brand: Brand
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,21 +138,37 @@ class PortalAuthService:
             return LoginRefused(wait)
         await self._lockout.reset(key)
         chosen = await self._choose(matches)
-        now = _now()
         async with self._db.tenant(chosen.organization_id) as session:
-            token, csrf, created = await create_portal_session(
-                session,
-                organization_id=chosen.organization_id,
-                account_id=chosen.account_id,
-                ip=ip,
-                user_agent=user_agent,
-                settings=self._settings,
-                now=now,
+            return await self._signed_in(
+                session, chosen.organization_id, chosen.account_id, ip, user_agent
             )
-            await _record(session, chosen, "candidate.portal.login.succeeded", ip, user_agent)
-        context = PortalSession(
-            created.id, chosen.account_id, chosen.organization_id, created.csrf_hash
+
+    async def _signed_in(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        account_id: UUID,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> PortalLoginOk:
+        token, csrf, created = await create_portal_session(
+            session,
+            organization_id=organization_id,
+            account_id=account_id,
+            ip=ip,
+            user_agent=user_agent,
+            settings=self._settings,
+            now=_now(),
         )
+        await _record_account(
+            session,
+            organization_id,
+            account_id,
+            "candidate.portal.login.succeeded",
+            ip,
+            user_agent,
+        )
+        context = PortalSession(created.id, account_id, organization_id, created.csrf_hash)
         return PortalLoginOk(token, csrf, context)
 
     async def _choose(self, matches: list[AccountRow]) -> AccountRow:
@@ -192,17 +220,38 @@ class PortalAuthService:
 
     # Passwords
 
+    async def link(self, token: str, purpose: CandidateTokenPurpose) -> LinkView | None:
+        """What a link still opens, without using it up; None once it's used or expired."""
+        ref = await lookup_candidate_token(self._db, token, purpose, now=_now())
+        if ref is None:
+            return None
+        async with self._db.tenant(ref.organization_id) as session:
+            account = await session.get_one(CandidateAccount, ref.account_id)
+            organization = await session.get_one(Organization, ref.organization_id)
+            if account.status == "disabled" or organization.status != "active":
+                return None
+            look = await brand(session, organization.id)
+        return LinkView(account.email, look)
+
     async def set_password(
         self, token: str, new: str, *, ip: str | None, user_agent: str | None
-    ) -> list[PasswordOutcome] | None:
-        """The invitation's link: sets the first password, which activates the account."""
-        return await self._from_link(token, "set_password", new, ip, user_agent)
+    ) -> PortalLoginOk | list[PasswordOutcome]:
+        """The invitation's link: the candidate's own first password, which activates the
+        account. They read the mailbox and chose the password, so they are signed in."""
+        result = await self._from_link(token, "set_password", new, ip, user_agent)
+        if isinstance(result, list):
+            return result
+        async with self._db.tenant(result.organization_id) as session:
+            return await self._signed_in(
+                session, result.organization_id, result.account_id, ip, user_agent
+            )
 
     async def reset_password(
         self, token: str, new: str, *, ip: str | None, user_agent: str | None
     ) -> list[PasswordOutcome] | None:
         """A forgotten password's link: a new password, and every session and sign-in ends."""
-        return await self._from_link(token, "reset_password", new, ip, user_agent)
+        result = await self._from_link(token, "reset_password", new, ip, user_agent)
+        return result if isinstance(result, list) else None
 
     async def request_reset(self, email: str, *, ip: str | None, user_agent: str | None) -> None:
         """Emails each matching account a link: a reset when it's active, a fresh invitation
@@ -243,7 +292,7 @@ class PortalAuthService:
         new: str,
         ip: str | None,
         user_agent: str | None,
-    ) -> list[PasswordOutcome] | None:
+    ) -> CandidateTokenRef | list[PasswordOutcome]:
         now = _now()
         ref = await lookup_candidate_token(self._db, token, purpose, now=now)
         if ref is None:
@@ -265,6 +314,8 @@ class PortalAuthService:
         async with self._db.tenant(ref.organization_id) as session:
             if not await claim_candidate_token(session, ref, now=now):
                 return ["invalid_token"]
+            # The links in the candidate's other emails end with this one.
+            await revoke_candidate_tokens(session, ref.account_id, now=now)
             account = await session.get_one(CandidateAccount, ref.account_id)
             account.password_hash = password_hash
             account.password_changed_at = now
@@ -288,7 +339,7 @@ class PortalAuthService:
                 session, account.organization_id, account.id, action, ip, user_agent
             )
         await self._lockout.reset(candidate_lockout_key(email))
-        return None
+        return ref
 
     async def _link(
         self,
@@ -334,4 +385,4 @@ async def _record_account(
     )
 
 
-__all__ = ["PortalAuthService", "PortalLoginOk", "PortalView"]
+__all__ = ["LinkView", "PortalAuthService", "PortalLoginOk", "PortalView"]

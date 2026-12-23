@@ -33,6 +33,8 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import Assignment
+from hirevion_core.mail.sealing import opened_context
+from hirevion_core.mail.settings import load_mail_settings
 
 pytestmark = pytest.mark.db
 
@@ -178,7 +180,7 @@ async def latest_code(admin_engine: AsyncEngine, to: str) -> str:
             ),
             {"to": to},
         )
-    return str(payload["context"]["code"])
+    return str(opened_context(load_mail_settings(), payload)["code"])
 
 
 async def test_sign_in_me_session_token_and_sign_out(

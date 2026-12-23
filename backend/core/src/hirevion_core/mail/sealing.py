@@ -1,7 +1,7 @@
-"""Secrets inside a queued email (C8-34, ADR-0091). A value only the recipient may read, such as
-a candidate's password, is sealed with AES-256-GCM under `HV_MAIL_KEY` before it's written to the
-outbox; only the mail consumer opens it, as it writes the email. The outbox row, the stream entry
-and a dead-lettered email hold the sealed value, never the secret. The recipient's address is the
+"""Secrets inside a queued email (C8-34, ADR-0091; ADR-0123). What lets its reader in, a single-use
+link or a code, is sealed with AES-256-GCM under `HV_MAIL_KEY` before it's written to the outbox;
+only the mail consumer opens it, as it writes the email. The outbox row, the stream entry and a
+dead-lettered email hold the sealed value, never the secret. The recipient's address is the
 associated data, so a sealed value can't be moved to another email."""
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import binascii
 import os
+from collections.abc import Mapping
+from typing import Any
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -17,6 +19,8 @@ from hirevion_core.access.errors import Unavailable
 from hirevion_core.mail.settings import MailSettings
 
 PREFIX = "sealed:v1:"
+# The values of an email's context that may let its reader in.
+SECRET_NAMES = ("link", "account_link", "code")
 _NONCE = 12
 _PURPOSE = b"mail:"
 
@@ -56,3 +60,19 @@ def unseal(settings: MailSettings, to: str, value: str) -> str:
             "mail-secret-unreadable",
             "A sealed part of this email can't be read (HV_MAIL_KEY changed); send it again",
         ) from error
+
+
+def sealed_context(
+    settings: MailSettings, to: str, context: Mapping[str, str]
+) -> tuple[dict[str, str], list[str]]:
+    """The context with its secrets sealed, and which those are."""
+    names = [name for name in SECRET_NAMES if context.get(name)]
+    return {**context, **{name: seal(settings, to, context[name]) for name in names}}, names
+
+
+def opened_context(settings: MailSettings, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """A queued email's context with its secrets opened: only to write the email."""
+    context = dict(payload["context"])
+    for name in payload.get("sealed") or []:
+        context[name] = unseal(settings, payload["to"], str(context[name]))
+    return context

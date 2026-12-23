@@ -4994,6 +4994,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Portal Link
+         * @description Whether an emailed link still works, and whose account it opens. Asking doesn't use it
+         *     up: only choosing a password does.
+         */
+        post: operations["portal_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/auth/login": {
         parameters: {
             query?: never;
@@ -5087,8 +5108,8 @@ export interface paths {
         put?: never;
         /**
          * Portal Set Password
-         * @description The invitation's link: sets the first password, activates the account and confirms the
-         *     email address.
+         * @description The invitation's link: the candidate's own first password. It activates the account,
+         *     confirms the email address and signs them in to the portal.
          */
         post: operations["portal_set_password"];
         delete?: never;
@@ -12671,6 +12692,28 @@ export interface components {
              * @description The server's clock, for countdowns.
              */
             now: string;
+        };
+        /** PortalLinkRequest */
+        PortalLinkRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "invitation" | "reset";
+            /** Token */
+            token: string;
+        };
+        /**
+         * PortalLinkResponse
+         * @description What an emailed link still opens. The rest is there only while it does.
+         */
+        PortalLinkResponse: {
+            /** Email */
+            email?: string | null;
+            /** Organization */
+            organization?: string | null;
+            /** Usable */
+            usable: boolean;
         };
         /** PortalOrganization */
         PortalOrganization: {
@@ -29054,6 +29097,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecurityGroup"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    portal_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalLinkResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

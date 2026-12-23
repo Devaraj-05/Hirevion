@@ -203,14 +203,19 @@ async def test_a_sealed_secret_is_readable_only_in_the_email_sent(
     admin_engine: Any,
     make_organization: MakeOrganization,
 ) -> None:
-    """A candidate's password (C8-34) is sealed in the outbox and the stream; the consumer opens
-    it only to write the email, and a dead-lettered copy stays sealed."""
+    """A link that works once is sealed in the outbox and the stream (ADR-0123); the consumer
+    opens it only to write the email, and a dead-lettered copy stays sealed."""
     from sqlalchemy import text
 
     acme = await make_organization("Acme")
     to = recipient()
-    password = "Xk7p-Rm4q-Tw9z-Hn3c"  # noqa: S105 (a test password)
-    context = {**INTERVIEW_CONTEXT, "email": to, "account_action": "credentials"}
+    link = "https://candidate.hirevion.localhost/invitation/one-time-token"
+    context = {
+        **INTERVIEW_CONTEXT,
+        "email": to,
+        "account_action": "set_password",
+        "account_link": link,
+    }
     async with app_db.tenant(acme) as session:
         await queue_mail(
             session,
@@ -219,22 +224,21 @@ async def test_a_sealed_secret_is_readable_only_in_the_email_sent(
             to=to,
             locale="en-IN",
             context=context,
-            sealed={"password": password},
         )
     async with admin_engine.connect() as conn:
         stored = await conn.scalar(
             text("SELECT payload::text FROM outbox_events WHERE payload->>'to' = :to"), {"to": to}
         )
-    assert password not in stored and "sealed:v1:" in stored
+    assert "one-time-token" not in stored and "sealed:v1:" in stored
     await OutboxRelay(relay_db, valkey).run_once()
     entries = await valkey.xrange(MAIL_STREAM)
-    assert all(password not in str(fields) for _, fields in entries)
+    assert all("one-time-token" not in str(fields) for _, fields in entries)
 
     sender = RecordingSender()
     assert await MailConsumer(valkey, sender).run_once() == 1
     [(address, mail)] = sender.sent
     assert address == to
-    assert f"Password: {password}" in mail.text and password in mail.html
+    assert f"Choose your password here: {link}" in mail.text and link in mail.html
 
 
 # What became of each email (ADR-0121)

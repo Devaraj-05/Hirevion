@@ -21,6 +21,8 @@ from hirevion_core.identity.service import AuthService, LoginOk
 from hirevion_core.identity.sessions import resolve_session
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
+from hirevion_core.mail.sealing import opened_context
+from hirevion_core.mail.settings import load_mail_settings
 
 pytestmark = pytest.mark.db
 
@@ -78,7 +80,11 @@ async def mails_to(engine: AsyncEngine, address: str) -> list[dict[str, Any]]:
             ),
             {"to": address},
         )
-        return [row.payload for row in rows]
+        # Links and codes wait sealed in the outbox (ADR-0123); opened as the consumer does.
+        return [
+            {**row.payload, "context": opened_context(load_mail_settings(), row.payload)}
+            for row in rows
+        ]
 
 
 async def last_audit(engine: AsyncEngine, organization_id: UUID) -> tuple[str, dict[str, Any]]:

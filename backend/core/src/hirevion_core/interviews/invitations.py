@@ -5,10 +5,9 @@ how to get and use the desktop app, the system requirements, the privacy and rec
 and support. Each email sent is an `invitations` row holding those contents, so the portal and
 an audit can show exactly what the candidate was told.
 
-The invitation carries the candidate's sign-in (owner, 2026-12-10; ADR-0091): the username is
-their email address, and the password is made for them, sealed in the queued email and kept only
-as a hash. A candidate who set their own password keeps it and is told to sign in with it. Other
-emails don't carry a password; an account invited before then still gets a set-password link.
+An invitation holds a link that works once (ADR-0123): behind it the candidate chooses their own
+password, for the username their email address is. No email carries a password. A candidate who
+has chosen one is told to sign in with it.
 """
 
 from __future__ import annotations
@@ -21,13 +20,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Invalid
-from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.branding import brand
 from hirevion_core.candidate_access.accounts import (
     chose_own_password,
     ensure_account,
     issue_candidate_token,
-    issue_password,
 )
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews.computer_requirements import (
@@ -39,7 +36,6 @@ from hirevion_core.mail.sender import queue_mail
 from hirevion_core.models import Candidate, Interview, Invitation, Job, Organization
 
 Kind = Literal["invitation", "reminder", "reschedule", "cancellation"]
-_audit = AuditService()
 _TEMPLATES: dict[Kind, MailTemplate] = {
     "invitation": "interview_invitation",
     "reminder": "interview_reminder",
@@ -129,7 +125,12 @@ def contents(
         },
         "desktop_instructions": {
             "download": f"{portal}/download",
-            "steps": ["download", "install for yourself (no administrator rights)", "sign in"],
+            "steps": [
+                "choose a password",
+                "download",
+                "install for yourself (no administrator rights)",
+                "sign in",
+            ],
         },
         "system_requirements": requirements(interview.policy),
         "privacy_notice": {"recorded": recorded(interview.policy), "notices": f"{portal}/notices"},
@@ -163,28 +164,18 @@ async def send(
         interview.candidate_account_id = account.id
     portal = settings.candidate_origin.rstrip("/")
     hours = settings.candidate_link_hours
-    password: str | None = None
-    if kind == "cancellation":
-        account_action, account_link = "sign_in", f"{portal}/forgot-password"
-    elif kind == "invitation" and account.status != "disabled" and not chose_own_password(account):
-        activates = account.status == "invited"
-        password = await issue_password(account)
-        account_action, account_link = "credentials", f"{portal}/forgot-password"
-        await _audit.append(
-            session,
-            interview.organization_id,
-            AuditEntry(
-                action="candidate.account.activated" if activates else "candidate.password.issued",
-                resource_type="candidate_account",
-                resource_id=str(account.id),
-                actor_type="user" if sent_by else "system",
-                actor_id=str(sent_by) if sent_by else None,
-                details={"interview_id": str(interview.id), "via": "invitation"},
-            ),
-        )
-    elif account.status == "invited":
+    # Those whose password was made for them (ADR-0091) choose their own at the next invitation.
+    choose = account.status == "invited" or (
+        kind == "invitation" and account.status == "active" and not chose_own_password(account)
+    )
+    if choose and kind != "cancellation":
         token = await issue_candidate_token(
-            session, account, "set_password", ttl=timedelta(hours=hours), now=now
+            session,
+            account,
+            "set_password",
+            ttl=timedelta(hours=hours),
+            now=now,
+            keep_earlier=True,
         )
         account_action, account_link = "set_password", f"{portal}/invitation/{token}"
     else:
@@ -218,7 +209,6 @@ async def send(
             "reminder": reminder,
             "reason": reason or "",
         },
-        sealed={"password": password} if password else None,
     )
     invitation = Invitation(
         organization_id=interview.organization_id,

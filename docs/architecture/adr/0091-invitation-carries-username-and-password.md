@@ -1,6 +1,6 @@
 # ADR-0091: The invitation carries the candidate's username and a password made for them
 
-- **Status:** Accepted (C8-34)
+- **Status:** Superseded by [ADR-0123](0123-a-one-time-link-instead-of-a-password.md) (2026-12-23), except the sealing under `HV_MAIL_KEY`
 - **Date:** 2026-12-10
 - **Amends:** ADR-0020 (interviews and invitations: the set-password link) and ADR-0021 (candidate desktop sign-in).
 - **Request (owner, 2026-12-10):** "when we send the mail mention the invitation and users need to redirect to the website to download the desktop application. after download candidate need to login with the username and password mentioned in the mail, but currentlly these are not mentioned. each candidates should have different password. and username should be there mail id."

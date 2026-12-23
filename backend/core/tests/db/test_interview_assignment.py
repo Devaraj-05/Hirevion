@@ -20,15 +20,15 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid
 from hirevion_core.access.scope import ResourceScope, resource_scope
 from hirevion_core.db.session import Database
-from hirevion_core.identity.passwords import verify_password
 from hirevion_core.identity.permissions import permissions_for
+from hirevion_core.identity.sessions import hash_token
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
 from hirevion_core.interviews import assignment, scheduler, templates
 from hirevion_core.interviews.assignment import Assignment, CodingChoice, InterviewFilters
 from hirevion_core.interviews.templates import TemplateFields
 from hirevion_core.mail.consumer import MailConsumer
-from hirevion_core.mail.sealing import unseal
+from hirevion_core.mail.sealing import opened_context
 from hirevion_core.mail.sender import SmtpSender
 from hirevion_core.mail.settings import MailSettings, load_mail_settings
 from hirevion_core.models import (
@@ -121,14 +121,15 @@ async def test_an_assigned_interview_has_the_nine_fields_and_a_policy(
         ).all()
         assert list(events) == ["created", "invited"]
         account = await session.scalar(select(CandidateAccount))
-        assert account is not None and account.status == "active"
+        assert account is not None and account.status == "invited"
         assert interview.candidate_account_id == account.id
-        # The invitation carries the sign-in (owner, 2026-12-10): the email address and a
-        # password made for this candidate. Only its hash is kept; there's no set-password link.
-        assert await session.scalar(select(CandidateToken)) is None
-        assert account.password_changed_at is None  # not chosen by the candidate
-        password = await _emailed_password(session, account.email)
-        assert verify_password(account.password_hash, password)[0]
+        # The invitation carries a link that works once, never a password (ADR-0123). Only its
+        # hash is kept, and the queued email holds it sealed.
+        assert account.password_hash is None
+        token = await _emailed_link(session, account.email)
+        [stored] = (await session.scalars(select(CandidateToken))).all()
+        assert stored.token_hash == hash_token(token) and stored.used_at is None
+        assert timedelta(days=6) < stored.expires_at - stored.created_at <= timedelta(days=7)
         [sent] = (await session.scalars(select(Invitation))).all()
         assert sent.kind == "invitation"
         assert set(sent.contents) >= {
@@ -346,13 +347,13 @@ async def test_scheduling_without_inviting_then_inviting(
         await assignment.invite(session, actor, interview, settings=SETTINGS)
         assert interview.status == "invited"
         account = await session.get_one(CandidateAccount, interview.candidate_account_id)
-        first = await _emailed_password(session, account.email)
-        # Sending it again sends a new password; the old one stops working.
+        first = await _emailed_link(session, account.email)
+        # Sending it again sends another link. Both work until one is used: the candidate may
+        # open either email.
         await assignment.invite(session, actor, interview, settings=SETTINGS)
-        second = await _emailed_password(session, account.email)
-        assert second != first
-        assert verify_password(account.password_hash, second)[0]
-        assert not verify_password(account.password_hash, first)[0]
+        assert await _emailed_link(session, account.email) != first
+        links = (await session.scalars(select(CandidateToken))).all()
+        assert [link.used_at for link in links] == [None, None]
         assert len((await session.scalars(select(Invitation))).all()) == 2
 
 
@@ -366,14 +367,35 @@ async def test_a_password_the_candidate_chose_is_kept(
         interview = await session.get_one(Interview, created.id)
         await assignment.invite(session, actor, interview, settings=SETTINGS)
         account = await session.get_one(CandidateAccount, interview.candidate_account_id)
-        # The candidate set their own (through "Forgot password?").
+        # The candidate chose their own, behind the link.
+        account.status = "active"
         account.password_hash, account.password_changed_at = CHOSEN_HASH, NOW
         await assignment.invite(session, actor, interview, settings=SETTINGS)
         assert account.password_hash == CHOSEN_HASH
         payload = await _last_mail(session, account.email)
         assert payload["context"]["account_action"] == "sign_in"
-        assert "password" not in payload["context"]
-        assert "sealed" not in payload
+        assert opened_context(load_mail_settings(), payload)["account_link"].endswith(
+            "/forgot-password"
+        )
+
+
+async def test_a_password_that_was_emailed_gives_way_to_an_own_one_at_the_next_invitation(
+    app_db: Database, make_organization: MakeOrganization, make_hiring
+) -> None:
+    """Accounts from the time invitations carried a password (ADR-0091): it still signs them in,
+    and the next invitation asks for one of their own."""
+    hiring = await make_hiring(await make_organization("Acme"))
+    [created] = (await assign(app_db, hiring, invite=False)).created
+    actor = actor_for(hiring.organization_id, hiring.recruiter_id)
+    async with app_db.tenant(hiring.organization_id) as session:
+        interview = await session.get_one(Interview, created.id)
+        await assignment.invite(session, actor, interview, settings=SETTINGS)
+        account = await session.get_one(CandidateAccount, interview.candidate_account_id)
+        account.status, account.password_hash = "active", CHOSEN_HASH
+        account.password_changed_at = None
+        await assignment.invite(session, actor, interview, settings=SETTINGS)
+        assert await _emailed_link(session, account.email)
+        assert (account.status, account.password_hash) == ("active", CHOSEN_HASH)
 
 
 async def _last_mail(session: Any, to: str) -> dict[str, Any]:
@@ -388,15 +410,13 @@ async def _last_mail(session: Any, to: str) -> dict[str, Any]:
     return next(dict(payload) for payload in payloads if payload["to"] == to)
 
 
-async def _emailed_password(session: Any, to: str) -> str:
-    """The password in the newest email to `to`: sealed in the outbox, so it's opened here as
-    the mail consumer opens it."""
+async def _emailed_link(session: Any, to: str) -> str:
+    """The link in the newest email to `to`: sealed in the outbox, so it's opened here as the
+    mail consumer opens it."""
     payload = await _last_mail(session, to)
-    assert payload["context"]["account_action"] == "credentials"
-    assert payload["sealed"] == ["password"]
-    sealed = payload["context"]["password"]
-    assert sealed.startswith("sealed:v1:")
-    return unseal(load_mail_settings(), to, sealed)
+    assert payload["context"]["account_action"] == "set_password"
+    assert payload["context"]["account_link"].startswith("sealed:v1:")
+    return str(opened_context(load_mail_settings(), payload)["account_link"]).rsplit("/", 1)[1]
 
 
 async def test_rescheduling_moves_the_window_and_tells_the_candidate(
@@ -609,13 +629,13 @@ async def test_the_invitation_reaches_mailpit_with_all_eight_contents(
         "records your screen, camera, microphone and phone camera",
         "/notices",
         "help@acme.example.test",
-        f"Username: {email}",
-        "sign in with the username and password above",
+        f"Your username is this email address: {email}",
+        f"sign in with your email address ({email}) and your password",
     ):
         assert expected in body, expected
-    # The password itself, opened from its seal only to write this email.
-    assert re.search(r"Password: [A-Za-z2-9]{4}(-[A-Za-z2-9]{4}){3}", body)
-    assert "/invitation/" not in body
+    # The link itself, opened from its seal only to write this email.
+    assert re.search(r"Choose your password here: https://\S+/invitation/[\w-]{40,}", body)
+    assert "sealed:" not in body
 
 
 async def _mailpit_message(to: str) -> dict[str, Any]:

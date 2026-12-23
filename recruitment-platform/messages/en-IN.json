@@ -31,8 +31,7 @@
     },
     "login": {
       "intro": "Sign in to see your interviews, download the app and make requests.",
-      "noPassword": "Your username is your email address, and your password is in your interview invitation email. Lost it? Reset your password above.",
-      "setDone": "Your password is set. Sign in to continue.",
+      "noPassword": "Your username is your email address. No password yet? Use the link in your interview invitation, or ask for a new one with “Forgot your password?”.",
       "resetDone": "Your password is changed. Sign in with the new one."
     },
     "forgot": {
@@ -40,10 +39,15 @@
       "sent": "If an account exists for {email}, we've emailed it a link. Check your inbox."
     },
     "password": {
-      "setIntro": "Choose the password you'll use for the candidate portal and the Hirevion interview app.",
+      "setFor": "{company} has invited you to an interview. Choose the password you'll use on this site and in the Hirevion interview app.",
+      "username": "Your username",
+      "checking": "Checking your link…",
+      "gone": "This link has stopped working. It works only once and for a limited time.",
+      "goneHint": "If you've already chosen a password, sign in with it. If not, enter your email address and we'll send you a new link.",
       "resetIntro": "Choose a new password for the candidate portal and the interview app.",
       "hint": "At least 12 characters. A few unrelated words work well; there are no other rules.",
-      "tooShort": "Use at least 12 characters."
+      "tooShort": "Use at least 12 characters.",
+      "setIntro": "Choose the password you'll use on this site and in the Hirevion interview app."
     },
     "interviews": {
       "intro": "Your interviews and their windows. You take each one in the Hirevion interview app.",
@@ -272,6 +276,13 @@
       "stop": "Stop these emails",
       "resume": "Get these emails again",
       "failed": "That didn't work. Try again in a moment."
+    },
+    "welcome": {
+      "title": "You're signed in, and your password is set",
+      "app": "Download the interview app on the Windows computer you'll use.",
+      "signIn": "Sign in there with {email} and the password you've just chosen.",
+      "start": "Run its system check today, then start the interview at any time in its window.",
+      "download": "Download the app"
     }
   },
   "routes": {

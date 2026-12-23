@@ -22,7 +22,6 @@ from hirevion_api.portal.cookies import PORTAL_CSRF_COOKIE, PORTAL_SESSION_COOKI
 from hirevion_api.settings import ApiSettings
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.scope import ResourceScope
-from hirevion_core.candidate_access.accounts import issue_candidate_token
 from hirevion_core.db.session import Database
 from hirevion_core.identity.permissions import permissions_for
 from hirevion_core.identity.settings import IdentitySettings
@@ -30,7 +29,8 @@ from hirevion_core.ids import uuid7
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.assignment import Assignment
 from hirevion_core.interviews.computer_requirements import portal_requirements
-from hirevion_core.models import CandidateAccount
+from hirevion_core.mail.sealing import opened_context
+from hirevion_core.mail.settings import load_mail_settings
 
 pytestmark = pytest.mark.db
 
@@ -110,25 +110,11 @@ async def mailed(admin_engine: AsyncEngine, to: str, segment: str) -> str:
             )
         ).all()
     for payload in payloads:
-        for value in payload["context"].values():
+        for value in opened_context(load_mail_settings(), payload).values():
             match = re.search(rf"{segment}([\w-]+)", str(value))
             if match:
                 return match.group(1)
     raise AssertionError(f"no {segment} link mailed to {to}")
-
-
-async def link_token(app_db: Database, org: UUID, email: str) -> str:
-    """A set-password link for the candidate's account, as an account invited before C8-34 or
-    "Forgot password?" gets one; invitations now carry a password instead (ADR-0091)."""
-    from sqlalchemy import select
-
-    async with app_db.tenant(org) as session:
-        account = (
-            await session.scalars(select(CandidateAccount).where(CandidateAccount.email == email))
-        ).one()
-        return await issue_candidate_token(
-            session, account, "set_password", ttl=timedelta(hours=168), now=datetime.now(UTC)
-        )
 
 
 async def signed_in_candidate(
@@ -138,15 +124,14 @@ async def signed_in_candidate(
     make_hiring: Any,
     org: UUID,
 ) -> tuple[AsyncClient, Any, UUID, str]:
-    """A candidate who set their own password from a link and signed in."""
+    """A candidate who chose their password behind the invitation's link, which signs them in."""
     hiring, interview_id, email = await invite(app_db, make_hiring, org)
     client = portal()
-    token = await link_token(app_db, org, email)
-    assert (
-        await post(client, "/portal/auth/password/set", {"token": token, "password": PASSWORD})
-    ).status_code == 204
-    login = await post(client, "/portal/auth/login", {"email": email, "password": PASSWORD})
-    assert login.status_code == 204, login.text
+    token = await mailed(admin_engine, email, "/invitation/")
+    accepted = await post(
+        client, "/portal/auth/password/set", {"token": token, "password": PASSWORD}
+    )
+    assert accepted.status_code == 204, accepted.text
     return client, hiring, interview_id, email
 
 
@@ -228,13 +213,21 @@ async def test_set_password_rejections_and_used_links(
     org = await make_organization("Acme")
     _, _, email = await invite(app_db, make_hiring, org)
     client = portal()
-    token = await link_token(app_db, org, email)
+    token = await mailed(admin_engine, email, "/invitation/")
+    # Looking at the link says whose it is and leaves it whole.
+    asked = await post(client, "/portal/auth/link", {"token": token, "kind": "invitation"})
+    assert asked.json() == {"usable": True, "email": email, "organization": "Acme"}
+    other = await post(client, "/portal/auth/link", {"token": token, "kind": "reset"})
+    assert other.json() == {"usable": False, "email": None, "organization": None}
+    assert not client.cookies
     short = await post(client, "/portal/auth/password/set", {"token": token, "password": "short"})
     assert short.status_code == 422 and short.json()["code"] == "password-rejected"
     ok = await post(client, "/portal/auth/password/set", {"token": token, "password": PASSWORD})
     assert ok.status_code == 204
     again = await post(client, "/portal/auth/password/set", {"token": token, "password": PASSWORD})
     assert again.status_code == 400 and again.json()["code"] == "invalid-token"
+    gone = await post(client, "/portal/auth/link", {"token": token, "kind": "invitation"})
+    assert gone.json()["usable"] is False
 
 
 async def test_forgot_and_reset(
