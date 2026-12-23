@@ -1,6 +1,6 @@
 # Proctoring policy
 
-> **Draft for legal review**, not yet in force. Last updated: 2026-10-09.
+> **Draft for legal review**, not yet in force. Version 2026-12-23.
 
 Proctoring helps the organisation trust that interviews are fair to every candidate. This policy explains what is checked, what it can and can't do, and how you can respond.
 
@@ -11,7 +11,7 @@ The organisation chooses a proctoring level for each interview (off, basic, stan
 - **Attention:** you look away from the screen for a long time (gaze).
 - **Focus:** the interview app loses focus, is minimised or leaves full screen.
 - **Displays:** a second monitor is connected, or the display layout changes.
-- **Applications:** applications the interview doesn't allow are running (for example remote-control or screen-sharing tools). The app checks names, never contents.
+- **Applications:** applications the interview doesn't allow are running (for example remote-control or screen-sharing tools). The app checks which applications are open, never what is in them.
 - **Devices:** a phone is visible on camera.
 - **Audio:** other voices in the room (strict level).
 - **Third eye:** the paired phone camera disconnects or moves (when used).
@@ -21,7 +21,7 @@ The app never records keystrokes, never reads files and never looks at other app
 
 ## What a signal means
 
-- **No signal decides anything on its own.** Each one is an observation with a time and, where useful, a short evidence clip. It is never proof of cheating.
+- **No signal decides anything on its own.** Each one is an observation with a time and, where useful, a still picture or a pointer to that moment in the recording. It is never proof of cheating.
 - **A person reviews** flagged events alongside the recording, and may dismiss them. Every dismissal is logged.
 - **During the interview,** the AI may remind you of a rule (for example, "your camera appears to be covered"). A reminder isn't an accusation.
 

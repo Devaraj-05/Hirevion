@@ -23,7 +23,7 @@ pub const CHANNEL: &str = "stable";
 
 pub enum Backend {
     Live(Arc<SessionManager>),
-    Stub(Stub),
+    Stub(Box<Stub>),
 }
 
 pub struct AppState {
@@ -152,7 +152,7 @@ impl AppState {
         Self {
             info: app_info(version, true),
             device_name: device_name(),
-            backend: Backend::Stub(Stub::from_env()),
+            backend: Backend::Stub(Box::new(Stub::from_env())),
             session_tokens: Arc::new(SessionTokens::default()),
             services: Services::disabled(),
             about: Arc::new(this_app(version)),

@@ -95,6 +95,31 @@ export async function portalSetPassword(
   }
 }
 
+export type ConsentRecord = components["schemas"]["ConsentRecord"];
+export type WithdrawResult =
+  | { ok: true; record: ConsentRecord }
+  | { ok: false; reason: "running" | "limited" | "unavailable" };
+
+/** Takes back what the candidate agreed to; the answer says what that did. */
+export async function withdrawConsent(
+  interviewId: string,
+  purposes: string[],
+): Promise<WithdrawResult> {
+  try {
+    const { data } = await portalClient().POST("/api/v1/portal/consent/{interview_id}/withdraw", {
+      params: { path: { interview_id: interviewId } },
+      body: { purposes },
+    });
+    return data ? { ok: true, record: data } : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    if (isApiProblem(error) && error.code === "interview-running") {
+      return { ok: false, reason: "running" };
+    }
+    if (isApiProblem(error) && error.status === 429) return { ok: false, reason: "limited" };
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
 export type RequestResult =
   | { ok: true; reference: string }
   | { ok: false; reason: "invalid"; problem: string }

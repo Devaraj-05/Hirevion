@@ -1,0 +1,133 @@
+{
+  "version": "2026-12-23",
+  "groups": [
+    {
+      "key": "hold",
+      "title": "To hold the interview and assess it",
+      "text": "The interview is spoken with an AI interviewer. Speech and AI companies named in the privacy policy, some of them outside India, process it for the company."
+    },
+    {
+      "key": "fair",
+      "title": "To check that the interview is fair",
+      "text": "Everyone who takes this interview is checked in the same way."
+    },
+    {
+      "key": "record",
+      "title": "To keep recordings for the people who review it",
+      "text": "Only the recruiting team can play them, and every playback is logged."
+    }
+  ],
+  "items": [
+    {
+      "purpose": "camera",
+      "group": "fair",
+      "text": "Your camera is on throughout, and software on this computer checks that you are there and working alone. A still picture is kept when it notices something a person should look at.",
+      "required": true
+    },
+    {
+      "purpose": "microphone",
+      "group": "hold",
+      "text": "Your microphone is on throughout, so you can answer aloud and so other voices in the room can be noticed.",
+      "required": true
+    },
+    {
+      "purpose": "screen",
+      "group": "record",
+      "text": "Your screen is recorded while the interview runs, so a person can check what was reported and look at your coding answers.",
+      "required": true
+    },
+    {
+      "purpose": "audio",
+      "group": "record",
+      "text": "The voices in the interview, yours and the interviewer's, are recorded, so a person can listen to an answer again. Without it, they read the transcript.",
+      "required": false
+    },
+    {
+      "purpose": "video",
+      "group": "record",
+      "text": "Your camera's video is recorded, so a person can check what was reported instead of trusting the software.",
+      "required": true
+    },
+    {
+      "purpose": "third_eye",
+      "group": "fair",
+      "text": "A phone you pair shows your desk and screen from the side. Its video is recorded when your camera's is.",
+      "required": false
+    },
+    {
+      "purpose": "transcript",
+      "group": "hold",
+      "text": "Everything said in the interview, by you and the interviewer, is written down and kept with the interview.",
+      "required": true
+    },
+    {
+      "purpose": "coding_activity",
+      "group": "hold",
+      "text": "The code you write, and when you write, paste and submit it, is kept with the interview.",
+      "required": true
+    },
+    {
+      "purpose": "system_telemetry",
+      "group": "fair",
+      "text": "The app checks this computer while it runs: which window is in front, which displays are connected and which applications are open. It never records keystrokes.",
+      "required": true
+    },
+    {
+      "purpose": "proctoring_events",
+      "group": "fair",
+      "text": "Anything that may break the interview's rules is noted with its time, for the recruiting team to look at. Nothing noted decides anything on its own.",
+      "required": true
+    },
+    {
+      "purpose": "ai_evaluation",
+      "group": "hold",
+      "text": "AI scores your answers against the job's criteria and quotes what each score rests on. A person reads that and makes the decision.",
+      "required": true
+    }
+  ],
+  "rights": [
+    "You can take back any of this later, in the candidate portal under Your consent. It takes one click, as it does here.",
+    "There you can also ask for a copy of your data, correct it, have it deleted, or name someone to act for you.",
+    "For a question or a complaint about your data, write to talent@acme.example.",
+    "If you are in India and the answer doesn't settle it, you can complain to the Data Protection Board of India."
+  ],
+  "policies": [
+    {
+      "key": "privacy",
+      "title": "Privacy policy",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\nThis policy explains how your personal data is handled when you apply for a job with an organisation that uses Hirevion, and when you take an AI interview on Hirevion's desktop app.\n\n## Who is responsible\n\n- **The organisation you applied to** decides why and how your data is used. It is the *data fiduciary* under India's Digital Personal Data Protection Act, 2023 (and the controller under other laws such as the GDPR). Its name and support contact are in your invitation email and in the app.\n- **Hirevion** runs the platform for that organisation and processes your data only on its instructions (the processor). Hirevion doesn't sell your data or use it for its own purposes.\n\n## What we collect\n\n| Category | Examples | Source |\n|---|---|---|\n| Identity and contact | Name, email, phone, location | Your resume; the organisation |\n| Application | Resume, work history, skills, education, projects | Your resume (we keep a verified quote of where each fact came from) |\n| Screening | How your profile matches the job, with the evidence used | Calculated by the platform |\n| Account and device | Sign-in history, a device key, app version, operating system | The desktop app |\n| Interview | Your spoken answers, the transcript of both sides, timings | The interview |\n| Recordings | Screen, camera, voices and, if you pair one, a phone camera | The interview, for what you agreed to |\n| Coding activity | Code you write, runs and submissions | The interview's editor |\n| Computer checks | Which window is in front, displays, applications that are open (never keystrokes) | The desktop app |\n| Proctoring events | Signals such as \"face not visible\" or \"second screen\", with their time and, for some, a still picture | The desktop app and the platform |\n| Help during the interview | What you and the recruiting team write when you ask for help | You; the recruiting team |\n\nWe don't ask for, and the screening never uses, your age, gender, religion, caste, marital status, health or similar characteristics. Government ID numbers that appear on a resume (Aadhaar, PAN) are masked before anything is stored.\n\n## Why we use it\n\n- **To consider your application** for the job you applied to: screening, shortlisting, interviewing and the hiring decision.\n- **To run the interview fairly and securely:** confirming it's you, keeping the session secure and noticing possible rule breaks.\n- **To keep records** the organisation is required to keep, and an audit trail of who did what.\n- **To improve the service** only in aggregate and without identifying you (for example, how long interviews take).\n\nThe legal basis is your **consent**. Before the interview you are asked separately for each purpose:\n1. **to hold the interview and assess it:** your spoken answers, the transcript, your code, and the scores AI gives them;\n2. **to check that it is fair:** your camera while it is on, the checks of your computer, and what was noticed;\n3. **to keep recordings** for the people who review it: your screen, your camera's video and the voices.\n\nNothing is ticked for you. Some items are marked as your own choice: you can refuse those and still take the interview, and they are then not collected at all. If you can't agree to something the interview needs, ask for an adjustment or another process instead; a person answers.\n\nWhere a law allows it, the organisation may also rely on another basis, such as a legal obligation.\n\n## The AI's role\n\n- **Screening:** AI reads your resume and suggests how well it matches the job, citing evidence from your resume. People at the organisation review the ranking and make every decision.\n- **The interview:** an AI interviewer asks questions, chooses follow-ups and keeps time. It never tells you a score.\n- **Afterwards:** answers are evaluated against a rubric, each score with quotes from the transcript.\n\nNo decision to reject you is made by AI alone. A person reviews the results and decides. You can ask for a human review of any decision (see [support](support.md)).\n\n## Who sees your data\n\n- **The organisation's recruiting team**, limited by their role. For example, an interviewer sees only the interviews they review.\n- **Hirevion's support staff**, only when needed to help the organisation or you, and every access is logged.\n- **Service providers** acting for Hirevion under contract:\n  - cloud hosting in India (Microsoft Azure, Central India);\n  - AI companies: OpenAI for language models, and Deepgram and ElevenLabs for speech. They receive what they need for their part (for example, your voice while you speak) and must not train on it. How long each may keep it is set in its contract with Hirevion;\n  - email delivery.\n\n## Transfers outside India\n\nThe AI companies named above process data outside India. Transfers follow the DPDP Act and any restrictions the Indian government sets, with contractual safeguards. Where the GDPR applies, standard contractual clauses apply.\n\n## How long we keep it\n\nSee the [data retention policy](data-retention.md). In short, recordings and proctoring events are kept for 90 days unless the organisation sets a different period. The transcript, the scores and your application stay until the organisation deletes them, or until you ask it to.\n\n## Your rights\n\nUnder the DPDP Act you can:\n- access a summary of your data and how it's used;\n- correct or update it;\n- ask for it to be erased (see the [deletion process](deletion.md));\n- withdraw consent, for everything or for one item, in the candidate portal under **Your consent**. It is as easy as giving it. What was done before you withdrew stays lawful, and withdrawing something the interview needs may end your application;\n- nominate someone to exercise your rights;\n- raise a grievance.\n\nWhere the GDPR applies, you can also object, restrict processing and ask for a copy in a portable format. Contact the organisation, or Hirevion's grievance officer (see [support](support.md)). We answer within 30 days, and never later than the 90 days the law allows.\n\n## Security\n\n- **Encryption:** data is encrypted in transit and at rest.\n- **Separation:** each organisation's data is kept apart from every other's at the database level.\n- **Sign-in:** desktop sign-in is bound to your device's key.\n- **Audit:** access is logged in a tamper-evident audit trail.\n\n## Children\n\nHirevion is for job applicants aged 18 or over. If you're under 18, don't use it; contact the organisation instead.\n\n## Changes\n\nEach version has a date. The version you agreed to is kept with your consent, and every earlier version stays readable in the candidate portal. If a change matters to what you agreed to, you are asked again before your next interview."
+    },
+    {
+      "key": "recording",
+      "title": "Recording policy",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\n## What is recorded, and when\n\nRecording happens **only during the interview**, and only what you agreed to. Before the interview you see exactly which of these your interview uses, and which of them you may refuse:\n\n| Recording | What it captures | Why |\n|---|---|---|\n| Screen | Your screen while the interview app runs | To confirm you worked alone and to review coding answers |\n| Camera | Video from your webcam | To confirm it's you and that you're working alone |\n| Voices | Your microphone and the interviewer's voice | So a person can listen to an answer again. It is usually your own choice, as the transcript is enough to assess you |\n| Phone camera | Video from a phone you pair, showing your desk and screen from the side | Only when the interview asks for one. When it is optional, it is your own choice; when it is needed, you can ask to be excused |\n\nThe transcript of both sides of the conversation is kept with the interview (see the [privacy policy](privacy.md)).\n\nNothing is recorded before you start the interview or after it ends. The app never records keystrokes.\n\n## Where recordings are kept\n\n- **Upload:** recordings go up in short, encrypted segments while the interview runs. Each segment is checked against its hash when it arrives, so a recording can't be altered unnoticed.\n- **Storage:** they're kept in encrypted cloud storage in the organisation's own area, separate from every other organisation's.\n\n## Who can watch them\n\n- **The organisation's recruiting team** members whose role allows it, and the interview's reviewers.\n- **Every playback** uses a link that works for a few minutes only, and is logged with who watched and when.\n- **Hirevion staff** watch a recording only when the organisation asks for support with it, and that is logged too.\n\n## How long they're kept\n\n90 days by default, unless the organisation sets a different period (see the [data retention policy](data-retention.md)). After that they're deleted, including evidence clips cut from them, unless a legal hold applies.\n\n## Your choices\n\n- **Refuse what is optional:** it is then not recorded, on your computer or anywhere else, and you take the interview as planned. The recruiting team sees that you chose this, and nothing is scored lower for it.\n- **Can't agree to something the interview needs?** Ask for an adjustment (for example, to be excused from the phone camera), and a person at the organisation decides.\n- **Change your mind later:** withdraw a recording in the candidate portal under **Your consent**. After the interview it is deleted at once, unless a legal hold applies; then the recruiting team tells you.\n- You can ask for a copy of your recordings, or for their deletion (see the [deletion process](deletion.md))."
+    },
+    {
+      "key": "proctoring",
+      "title": "Proctoring policy",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\nProctoring helps the organisation trust that interviews are fair to every candidate. This policy explains what is checked, what it can and can't do, and how you can respond.\n\n## What is checked\n\nThe organisation chooses a proctoring level for each interview (off, basic, standard or strict). Depending on the level, the app and the platform look for:\n- **Face:** your face isn't visible, someone else appears, or the camera is covered.\n- **Attention:** you look away from the screen for a long time (gaze).\n- **Focus:** the interview app loses focus, is minimised or leaves full screen.\n- **Displays:** a second monitor is connected, or the display layout changes.\n- **Applications:** applications the interview doesn't allow are running (for example remote-control or screen-sharing tools). The app checks which applications are open, never what is in them.\n- **Devices:** a phone is visible on camera.\n- **Audio:** other voices in the room (strict level).\n- **Third eye:** the paired phone camera disconnects or moves (when used).\n- **Answers:** answers that read as pasted from an AI tool, or that repeat earlier answers.\n\nThe app never records keystrokes, never reads files and never looks at other applications' windows.\n\n## What a signal means\n\n- **No signal decides anything on its own.** Each one is an observation with a time and, where useful, a still picture or a pointer to that moment in the recording. It is never proof of cheating.\n- **A person reviews** flagged events alongside the recording, and may dismiss them. Every dismissal is logged.\n- **During the interview,** the AI may remind you of a rule (for example, \"your camera appears to be covered\"). A reminder isn't an accusation.\n\n## Fairness\n\n- Lighting, cameras, accents, disabilities and assistive technology can all trigger signals. Reviewers are told this, and signals are shown with their confidence.\n- You can ask for accommodations before the interview, such as relaxed gaze checks, breaks or extended time. The organisation decides on each request before the interview starts.\n\n## Your rights\n\n- You may ask the organisation which events were recorded about your interview and to explain any decision that relied on them.\n- You may ask for a human review of a decision.\n- See [support](support.md) for how to raise a concern, and the [retention policy](data-retention.md) for how long proctoring events are kept (90 days by default)."
+    },
+    {
+      "key": "data-retention",
+      "title": "Data retention policy",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\nEach organisation sets how long it keeps candidates' data, in line with its legal obligations and its own policy. Hirevion deletes the data in the first table when its period ends. These are the periods when an organisation hasn't set its own:\n\n| Data | Kept for | Notes |\n|---|---|---|\n| Screen recordings | 90 days after the interview | Including evidence clips cut from them |\n| Camera recordings | 90 days after the interview | |\n| Phone camera recordings | 90 days after the interview | |\n| Voice recordings | 90 days after the interview | The written transcript is kept separately, see below |\n| Proctoring events and their pictures | 90 days after they happened | |\n| Interview report files | 1 year after they were made | |\n| Messages with the recruiting team during an interview | 180 days | |\n\nThe rest has no automatic end date. It stays until the organisation deletes it, or until you ask for it to be deleted:\n\n| Data | Notes |\n|---|---|\n| Your resume, profile and screening results | |\n| Transcripts, answers and scores | |\n| Your account and device registrations | Deleted with your data |\n| What you agreed to, and when | The proof that you were asked |\n| Audit logs | At least 1 year. They can't be changed, and hold no interview content |\n\n**How deletion works:**\n- Several times a day, data whose period has ended is removed, and the deletion is recorded in the audit log.\n- A recording you take back your consent for is removed at once (see the [recording policy](recording.md)).\n- Backups age out within 35 days after that.\n- **Legal holds:** an organisation can hold specific data (for example, during a dispute). Held data isn't deleted until the hold is lifted, and each hold is logged.\n- **Candidates' requests:** a candidate can ask for earlier deletion (see the [deletion process](deletion.md)).\n\n**Changes:** shortening a period applies to existing data at the next run; lengthening one applies only to data not yet deleted."
+    },
+    {
+      "key": "deletion",
+      "title": "Data deletion process",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\n## Asking for deletion\n\nYou can ask for your data to be deleted at any time:\n- **In the candidate portal:** go to **Requests**, then \"Delete my data\". To remove only one recording, use **Your consent**; that needs nobody's approval.\n- **By email:** write to the organisation's support contact named in your invitation, or to Hirevion's grievance officer (see [support](support.md)).\n\nWe confirm it's you before acting, usually by sending a code to the email address the organisation has for you. We never ask for passwords.\n\n## What happens\n\n1. **We acknowledge** your request within 3 working days and tell you who is handling it.\n2. **The organisation reviews it.** It may keep some data if a law requires it or a legal claim is pending; it tells you what and why.\n3. **Within 30 days** of your request, we delete or irreversibly anonymise:\n   - your account and device registrations;\n   - your resume, profile and screening results;\n   - your interviews' recordings, transcripts, answers, evaluations and reports;\n   - proctoring events and evidence clips.\n4. **We confirm** in writing that it's done.\n\nIf you have an interview in progress or scheduled, deletion cancels it.\n\n## What is kept\n\n- **The audit log** keeps a minimal, tamper-evident record that the data existed and was deleted, with who asked and when, but not the data itself.\n- **Backups** age out within 35 days of deletion and are never restored to bring deleted data back.\n- **Legal holds:** data under one is deleted when the hold ends.\n- **Aggregates:** statistics that can't identify you, such as how many interviews took place in a month, aren't affected.\n\n## For organisations\n\nDeletion requests appear in Hirevion's admin area. An organisation administrator approves or explains each refusal, and every step is audited. The same process runs when an organisation's retention period ends (see the [data retention policy](data-retention.md))."
+    },
+    {
+      "key": "support",
+      "title": "Support and grievance contacts",
+      "version": "2026-12-23",
+      "body": "> **Draft for legal review**, not yet in force. Version 2026-12-23.\n\n## Questions about your application or interview\n\nContact **the organisation you applied to**. Its support email is in your invitation and on the app's sign-in and interview screens. Ask it about:\n- the job, your application or its outcome;\n- rescheduling, accommodations and interview rules;\n- a review of a decision by a person.\n\n## Technical problems with the app\n\n- **The interview app** has \"Ask for help\" during the interview: a person in the recruiting team answers, and your time stops while you wait.\n- **Hirevion support:** support@hirevion.example (to be replaced with the production address), Monday to Friday, 9:00 to 18:00 IST.\n- **During an interview:** if the app stops working, reopen it. The interview resumes where it stopped if you return within the time allowed.\n\n## Privacy requests and complaints\n\n- **The organisation** handles requests about your data first. Its address is in the notice you read before the interview.\n- **Hirevion's grievance officer** (DPDP Act, 2023): grievance@hirevion.example (to be replaced with the production address and the officer's name). We acknowledge within 3 working days and resolve within 30 days.\n- **If you're not satisfied** with the answer, you may complain to the Data Protection Board of India. Where the GDPR applies, you may complain to your local supervisory authority.\n\nWhen you write, include the organisation's name and the email address you applied with. Never send your password."
+    }
+  ],
+  "declined": []
+}

@@ -227,6 +227,8 @@ async def build_policy(session: AsyncSession, interview: Interview) -> dict[str,
         allowed=[_rule_body(rule) for rule in rules if rule.action == "allow"],
         recording=snapshot.get("recording") or None,
     )
+    # What the candidate refused (ADR-0128): no picture of it is taken as evidence either.
+    policy["declined"] = [str(purpose) for purpose in snapshot.get("declined") or []]
     # Which list this interview was judged under, for whoever reviews it later.
     policy["known_tools_version"] = int(known_tools()["version"])
     return policy

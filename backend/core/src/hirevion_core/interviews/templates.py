@@ -27,6 +27,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.coding.languages import names, supported
 from hirevion_core.db.search import like_escape
+from hirevion_core.interview_session.choices import DEFAULT_OPTIONAL, REFUSABLE_RECORDINGS
 from hirevion_core.interviews.questions import LANGUAGE_CHOICE, require_usable
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
@@ -77,7 +78,12 @@ BUILT_IN_DEFAULTS: dict[str, Any] = {
     "coding": {"enabled": False, "languages": ["python"], "minutes": 20},
     "proctoring_level": "standard",
     "third_eye": "optional",
-    "recording": {"screen": True, "camera": True, "audio": True},
+    "recording": {
+        "screen": True,
+        "camera": True,
+        "audio": True,
+        "optional": list(DEFAULT_OPTIONAL),
+    },
     "rubric": [
         {"dimension": dimension, "weight": 13 if index < 4 else 12}
         for index, dimension in enumerate(RUBRIC_DIMENSIONS)
@@ -112,7 +118,7 @@ class TemplateFields:
     coding: dict[str, Any] | None = None
     proctoring_level: str | None = None
     third_eye: str | None = None
-    recording: dict[str, bool] | None = None
+    recording: dict[str, Any] | None = None
     rubric: Sequence[dict[str, Any]] | None = None
     questions: Sequence[tuple[UUID, int]] | None = None
 
@@ -219,9 +225,15 @@ def _check_settings(values: dict[str, Any]) -> dict[str, Any]:
         raise Invalid("invalid-proctoring", "Choose a proctoring level", field="proctoring_level")
     if values["third_eye"] not in THIRD_EYE_MODES:
         raise Invalid("invalid-third-eye", "Choose off, optional or required", field="third_eye")
-    recording = {
-        key: bool(values["recording"].get(key, True)) for key in ("screen", "camera", "audio")
+    recording: dict[str, Any] = {
+        key: bool(values["recording"].get(key, True)) for key in REFUSABLE_RECORDINGS
     }
+    refusable = values["recording"].get("optional", DEFAULT_OPTIONAL)
+    if not set(refusable) <= set(REFUSABLE_RECORDINGS):
+        raise Invalid(
+            "invalid-recording", "Choose among screen, camera and audio", field="recording"
+        )
+    recording["optional"] = [key for key in REFUSABLE_RECORDINGS if key in refusable]
     rubric = []
     named = [item.get("dimension") for item in values["rubric"]]
     if len(set(named)) != len(named):

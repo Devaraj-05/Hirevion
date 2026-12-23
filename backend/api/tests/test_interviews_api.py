@@ -292,7 +292,7 @@ async def test_a_partial_recording_or_coding_change_keeps_the_rest(recruiter: As
         json={
             "name": "Quiet",
             "skills": [{"name": "Python", "weight": 100}],
-            "recording": {"screen": True, "camera": False, "audio": True},
+            "recording": {"screen": True, "camera": False, "audio": True, "optional": []},
             "coding": {"enabled": True, "languages": ["sql"], "minutes": 25},
         },
     )
@@ -303,7 +303,12 @@ async def test_a_partial_recording_or_coding_change_keeps_the_rest(recruiter: As
     )
     assert edited.status_code == 200, edited.text
     current = edited.json()["current"]
-    assert current["recording"] == {"screen": False, "camera": False, "audio": True}
+    assert current["recording"] == {
+        "screen": False,
+        "camera": False,
+        "audio": True,
+        "optional": [],
+    }
     assert current["coding"] == {"enabled": True, "languages": ["sql"], "minutes": 30}
 
 

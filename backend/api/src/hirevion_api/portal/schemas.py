@@ -97,10 +97,78 @@ class PolicyItem(BaseModel):
     key: str
     title: str
     body: str = Field(description="Markdown, without the title.")
+    version: str = Field(description="The version's date, for example 2026-12-23.")
+
+
+class PolicyVersionItem(BaseModel):
+    version: str
+    material: bool = Field(description="Whether it changed something candidates had agreed to.")
+    changes: str
+
+
+class PolicyResponse(PolicyItem):
+    """One policy as one version said it, with every version there has been."""
+
+    current: bool
+    versions: list[PolicyVersionItem]
+
+
+class ConsentAnswerItem(BaseModel):
+    purpose: str
+    group: str | None = Field(description="Null for an answer from before version 2026-12-23.")
+    text: str | None = Field(description="What they read. Null where only its version was kept.")
+    required: bool
+    accepted: bool
+    withdrawn: bool
+
+
+class ConsentDeleted(BaseModel):
+    purposes: list[str]
+    recordings: int
+    files: int
+    pictures: int
+
+
+class ConsentEffects(BaseModel):
+    """What taking something back did."""
+
+    deleted: ConsentDeleted | None = None
+    asked: list[str] = Field(
+        default_factory=list, description="What a person at the organisation has to delete."
+    )
+    request: UUID | None = Field(None, description="The request that asks them to.")
+    not_deleted: Literal["legal-hold", "storage-unavailable"] | None = None
+
+
+class ConsentRecord(BaseModel):
+    """An interview's consent as it stands."""
+
+    interview_id: UUID
+    interview_reference: str
+    job_title: str
+    interview_status: str
+    notice_version: str
+    basis: Literal["per_purpose", "combined"] = Field(
+        description="`combined`: one box for the whole notice, as asked before 2026-12-23."
+    )
+    locale: str
+    asked_at: datetime
+    withdrawn_at: datetime | None
+    items: list[ConsentAnswerItem]
+    policies: dict[str, str] = Field(description="The version of each policy they were shown.")
+    changed_policies: list[str] = Field(
+        description="Policies with a change since then that matters to what they agreed to."
+    )
+    can_withdraw: bool
+    effects: ConsentEffects
+
+
+class ConsentWithdraw(BaseModel):
+    purposes: list[str] = Field(min_length=1, max_length=20)
 
 
 class NoticesResponse(BaseModel):
-    """PRD §83: what an interview may collect, and the six policies."""
+    """PRD §83: what an interview may collect, and the six policies as they are now."""
 
     disclosures: list[str]
     policies: list[PolicyItem]

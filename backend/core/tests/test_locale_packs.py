@@ -12,14 +12,17 @@ from typing import Any
 
 import pytest
 
-from hirevion_core.candidate_portal.notices import POLICY_KEYS, load_policies
+from hirevion_core.candidate_portal import notices
+from hirevion_core.candidate_portal.notices import POLICY_KEYS, PolicyVersion, load_policies
 from hirevion_core.interview_session.briefing import (
     CONSENT_PURPOSES,
     NOTICE_VERSION,
     PACKS,
     instructions_for,
+    notice_rights,
     notice_text,
 )
+from hirevion_core.interview_session.choices import GROUPS
 from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 from hirevion_core.mail.render import MAIL_TEMPLATES
 
@@ -93,17 +96,87 @@ def test_a_language_s_own_policy_text_wins_over_the_shared_one(tmp_path: Path) -
 
 def test_shipped_policy_folders_are_shipped_languages() -> None:
     policies = REPO / "docs/policies"
-    for folder in (p for p in policies.iterdir() if p.is_dir()):
+    for folder in (p for p in policies.iterdir() if p.is_dir() and p.name != "archive"):
         assert folder.name in LOCALES, folder
         assert {p.stem for p in folder.glob("*.md")} <= set(POLICY_KEYS), folder
 
 
-# The notices' text in every language, by the version consents are given to. Editing a notice
+# What a candidate is asked, in every language, by the version consents are given to. Editing it
 # fails here until NOTICE_VERSION changes (so older consents are asked again) and the pin with it.
-NOTICE_PINS = {"2026-10-09": "d10ffdb3d570a8b3053a3c284a03c793c0caa256d6638958f955ab1003055481"}
+NOTICE_PINS = {"2026-12-23": "28eef3e867e142f507073145eec62547f063a5a94a68656e18dc41359e25d4c0"}
 
 
 def test_a_notice_change_in_any_language_needs_a_new_notice_version() -> None:
-    notices = {locale: pack["notices"] for locale, pack in sorted(PACKS.items())}
-    digest = hashlib.sha256(json.dumps(notices, sort_keys=True).encode()).hexdigest()
+    asked = {
+        locale: {part: pack[part] for part in ("notices", "groups", "rights")}
+        for locale, pack in sorted(PACKS.items())
+    }
+    digest = hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()
     assert NOTICE_PINS.get(NOTICE_VERSION) == digest
+
+
+def test_every_language_has_the_same_groups_and_rights() -> None:
+    for locale in LOCALES:
+        pack = PACKS[locale]
+        assert tuple(pack["groups"]) == GROUPS
+        assert all(set(group) == {"title", "text"} for group in pack["groups"].values())
+        assert set(pack["rights"]) == set(PACKS[DEFAULT_LOCALE]["rights"])
+        assert "{email}" in pack["rights"]["contact"]
+        said = notice_rights(locale, "help@acme.example")
+        assert any("help@acme.example" in line for line in said)
+        assert not any("{" in line for line in said)
+
+
+# The policies' versions (Q165, ADR-0128).
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_text("utf-8").replace("\r\n", "\n").encode()).hexdigest()
+
+
+def test_a_policy_change_needs_a_new_version_and_keeps_the_old_text() -> None:
+    folder = REPO / "docs/policies"
+    listed = json.loads((folder / "versions.json").read_text("utf-8"))
+    assert tuple(listed) == POLICY_KEYS
+    for key, versions in listed.items():
+        dates = [version["version"] for version in versions]
+        assert dates == sorted(set(dates), reverse=True), key
+        for number, version in enumerate(versions):
+            home = folder if number == 0 else folder / "archive" / version["version"]
+            found = {
+                "shared" if text.parent == home else text.parent.name: _sha(text)
+                for text in [home / f"{key}.md", *home.glob(f"??-??/{key}.md")]
+            }
+            assert version["sha256"] == found, f"{key} {version['version']}: give it a new version"
+            assert version["changes"]
+        # The text itself says which version it is.
+        assert f"Version {dates[0]}" in (folder / f"{key}.md").read_text("utf-8"), key
+
+
+def test_only_a_change_that_matters_asks_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    listed = {
+        "privacy": [
+            PolicyVersion("2027-02-01", False, "Wording."),
+            PolicyVersion("2027-01-01", True, "A new use."),
+            PolicyVersion("2026-12-23", True, "First."),
+        ],
+        "support": [PolicyVersion("2026-12-23", True, "First.")],
+    }
+    monkeypatch.setattr(notices, "policy_versions", lambda: listed)
+    old = {"privacy": "2026-12-23", "support": "2026-12-23"}
+    assert notices.changed_since(old) == ["privacy"]
+    assert notices.changed_since({**old, "privacy": "2027-01-01"}) == []
+    # Never shown (an answer from before versions), or recorded by a newer deployment.
+    assert notices.changed_since({}) == []
+    assert notices.changed_since({"privacy": "2030-01-01"}) == []
+
+
+def test_an_earlier_version_stays_readable() -> None:
+    notices.policy_versions.cache_clear()
+    now = notices.policy_text("recording", None, "en-IN")
+    before = notices.policy_text("recording", "2026-10-09", "en-IN")
+    assert now is not None and before is not None
+    assert now.version == notices.current_versions()["recording"] != before.version
+    assert now.body != before.body
+    assert notices.policy_text("recording", "1999-01-01", "en-IN") is None
+    assert notices.policy_text("../README", None, "en-IN") is None

@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Conflict, Gone, Invalid, NotFound, TooLarge
 from hirevion_core.ai.types import LLMService
+from hirevion_core.candidate_portal.notices import changed_since
 from hirevion_core.coding import console
 from hirevion_core.db.session import Database
 from hirevion_core.engine import integrity, pace
@@ -68,6 +69,7 @@ from hirevion_core.interview_session.media import (
     ParticipantToken,
     candidate_identity,
 )
+from hirevion_core.interview_session.preparation import latest_consent
 from hirevion_core.interview_session.transcripts import segment
 from hirevion_core.interviews.lifecycle import By, record_event, transition
 from hirevion_core.interviews.plan import ensure_plan, queue_plan, wants_top_up
@@ -89,6 +91,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.models.interview import ENDED_REASONS
 from hirevion_core.observability import signals
+from hirevion_core.recordings.tracks import expected_tracks, kind
 from hirevion_core.screening.engine import record_stage
 
 log = logging.getLogger(__name__)
@@ -174,6 +177,8 @@ class SessionView:
     waiting_until: datetime | None = None
     """The interview waits, its clock stopped, until then at most, while a person helps the
     candidate (ADR-0116)."""
+    records: tuple[str, ...] = ()
+    """What the desktop records: `screen`, `camera`, `mic` (ADR-0128)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +260,7 @@ def session_view(
         message=message,
         notice=notice,
         waiting_until=helped.until if helped is not None else None,
+        records=tuple(kind(track) for track in expected_tracks(policy)),
     )
 
 
@@ -730,7 +736,12 @@ class Conductor:
             or consent.interview_id != interview.id
             or not consent.complete
             or consent.notice_version != NOTICE_VERSION
+            or changed_since(consent.policies)
         ):
+            raise Conflict("consents-missing", "Agree to the required items first")
+        latest = await latest_consent(session, interview.id)
+        if latest is not None and latest.id != consent.id:
+            # Answered again, or taken back in the portal, since the app asked.
             raise Conflict("consents-missing", "Agree to the required items first")
 
     async def _present(self, interview: Interview) -> bool:

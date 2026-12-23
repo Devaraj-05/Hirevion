@@ -1,17 +1,17 @@
 # Recording policy
 
-> **Draft for legal review**, not yet in force. Last updated: 2026-10-09.
+> **Draft for legal review**, not yet in force. Version 2026-12-23.
 
 ## What is recorded, and when
 
-Recording happens **only during the interview**, after you've seen the itemised notice and agreed. Before the interview you see exactly which of these your interview uses:
+Recording happens **only during the interview**, and only what you agreed to. Before the interview you see exactly which of these your interview uses, and which of them you may refuse:
 
 | Recording | What it captures | Why |
 |---|---|---|
 | Screen | Your screen while the interview app runs | To confirm you worked alone and to review coding answers |
 | Camera | Video from your webcam | To confirm it's you and that you're working alone |
-| Audio | Your microphone and the AI's voice | The interview conversation |
-| Third eye | Video from a phone you pair, showing your desk and screen from the side | Only when the interview asks for one; you can ask for a waiver |
+| Voices | Your microphone and the interviewer's voice | So a person can listen to an answer again. It is usually your own choice, as the transcript is enough to assess you |
+| Phone camera | Video from a phone you pair, showing your desk and screen from the side | Only when the interview asks for one. When it is optional, it is your own choice; when it is needed, you can ask to be excused |
 
 The transcript of both sides of the conversation is kept with the interview (see the [privacy policy](privacy.md)).
 
@@ -34,5 +34,7 @@ Nothing is recorded before you start the interview or after it ends. The app nev
 
 ## Your choices
 
-- You can refuse a recording item. If the interview needs it, you can ask for an accommodation (for example, a waiver of the phone camera) instead, and the organisation decides.
+- **Refuse what is optional:** it is then not recorded, on your computer or anywhere else, and you take the interview as planned. The recruiting team sees that you chose this, and nothing is scored lower for it.
+- **Can't agree to something the interview needs?** Ask for an adjustment (for example, to be excused from the phone camera), and a person at the organisation decides.
+- **Change your mind later:** withdraw a recording in the candidate portal under **Your consent**. After the interview it is deleted at once, unless a legal hold applies; then the recruiting team tells you.
 - You can ask for a copy of your recordings, or for their deletion (see the [deletion process](deletion.md)).

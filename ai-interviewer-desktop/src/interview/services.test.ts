@@ -155,13 +155,33 @@ function harness(
 }
 
 describe("the webview's part of the interview services", () => {
+  it("never starts a recorder for what the candidate refused", async () => {
+    const h = harness([ALL_UP], { records: () => ["screen", "camera"] });
+    const local = tracks();
+    await h.services.start(async () => local);
+    expect(h.deps.servicesStart).toHaveBeenCalledWith("iv-1", ["screen", "camera"]);
+    const [stream] = vi.mocked(h.deps.startRecording).mock.calls[0] ?? [];
+    expect(stream?.getTracks()).toEqual([local.camera]);
+    // The camera is still watched, and the microphone still used to speak.
+    expect(h.deps.startFace).toHaveBeenCalledOnce();
+    expect(h.deps.setDevices).toHaveBeenCalledWith("Integrated Camera", "Array Microphone");
+  });
+
+  it("records nothing from the webview when neither is agreed to", async () => {
+    const h = harness([ALL_UP], { records: () => ["screen"] });
+    await h.services.start(async () => tracks());
+    expect(h.deps.startRecording).not.toHaveBeenCalled();
+    expect(h.problems).toEqual([]);
+    expect(h.ready).toHaveBeenCalledOnce();
+  });
+
   it("starts recording and the face module once Rust says they can", async () => {
     const h = harness();
     const local = tracks();
 
     await h.services.start(async () => local);
 
-    expect(h.deps.servicesStart).toHaveBeenCalledWith("iv-1");
+    expect(h.deps.servicesStart).toHaveBeenCalledWith("iv-1", null);
     const [stream] = vi.mocked(h.deps.startRecording).mock.calls[0] ?? [];
     expect(stream?.getTracks()).toEqual([local.camera, local.mic]);
     expect(h.deps.startFace).toHaveBeenCalledOnce();

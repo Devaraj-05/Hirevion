@@ -19,13 +19,36 @@ WorkspaceKind = Literal["none", "code"]
 
 class NoticeItem(BaseModel):
     purpose: str
+    group: str = Field(description="The purpose it is collected for: a `key` in `groups`.")
     text: str
-    required: bool
+    required: bool = Field(
+        description="False when the candidate may refuse it and still take the interview."
+    )
+
+
+class NoticeGroup(BaseModel):
+    key: Literal["hold", "fair", "record"]
+    title: str
+    text: str
+
+
+class PolicyText(BaseModel):
+    key: str
+    title: str
+    version: str
+    body: str = Field(description="Markdown, without the title.")
 
 
 class Notice(BaseModel):
     version: str
+    groups: list[NoticeGroup]
     items: list[NoticeItem]
+    rights: list[str] = Field(description="What they can do about their data, and whom to ask.")
+    policies: list[PolicyText] = Field(
+        description="The policies to link beside the choices, as they are now, in the interview's "
+        "language: the app shows them itself, and the consent keeps these versions."
+    )
+    declined: list[str] = Field(description="What they refused when they last answered.")
 
 
 class AccommodationsSummary(BaseModel):
@@ -149,6 +172,10 @@ class SessionState(BaseModel):
     deadline_at: datetime | None
     remaining_seconds: int
     third_eye: Literal["off", "optional", "required"]
+    records: list[Literal["screen", "camera", "mic"]] = Field(
+        description="What this interview records, after what the candidate refused: the desktop "
+        "starts no other recorder (ADR-0128)."
+    )
     workspace: WorkspaceKind
     question: QuestionState | None = Field(
         None, description="The open question; the agent asks it and hears the answer."

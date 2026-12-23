@@ -329,7 +329,10 @@ async def test_notices_and_downloads_are_public(portal) -> None:
     notices = await client.get("/api/v1/portal/notices")
     assert notices.status_code == 200
     body = notices.json()
-    assert len(body["disclosures"]) == 10
+    # PRD §83's ten, and the AI's scoring (ADR-0128).
+    assert len(body["disclosures"]) == 11
+    assert "ai_evaluation" in body["disclosures"]
+    assert {policy["version"] for policy in body["policies"]} == {"2026-12-23"}
     assert [policy["key"] for policy in body["policies"]] == [
         "privacy",
         "recording",

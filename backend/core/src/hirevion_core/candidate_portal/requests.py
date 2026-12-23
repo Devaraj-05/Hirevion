@@ -131,10 +131,10 @@ def _details(new: NewRequest) -> dict[str, Any]:
     return details
 
 
-async def _own_interview(
-    session: AsyncSession, account: CandidateAccount, interview_id: UUID
+async def own_interview(
+    session: AsyncSession, account: CandidateAccount, interview_id: UUID, *, lock: bool = False
 ) -> Interview:
-    interview = await session.get(Interview, interview_id)
+    interview = await session.get(Interview, interview_id, with_for_update=lock or None)
     # An interview not yet sent to the candidate isn't theirs to see (the portal hides it too).
     if (
         interview is None
@@ -163,7 +163,7 @@ async def create_request(
         raise Invalid("interview-required", "Choose the interview", field="interview_id")
     details = _details(new)
     interview = (
-        await _own_interview(session, account, new.interview_id)
+        await own_interview(session, account, new.interview_id)
         if new.interview_id is not None
         else None
     )

@@ -397,6 +397,8 @@ async def evaluate_interview(
             return ready
         if interview.status not in ("completed", "evaluating"):
             return None
+        if "ai_evaluation" in (interview.policy or {}).get("withdrawn", ()):
+            return None  # the candidate took it back (ADR-0128): people assess the transcript
         running = await _latest(session, interview_id, kind="initial", status="running")
         if running is not None:
             if _now() - running.updated_at < STALE_AFTER:

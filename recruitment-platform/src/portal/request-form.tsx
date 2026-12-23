@@ -5,9 +5,9 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { ACCOMMODATION_KINDS } from "@/interviews/session-api";
 import { createPortalRequest, type PortalRequestCreate, type RequestKind } from "./api";
-import { DISCLOSURES } from "./disclosures";
 
-/** The portal's request form (master plan §6.3): what each kind needs mirrors the API's rules. */
+/** The portal's request form (master plan §6.3): what each kind needs mirrors the API's rules.
+ * Taking back consent isn't here: it needs nobody's approval, so it has its own page (ADR-0128). */
 
 export const REQUEST_KINDS = [
   "reschedule",
@@ -19,11 +19,9 @@ export const REQUEST_KINDS = [
   "data_erasure",
   "grievance",
   "nomination",
-  "consent_withdrawal",
 ] as const satisfies readonly RequestKind[];
 
 const ACCOMMODATIONS = ACCOMMODATION_KINDS;
-const PURPOSES = DISCLOSURES;
 const NEEDS_INTERVIEW = new Set<RequestKind>(["reschedule", "accommodation"]);
 const NEEDS_MESSAGE = new Set<RequestKind>([
   "reschedule",
@@ -57,7 +55,6 @@ export function RequestForm({
   onSent: () => void;
 }) {
   const t = useTranslations("portal.requests");
-  const disclosures = useTranslations("portal.noticesPage.disclosures");
   const id = useId();
   const [kind, setKind] = useState<RequestKind>(isKind(initialKind) ? initialKind : "support");
   const [interview, setInterview] = useState(
@@ -91,9 +88,7 @@ export function RequestForm({
     const found: Problems = {};
     if (NEEDS_INTERVIEW.has(kind) && !interview) found.interview = t("interviewRequired");
     if (NEEDS_MESSAGE.has(kind) && !message.trim()) found.message = t("messageRequired");
-    if ((kind === "accommodation" || kind === "consent_withdrawal") && choices.size === 0) {
-      found.choices = t("choiceRequired");
-    }
+    if (kind === "accommodation" && choices.size === 0) found.choices = t("choiceRequired");
     if (
       kind === "nomination" &&
       (!field("nominee_name") || !field("nominee_email").includes("@"))
@@ -114,7 +109,6 @@ export function RequestForm({
       keep("relationship");
     }
     if (kind === "accommodation") details.kinds = ACCOMMODATIONS.filter((k) => choices.has(k));
-    if (kind === "consent_withdrawal") details.purposes = PURPOSES.filter((p) => choices.has(p));
     return {
       kind,
       ...(NEEDS_INTERVIEW.has(kind) ? { interview_id: interview } : {}),
@@ -244,11 +238,6 @@ export function RequestForm({
       {kind === "accommodation"
         ? checkboxes(t("adjustments"), ACCOMMODATIONS, (value) =>
             t(`accommodationKinds.${value as (typeof ACCOMMODATIONS)[number]}`),
-          )
-        : null}
-      {kind === "consent_withdrawal"
-        ? checkboxes(t("purposes"), PURPOSES, (value) =>
-            disclosures(value as (typeof PURPOSES)[number]),
           )
         : null}
       <div className="grid gap-1">

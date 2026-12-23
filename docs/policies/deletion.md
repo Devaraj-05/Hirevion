@@ -1,11 +1,11 @@
 # Data deletion process
 
-> **Draft for legal review**, not yet in force. Last updated: 2026-10-09.
+> **Draft for legal review**, not yet in force. Version 2026-12-23.
 
 ## Asking for deletion
 
 You can ask for your data to be deleted at any time:
-- **In the candidate portal:** go to Requests, then "Delete my data" (SP-07b).
+- **In the candidate portal:** go to **Requests**, then "Delete my data". To remove only one recording, use **Your consent**; that needs nobody's approval.
 - **By email:** write to the organisation's support contact named in your invitation, or to Hirevion's grievance officer (see [support](support.md)).
 
 We confirm it's you before acting, usually by sending a code to the email address the organisation has for you. We never ask for passwords.

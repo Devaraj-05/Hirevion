@@ -19,6 +19,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.db.session import Database
+from hirevion_core.governance.retention import delete_recording
 from hirevion_core.interview_session import realtime
 from hirevion_core.models import OutboxEvent, Recording, RecordingSegment
 from hirevion_core.recordings import segments as segment_service
@@ -70,6 +71,9 @@ class FakeStore:
     async def put(self, path: BlobPath, data: bytes, content_type: str) -> None:
         self.blobs[str(path)] = data
         self.types[str(path)] = content_type
+
+    async def delete(self, path: BlobPath) -> None:
+        self.blobs.pop(str(path), None)
 
 
 class FakeFfmpeg:
@@ -503,6 +507,28 @@ async def test_a_build_whose_claim_was_taken_over_records_nothing(
     assert await worker.assemble_interview(org, interview, NOW) == 0
     row = await load(app_db, org, interview, "screen-1")
     assert (row.status, row.blob_path) == ("assembling", None)  # the new owner records it
+
+
+async def test_a_recording_deleted_during_its_build_leaves_no_file_behind(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_hiring: Any,
+) -> None:
+    """The candidate took their consent back while the track was being built (ADR-0128)."""
+    org = await make_organization("Acme")
+    interview = await completed_interview(admin_engine, org, make_hiring)
+    store = FakeStore()
+    await add_segments(app_db, store, org, interview, "camera", [0], container="webm", codec="vp8")
+
+    async def taken_back() -> None:
+        async with app_db.tenant(org) as session:
+            [row] = (await session.scalars(select(Recording))).all()
+            await delete_recording(session, org, row, store)
+
+    worker, _ = assembler(app_db, store, AckDuringConcat(taken_back))
+    assert await worker.assemble_interview(org, interview, NOW) == 0
+    assert store.blobs == {}
 
 
 async def test_a_worker_that_died_mid_assembly_is_taken_over_once_it_is_stale(

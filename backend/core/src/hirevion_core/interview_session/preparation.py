@@ -1,10 +1,11 @@
 """Before the interview (PRD §29, §30, §83, `interview-session.md`): the system check, the
-itemised consent and accommodation requests, and a recruiter's decision on them.
+consent to each purpose and accommodation requests, and a recruiter's decision on them.
 
 System checks and consents are records of what the candidate's desktop reported and what they
-agreed to; they're added, never changed. An accommodation approved before the interview starts
-changes the interview's policy (`policy.accommodations`), so the briefing, the mandatory checks,
-the answer mode and the clock all follow it.
+agreed to; they're added, never changed. A refused optional purpose changes the interview's
+rules, so it isn't collected (`choices.with_choices`, ADR-0128). An accommodation approved before
+the interview starts changes the interview's policy (`policy.accommodations`), so the briefing,
+the mandatory checks, the answer mode and the clock all follow it.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.candidate_portal.notices import current_versions
 from hirevion_core.interview_session.briefing import (
     ACCOMMODATION_KINDS,
     CHECK_NAMES,
@@ -31,6 +33,7 @@ from hirevion_core.interview_session.briefing import (
     resume_policy,
     third_eye_mode,
 )
+from hirevion_core.interview_session.choices import with_choices
 from hirevion_core.interviews.lifecycle import By, record_event
 from hirevion_core.models import Accommodation, Consent, Interview, SystemCheckResult
 
@@ -129,8 +132,9 @@ async def record_consent(
     ip: str | None,
     user_agent: str | None,
 ) -> Consent:
-    """Stores the candidate's answers to the current notice. It is complete when every purpose
-    the policy requires was accepted."""
+    """Stores the candidate's answer to each purpose of the current notice, word for word as it
+    was asked. It is complete when every purpose the interview can't be held without was accepted;
+    an optional one that wasn't accepted (or wasn't answered) is switched off for the interview."""
     if notice_version != NOTICE_VERSION:
         raise Conflict(
             "notice-outdated",
@@ -146,14 +150,22 @@ async def record_consent(
         given[answer.purpose] = answer.accepted
     notice = notice_items(interview.policy, interview.locale)
     missing = [item.purpose for item in notice if item.required and not given.get(item.purpose)]
+    refused = [i.purpose for i in notice if not i.required and not given.get(i.purpose)]
     row = Consent(
         organization_id=interview.organization_id,
         interview_id=interview.id,
         candidate_id=interview.candidate_id,
+        kind="given",
+        basis="per_purpose",
+        channel="desktop",
+        locale=interview.locale,
+        policies=current_versions(),
         notice_version=notice_version,
         items=[
             {
                 "purpose": item.purpose,
+                "group": item.group,
+                "text": item.text,
                 "accepted": given.get(item.purpose, False),
                 "required": item.required,
             }
@@ -165,8 +177,40 @@ async def record_consent(
         user_agent=(user_agent or "")[:500] or None,
     )
     session.add(row)
+    if interview.status in DECIDABLE:  # its rules can still change
+        interview.policy = with_choices(interview.policy, refused)
     await session.flush()
+    await note_consent(session, interview, row, refused, By("candidate", None, ip, user_agent))
     return row
+
+
+async def note_consent(
+    session: AsyncSession, interview: Interview, row: Consent, named: Sequence[str], by: By
+) -> None:
+    """The answer in the interview's history and in the audit chain, which outlives the
+    candidate's data: the version that was asked, and `named` (what was refused or taken back)."""
+    given = row.kind == "given"
+    what = "consent.given" if given else "consent.withdrawn"
+    details = {
+        "consent_id": str(row.id),
+        "notice_version": row.notice_version,
+        "complete": row.complete,
+        ("refused" if given else "withdrawn"): list(named),
+    }
+    if row.effects:
+        details["effects"] = row.effects
+    await record_event(session, interview, what, by, from_status=interview.status, details=details)
+
+
+async def latest_consent(session: AsyncSession, interview_id: UUID) -> Consent | None:
+    """The answer that holds: the newest, whether it gives or takes back."""
+    found: Consent | None = await session.scalar(
+        select(Consent)
+        .where(Consent.interview_id == interview_id)
+        .order_by(Consent.created_at.desc(), Consent.id.desc())
+        .limit(1)
+    )
+    return found
 
 
 async def request_accommodation(

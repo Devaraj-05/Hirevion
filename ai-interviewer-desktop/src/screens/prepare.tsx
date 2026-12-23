@@ -23,6 +23,7 @@ import {
 import { Expectations } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { Button, Notice, Spinner } from "../ui/kit";
+import { phoneAfter } from "./consent";
 import { type ErrorKey, errorKey } from "./errors";
 import { AppsPanel } from "./prepare/apps-panel";
 import { ChecksStep } from "./prepare/checks-step";
@@ -123,6 +124,12 @@ export function PrepareScreen({
         // The server wants a phone the briefing didn't ask for: its step opens.
         setPhoneMode("required");
         setDone((now) => ({ ...now, phone: false }));
+      }
+      if (code === "consents-missing") {
+        // Taken back in the portal, or the text changed, since they answered: asked again, on the
+        // notice as it is now.
+        setBriefing(await commands.briefing(interviewId).catch(() => briefing));
+        setDone((now) => ({ ...now, terms: false }));
       }
       setStartError(START_ERRORS.includes(code) ? code : "unknown");
       if (code === "apps-open") await lookAtStartApps();
@@ -253,8 +260,10 @@ export function PrepareScreen({
                     <TermsStep
                       interviewId={interviewId}
                       briefing={briefing}
-                      onAgreed={(id) => {
+                      support={support}
+                      onAgreed={(id, refused) => {
                         setConsentId(id);
+                        setPhoneMode(phoneAfter(briefing, refused));
                         finished("terms");
                       }}
                       onError={onError}

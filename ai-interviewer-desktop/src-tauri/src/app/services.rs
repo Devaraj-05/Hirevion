@@ -774,6 +774,7 @@ impl Services {
         interview_id: &str,
         startup_integrity: Vec<(String, Option<String>)>,
         third_eye: ThirdEyeWatch,
+        records_screen: bool,
     ) -> CommandResult<ServicesStarted> {
         check_interview_id(interview_id)?;
         let Some(live) = self.inner.live.as_ref() else {
@@ -818,7 +819,13 @@ impl Services {
         if active.recording.is_none() {
             let shared = active.proctoring.as_ref().map(|run| run.shared.clone());
             match self
-                .start_recording(live, interview_id, active.notify.clone(), shared)
+                .start_recording(
+                    live,
+                    interview_id,
+                    active.notify.clone(),
+                    shared,
+                    records_screen,
+                )
                 .await
             {
                 Ok(run) => active.recording = Some(run),
@@ -1061,6 +1068,7 @@ impl Services {
         interview_id: &str,
         notify: Notify,
         proctoring: Option<Arc<ProctoringShared>>,
+        records_screen: bool,
     ) -> CommandResult<RecordingRun> {
         let store = live
             .store
@@ -1111,17 +1119,20 @@ impl Services {
         };
 
         #[cfg(windows)]
-        let screen = self
-            .start_screen(
+        let screen = if records_screen {
+            self.start_screen(
                 live,
                 interview_id,
                 &store,
                 (first_seq, wake.clone()),
                 proctoring.as_ref(),
             )
-            .await;
+            .await
+        } else {
+            None
+        };
         #[cfg(not(windows))]
-        let _ = &proctoring;
+        let _ = (&proctoring, records_screen);
 
         *lock(&self.inner.recording) = Some(Arc::new(RecordingIntake {
             interview_id: interview_id.to_owned(),
@@ -1849,6 +1860,7 @@ mod tests {
                     mode: "off".into(),
                     pairing_id: None,
                 },
+                true,
             )
             .await
             .expect("start");
@@ -1884,6 +1896,7 @@ mod tests {
                     mode: "off".into(),
                     pairing_id: None,
                 },
+                true,
             )
             .await
             .unwrap_err();

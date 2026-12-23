@@ -1,6 +1,6 @@
+import { Markdown } from "@hirevion/ui";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Markdown } from "./markdown";
 
 const POLICY = [
   "> **Draft for legal review**, not yet in force.",
@@ -69,5 +69,19 @@ describe("Markdown (the policies' subset)", () => {
     expect(screen.getByText(/Plain <script>alert\(1\)<\/script>/)).toBeVisible();
     expect(screen.queryByRole("link", { name: "a trap" })).toBeNull();
     expect(screen.getByText(/a trap/)).toBeVisible();
+  });
+
+  it("links another policy to its own page where the page shows only one", () => {
+    render(
+      <Markdown
+        source="See the [privacy policy](privacy.md)."
+        idPrefix="p"
+        policiesAt="/notices/"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" })).toHaveAttribute(
+      "href",
+      "/notices/privacy",
+    );
   });
 });

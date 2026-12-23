@@ -78,15 +78,37 @@ class SystemCheckResult(IdMixin, TenantMixin, Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+CONSENT_KINDS = ("given", "withdrawn")
+CONSENT_BASES = ("per_purpose", "combined")
+CONSENT_CHANNELS = ("desktop", "portal")
+
+
 class Consent(IdMixin, TenantMixin, Base):
-    """The candidate's answer to each purpose of the notice they were shown (PRD §30, §83),
-    with where it came from. Never changed: a new answer is a new row."""
+    """The candidate's answer to each purpose of the notice they were shown (PRD §30, §83; Q149),
+    with where it came from. Never changed: a new answer, or taking one back, is a new row, and
+    the newest one is what holds."""
 
     __tablename__ = "consents"
-    __table_args__ = (_interview_fk(), Index("ix_consents_interview_id", "interview_id"))
+    __table_args__ = (
+        _interview_fk(),
+        CheckConstraint(_in("kind", CONSENT_KINDS), name="kind"),
+        CheckConstraint(_in("basis", CONSENT_BASES), name="basis"),
+        CheckConstraint(_in("channel", CONSENT_CHANNELS), name="channel"),
+        Index("ix_consents_interview_id", "interview_id"),
+    )
 
     interview_id: Mapped[UUID]
     candidate_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(Text, server_default="given")
+    basis: Mapped[str] = mapped_column(Text)
+    """`per_purpose`: each was asked by itself. `combined`: one box for the whole notice, as it
+    was until version 2026-12-23."""
+    channel: Mapped[str] = mapped_column(Text)
+    locale: Mapped[str] = mapped_column(Text)
+    policies: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    """The version of each policy that was linked where they answered."""
+    effects: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    """What taking it back did: the files deleted, or why a person has to do it."""
     notice_version: Mapped[str] = mapped_column(Text)
     items: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=sql_text("'[]'::jsonb")

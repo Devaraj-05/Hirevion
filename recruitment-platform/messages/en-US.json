@@ -13,7 +13,9 @@
       "download": "Download the interview app",
       "notices": "Privacy and recording notices",
       "report": "Your report",
-      "requests": "Requests and data rights"
+      "requests": "Requests and data rights",
+      "policy": "Policy",
+      "consent": "Your consent"
     },
     "nav": {
       "label": "Candidate portal",
@@ -23,7 +25,8 @@
       "requests": "Requests",
       "report": "Report",
       "signOut": "Sign out",
-      "signIn": "Sign in"
+      "signIn": "Sign in",
+      "consent": "Consent"
     },
     "login": {
       "intro": "Sign in to see your interviews, download the app and make requests.",
@@ -95,7 +98,7 @@
       "loadFailed": "The download details aren't available right now. Try again in a moment."
     },
     "noticesPage": {
-      "intro": "Before each interview the app shows exactly what that interview collects, and asks for your consent to each item.",
+      "intro": "Before each interview the app shows exactly what that interview collects, and asks you separately for each purpose.",
       "collectedTitle": "What an interview may collect",
       "disclosures": {
         "camera": "Camera: video of you while you answer",
@@ -103,16 +106,18 @@
         "screen": "Screen: what your screen shows",
         "audio": "Audio: the conversation's sound",
         "video": "Video: the recording of the interview",
-        "third_eye": "Third eye: a phone camera showing your workspace, if the interview uses one",
+        "third_eye": "Phone camera: a view of your workspace from the side, if the interview uses one",
         "transcript": "Transcript: the text of both sides of the conversation",
         "coding_activity": "Coding activity: code you write, run and submit",
-        "system_telemetry": "System telemetry: window focus, displays and apps that aren't allowed (never keystrokes)",
-        "proctoring_events": "Proctoring events: integrity signals, such as your face not being visible"
+        "system_telemetry": "Checks of your computer: the window in front, displays and open applications (never keystrokes)",
+        "proctoring_events": "What was noticed: for example, your face not being visible",
+        "ai_evaluation": "Scores by AI: your answers scored against the job's criteria, for a person to read"
       },
       "policiesTitle": "Policies",
       "contents": "Contents",
       "support": "Questions about your data? Write to {email}, or make a request.",
-      "loadFailed": "The policies aren't available right now. Try again in a moment."
+      "loadFailed": "The policies aren't available right now. Try again in a moment.",
+      "versions": "{title}: this page and its earlier versions"
     },
     "reportPage": {
       "intro": "After your interview, the organization decides what it shares with you. Its internal reports stay confidential.",
@@ -160,7 +165,6 @@
         "relaxed_gaze": "Relaxed gaze checks",
         "third_eye_waiver": "No phone camera"
       },
-      "purposes": "What to stop collecting or using",
       "nomineeName": "Nominee's name",
       "nomineeEmail": "Nominee's email",
       "relationship": "Their relationship to you",
@@ -184,7 +188,80 @@
       "messageRequired": "Say what you need.",
       "interviewRequired": "Choose the interview.",
       "choiceRequired": "Choose at least one.",
-      "nomineeRequired": "Give the nominee's name and email address."
+      "nomineeRequired": "Give the nominee's name and email address.",
+      "consentHint": "To take back something you agreed to, you don't need to ask anyone.",
+      "consentLink": "Go to your consent"
+    },
+    "policyPage": {
+      "version": "Version of {date}",
+      "older": "This is an earlier version. It isn't in use any more.",
+      "readCurrent": "Read the one in use",
+      "versions": "Every version",
+      "titles": {
+        "privacy": "Privacy policy",
+        "recording": "Recording policy",
+        "proctoring": "Proctoring policy",
+        "data-retention": "Data retention policy",
+        "deletion": "Data deletion process",
+        "support": "Support and grievance contacts"
+      }
+    },
+    "consent": {
+      "intro": "What you agreed to before each interview. You can take back any of it here; it takes one step, like agreeing did.",
+      "empty": "You haven't been asked for your consent yet. The interview app asks before an interview starts.",
+      "loadFailed": "Your consent isn't available right now. Try again in a moment.",
+      "title": "{job} ({reference})",
+      "askedAt": "You answered in the interview app on {date}.",
+      "combined": "At that time the app asked with one box for everything below. You can still take back each item by itself.",
+      "withdrawnAt": "You took something back on {date}.",
+      "deleted": "Deleted: {what} ({recordings, plural, =0 {no recording had been made} one {# recording} other {# recordings}}{pictures, plural, =0 {} one {, # still picture} other {, # still pictures}}).",
+      "asked": "The recruiting team has been asked to delete: {what}. AI no longer uses it.",
+      "switchedOff": "It isn't collected in this interview.",
+      "kept": {
+        "legal-hold": "A legal hold stops the deletion for now. The recruiting team has been told and will answer you.",
+        "storage-unavailable": "The files couldn't be deleted by themselves. The recruiting team has been asked to delete them."
+      },
+      "followRequest": "Follow the request",
+      "state": {
+        "agreed": "Agreed",
+        "refused": "You said no",
+        "withdrawn": "Taken back"
+      },
+      "takeBack": "Take back",
+      "takeBackName": "Take back: {what}",
+      "takeAllBack": "Take everything back",
+      "running": "Your interview is under way. End it in the app first; then you can take things back here.",
+      "policies": "The policies as they were when you answered:",
+      "changedSince": "(changed since)",
+      "confirmTitle": "Take back: {what}?",
+      "all": "everything",
+      "confirm": "Take it back",
+      "cancel": "Cancel",
+      "will": {
+        "off": "It won't be collected in this interview. You can still take the interview.",
+        "blocks": "The interview can't start without it. The app will ask you again before you start, and you can ask the organization for another way.",
+        "deletes": "The recordings and pictures are deleted at once. This can't be undone.",
+        "asks": "AI stops using the rest, and the recruiting team is asked to delete it. They answer under Requests.",
+        "lawful": "What was done with it before now stays valid. Without it, the organization may not be able to go on with your application."
+      },
+      "problems": {
+        "running": "Your interview is under way. End it in the app first.",
+        "limited": "Too many attempts. Try again in a while.",
+        "unavailable": "That didn't work. Nothing has changed; try again in a moment."
+      },
+      "purposes": {
+        "camera": "Camera",
+        "microphone": "Microphone",
+        "screen": "Screen recording",
+        "audio": "Voice recording",
+        "video": "Camera recording",
+        "third_eye": "Phone camera",
+        "transcript": "Transcript",
+        "coding_activity": "Your code",
+        "system_telemetry": "Checks of your computer",
+        "proctoring_events": "What was noticed",
+        "ai_evaluation": "Scores by AI"
+      }
     }
   },
   "routes": {
@@ -3152,6 +3229,26 @@
       "reason": "Why? (your team sees this)",
       "withdrawConfirm": "Withdraw feedback",
       "withdrawnToast": "Feedback withdrawn"
+    },
+    "consent": {
+      "title": "What the candidate agreed to",
+      "answered": "Answered purpose by purpose in the interview app on {date}, notice version {version}.",
+      "answeredOnce": "Agreed with one box for everything on {date}, notice version {version}.",
+      "agreed": "Agreed to",
+      "refused": "Said no to",
+      "refusedHint": "{what}. It wasn't collected, and nothing is scored lower for it.",
+      "withdrawn": "Took back",
+      "withdrawnAt": "{what}, on {date}.",
+      "deleted": "Deleted by itself: {what}.",
+      "toDelete": "Still to delete by your team: {what}. See the candidate's request.",
+      "kept": {
+        "legal-hold": "A legal hold keeps the recordings. Tell the candidate.",
+        "storage-unavailable": "The recordings couldn't be deleted by themselves. Your team has to delete them."
+      },
+      "words": "The words they read",
+      "noWords": "Only the notice's version was kept for this answer.",
+      "notRecorded": "The candidate chose not to have this recorded: {what}.",
+      "noLonger": "The candidate took back their consent to this: {what}. The summary says what happened to it."
     }
   },
   "reports": {

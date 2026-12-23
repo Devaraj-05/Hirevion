@@ -399,12 +399,12 @@ async def download_portal_report(
 async def get_portal_notices(
     locale: Annotated[str | None, Query(max_length=10, description="en-IN or en-US.")] = None,
 ) -> NoticesResponse:
-    """PRD §83: the ten kinds of data an interview may collect, and the six policies, in the
-    asked language where it has its own text (PRD §102)."""
+    """PRD §83: the kinds of data an interview may collect, and the six policies, in the asked
+    language where it has its own text (PRD §102)."""
     return NoticesResponse(
         disclosures=list(notices.DISCLOSURES),
         policies=[
-            PolicyItem(key=policy.key, title=policy.title, body=policy.body)
+            PolicyItem(key=policy.key, title=policy.title, body=policy.body, version=policy.version)
             for policy in notices.current_policies(locale)
         ],
     )

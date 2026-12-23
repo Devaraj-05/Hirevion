@@ -1,12 +1,15 @@
-import { TableScroll } from "@hirevion/ui";
-import type { ReactNode } from "react";
+"use client";
+
+import { createContext, type ReactNode, useContext } from "react";
+import { TableScroll } from "./table-scroll";
 
 /**
- * A small Markdown renderer for the policies in `docs/policies/` (PRD §83): headings, paragraphs,
- * lists (one level of nesting), quotes, tables, bold, italics, code and links. It builds React
- * elements, never HTML, so nothing in a policy can inject markup. Links to another policy
- * (`support.md`) jump to it on the page; web and mail links open as links; any other scheme is
- * shown as plain text.
+ * A small Markdown renderer for the policies in `docs/policies/` (PRD §83), for the portal and the
+ * desktop app: headings, paragraphs, lists (one level of nesting), quotes, tables, bold, italics,
+ * code and links. It builds React elements, never HTML, so nothing in a policy can inject markup.
+ * A link to another policy (`support.md`) jumps to it on the page, goes to its own page under
+ * `policiesAt`, or is handed to `onPolicy` where the app opens policies itself; web and mail links open as links on a page, and are plain text
+ * inside an app without a browser. Any other scheme is always plain text.
  */
 
 type Block =
@@ -122,13 +125,48 @@ export function parseBlocks(source: string): Block[] {
 
 const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\((?:[^()\s]|\([^()\s]*\))+\))/;
 
+const POLICY = /^([a-z-]+)\.md(#.*)?$/;
+const Policies = createContext<{
+  open: ((key: string) => void) | undefined;
+  at: string | undefined;
+}>({ open: undefined, at: undefined });
+
 /** Where a link may go: another policy on this page, the web, or an email address. */
 export function safeHref(href: string): string | null {
-  const policy = href.match(/^([a-z-]+)\.md(#.*)?$/);
+  const policy = href.match(POLICY);
   if (policy) return `#policy-${policy[1]}`;
   if (/^https?:\/\//i.test(href) || /^mailto:/i.test(href)) return href;
   if (href.startsWith("#")) return href;
   return null;
+}
+
+const LINK_STYLE = "font-medium text-primary underline underline-offset-2";
+
+function MarkdownLink({ href, children }: { href: string; children: ReactNode }) {
+  const policies = useContext(Policies);
+  const policy = href.match(POLICY)?.[1];
+  const open = policies.open;
+  if (open) {
+    return policy ? (
+      <button type="button" className={LINK_STYLE} onClick={() => open(policy)}>
+        {children}
+      </button>
+    ) : (
+      <span>{children}</span>
+    );
+  }
+  const safe = policy && policies.at ? `${policies.at}${policy}` : safeHref(href);
+  if (!safe) return <span>{children}</span>;
+  const external = /^https?:/i.test(safe);
+  return (
+    <a
+      href={safe}
+      className={LINK_STYLE}
+      {...(external ? { rel: "noopener noreferrer", target: "_blank" } : {})}
+    >
+      {children}
+    </a>
+  );
 }
 
 function inline(text: string, key = "i"): ReactNode[] {
@@ -140,19 +178,10 @@ function inline(text: string, key = "i"): ReactNode[] {
     if (part.startsWith("`")) return <code key={id}>{part.slice(1, -1)}</code>;
     if (part.startsWith("[")) {
       const match = part.match(/^\[([^\]]+)\]\((.+)\)$/);
-      const label = match?.[1] ?? part;
-      const href = match ? safeHref(match[2] ?? "") : null;
-      if (!href) return <span key={id}>{inline(label, id)}</span>;
-      const external = /^https?:/i.test(href);
       return (
-        <a
-          key={id}
-          href={href}
-          className="font-medium text-primary underline underline-offset-2"
-          {...(external ? { rel: "noopener noreferrer", target: "_blank" } : {})}
-        >
-          {inline(label, id)}
-        </a>
+        <MarkdownLink key={id} href={match?.[2] ?? ""}>
+          {inline(match?.[1] ?? part, id)}
+        </MarkdownLink>
       );
     }
     return <em key={id}>{inline(part.slice(1, -1), id)}</em>;
@@ -280,10 +309,24 @@ function render(block: Block, key: string): ReactNode {
   }
 }
 
-export function Markdown({ source, idPrefix }: { source: string; idPrefix: string }) {
+export function Markdown({
+  source,
+  idPrefix,
+  onPolicy,
+  policiesAt,
+}: {
+  source: string;
+  idPrefix: string;
+  /** Opens another policy by its key, in an app that shows policies itself. */
+  onPolicy?: (key: string) => void;
+  /** Where each policy has a page of its own (`/notices/`), for a page that shows only one. */
+  policiesAt?: string;
+}) {
   return (
-    <div className="grid gap-3 text-sm leading-relaxed">
-      {parseBlocks(source).map((block, index) => render(block, `${idPrefix}-${index}`))}
-    </div>
+    <Policies.Provider value={{ open: onPolicy, at: policiesAt }}>
+      <div className="grid gap-3 text-sm leading-relaxed">
+        {parseBlocks(source).map((block, index) => render(block, `${idPrefix}-${index}`))}
+      </div>
+    </Policies.Provider>
   );
 }

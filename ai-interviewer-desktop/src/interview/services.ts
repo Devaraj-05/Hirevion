@@ -1,4 +1,4 @@
-import type { ServicesStarted } from "../native/commands";
+import type { Recorded, ServicesStarted } from "../native/commands";
 import type { WebviewTrack } from "../recording/formats";
 import type { MediaRecording, RecordingOptions } from "../recording/recorder";
 import type { Calibration } from "../vision/calibration";
@@ -37,7 +37,7 @@ export interface FaceStartOptions {
 
 /** What the controller needs from the outside, so a test can stand in for all of it. */
 export interface ServicesDeps {
-  servicesStart(interviewId: string): Promise<ServicesStarted>;
+  servicesStart(interviewId: string, records: readonly Recorded[] | null): Promise<ServicesStarted>;
   servicesStop(): Promise<unknown>;
   setDevices(camera: string | null, mic: string | null): Promise<unknown>;
   enqueue(event: ProctoringEventDraft): Promise<unknown>;
@@ -59,6 +59,9 @@ export interface ServicesDeps {
 }
 
 export interface ServicesOptions {
+  /** What the interview records, asked when the services start: a track that isn't on the list is
+   * never recorded, not even for a moment. `null` (an older server) records everything. */
+  records?: () => readonly Recorded[] | null;
   /** Retry delay for parts that failed to start. */
   retryMs?: number;
   maxRetries?: number;
@@ -164,7 +167,7 @@ export class InterviewServices {
     this.failed = false;
     let started: ServicesStarted;
     try {
-      started = await this.deps.servicesStart(this.interviewId);
+      started = await this.deps.servicesStart(this.interviewId, this.records());
     } catch (error) {
       this.problem("proctoring", `the services couldn't be started: ${describe(error)}`);
       this.retryLater(getTracks);
@@ -196,6 +199,10 @@ export class InterviewServices {
     }
   }
 
+  private records(): readonly Recorded[] | null {
+    return this.options.records?.() ?? null;
+  }
+
   private problem(part: ServicePart, reason: string): void {
     this.failed = true;
     void this.deps.logProblem(part, reason).catch(() => undefined);
@@ -203,7 +210,12 @@ export class InterviewServices {
   }
 
   private async startRecording(tracks: LocalTracks): Promise<void> {
-    const live = [tracks.camera, tracks.mic].filter(
+    const records = this.records();
+    const wanted = [
+      records === null || records.includes("camera") ? tracks.camera : null,
+      records === null || records.includes("mic") ? tracks.mic : null,
+    ];
+    const live = wanted.filter(
       (track): track is MediaStreamTrack => track !== null && track.readyState === "live",
     );
     if (live.length === 0) return;

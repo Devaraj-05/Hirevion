@@ -24,6 +24,7 @@ import { evaluationHref } from "./api";
 import { WorthChecking } from "./attention";
 import { CandidateFeedback } from "./candidate-feedback";
 import { CodingReview } from "./coding-review";
+import { ConsentGiven, NotRecorded } from "./consent";
 import { DecisionQueue } from "./decision-queue";
 import { EndedNotice } from "./ended";
 import type { EvaluationAccess } from "./evaluation-page";
@@ -126,6 +127,7 @@ export function InterviewEvaluation({
                       <InterviewSummary interviewId={interview.id} reportHref={null} />
                       <WorthChecking id={interview.id} canManage={access.manage} />
                       {access.manage ? <HelpHistory interviewId={interview.id} /> : null}
+                      <ConsentGiven interviewId={interview.id} />
                     </div>
                     <EvaluationCard id={interview.id} canRerun={access.rerun} />
                     <div className="grid gap-4 lg:col-span-2">
@@ -307,6 +309,7 @@ function Conversation({ interview, active }: { interview: Interview; active: boo
         ) : (
           <p className="surface-card px-5 py-4 text-muted-foreground text-sm">{t("mediaFailed")}</p>
         )}
+        <NotRecorded policy={interview.policy} />
         <TranscriptPanel id={id} offset={offset} onJump={jump} />
       </div>
       <aside className="grid min-w-0 gap-4 self-start xl:sticky xl:top-20">

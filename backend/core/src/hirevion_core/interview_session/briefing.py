@@ -5,11 +5,15 @@ mode, all derived from the interview's pinned policy and the approved accommodat
 `NOTICE_VERSION` names the notice's meaning; change it whenever a notice in any language pack
 (`packs/<locale>.json`) changes what it says, so a consent given to older wording is refused
 (`notice-outdated`). `test_locale_packs.py` pins the packs' notices to the version.
+
+The notice asks per purpose (Q149, ADR-0128): each item belongs to one of three purposes
+(`choices.GROUPS`), and an item the interview can do without is the candidate's own choice.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
@@ -21,6 +25,15 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
 from hirevion_core.governance.retention import get_policy
+from hirevion_core.identity.settings import load_identity_settings
+from hirevion_core.interview_session.choices import (
+    GROUP_OF,
+    GROUPS,
+    RECORDED_AS,
+    declined,
+    offered,
+    optional_recordings,
+)
 from hirevion_core.interview_session.open_apps import OpenApps
 from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
 from hirevion_core.models import (
@@ -32,7 +45,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.proctoring.policy import build_policy
 
-NOTICE_VERSION = "2026-10-09"
+NOTICE_VERSION = "2026-12-23"
 # PRD §29's eleven checks, plus the desktop contract's two.
 CHECK_NAMES = (
     "camera",
@@ -50,7 +63,7 @@ CHECK_NAMES = (
     "webview2",
 )
 CHECK_STATUSES = ("pass", "warn", "fail", "skipped")
-# PRD §83's ten purposes.
+# PRD §83's ten kinds of collection, and the AI's assessment of the answers (Q149).
 CONSENT_PURPOSES = (
     "camera",
     "microphone",
@@ -62,6 +75,7 @@ CONSENT_PURPOSES = (
     "coding_activity",
     "system_telemetry",
     "proctoring_events",
+    "ai_evaluation",
 )
 ACCOMMODATION_KINDS = (
     "extended_time",
@@ -99,6 +113,29 @@ class NoticeItem:
     purpose: str
     text: str
     required: bool
+    group: str = "hold"
+
+
+@dataclass(frozen=True, slots=True)
+class NoticeGroup:
+    """One purpose, in words, with the items collected for it (`NoticeItem.group`)."""
+
+    key: str
+    title: str
+    text: str
+
+
+def notice_groups(items: Sequence[NoticeItem], locale: str) -> list[NoticeGroup]:
+    pack = PACKS[resolve_locale(locale)]["groups"]
+    used = {item.group for item in items}
+    return [NoticeGroup(key, **pack[key]) for key in GROUPS if key in used]
+
+
+def notice_rights(locale: str, contact: str) -> list[str]:
+    """What the candidate can do about their data, and whom they can ask or complain to (the
+    DPDP Act 2023, sections 5 and 13; the DPDP Rules 2025, rule 3)."""
+    rights = PACKS[resolve_locale(locale)]["rights"]
+    return [str(text).replace("{email}", contact) for text in rights.values()]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +147,11 @@ class Briefing:
     requested: list[str]
     approved: list[str]
     third_eye: str
+    locale: str = DEFAULT_LOCALE
+    groups: list[NoticeGroup] = field(default_factory=list)
+    rights: list[str] = field(default_factory=list)
+    declined: list[str] = field(default_factory=list)
+    """What the candidate refused when they last answered."""
     support_email: str | None = None
     duration_minutes: int = 0
     extra: dict[str, Any] = field(default_factory=dict)
@@ -186,8 +228,15 @@ def duration_minutes(interview: Interview) -> float:
 
 
 def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[NoticeItem]:
-    """The purposes this interview's policy collects, each required when the policy needs it."""
+    """What this interview would collect, each required when it can't be held without it. Read
+    from what the team set, so something refused earlier is asked about again."""
+    policy = offered(policy)
     recording = policy.get("recording") or {}
+    optional = optional_recordings(recording)
+
+    def needed(purpose: str) -> bool:
+        return RECORDED_AS[purpose] not in optional
+
     level = str(policy.get("proctoring_level") or "standard")
     proctored = level != "off"
     third_eye = third_eye_mode(policy)
@@ -197,11 +246,11 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
         wanted.append(("camera", True))
     wanted.append(("microphone", True))  # every answer is spoken (ADR-0104)
     if recording.get("screen") or level in ("standard", "strict"):
-        wanted.append(("screen", True))
+        wanted.append(("screen", needed("screen")))
     if recording.get("audio"):
-        wanted.append(("audio", True))
+        wanted.append(("audio", needed("audio")))
     if recording.get("camera"):
-        wanted.append(("video", True))
+        wanted.append(("video", needed("video")))
     if third_eye != "off":
         wanted.append(("third_eye", third_eye == "required"))
     wanted.append(("transcript", True))
@@ -210,7 +259,8 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
     if proctored:
         wanted.append(("system_telemetry", True))
         wanted.append(("proctoring_events", True))
-    return [NoticeItem(p, notice_text(p, locale), required) for p, required in wanted]
+    wanted.append(("ai_evaluation", True))
+    return [NoticeItem(p, notice_text(p, locale), need, GROUP_OF[p]) for p, need in wanted]
 
 
 async def briefing(
@@ -235,11 +285,16 @@ async def briefing(
     ):
         requested += [k for k in row.kinds if k not in requested]
     policy = interview.policy or {}
+    notice = notice_items(policy, interview.locale)
     return Briefing(
         instructions=instructions,
         mandatory_checks=mandatory_checks(policy),
         notice_version=NOTICE_VERSION,
-        notice=notice_items(policy, interview.locale),
+        notice=notice,
+        locale=interview.locale,
+        groups=notice_groups(notice, interview.locale),
+        rights=notice_rights(interview.locale, support or load_identity_settings().support_email),
+        declined=list(declined(policy)),
         requested=requested,
         approved=sorted(accommodations(policy)),
         third_eye=third_eye_mode(policy),

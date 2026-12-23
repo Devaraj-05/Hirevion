@@ -71,6 +71,8 @@ from hirevion_api.middleware import (
     TraceStateGuard,
     UnhandledErrorMiddleware,
 )
+from hirevion_api.portal.consent import router as portal_consent_router
+from hirevion_api.portal.consent import team_router as interview_consent_router
 from hirevion_api.portal.recruiter import router as candidate_requests_router
 from hirevion_api.portal.routes import router as portal_router
 from hirevion_api.problems import install_problem_handlers
@@ -286,6 +288,8 @@ def create_app(
     app.include_router(proctoring_recruiter_router)
     app.include_router(proctoring_live_router)
     app.include_router(portal_router)
+    app.include_router(portal_consent_router)
+    app.include_router(interview_consent_router)
     app.include_router(candidate_requests_router)
     app.include_router(third_eye_router)
     app.include_router(reports_router)

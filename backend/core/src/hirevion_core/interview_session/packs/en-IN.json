@@ -8,15 +8,36 @@
     "Speak your answers aloud; you can ask the interviewer to repeat a question."
   ],
   "notices": {
-    "camera": "Your camera is on throughout the interview, to confirm it's you and that you're working alone.",
-    "microphone": "Your microphone is on throughout, so you can answer aloud and so background voices can be noticed.",
-    "screen": "Your screen is captured while the interview runs.",
-    "audio": "The interview's audio is recorded.",
-    "video": "Your camera video is recorded.",
-    "third_eye": "A phone you pair shows your desk and screen from the side, and its video is recorded.",
-    "transcript": "Everything said in the interview, by you and the AI, is transcribed and kept with the interview.",
-    "coding_activity": "Your code, runs and submissions in the editor are recorded.",
-    "system_telemetry": "The app checks your system while it runs: focus, displays, and applications that aren't allowed. It never records keystrokes.",
-    "proctoring_events": "Events that may break the interview's rules are recorded for the recruiting team to review; none of them decides anything on its own."
+    "camera": "Your camera is on throughout, and software on this computer checks that you are there and working alone. A still picture is kept when it notices something a person should look at.",
+    "microphone": "Your microphone is on throughout, so you can answer aloud and so other voices in the room can be noticed.",
+    "screen": "Your screen is recorded while the interview runs, so a person can check what was reported and look at your coding answers.",
+    "audio": "The voices in the interview, yours and the interviewer's, are recorded, so a person can listen to an answer again. Without it, they read the transcript.",
+    "video": "Your camera's video is recorded, so a person can check what was reported instead of trusting the software.",
+    "third_eye": "A phone you pair shows your desk and screen from the side. Its video is recorded when your camera's is.",
+    "transcript": "Everything said in the interview, by you and the interviewer, is written down and kept with the interview.",
+    "coding_activity": "The code you write, and when you write, paste and submit it, is kept with the interview.",
+    "system_telemetry": "The app checks this computer while it runs: which window is in front, which displays are connected and which applications are open. It never records keystrokes.",
+    "proctoring_events": "Anything that may break the interview's rules is noted with its time, for the recruiting team to look at. Nothing noted decides anything on its own.",
+    "ai_evaluation": "AI scores your answers against the job's criteria and quotes what each score rests on. A person reads that and makes the decision."
+  },
+  "groups": {
+    "hold": {
+      "title": "To hold the interview and assess it",
+      "text": "The interview is spoken with an AI interviewer. Speech and AI companies named in the privacy policy, some of them outside India, process it for the company."
+    },
+    "fair": {
+      "title": "To check that the interview is fair",
+      "text": "Everyone who takes this interview is checked in the same way."
+    },
+    "record": {
+      "title": "To keep recordings for the people who review it",
+      "text": "Only the recruiting team can play them, and every playback is logged."
+    }
+  },
+  "rights": {
+    "withdraw": "You can take back any of this later, in the candidate portal under Your consent. It takes one click, as it does here.",
+    "requests": "There you can also ask for a copy of your data, correct it, have it deleted, or name someone to act for you.",
+    "contact": "For a question or a complaint about your data, write to {email}.",
+    "board": "If you are in India and the answer doesn't settle it, you can complain to the Data Protection Board of India."
   }
 }

@@ -1,12 +1,13 @@
+import { Markdown } from "@hirevion/ui";
+import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isDisclosure } from "@/portal/disclosures";
-import { Markdown } from "@/portal/markdown";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
 import { getNotices, getPortalSession } from "@/portal/server";
 
 export const generateMetadata = portalMetadata("notices");
 
-/** PRD §83: the ten kinds of data an interview may collect, and the six policies. Public, as the
+/** PRD §83: what an interview may collect, and the six policies as they are now. Public, as the
  * invitation links here before the candidate has a password. */
 export default async function PortalNoticesPage() {
   const t = await getTranslations("portal.noticesPage");
@@ -59,6 +60,14 @@ export default async function PortalNoticesPage() {
                 {policy.title}
               </h2>
               <Markdown source={policy.body} idPrefix={policy.key} />
+              <p className="text-sm">
+                <Link
+                  href={`/notices/${policy.key}`}
+                  className="inline-flex min-h-6 items-center text-primary underline"
+                >
+                  {t("versions", { title: policy.title })}
+                </Link>
+              </p>
             </section>
           ))}
           {session ? (

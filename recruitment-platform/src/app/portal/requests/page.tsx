@@ -1,4 +1,5 @@
 import { Badge, type BadgeTone } from "@hirevion/ui";
+import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
 import { RequestsPanel } from "@/portal/requests-panel";
@@ -37,6 +38,12 @@ export default async function PortalRequestsPage({ searchParams }: RequestsPageP
           <h2 id="new-request" className="font-semibold text-lg">
             {t("newTitle")}
           </h2>
+          <p className="text-sm">
+            {t("consentHint")}{" "}
+            <Link href="/consent" className="font-medium text-primary underline">
+              {t("consentLink")}
+            </Link>
+          </p>
           <RequestsPanel
             interviews={choices}
             initialKind={typeof params.kind === "string" ? params.kind : null}

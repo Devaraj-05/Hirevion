@@ -147,17 +147,20 @@ fn valid_event(event: &Value) -> bool {
             .all(|key| key == "kind" || key == "at" || (clipboard && key == "chars"))
         && (!clipboard || fields.get("chars").is_some_and(Value::is_u64))
 }
-const PURPOSES: [&str; 10] = [
-    "camera",
-    "microphone",
-    "screen",
-    "audio",
-    "video",
-    "third_eye",
-    "transcript",
-    "coding_activity",
-    "system_telemetry",
-    "proctoring_events",
+/// What the stub asks consent for: the purpose, what it is collected for, and whether the
+/// interview needs it.
+const PURPOSES: [(&str, &str, bool); 11] = [
+    ("camera", "fair", true),
+    ("microphone", "hold", true),
+    ("screen", "record", true),
+    ("audio", "record", false),
+    ("video", "record", true),
+    ("third_eye", "fair", false),
+    ("transcript", "hold", true),
+    ("coding_activity", "hold", true),
+    ("system_telemetry", "fair", true),
+    ("proctoring_events", "fair", true),
+    ("ai_evaluation", "hold", true),
 ];
 
 fn iso(at: SystemTime) -> String {
@@ -391,7 +394,8 @@ impl Stub {
                 },
                 "stage": if question.is_some() { "medium" } else { "completion" },
                 "message": question.as_ref().map(|q| q["text"].clone()),
-                "notice": null
+                "notice": null,
+                "records": ["screen", "camera", "mic"]
             }})
         };
         Ok(match action {
@@ -405,11 +409,29 @@ impl Stub {
                     "If you lose your connection, open the app again to resume."
                 ],
                 "mandatory_checks": ["camera", "microphone", "screen_capture", "media_foundation"],
-                "notice": { "version": "stub-2026-10-10", "items": PURPOSES.iter().map(|purpose| json!({
-                    "purpose": purpose,
-                    "text": format!("We record {} during the interview for review.", purpose.replace('_', " ")),
-                    "required": *purpose != "third_eye" && *purpose != "coding_activity"
-                })).collect::<Vec<_>>() },
+                "notice": {
+                    "version": "stub-2026-12-23",
+                    "groups": [
+                        { "key": "hold", "title": "To hold the interview and assess it",
+                          "text": "The interview is spoken with an AI interviewer." },
+                        { "key": "fair", "title": "To check that the interview is fair",
+                          "text": "Everyone who takes this interview is checked in the same way." },
+                        { "key": "record", "title": "To keep recordings for the people who review it",
+                          "text": "Only the recruiting team can play them." }
+                    ],
+                    "items": PURPOSES.iter().map(|(purpose, group, required)| json!({
+                        "purpose": purpose,
+                        "group": group,
+                        "text": format!("What the interview does with {}.", purpose.replace('_', " ")),
+                        "required": required
+                    })).collect::<Vec<_>>(),
+                    "rights": ["You can take back any of this later, in the candidate portal."],
+                    "policies": [
+                        { "key": "privacy", "title": "Privacy policy", "version": "2026-12-23",
+                          "body": "This is a stand-in text." }
+                    ],
+                    "declined": []
+                },
                 "accommodations": { "requested": [], "approved": [] },
                 "kept_days": { "recordings": 90, "report": 365 },
                 "third_eye": "optional",
@@ -858,7 +880,7 @@ mod tests {
             .expect("briefing");
         assert_eq!(
             briefing["notice"]["items"].as_array().map(Vec::len),
-            Some(10)
+            Some(PURPOSES.len())
         );
         let started = stub
             .interview("iv", InterviewAction::Start, None)

@@ -7,6 +7,8 @@ export const PORTAL_PAGES = [
   { key: "invitation", path: "/invitation/[token]" },
   { key: "download", path: "/download" },
   { key: "notices", path: "/notices" },
+  { key: "policy", path: "/notices/[key]" },
+  { key: "consent", path: "/consent" },
   { key: "report", path: "/report" },
   { key: "requests", path: "/requests" },
 ] as const;

@@ -5195,6 +5195,60 @@
         "title": "Connection",
         "type": "object"
       },
+      "ConsentAnswerItem": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for an answer from before version 2026-12-23.",
+            "title": "Group"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What they read. Null where only its version was kept.",
+            "title": "Text"
+          },
+          "withdrawn": {
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "purpose",
+          "group",
+          "text",
+          "required",
+          "accepted",
+          "withdrawn"
+        ],
+        "title": "ConsentAnswerItem",
+        "type": "object"
+      },
       "ConsentBody": {
         "properties": {
           "items": {
@@ -5218,6 +5272,90 @@
         "title": "ConsentBody",
         "type": "object"
       },
+      "ConsentDeleted": {
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "pictures": {
+            "title": "Pictures",
+            "type": "integer"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Purposes",
+            "type": "array"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purposes",
+          "recordings",
+          "files",
+          "pictures"
+        ],
+        "title": "ConsentDeleted",
+        "type": "object"
+      },
+      "ConsentEffects": {
+        "description": "What taking something back did.",
+        "properties": {
+          "asked": {
+            "description": "What a person at the organisation has to delete.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Asked",
+            "type": "array"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsentDeleted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_deleted": {
+            "anyOf": [
+              {
+                "enum": [
+                  "legal-hold",
+                  "storage-unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Deleted"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The request that asks them to.",
+            "title": "Request"
+          }
+        },
+        "title": "ConsentEffects",
+        "type": "object"
+      },
       "ConsentItem": {
         "properties": {
           "accepted": {
@@ -5235,6 +5373,110 @@
           "accepted"
         ],
         "title": "ConsentItem",
+        "type": "object"
+      },
+      "ConsentRecord": {
+        "description": "An interview's consent as it stands.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "basis": {
+            "description": "`combined`: one box for the whole notice, as asked before 2026-12-23.",
+            "enum": [
+              "per_purpose",
+              "combined"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "can_withdraw": {
+            "title": "Can Withdraw",
+            "type": "boolean"
+          },
+          "changed_policies": {
+            "description": "Policies with a change since then that matters to what they agreed to.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Policies",
+            "type": "array"
+          },
+          "effects": {
+            "$ref": "#/components/schemas/ConsentEffects"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "interview_reference": {
+            "title": "Interview Reference",
+            "type": "string"
+          },
+          "interview_status": {
+            "title": "Interview Status",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentAnswerItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "notice_version": {
+            "title": "Notice Version",
+            "type": "string"
+          },
+          "policies": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The version of each policy they were shown.",
+            "title": "Policies",
+            "type": "object"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          }
+        },
+        "required": [
+          "interview_id",
+          "interview_reference",
+          "job_title",
+          "interview_status",
+          "notice_version",
+          "basis",
+          "locale",
+          "asked_at",
+          "withdrawn_at",
+          "items",
+          "policies",
+          "changed_policies",
+          "can_withdraw",
+          "effects"
+        ],
+        "title": "ConsentRecord",
         "type": "object"
       },
       "ConsentResponse": {
@@ -5262,6 +5504,24 @@
           "missing"
         ],
         "title": "ConsentResponse",
+        "type": "object"
+      },
+      "ConsentWithdraw": {
+        "properties": {
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Purposes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "purposes"
+        ],
+        "title": "ConsentWithdraw",
         "type": "object"
       },
       "ConsoleEvent": {
@@ -9694,11 +9954,7 @@
             "type": "array"
           },
           "recording": {
-            "additionalProperties": {
-              "type": "boolean"
-            },
-            "title": "Recording",
-            "type": "object"
+            "$ref": "#/components/schemas/Recording"
           },
           "rubric": {
             "items": {
@@ -13739,11 +13995,42 @@
       },
       "Notice": {
         "properties": {
+          "declined": {
+            "description": "What they refused when they last answered.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Declined",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/NoticeItem"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "policies": {
+            "description": "The policies to link beside the choices, as they are now, in the interview's language: the app shows them itself, and the consent keeps these versions.",
+            "items": {
+              "$ref": "#/components/schemas/PolicyText"
+            },
+            "title": "Policies",
+            "type": "array"
+          },
+          "rights": {
+            "description": "What they can do about their data, and whom to ask.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Rights",
             "type": "array"
           },
           "version": {
@@ -13753,7 +14040,11 @@
         },
         "required": [
           "version",
-          "items"
+          "groups",
+          "items",
+          "rights",
+          "policies",
+          "declined"
         ],
         "title": "Notice",
         "type": "object"
@@ -13786,13 +14077,47 @@
         "title": "NoticeBlock",
         "type": "object"
       },
+      "NoticeGroup": {
+        "properties": {
+          "key": {
+            "enum": [
+              "hold",
+              "fair",
+              "record"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "text"
+        ],
+        "title": "NoticeGroup",
+        "type": "object"
+      },
       "NoticeItem": {
         "properties": {
+          "group": {
+            "description": "The purpose it is collected for: a `key` in `groups`.",
+            "title": "Group",
+            "type": "string"
+          },
           "purpose": {
             "title": "Purpose",
             "type": "string"
           },
           "required": {
+            "description": "False when the candidate may refuse it and still take the interview.",
             "title": "Required",
             "type": "boolean"
           },
@@ -13803,6 +14128,7 @@
         },
         "required": [
           "purpose",
+          "group",
           "text",
           "required"
         ],
@@ -13810,7 +14136,7 @@
         "type": "object"
       },
       "NoticesResponse": {
-        "description": "PRD §83: what an interview may collect, and the six policies.",
+        "description": "PRD §83: what an interview may collect, and the six policies as they are now.",
         "properties": {
           "disclosures": {
             "items": {
@@ -15750,14 +16076,117 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "version": {
+            "description": "The version's date, for example 2026-12-23.",
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
           "key",
           "title",
-          "body"
+          "body",
+          "version"
         ],
         "title": "PolicyItem",
+        "type": "object"
+      },
+      "PolicyResponse": {
+        "description": "One policy as one version said it, with every version there has been.",
+        "properties": {
+          "body": {
+            "description": "Markdown, without the title.",
+            "title": "Body",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version's date, for example 2026-12-23.",
+            "title": "Version",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyVersionItem"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "body",
+          "version",
+          "current",
+          "versions"
+        ],
+        "title": "PolicyResponse",
+        "type": "object"
+      },
+      "PolicyText": {
+        "properties": {
+          "body": {
+            "description": "Markdown, without the title.",
+            "title": "Body",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "version",
+          "body"
+        ],
+        "title": "PolicyText",
+        "type": "object"
+      },
+      "PolicyVersionItem": {
+        "properties": {
+          "changes": {
+            "title": "Changes",
+            "type": "string"
+          },
+          "material": {
+            "description": "Whether it changed something candidates had agreed to.",
+            "title": "Material",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "material",
+          "changes"
+        ],
+        "title": "PolicyVersionItem",
         "type": "object"
       },
       "PortalAccount": {
@@ -18712,6 +19141,20 @@
             "default": true,
             "title": "Camera",
             "type": "boolean"
+          },
+          "optional": {
+            "description": "The recordings a candidate may refuse and still take the interview; a refused one isn't made at all (ADR-0128).",
+            "items": {
+              "enum": [
+                "screen",
+                "camera",
+                "audio"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Optional",
+            "type": "array"
           },
           "screen": {
             "default": true,
@@ -22583,6 +23026,19 @@
             ],
             "description": "The open question; the agent asks it and hears the answer."
           },
+          "records": {
+            "description": "What this interview records, after what the candidate refused: the desktop starts no other recorder (ADR-0128).",
+            "items": {
+              "enum": [
+                "screen",
+                "camera",
+                "mic"
+              ],
+              "type": "string"
+            },
+            "title": "Records",
+            "type": "array"
+          },
           "remaining_seconds": {
             "title": "Remaining Seconds",
             "type": "integer"
@@ -22658,6 +23114,7 @@
           "deadline_at",
           "remaining_seconds",
           "third_eye",
+          "records",
           "workspace",
           "voice",
           "stage"
@@ -25555,11 +26012,7 @@
             "type": "array"
           },
           "recording": {
-            "additionalProperties": {
-              "type": "boolean"
-            },
-            "title": "Recording",
-            "type": "object"
+            "$ref": "#/components/schemas/Recording"
           },
           "rubric": {
             "items": {
@@ -33694,7 +34147,7 @@
     },
     "/api/v1/interviews/{interview_id}/briefing": {
       "get": {
-        "description": "§30's instructions and the itemised consent notice, before the system check.",
+        "description": "§30's instructions and the consent notice, purpose by purpose, before the system check.",
         "operationId": "interview_briefing",
         "parameters": [
           {
@@ -34361,6 +34814,68 @@
         "summary": "Complete Interview",
         "tags": [
           "interview-session"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/consent": {
+      "get": {
+        "description": "What the candidate agreed to, refused and took back for this interview; null before they\nwere asked.",
+        "operationId": "interview_consent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConsentRecord"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Interview Consent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Interview Consent",
+        "tags": [
+          "interviews"
         ]
       }
     },
@@ -43169,6 +43684,116 @@
         ]
       }
     },
+    "/api/v1/portal/consent": {
+      "get": {
+        "description": "What the candidate agreed to for each interview, as it stands now.",
+        "operationId": "list_portal_consents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentRecord"
+                  },
+                  "title": "Response List Portal Consents",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Portal Consents",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/consent/{interview_id}/withdraw": {
+      "post": {
+        "description": "Takes back one or more purposes. Before the interview they are switched off; after it, a\nrecording's files are deleted at once and the rest is asked of the recruiting team\n(`effects`). 409 `interview-running` while the interview runs.",
+        "operationId": "withdraw_portal_consent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentWithdraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Withdraw Portal Consent",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
     "/api/v1/portal/downloads": {
       "get": {
         "description": "The desktop app's download (SP-07c's registry): the stable channel's page, its newest\nfully rolled-out release per architecture, and the system requirements.",
@@ -43255,7 +43880,7 @@
     },
     "/api/v1/portal/notices": {
       "get": {
-        "description": "PRD §83: the ten kinds of data an interview may collect, and the six policies, in the\nasked language where it has its own text (PRD §102).",
+        "description": "PRD §83: the kinds of data an interview may collect, and the six policies, in the asked\nlanguage where it has its own text (PRD §102).",
         "operationId": "get_portal_notices",
         "parameters": [
           {
@@ -43311,6 +43936,105 @@
           }
         },
         "summary": "Get Portal Notices",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/policies/{key}": {
+      "get": {
+        "description": "One policy as it is now, or as an earlier version said it, with the list of versions.",
+        "operationId": "get_portal_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "enum": [
+                "privacy",
+                "recording",
+                "proctoring",
+                "data-retention",
+                "deletion",
+                "support"
+              ],
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A listed version.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A listed version.",
+              "title": "Version"
+            }
+          },
+          {
+            "description": "en-IN or en-US.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "en-IN or en-US.",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Portal Policy",
         "tags": [
           "portal"
         ]

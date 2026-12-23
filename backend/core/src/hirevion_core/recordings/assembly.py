@@ -75,6 +75,7 @@ class AssemblyStore(Protocol):
     ) -> None: ...
     async def upload_file(self, path: BlobPath, source: Path, content_type: str) -> None: ...
     async def put(self, path: BlobPath, data: bytes, content_type: str) -> None: ...
+    async def delete(self, path: BlobPath) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,7 +325,13 @@ class Assembler:
             )
         finished = _clock(now)
         async with self.db.tenant(organization_id) as session:
-            recording = await session.get_one(Recording, work.recording_id, with_for_update=True)
+            recording = await session.get(Recording, work.recording_id, with_for_update=True)
+            if recording is None:
+                # Deleted while this ran (the candidate took it back, or its time was up): what
+                # was just written goes too, or it would stay with nothing pointing at it.
+                await self.store.delete(file_path)
+                await self.store.delete(timeline_path)
+                return 0
             if recording.status != "assembling":
                 return 0
             if recording.assembly_claim is None:

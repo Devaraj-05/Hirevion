@@ -1,0 +1,110 @@
+{
+  "privacy": [
+    {
+      "version": "2026-12-23",
+      "material": true,
+      "changes": "Consent is asked per purpose, and one item can be refused or taken back. The AI companies are named with what they receive. What has no automatic end date is said.",
+      "sha256": {
+        "shared": "517be306945177e467cd96a41467b8419ff37a98fbefd3ae428ed691ecb87644"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "4312b03799fab0c6aa614584a94071c95a810e84fc170d50eb7f010e32de733e"
+      }
+    }
+  ],
+  "recording": [
+    {
+      "version": "2026-12-23",
+      "material": true,
+      "changes": "Which recordings you may refuse, and that taking back your consent deletes them.",
+      "sha256": {
+        "shared": "c4a1f088b14f3471ff16355c1fe059faacf755817cff2e67582bda2f56faae59"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "bb40025e80189bc47b29fbec052628e0124bdae92f8920f72e604f158209bd12"
+      }
+    }
+  ],
+  "proctoring": [
+    {
+      "version": "2026-12-23",
+      "material": false,
+      "changes": "Clearer words for application checks and pictures. Nothing new is collected.",
+      "sha256": {
+        "shared": "5e169b90b3ba204dcf916e894aed06950f79e7c35808063cc2b5912e7b63c7fb"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "95731c5740538f12fcb72a316880c008226a9f727415d38ab3485f96ad10d481"
+      }
+    }
+  ],
+  "data-retention": [
+    {
+      "version": "2026-12-23",
+      "material": true,
+      "changes": "Which data is deleted by itself, and which stays until someone deletes it.",
+      "sha256": {
+        "shared": "38b773393f9772f3e6e3f859592f9a3a206dcb86fdcd56651a2c6221a7d89f8d"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "c0f7ce8b6303a495c749cffc8370be351b50eb59acd42e106cdfcd111a50c391"
+      }
+    }
+  ],
+  "deletion": [
+    {
+      "version": "2026-12-23",
+      "material": false,
+      "changes": "How to remove one recording without asking for everything to be deleted.",
+      "sha256": {
+        "shared": "c9d8fa8bb512b4e5ca6d3a186b11f0b1ac9d8b27ffc7ef89199ea9f82a43c735"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "60999a8049cc625626cab42ad68e234a779ae2cd70ba128eb26813ae7a78dc13"
+      }
+    }
+  ],
+  "support": [
+    {
+      "version": "2026-12-23",
+      "material": false,
+      "changes": "How to ask a person for help during the interview.",
+      "sha256": {
+        "shared": "04f67d1781443efa6c53763b3b1ae906096a9944c9595dd4a05d36c4d6f4d801"
+      }
+    },
+    {
+      "version": "2026-10-09",
+      "material": true,
+      "changes": "First version.",
+      "sha256": {
+        "shared": "f54cb4826629c32153c67b9c4fdef233821a200ae4372f8c1e9f073b899ce85d"
+      }
+    }
+  ]
+}

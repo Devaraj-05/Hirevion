@@ -235,7 +235,7 @@ test("a reviewer watches every recording in step, over a gap, a lost file and a 
       });
     }
     const open = async () => {
-      await page.goto(`/interviews/${interview}/review`);
+      await page.goto(`/evaluation?interview=${interview}&tab=conversation`);
       await expect(player.region).toBeVisible();
       await expect
         .poll(async () => Object.keys(await player.places()).sort())

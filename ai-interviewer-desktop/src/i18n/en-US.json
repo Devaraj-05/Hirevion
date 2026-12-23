@@ -221,28 +221,41 @@
     }
   },
   "consent": {
-    "agree": "I have read and agree to the Terms and Conditions above",
+    "rulesTitle": "The rules",
+    "rules": "Answer on your own, in your own words. Other apps, other devices, other people and AI tools aren't allowed. The interview is monitored, and the hiring team is told if any of these are used. They may end your application because of it.",
+    "neededTitle": "What the interview needs",
+    "neededLead": "The company asks for each of these by itself. Nothing is ticked for you.",
+    "agree": "I agree to this",
     "purposes": {
       "camera": "Camera",
       "microphone": "Microphone",
       "screen": "Screen recording",
-      "audio": "Audio recording",
-      "video": "Video recording",
+      "audio": "Voice recording",
+      "video": "Camera recording",
       "third_eye": "Phone camera",
       "transcript": "Transcript",
-      "coding_activity": "Coding activity",
-      "system_telemetry": "System information",
-      "proctoring_events": "Monitoring events"
+      "coding_activity": "Your code",
+      "system_telemetry": "Checks of this computer",
+      "proctoring_events": "What was noticed",
+      "ai_evaluation": "Scores by AI"
     },
+    "choicesTitle": "Your own choice",
+    "choicesLead": "Leave a box empty to say no. You still take the interview, nothing is scored lower for it, and it isn't recorded.",
+    "allow": {
+      "audio": "Record the voices",
+      "video": "Record my camera",
+      "screen": "Record my screen",
+      "third_eye": "Use my phone as a second camera"
+    },
+    "rightsTitle": "Your data afterwards",
+    "kept": "The company deletes the recordings {recordings, plural, one {# day} other {# days}} after the interview, and the report file {report, plural, one {# day} other {# days}} after it is made, unless the law or a legal case needs them longer. The transcript and the scores stay with your application until the company deletes them, or you ask it to.",
+    "incomplete": "The interview needs your agreement to each part above. If you can't agree to one, ask the company for something else below.",
+    "continue": "Continue",
     "cantAgree": "I can't agree to this",
-    "rulesTitle": "The rules",
-    "rules": "Answer on your own, in your own words. Other apps, other devices, other people and AI tools aren't allowed. The interview is monitored, and the hiring team is told if any of these are used. They may end your application because of it.",
-    "itemsTitle": "What is recorded",
-    "optional": "(optional)",
-    "kept": "The company keeps the recordings for {recordings, plural, one {# day} other {# days}} and your interview report for {report, plural, one {# day} other {# days}}, then deletes them, unless the law or a legal case requires it to keep them longer.",
-    "incomplete": "Some items weren't accepted. Ask for an adjustment below, or agree to the terms.",
     "adjustTitle": "Ask for an adjustment",
-    "adjustLead": "Tell the company what you can't agree to and what would help. A recruiter reviews your request before you start."
+    "adjustLead": "Tell the company what you can't agree to and what would help. A recruiter reviews your request before you start.",
+    "adjustContact": "You can also write to {email}.",
+    "closePolicy": "Close"
   },
   "interview": {
     "title": "Interview",

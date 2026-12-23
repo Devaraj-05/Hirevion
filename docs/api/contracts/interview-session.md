@@ -13,8 +13,12 @@ What the desktop shows before the system check: §30's instructions and the item
   "instructions": ["Find a quiet, well-lit room.", "…"],
   "mandatory_checks": ["camera", "microphone", "speaker", "screen_capture", "network"],
   "notice": {
-    "version": "2026-10-09",
-    "items": [ { "purpose": "camera", "text": "…", "required": true }, … ]
+    "version": "2026-12-23",
+    "groups": [ { "key": "hold", "title": "To hold the interview and assess it", "text": "…" }, … ],
+    "items": [ { "purpose": "camera", "group": "fair", "text": "…", "required": true }, … ],
+    "rights": ["You can take back any of this later, …"],
+    "policies": [ { "key": "privacy", "title": "Privacy policy", "version": "2026-12-23", "body": "…markdown…" }, … ],
+    "declined": []
   },
   "accommodations": { "requested": [], "approved": [] },
   "kept_days": { "recordings": 90, "report": 365 },
@@ -24,6 +28,7 @@ What the desktop shows before the system check: §30's instructions and the item
 }
 ```
 
+- **`notice`** (ADR-0128): `groups` are the purposes a candidate agrees to one by one (`hold`, `fair`, `record`); each item names its group. `required: false` means the candidate may refuse it and still take the interview. `declined` names what they refused before, so a reopened app shows their answer. `policies` are the texts as they are now, for reading in the app.
 - `kept_days` (C8-43, ADR-0104) is how long the organisation keeps the recordings and the report, from its retention policy. The Terms show it beside what is recorded. Missing (an older server) means the app doesn't say.
 - `app_rules` has the shape of the proctor session's (proctoring.md): the rules the interview will report `BLOCKED_PROCESS_DETECTED` with. The desktop asks the candidate to close the running apps they block before Start. It is `null` when the interview's policy doesn't check processes.
 - `open_apps` (C8-29, ADR-0088): `close` means Start waits until the running apps are closed; `allow` (a test server, set by `HV_INTERVIEW_OPEN_APPS`) lets the candidate go on with them open. A production server always says `close`. Missing (an older server) means `close`.
@@ -98,11 +103,13 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
 
 ### Consents — `POST /interviews/{id}/consents`
 
-- **Body:** `{ "notice_version": "2026-10-09", "items": [ { "purpose": "camera", "accepted": true }, … ] }`
-- **Purposes:** §83's ten: `camera`, `microphone`, `screen`, `audio`, `video`, `third_eye`, `transcript`, `coding_activity`, `system_telemetry`, `proctoring_events`.
+- **Body:** `{ "notice_version": "2026-12-23", "items": [ { "purpose": "camera", "accepted": true }, … ] }`, with an answer for every item of the notice.
+- **Purposes:** §83's ten (`camera`, `microphone`, `screen`, `audio`, `video`, `third_eye`, `transcript`, `coding_activity`, `system_telemetry`, `proctoring_events`) and `ai_evaluation`.
 - **`201`:** `{ "id": "uuid", "complete": true, "missing": [] }`.
-- **Declining:** `accepted: false` on a purpose the policy needs makes `complete` false. The desktop then offers the accommodation request.
-- **The desktop's form** (product owner, 2026-11-15): one "I have read and agree to the Terms and Conditions" checkbox. The terms open in a dialog listing every item of the notice; agreeing sends every item as `accepted: true`. "Can't agree?" opens the accommodation request. The server still records each purpose.
+- **Refusing a required item** makes `complete` false. The desktop then offers the accommodation request.
+- **Refusing an optional item** changes the interview's own policy (ADR-0128): `state.records` no longer names that recording, and `third_eye` becomes `off`. The answer can be changed until the interview starts.
+- **The desktop's form:** one box for each group and one for each optional item, none ticked in advance.
+- The server keeps the words shown, the notice's version and each policy's version.
 
 ### Accommodation request — `POST /interviews/{id}/accommodations`
 
@@ -134,10 +141,13 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
     "voice": "waiting",
     "stage": "start",
     "message": null,
-    "notice": null
+    "notice": null,
+    "records": ["screen", "camera", "mic"]
   }
 }
 ```
+
+- **`state.records`** (ADR-0128): what the desktop records. It never starts a recorder that isn't named. Missing (an older server) means all of them.
 
 - **`question`:** the open question, in `hv.state`'s shape; `null` until the agent begins.
 - **`stage`:** PRD §35's stage.
@@ -155,7 +165,7 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
 - **Errors:**
   - `503 media-unavailable` (no media server; retry);
   - `409 checks-incomplete`;
-  - `409 consents-missing`;
+  - `409 consents-missing`: also when a policy changed materially since the answer; show the briefing's notice again;
   - `409 third-eye-required` (the policy needs a paired phone);
   - `409 app-check-needed`, `409 app-outdated`, `409 app-not-verified` (the app check, only before the first start and where the server requires it);
   - `409 interview-not-open`;
@@ -256,3 +266,4 @@ The candidate's side, with the interview-session token. Every call answers with 
 - 2026-11-21: the briefing carries `app_rules` for the apps-to-close check before Start (C8-6, ADR-0046).
 - 2026-12-22 (C9, ADR-0109): `hv.state` can carry a `microphone` notice; nothing else in the wire format changed. A question can now close, and the interview end, after silence. The recruiter's `GET /interviews/{id}/transcript` gains `ended_reason`, `candidate_questions` and each answer's `integrity`.
 - 2026-12-07: the briefing carries `open_apps`, the server's word on whether Start waits for the apps (C8-29, ADR-0088).
+- 2026-12-23 (C9, ADR-0128): consent per purpose. The briefing's notice gains `groups`, `items[].group`, `rights`, `policies` and `declined`; `ai_evaluation` is an eleventh purpose; the state gains `records`. New: `GET /portal/consent`, `POST /portal/consent/{id}/withdraw`, `GET /portal/policies/{key}?version=` and, for the hiring team, `GET /interviews/{id}/consent`.

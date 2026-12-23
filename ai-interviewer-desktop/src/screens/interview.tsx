@@ -290,12 +290,13 @@ export function InterviewScreen({
 
   // The interview services (SP-08b): Rust's monitor, proctoring queue and recording, and the
   // webview's face module and camera/microphone recording that feed them.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `start` marks each joining.
   useEffect(() => {
     const lookAway = new LookAway();
     let shown: LookNudge | null = null;
     const created = new InterviewServices(interviewId, nativeDeps, {
       ...nativeOptions,
+      // Only what the candidate agreed to is recorded, from the first moment (ADR-0128).
+      records: () => start.state.records ?? null,
       eyeCheck: eyeChecks.load(interviewId),
       onEyeCheckSent: () => eyeChecks.markSent(interviewId),
       onObservation: (observation) => {

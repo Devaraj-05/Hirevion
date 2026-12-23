@@ -47,6 +47,10 @@ vi.mock("@/review/player", () => ({
   MediaPlayer: ({ offset }: { offset: number }) => <p>{`Player at ${offset}`}</p>,
 }));
 vi.mock("./attention", () => ({ WorthChecking: () => <p>Worth checking</p> }));
+vi.mock("./consent", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./consent")>()),
+  ConsentGiven: () => <p>What they agreed to</p>,
+}));
 vi.mock("./coding-review", () => ({ CodingReview: () => <p>Coding marks</p> }));
 vi.mock("./candidate-feedback", () => ({ CandidateFeedback: () => <p>Feedback editor</p> }));
 vi.mock("@/scoring/blind-form", () => ({ BlindForm: () => <p>Blind scoring form</p> }));

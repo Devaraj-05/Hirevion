@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from hirevion_core.interview_session.choices import DEFAULT_OPTIONAL
 from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
 
 QuestionType = Literal[
@@ -163,6 +164,12 @@ class Recording(BaseModel):
     screen: bool = True
     camera: bool = True
     audio: bool = True
+    optional: list[Literal["screen", "camera", "audio"]] = Field(
+        default_factory=lambda: list(DEFAULT_OPTIONAL),
+        max_length=3,
+        description="The recordings a candidate may refuse and still take the interview; a "
+        "refused one isn't made at all (ADR-0128).",
+    )
 
 
 class PinnedQuestion(BaseModel):
@@ -215,7 +222,7 @@ class TemplateVersionResponse(BaseModel):
     coding: dict[str, Any]
     proctoring_level: ProctoringLevel
     third_eye: ThirdEye
-    recording: dict[str, bool]
+    recording: Recording
     rubric: list[dict[str, Any]]
     questions: list[dict[str, Any]]
     created_by: UUID | None
@@ -287,7 +294,7 @@ class InterviewDefaults(BaseModel):
     coding: dict[str, Any]
     proctoring_level: ProctoringLevel
     third_eye: ThirdEye
-    recording: dict[str, bool]
+    recording: Recording
     rubric: list[dict[str, Any]]
     allowed_coding_languages: list[CodingLanguage]
     """The languages templates and scheduling may choose from (Q11); all of them by default."""

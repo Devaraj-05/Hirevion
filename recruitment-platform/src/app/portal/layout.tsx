@@ -22,6 +22,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     ? [
         { href: "/", label: nav("interviews") },
         { href: "/download", label: nav("download") },
+        { href: "/consent", label: nav("consent") },
         { href: "/requests", label: nav("requests") },
         { href: "/report", label: nav("report") },
         { href: "/notices", label: nav("notices") },
@@ -43,7 +44,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         className="border-border border-b bg-surface"
         style={accent ? { borderTop: `3px solid ${accent}` } : undefined}
       >
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-2">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
           <PortalBrand brand={session?.organization.brand ?? null} fallback={app("name")} />
           <nav aria-label={nav("label")} className="flex flex-wrap items-center gap-1 text-sm">
             {links.map((link) => (

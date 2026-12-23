@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -153,6 +153,8 @@ async def issue_upload(
 # 2026-12-04): what was on the screen, where the candidate looked, and the desk and the room.
 LOOK_AWAY = "GAZE_DEVIATION"
 LOOK_AWAY_CAPTURES = ("screen", "camera", "third_eye")
+# The purpose of the notice each picture belongs to.
+PICTURED_BY = {"screen": "screen", "camera": "video", "third_eye": "third_eye"}
 # The phone's picture is the vision agent's to take; the desktop answers the others.
 DESKTOP_CAPTURES = SLOT_KINDS
 
@@ -175,13 +177,19 @@ def snapshot_wanted(
     now: datetime,
     third_eye: bool = True,
     to_judge: bool = False,
+    declined: Collection[str] = (),
 ) -> tuple[str, ...]:
     """The pictures to ask for when `event` is raised, none when: pictures are off, the event
     isn't serious enough or has nothing to show, the interview's allowance is used up (each
     picture counts) or the same event got some in the last `cooldown_seconds`. `third_eye`:
     the interview uses a phone, so a look-away asks for its picture too. `to_judge`: only the
-    picture can say what this was (a possible phone), so it is asked for at any severity."""
-    captures = tuple(c for c in captures_for(event, source) if third_eye or c != "third_eye")
+    picture can say what this was (a possible phone), so it is asked for at any severity.
+    `declined`: a candidate who refused a recording isn't photographed instead (ADR-0128)."""
+    captures = tuple(
+        c
+        for c in captures_for(event, source)
+        if (third_eye or c != "third_eye") and PICTURED_BY.get(c) not in declined
+    )
     if not captures or not settings.get("enabled", True):
         return ()
     floor = str(settings.get("min_severity") or SNAPSHOT_MIN_SEVERITY)
@@ -217,6 +225,7 @@ def request_snapshots(
         now=now,
         third_eye=str(proctor.policy.get("third_eye") or "off") != "off",
         to_judge=POSSIBLE_PHONE in ((event.details or {}).get("server") or {}).get("reasons", ()),
+        declined=proctor.policy.get("declined") or (),
     )
     for capture in captures:
         session.add(

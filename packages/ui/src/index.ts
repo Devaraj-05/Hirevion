@@ -38,6 +38,7 @@ export { EmptyState } from "./components/empty-state";
 export { type FieldControlProps, Form, FormField } from "./components/form";
 export { Input, Label, Textarea } from "./components/input";
 export { KpiTile } from "./components/kpi-tile";
+export { Markdown, parseBlocks, safeHref } from "./components/markdown";
 export {
   DropdownMenu,
   DropdownMenuCheckboxItem,

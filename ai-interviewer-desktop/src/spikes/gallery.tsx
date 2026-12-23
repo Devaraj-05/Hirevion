@@ -13,6 +13,7 @@ import { EndDialog } from "../screens/interview/end-dialog";
 import type { Lost } from "../screens/interview/voice-lost";
 import { InterviewStage } from "../screens/interview-stage";
 import { Shell } from "../screens/shell";
+import { PrepareGallery } from "./gallery-prepare";
 
 /**
  * The interview screen's looks, one state per `#/gallery?state=…`, for checking them by eye and
@@ -442,6 +443,7 @@ const DONE: Profile = {
 export function Gallery() {
   const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const name = params.get("state") ?? "speaking";
+  if (name === "prepare") return <PrepareGallery profile={DONE} />;
   if (name !== "completed") return <StageGallery name={name} params={params} />;
   return (
     <Shell profile={DONE} support={{ company: "Acme Talent", email: "talent@acme.example" }}>

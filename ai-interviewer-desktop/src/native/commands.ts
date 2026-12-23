@@ -222,9 +222,10 @@ export const commands = {
   /** The candidate is ready to go on; the conversation stays open. */
   continueInterview: (interviewId: string) =>
     interviewRequest<HelpAnswer>(interviewId, "help_continue"),
-  /** Starts the proctor session, the native monitor and recording; safe to call again. */
-  servicesStart: (interviewId: string) =>
-    invoke<ServicesStarted>("services_start", { interviewId }),
+  /** Starts the proctor session, the native monitor and recording; safe to call again. `records` is
+   * the interview state's own list: Rust never captures a screen that isn't on it. */
+  servicesStart: (interviewId: string, records: readonly Recorded[] | null) =>
+    invoke<ServicesStarted>("services_start", { interviewId, records }),
   /** Ends monitoring and screen recording; the rest of the recording uploads in the background. */
   servicesStop: () => invoke<null>("services_stop"),
   /** Writes why a part of the interview's protection failed to the app's log (C8-15). */
@@ -297,6 +298,7 @@ export const CONSENT_PURPOSES = [
   "coding_activity",
   "system_telemetry",
   "proctoring_events",
+  "ai_evaluation",
 ] as const;
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 
@@ -314,7 +316,16 @@ export interface Briefing {
   mandatory_checks: string[];
   notice: {
     version: string;
-    items: { purpose: ConsentPurpose; text: string; required: boolean }[];
+    /** What the data is collected for: each is agreed to by itself (ADR-0128). */
+    groups: { key: string; title: string; text: string }[];
+    /** `required: false`: the candidate may say no and still take the interview. */
+    items: { purpose: ConsentPurpose; group: string; text: string; required: boolean }[];
+    /** What they can do about their data, and whom to write to. */
+    rights: string[];
+    /** The policies as they are now, in Markdown: read inside the app. */
+    policies: { key: string; title: string; version: string; body: string }[];
+    /** What they said no to when they last answered. */
+    declined: ConsentPurpose[];
   };
   accommodations: { requested: string[]; approved: string[] };
   /** How many days the company keeps the recordings and the report (C8-43). Missing from an
@@ -426,8 +437,14 @@ export interface InterviewState {
   /** The interview waits for a person's help, its clock stopped, until then at most (ADR-0116). */
   waiting_until?: string | null;
   third_eye?: string;
+  /** What this interview records, after what the candidate refused (ADR-0128). A server from before
+   * this leaves it out and records everything. */
+  records?: Recorded[];
   workspace?: string;
 }
+
+/** One kind of recording: the screens, the camera's video, or the microphone. */
+export type Recorded = "screen" | "camera" | "mic";
 
 export interface StartResult {
   livekit_url: string | null;

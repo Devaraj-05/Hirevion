@@ -202,6 +202,42 @@ async def _note(
     )
 
 
+async def delete_recording(
+    session: AsyncSession, organization_id: UUID, recording: Recording, blobs: Blobs
+) -> tuple[int, int]:
+    """Deletes one track: its files first (a failure leaves the rows to try again), then its rows.
+    Returns how many segments and files went. The caller audits it."""
+    mine = (
+        RecordingSegment.interview_id == recording.interview_id,
+        RecordingSegment.track == recording.track,
+    )
+    segments = (await session.scalars(select(RecordingSegment.blob_path).where(*mine))).all()
+    stored = (recording.blob_path, recording.timeline_path, *segments)
+    paths = [p for p in (_path(organization_id, s) for s in stored) if p is not None]
+    files = await _delete_files(blobs, paths)
+    await session.execute(delete(RecordingSegment).where(*mine))
+    await session.delete(recording)
+    return len(segments), files
+
+
+async def delete_pictures(
+    session: AsyncSession, organization_id: UUID, interview_id: UUID, capture: str, blobs: Blobs
+) -> int:
+    """Deletes the still pictures of one kind (`screen`, `camera`, `third_eye`) that were kept as
+    evidence in an interview; the events themselves stay."""
+    mine = (
+        ProctorEvidence.interview_id == interview_id,
+        ProctorEvidence.kind == "screenshot",
+        ProctorEvidence.ref["capture"].astext == capture,
+    )
+    stored = (await session.scalars(select(ProctorEvidence.blob_path).where(*mine))).all()
+    files = await _delete_files(
+        blobs, [p for p in (_path(organization_id, s) for s in stored) if p is not None]
+    )
+    await session.execute(delete(ProctorEvidence).where(*mine))
+    return files
+
+
 async def _recordings(
     session: AsyncSession,
     organization_id: UUID,
@@ -231,35 +267,11 @@ async def _recordings(
     ).all()
     per_interview: dict[UUID, dict[str, int]] = defaultdict(lambda: {"recordings": 0, "files": 0})
     for recording in rows:
-        segments = (
-            await session.scalars(
-                select(RecordingSegment.blob_path).where(
-                    RecordingSegment.interview_id == recording.interview_id,
-                    RecordingSegment.track == recording.track,
-                )
-            )
-        ).all()
-        paths = [
-            p
-            for p in (
-                _path(organization_id, recording.blob_path),
-                _path(organization_id, recording.timeline_path),
-                *(_path(organization_id, s) for s in segments),
-            )
-            if p is not None
-        ]
-        files = await _delete_files(blobs, paths)
-        await session.execute(
-            delete(RecordingSegment).where(
-                RecordingSegment.interview_id == recording.interview_id,
-                RecordingSegment.track == recording.track,
-            )
-        )
-        await session.delete(recording)
+        segments, files = await delete_recording(session, organization_id, recording, blobs)
         tally = per_interview[recording.interview_id]
         tally["recordings"] += 1
         tally["files"] += files
-        report.rows[klass] += 1 + len(segments)
+        report.rows[klass] += 1 + segments
         report.files[klass] += files
     for interview_id, tally in per_interview.items():
         await _note(session, organization_id, "interview", interview_id, {"class": klass, **tally})

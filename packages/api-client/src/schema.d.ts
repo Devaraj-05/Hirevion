@@ -2020,7 +2020,7 @@ export interface paths {
         };
         /**
          * Interview Briefing
-         * @description §30's instructions and the itemised consent notice, before the system check.
+         * @description §30's instructions and the consent notice, purpose by purpose, before the system check.
          */
         get: operations["interview_briefing"];
         put?: never;
@@ -2217,6 +2217,27 @@ export interface paths {
          * @description Ends the interview; the desktop then drains its upload queue before closing.
          */
         post: operations["complete_interview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interview Consent
+         * @description What the candidate agreed to, refused and took back for this interview; null before they
+         *     were asked.
+         */
+        get: operations["interview_consent"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4596,6 +4617,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Portal Consents
+         * @description What the candidate agreed to for each interview, as it stands now.
+         */
+        get: operations["list_portal_consents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/consent/{interview_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Portal Consent
+         * @description Takes back one or more purposes. Before the interview they are switched off; after it, a
+         *     recording's files are deleted at once and the rest is asked of the recruiting team
+         *     (`effects`). 409 `interview-running` while the interview runs.
+         */
+        post: operations["withdraw_portal_consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/downloads": {
         parameters: {
             query?: never;
@@ -4646,10 +4709,30 @@ export interface paths {
         };
         /**
          * Get Portal Notices
-         * @description PRD §83: the ten kinds of data an interview may collect, and the six policies, in the
-         *     asked language where it has its own text (PRD §102).
+         * @description PRD §83: the kinds of data an interview may collect, and the six policies, in the asked
+         *     language where it has its own text (PRD §102).
          */
         get: operations["get_portal_notices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/policies/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portal Policy
+         * @description One policy as it is now, or as an earlier version said it, with the list of versions.
+         */
+        get: operations["get_portal_policy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7706,6 +7789,27 @@ export interface components {
              */
             state: "ok" | "gap" | "interrupted" | "closed";
         };
+        /** ConsentAnswerItem */
+        ConsentAnswerItem: {
+            /** Accepted */
+            accepted: boolean;
+            /**
+             * Group
+             * @description Null for an answer from before version 2026-12-23.
+             */
+            group: string | null;
+            /** Purpose */
+            purpose: string;
+            /** Required */
+            required: boolean;
+            /**
+             * Text
+             * @description What they read. Null where only its version was kept.
+             */
+            text: string | null;
+            /** Withdrawn */
+            withdrawn: boolean;
+        };
         /** ConsentBody */
         ConsentBody: {
             /** Items */
@@ -7713,12 +7817,93 @@ export interface components {
             /** Notice Version */
             notice_version: string;
         };
+        /** ConsentDeleted */
+        ConsentDeleted: {
+            /** Files */
+            files: number;
+            /** Pictures */
+            pictures: number;
+            /** Purposes */
+            purposes: string[];
+            /** Recordings */
+            recordings: number;
+        };
+        /**
+         * ConsentEffects
+         * @description What taking something back did.
+         */
+        ConsentEffects: {
+            /**
+             * Asked
+             * @description What a person at the organisation has to delete.
+             */
+            asked?: string[];
+            deleted?: components["schemas"]["ConsentDeleted"] | null;
+            /** Not Deleted */
+            not_deleted?: ("legal-hold" | "storage-unavailable") | null;
+            /**
+             * Request
+             * @description The request that asks them to.
+             */
+            request?: string | null;
+        };
         /** ConsentItem */
         ConsentItem: {
             /** Accepted */
             accepted: boolean;
             /** Purpose */
             purpose: string;
+        };
+        /**
+         * ConsentRecord
+         * @description An interview's consent as it stands.
+         */
+        ConsentRecord: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /**
+             * Basis
+             * @description `combined`: one box for the whole notice, as asked before 2026-12-23.
+             * @enum {string}
+             */
+            basis: "per_purpose" | "combined";
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /**
+             * Changed Policies
+             * @description Policies with a change since then that matters to what they agreed to.
+             */
+            changed_policies: string[];
+            effects: components["schemas"]["ConsentEffects"];
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Interview Reference */
+            interview_reference: string;
+            /** Interview Status */
+            interview_status: string;
+            /** Items */
+            items: components["schemas"]["ConsentAnswerItem"][];
+            /** Job Title */
+            job_title: string;
+            /** Locale */
+            locale: string;
+            /** Notice Version */
+            notice_version: string;
+            /**
+             * Policies
+             * @description The version of each policy they were shown.
+             */
+            policies: {
+                [key: string]: string;
+            };
+            /** Withdrawn At */
+            withdrawn_at: string | null;
         };
         /** ConsentResponse */
         ConsentResponse: {
@@ -7731,6 +7916,11 @@ export interface components {
             id: string;
             /** Missing */
             missing: string[];
+        };
+        /** ConsentWithdraw */
+        ConsentWithdraw: {
+            /** Purposes */
+            purposes: string[];
         };
         /**
          * ConsoleEvent
@@ -9305,10 +9495,7 @@ export interface components {
             question_count: number;
             /** Question Types */
             question_types: string[];
-            /** Recording */
-            recording: {
-                [key: string]: boolean;
-            };
+            recording: components["schemas"]["Recording"];
             /** Rubric */
             rubric: {
                 [key: string]: unknown;
@@ -10514,8 +10701,25 @@ export interface components {
         };
         /** Notice */
         Notice: {
+            /**
+             * Declined
+             * @description What they refused when they last answered.
+             */
+            declined: string[];
+            /** Groups */
+            groups: components["schemas"]["NoticeGroup"][];
             /** Items */
             items: components["schemas"]["NoticeItem"][];
+            /**
+             * Policies
+             * @description The policies to link beside the choices, as they are now, in the interview's language: the app shows them itself, and the consent keeps these versions.
+             */
+            policies: components["schemas"]["PolicyText"][];
+            /**
+             * Rights
+             * @description What they can do about their data, and whom to ask.
+             */
+            rights: string[];
             /** Version */
             version: string;
         };
@@ -10534,18 +10738,38 @@ export interface components {
              */
             type: "notice";
         };
+        /** NoticeGroup */
+        NoticeGroup: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "hold" | "fair" | "record";
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
         /** NoticeItem */
         NoticeItem: {
+            /**
+             * Group
+             * @description The purpose it is collected for: a `key` in `groups`.
+             */
+            group: string;
             /** Purpose */
             purpose: string;
-            /** Required */
+            /**
+             * Required
+             * @description False when the candidate may refuse it and still take the interview.
+             */
             required: boolean;
             /** Text */
             text: string;
         };
         /**
          * NoticesResponse
-         * @description PRD §83: what an interview may collect, and the six policies.
+         * @description PRD §83: what an interview may collect, and the six policies as they are now.
          */
         NoticesResponse: {
             /** Disclosures */
@@ -11276,6 +11500,61 @@ export interface components {
             key: string;
             /** Title */
             title: string;
+            /**
+             * Version
+             * @description The version's date, for example 2026-12-23.
+             */
+            version: string;
+        };
+        /**
+         * PolicyResponse
+         * @description One policy as one version said it, with every version there has been.
+         */
+        PolicyResponse: {
+            /**
+             * Body
+             * @description Markdown, without the title.
+             */
+            body: string;
+            /** Current */
+            current: boolean;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /**
+             * Version
+             * @description The version's date, for example 2026-12-23.
+             */
+            version: string;
+            /** Versions */
+            versions: components["schemas"]["PolicyVersionItem"][];
+        };
+        /** PolicyText */
+        PolicyText: {
+            /**
+             * Body
+             * @description Markdown, without the title.
+             */
+            body: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+        };
+        /** PolicyVersionItem */
+        PolicyVersionItem: {
+            /** Changes */
+            changes: string;
+            /**
+             * Material
+             * @description Whether it changed something candidates had agreed to.
+             */
+            material: boolean;
+            /** Version */
+            version: string;
         };
         /** PortalAccount */
         PortalAccount: {
@@ -12392,6 +12671,11 @@ export interface components {
              * @default true
              */
             camera: boolean;
+            /**
+             * Optional
+             * @description The recordings a candidate may refuse and still take the interview; a refused one isn't made at all (ADR-0128).
+             */
+            optional?: ("screen" | "camera" | "audio")[];
             /**
              * Screen
              * @default true
@@ -13853,6 +14137,11 @@ export interface components {
             } | null;
             /** @description The open question; the agent asks it and hears the answer. */
             question?: components["schemas"]["QuestionState"] | null;
+            /**
+             * Records
+             * @description What this interview records, after what the candidate refused: the desktop starts no other recorder (ADR-0128).
+             */
+            records: ("screen" | "camera" | "mic")[];
             /** Remaining Seconds */
             remaining_seconds: number;
             /**
@@ -14925,10 +15214,7 @@ export interface components {
             questions: {
                 [key: string]: unknown;
             }[];
-            /** Recording */
-            recording: {
-                [key: string]: boolean;
-            };
+            recording: components["schemas"]["Recording"];
             /** Rubric */
             rubric: {
                 [key: string]: unknown;
@@ -20311,6 +20597,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompleteResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    interview_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRecord"] | null;
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -26504,6 +26830,88 @@ export interface operations {
             };
         };
     };
+    list_portal_consents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRecord"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_portal_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentWithdraw"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRecord"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_portal_downloads: {
         parameters: {
             query?: never;
@@ -26599,6 +27007,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticesResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_portal_policy: {
+        parameters: {
+            query?: {
+                /** @description A listed version. */
+                version?: string | null;
+                /** @description en-IN or en-US. */
+                locale?: string | null;
+            };
+            header?: never;
+            path: {
+                key: "privacy" | "recording" | "proctoring" | "data-retention" | "deletion" | "support";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

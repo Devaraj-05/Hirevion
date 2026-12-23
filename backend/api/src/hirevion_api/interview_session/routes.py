@@ -28,7 +28,9 @@ from hirevion_api.interview_session.schemas import (
     ConsentResponse,
     KeptDays,
     Notice,
+    NoticeGroup,
     NoticeItem,
+    PolicyText,
     QuestionState,
     SessionState,
     StartBody,
@@ -41,6 +43,7 @@ from hirevion_api.interview_session.schemas import (
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce, rate_limited
 from hirevion_api.routing import api_router
+from hirevion_core.candidate_portal.notices import current_policies
 from hirevion_core.desktop import app_check
 from hirevion_core.interview_session import preparation
 from hirevion_core.interview_session.attempts import TAKEN, attempt_of
@@ -103,6 +106,7 @@ def state_body(view: SessionView) -> SessionState:
         deadline_at=view.deadline_at,
         remaining_seconds=view.remaining_seconds,
         third_eye=view.third_eye,  # type: ignore[arg-type]
+        records=list(view.records),  # type: ignore[arg-type]
         workspace=view.workspace,  # type: ignore[arg-type]
         question=QuestionState(
             id=UUID(question.id),
@@ -160,7 +164,7 @@ async def _load_open(
 async def interview_briefing(
     interview_id: UUID, request: Request, principal: InterviewSession
 ) -> BriefingResponse:
-    """§30's instructions and the itemised consent notice, before the system check."""
+    """§30's instructions and the consent notice, purpose by purpose, before the system check."""
     async with get_db(request).tenant(principal.organization_id) as session:
         interview = await _load_open(session, request, interview_id, principal)
         await ensure_plan(session, interview)  # lost or failed: asked for again (C8-10)
@@ -172,10 +176,17 @@ async def interview_briefing(
         mandatory_checks=result.mandatory_checks,
         notice=Notice(
             version=result.notice_version,
+            groups=[NoticeGroup(key=g.key, title=g.title, text=g.text) for g in result.groups],  # type: ignore[arg-type]
             items=[
-                NoticeItem(purpose=i.purpose, text=i.text, required=i.required)
+                NoticeItem(purpose=i.purpose, group=i.group, text=i.text, required=i.required)
                 for i in result.notice
             ],
+            rights=result.rights,
+            policies=[
+                PolicyText(key=p.key, title=p.title, version=p.version, body=p.body)
+                for p in current_policies(result.locale)
+            ],
+            declined=result.declined,
         ),
         accommodations=AccommodationsSummary(requested=result.requested, approved=result.approved),
         third_eye=result.third_eye,  # type: ignore[arg-type]

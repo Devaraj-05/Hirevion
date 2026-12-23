@@ -43,17 +43,21 @@ describe("RequestForm", () => {
 
   it("checks what each kind needs before sending", async () => {
     const user = userEvent.setup();
-    renderWithIntl(<RequestForm interviews={INTERVIEWS} onSent={vi.fn()} />);
-    await user.selectOptions(screen.getByLabelText("What do you need?"), "consent_withdrawal");
+    renderWithIntl(
+      <RequestForm interviews={INTERVIEWS} initialInterview="iv-1" onSent={vi.fn()} />,
+    );
+    await user.selectOptions(screen.getByLabelText("What do you need?"), "accommodation");
     await user.click(screen.getByRole("button", { name: "Send the request" }));
     expect(await screen.findByText("Choose at least one.")).toBeVisible();
-    await user.click(screen.getByRole("checkbox", { name: /Camera/ }));
-    await user.click(screen.getByRole("button", { name: "Send the request" }));
-    expect(createPortalRequest).toHaveBeenCalledWith({
-      kind: "consent_withdrawal",
-      message: "",
-      details: { purposes: ["camera"] },
-    });
+    expect(createPortalRequest).not.toHaveBeenCalled();
+  });
+
+  it("doesn't make taking back consent a request for someone to approve", () => {
+    renderWithIntl(
+      <RequestForm interviews={INTERVIEWS} initialKind="consent_withdrawal" onSent={vi.fn()} />,
+    );
+    expect(screen.queryByRole("option", { name: "Withdraw consent" })).toBeNull();
+    expect(screen.getByLabelText("What do you need?")).toHaveValue("support");
   });
 
   it("needs words for support and a nominee for a nomination", async () => {

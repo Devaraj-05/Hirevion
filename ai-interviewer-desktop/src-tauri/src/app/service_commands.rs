@@ -13,12 +13,14 @@ use super::state::AppState;
 
 /// Starts the proctor session, the native monitor and recording for an interview. The
 /// webview calls it once it has joined (or, without a voice room, right after `start`), and may call
-/// it again to fill in a part that failed (`problems`).
+/// it again to fill in a part that failed (`problems`). `records` is the interview state's list of
+/// what is recorded: a screen that isn't on it is never captured (ADR-0128).
 #[tauri::command]
 pub async fn services_start(
     app: AppHandle,
     state: State<'_, AppState>,
     interview_id: String,
+    records: Option<Vec<String>>,
 ) -> CommandResult<ServicesStarted> {
     let notify: Notify = std::sync::Arc::new(move |event, payload| {
         let _ = app.emit(event, payload);
@@ -27,8 +29,19 @@ pub async fn services_start(
     let third_eye = state.third_eye.watch(&interview_id);
     state
         .services
-        .start(notify, &interview_id, integrity, third_eye)
+        .start(
+            notify,
+            &interview_id,
+            integrity,
+            third_eye,
+            records_screen(records.as_deref()),
+        )
         .await
+}
+
+/// Whether the screen is recorded. A server from before the list was sent records everything.
+fn records_screen(records: Option<&[String]>) -> bool {
+    records.is_none_or(|tracks| tracks.iter().any(|track| track == "screen"))
 }
 
 /// Ends monitoring and screen recording; what's left uploads in the background, or at the next
@@ -143,6 +156,18 @@ mod tests {
     use tauri::http::HeaderValue;
 
     use super::*;
+
+    #[test]
+    fn a_refused_screen_is_never_captured() {
+        let names = |tracks: &[&str]| -> Vec<String> {
+            tracks.iter().map(|track| (*track).to_owned()).collect()
+        };
+        assert!(records_screen(Some(&names(&["screen", "camera", "mic"]))));
+        assert!(!records_screen(Some(&names(&["camera", "mic"]))));
+        assert!(!records_screen(Some(&[])));
+        // A server from before the list was sent records everything.
+        assert!(records_screen(None));
+    }
 
     #[test]
     fn headers_are_found_by_lower_case_name() {

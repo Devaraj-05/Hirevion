@@ -18,6 +18,8 @@ export type PortalInterviews = components["schemas"]["PortalInterviewList"];
 export type PortalRequest = components["schemas"]["PortalRequestItem"];
 export type PortalReports = components["schemas"]["PortalReportList"];
 export type Notices = components["schemas"]["NoticesResponse"];
+export type PolicyDocument = components["schemas"]["PolicyResponse"];
+export type ConsentRecord = components["schemas"]["ConsentRecord"];
 export type Downloads = components["schemas"]["DownloadsResponse"];
 
 const DEFAULT_API = "http://127.0.0.1:8000";
@@ -81,6 +83,24 @@ export async function getPortalRequests(): Promise<PortalRequest[] | null> {
 export async function getNotices(locale?: string): Promise<Notices | null> {
   const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
   return portalGet<Notices>(`/portal/notices${query}`, undefined);
+}
+
+/** One policy, as it is now or as an earlier `version` said it. */
+export async function getPolicy(
+  key: string,
+  version: string | null,
+  locale: string,
+): Promise<PolicyDocument | null> {
+  const query = new URLSearchParams({ locale, ...(version ? { version } : {}) });
+  return portalGet<PolicyDocument>(
+    `/portal/policies/${encodeURIComponent(key)}?${query}`,
+    undefined,
+  );
+}
+
+/** What the candidate agreed to for each interview, as it stands (ADR-0128). */
+export async function getPortalConsents(): Promise<ConsentRecord[] | null> {
+  return portalGet<ConsentRecord[]>("/portal/consent", await sessionCookie());
 }
 
 export async function getDownloads(): Promise<Downloads | null> {
