@@ -209,6 +209,19 @@ export async function getCriteria(id: string): Promise<JobCriteria> {
   );
 }
 
+export type MustHaves = components["schemas"]["MustHavesResponse"];
+
+/** The job's gates, whom they turn away, and whether they're too many (ADR-0133). */
+export async function getMustHaves(id: string): Promise<MustHaves> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/jobs/{job_id}/must-haves", {
+        params: { path: { job_id: id } },
+      })
+    ).data,
+  );
+}
+
 /** Replaces the job's skills and requirements as sent; a new version of the job. */
 export async function saveCriteria(id: string, body: CriteriaBody): Promise<JobCriteria> {
   return required(

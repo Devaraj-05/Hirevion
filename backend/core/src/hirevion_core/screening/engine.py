@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
@@ -24,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ai import AiServices
+from hirevion_core.ai.vectors import compare, stored
 from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
 from hirevion_core.candidates.intelligence import build as build_intelligence
 from hirevion_core.candidates.resumes import (
@@ -33,6 +33,8 @@ from hirevion_core.candidates.resumes import (
     resume_profile,
 )
 from hirevion_core.db.session import Database
+from hirevion_core.documents.originals import Originals
+from hirevion_core.documents.resume import parser_of
 from hirevion_core.hiring.workflow import sync_from_stage
 from hirevion_core.models import (
     Application,
@@ -102,14 +104,6 @@ def cache_key(
         model,
     ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
-
-
-def cosine(a: Sequence[float] | None, b: Sequence[float] | None) -> float | None:
-    if a is None or b is None or len(a) == 0 or len(a) != len(b):
-        return None
-    dot = sum(float(x) * float(y) for x, y in zip(a, b, strict=True))
-    norm = math.sqrt(sum(float(x) ** 2 for x in a)) * math.sqrt(sum(float(y) ** 2 for y in b))
-    return round(dot / norm, 4) if norm else None
 
 
 async def record_stage(
@@ -199,7 +193,10 @@ async def facts_of(
     profile = resume_profile(document)
     if profile is not None and document is not None:
         intelligence = await resume_intelligence(session, document)
-        return eligibility.Facts(profile, intelligence or {}, document.text or "")
+        # What a rule looks for in the whole resume, it looks for in English (ADR-0136).
+        english = (document.extraction or {}).get("english")
+        text = "\n".join(part for part in (document.text, english) if part)
+        return eligibility.Facts(profile, intelligence or {}, text)
     record = dict(candidate.profile or {})
     if not record:
         return None
@@ -333,7 +330,12 @@ async def screen_application(
         assessed = await assess_eligibility(
             session, job, candidate, document, gate_policy=gate_policy
         )
-        semantic = cosine(job.embedding, resume_read.embedding)
+        # None when the two are of different embedding models: one of them is being made again,
+        # and the rebuild works the similarity out once it is ready (ADR-0134).
+        semantic = compare(stored(job), resume_read.embedding)
+        rebuilding = (
+            semantic is None and job.embedding is not None and resume_read.embedding is not None
+        )
         profile = dict(resume_read.profile)
         contexts = {
             at: str(project.get("context") or "")
@@ -356,6 +358,10 @@ async def screen_application(
         project_contexts=contexts,
     )
     strengths, concerns, missing = scoring.summary_lines(matched, scored)
+    # Read in English, shown with the resume's own words (ADR-0136).
+    language = str((profile.get("language") or {}).get("code") or "") or None
+    originals = Originals(profile)
+    matched, assessed = originals.beside(matched), originals.beside(assessed)
     experience = matched.get("experience") or {}
 
     async with db.tenant(organization_id) as session:
@@ -391,7 +397,8 @@ async def screen_application(
             concerns=concerns,
             missing=missing,
             knockouts=eligibility.knockouts(assessed),
-            semantic_similarity=semantic,
+            semantic_similarity=semantic.value if semantic else None,
+            similarity_model=semantic.model if semantic else None,
             eligibility=assessed,
             scoring_version=scoring.SCORING_VERSION,
             criteria=matched,
@@ -407,7 +414,7 @@ async def screen_application(
             versions={
                 "job": job_version,
                 "config": settings.version,
-                "parser": "resume-parse-v2" if "field_status" in profile else "resume-parse-v1",
+                "parser": parser_of(profile),
                 "intelligence": INTELLIGENCE_VERSION,
                 "eligibility": eligibility.ELIGIBILITY_VERSION,
                 "matching": MATCHING_VERSION,
@@ -415,6 +422,8 @@ async def screen_application(
                 "scoring": scoring.SCORING_VERSION,
                 "embedding": matched.get("embedding_model"),
                 "blind": BLIND_VERSION if settings.blind else None,
+                **({"similarity": "rebuilding"} if rebuilding else {}),
+                **({"language": language} if language else {}),
             },
         )
         session.add(result)

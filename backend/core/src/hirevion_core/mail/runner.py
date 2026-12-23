@@ -11,20 +11,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from functools import partial
 
 from redis.asyncio import Redis
 
-from hirevion_core.ai import build_ai
+from hirevion_core.ai import AiServices, build_ai
 from hirevion_core.ai.settings import load_ai_settings
-from hirevion_core.db.session import create_database
+from hirevion_core.ai.types import AiUnavailable
+from hirevion_core.db.session import Database, create_database
 from hirevion_core.documents.consumer import (
+    HELD_RETRY_IDLE_MS,
     SLOW_RETRY_IDLE_MS,
     DocumentConsumer,
     StreamConsumer,
 )
 from hirevion_core.documents.pipeline import DocumentServices, give_up, handle_event
-from hirevion_core.documents.scan import ClamdScanner
+from hirevion_core.documents.scan import ClamdScanner, ScanUnavailable
 from hirevion_core.documents.settings import load_document_settings
 from hirevion_core.evaluation.runner import (
     EVALUATION_TOPIC,
@@ -51,6 +54,7 @@ from hirevion_core.proctoring.store import NOTED_TOPIC
 from hirevion_core.proctoring.watcher import GAP_TOPIC, ProctorWatcher, handle_gap, handle_noted
 from hirevion_core.recordings.settings import load_recording_settings
 from hirevion_core.recordings.worker import media_workers
+from hirevion_core.screening.rebuild import VectorRebuild
 from hirevion_core.screening.runner import (
     SCREENING_TOPIC,
     give_up_screening,
@@ -79,9 +83,13 @@ class NoStorage:
 
 
 async def run_workers(
-    core: CoreSettings, stop: asyncio.Event, mail: MailSettings | None = None
+    core: CoreSettings,
+    stop: asyncio.Event,
+    mail: MailSettings | None = None,
+    ai: Callable[[Database], AiServices] | None = None,
 ) -> None:
-    """Relays the outbox, sends email and processes documents until `stop` is set."""
+    """Relays the outbox, sends email and processes documents until `stop` is set. `ai` takes the
+    place of the configured AI (`hv load-resumes`)."""
     relay_db = create_database(core, "relay")
     app_db = create_database(core, "app")
     redis = Redis.from_url(core.valkey_url())
@@ -150,7 +158,7 @@ async def run_workers(
                 db=app_db,
                 blobs=storage or NoStorage(),
                 scanner=ClamdScanner(documents.clamav_host, documents.clamav_port),
-                ai=build_ai(load_ai_settings(), app_db),
+                ai=ai(app_db) if ai else build_ai(load_ai_settings(), app_db),
                 scan=documents.documents_scan,
             )
         except ValueError:
@@ -161,7 +169,9 @@ async def run_workers(
                 redis,
                 partial(handle_event, services),
                 on_give_up=partial(give_up, services),
-                retry_idle_ms=SLOW_RETRY_IDLE_MS,
+                retry_idle_ms=HELD_RETRY_IDLE_MS,
+                at_once=documents.documents_at_once,
+                outages=(AiUnavailable, ScanUnavailable),
             )
             workers.append(consumer.run_forever(stop))
             screening = StreamConsumer(
@@ -169,7 +179,9 @@ async def run_workers(
                 partial(handle_screening_event, app_db, services.ai),
                 topic=SCREENING_TOPIC,
                 on_give_up=partial(give_up_screening, app_db),
-                retry_idle_ms=SLOW_RETRY_IDLE_MS,
+                retry_idle_ms=HELD_RETRY_IDLE_MS,
+                at_once=documents.screening_at_once,
+                outages=(AiUnavailable,),
             )
             workers.append(screening.run_forever(stop))
             # Evaluations of completed interviews (SP-10).
@@ -183,6 +195,8 @@ async def run_workers(
             workers.append(evaluation.run_forever(stop))
             # The ones that gave up are asked for again: no score stands in for the model's.
             workers.append(UnfinishedEvaluations(app_db).run_forever(stop))
+            # Vectors of an earlier embedding model, made again (ADR-0134).
+            workers.append(VectorRebuild(app_db, services.ai.embeddings).run_forever(stop))
             # Each interview's prepared questions (C8-10).
             plans = StreamConsumer(
                 redis,

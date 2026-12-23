@@ -5,7 +5,7 @@ import { Badge, Button, Dialog, DialogContent, EmptyState, Skeleton, toast } fro
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, SearchX } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
@@ -17,9 +17,10 @@ import { SectionTabs } from "@/page/section-tabs";
 import { RoundsTab } from "@/rounds/rounds-tab";
 import { RankingTab } from "@/screening/ranking-tab";
 import { PipelineStrip } from "@/ui/pipeline-strip";
-import { type JobStatus, setJobStatus } from "./api";
+import { getMustHaves, type JobStatus, type MustHaves, setJobStatus } from "./api";
 import { DescriptionTab } from "./description-tab";
 import { EditSheet } from "./edit-sheet";
+import { MustHavesNotice, needsAttention } from "./must-haves";
 import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
@@ -67,6 +68,9 @@ export function JobPage({
   // The move waiting to be confirmed: neither closing nor archiving can be undone.
   const [asking, setAsking] = useState<"close" | "archive" | null>(null);
   const [editing, setEditing] = useState(false);
+  // Gates that would turn too many people away, shown before the job is opened (ADR-0133).
+  const [gates, setGates] = useState<MustHaves | null>(null);
+  const router = useRouter();
 
   const tabs = TABS.filter((tab) =>
     tab === "description" || tab === "rounds"
@@ -96,6 +100,14 @@ export function JobPage({
       if (isApiProblem(error) && error.code === "job-incomplete") setIncomplete(true);
       else problems.show(error);
     },
+  });
+
+  const open = useMutation({
+    mutationFn: () =>
+      queryClient.fetchQuery({ queryKey: keys.mustHaves(id), queryFn: () => getMustHaves(id) }),
+    onSuccess: (found) => (needsAttention(found) ? setGates(found) : move.mutate("open")),
+    // The warning is a help; without it the job can still be opened.
+    onError: () => move.mutate("open"),
   });
 
   // The job's title is the page's h1; until it's known, the page's own name is.
@@ -163,10 +175,12 @@ export function JobPage({
                 <Button
                   key={action}
                   variant={action === "open" || action === "resume" ? "primary" : "secondary"}
-                  disabled={move.isPending}
-                  onClick={() =>
-                    action === "archive" || action === "close" ? setAsking(action) : move.mutate(to)
-                  }
+                  disabled={move.isPending || open.isPending}
+                  onClick={() => {
+                    if (action === "archive" || action === "close") setAsking(action);
+                    else if (to === "open") open.mutate();
+                    else move.mutate(to);
+                  }}
                 >
                   {t(`actions.${action}`)}
                 </Button>
@@ -230,6 +244,36 @@ export function JobPage({
           ))}
       </div>
       {canEdit ? <EditSheet job={current} open={editing} onOpenChange={setEditing} /> : null}
+      {gates ? (
+        <Dialog open onOpenChange={(shown) => (shown ? undefined : setGates(null))}>
+          <DialogContent
+            title={t("openConfirm.title", { title: current.title })}
+            closeLabel={t("page.dismiss")}
+          >
+            <MustHavesNotice found={gates} />
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setGates(null);
+                  router.push(`/jobs/${id}`);
+                }}
+              >
+                {t("openConfirm.review")}
+              </Button>
+              <Button
+                disabled={move.isPending}
+                onClick={() => {
+                  setGates(null);
+                  move.mutate("open");
+                }}
+              >
+                {t("openConfirm.confirm")}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {asking ? (
         <Dialog open onOpenChange={(open) => (open ? undefined : setAsking(null))}>
           <DialogContent

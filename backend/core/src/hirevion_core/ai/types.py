@@ -150,6 +150,14 @@ class LLMService(Protocol):
 
 
 class EmbeddingService(Protocol):
+    @property
+    def embedding_model(self) -> str:
+        """The model every vector comes from: it is kept beside each one (ADR-0134)."""
+        ...
+
+    @property
+    def embedding_dimensions(self) -> int: ...
+
     async def embed(self, ctx: AiContext, texts: Sequence[str]) -> Embeddings: ...
 
 

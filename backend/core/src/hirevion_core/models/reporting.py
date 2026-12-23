@@ -10,6 +10,8 @@
   itself is never edited. Insert-only.
 - `reports`: the candidate-visible report of an interview (PRD §99): drafted, approved by a
   recruiter, frozen at release.
+- `application_outcomes`: how the job went for somebody who was hired: one choice, changed in
+  place (audit Q32, ADR-0133).
 - `report_exports`: a PDF of a report, kept so viewing and downloading it can be audited.
 """
 
@@ -46,6 +48,8 @@ REPORT_KINDS = ("interview", "proctoring", "coding", "candidate", "candidate_vis
 REPORT_AUDIENCES = ("internal", "candidate")
 EXPORT_STATUSES = ("ready", "failed")
 CANDIDATE_REPORT_STATUSES = ("draft", "released", "withdrawn")
+# From worst to best; `not_started` says nothing about how well somebody would have done.
+WORK_OUTCOMES = ("not_started", "left_early", "below", "as_expected", "above")
 NOTE_MAX = 4000
 # Rows written in one transaction keep their order, so the history tables stamp each row
 # with the clock rather than the transaction's start.
@@ -90,6 +94,29 @@ class ApplicationStatusHistory(IdMixin, TenantMixin, Base):
     actor_id: Mapped[UUID | None]
     decision: Mapped[bool] = mapped_column(Boolean, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class ApplicationOutcome(IdMixin, TenantMixin, TimestampMixin, Base):
+    """How the job went for somebody who was hired. It is only ever compared with the scores, over
+    many people; nothing about the person changes with it."""
+
+    __tablename__ = "application_outcomes"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "application_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "application_id"],
+            ["applications.organization_id", "applications.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "recorded_by"], ["users.organization_id", "users.id"]
+        ),
+        CheckConstraint(_in("outcome", WORK_OUTCOMES), name="outcome"),
+    )
+
+    application_id: Mapped[UUID]
+    outcome: Mapped[str] = mapped_column(Text)
+    recorded_by: Mapped[UUID | None]
 
 
 class HiringInput(IdMixin, TenantMixin, Base):

@@ -1,5 +1,6 @@
 """Evidence checks: a quote the AI gives must really be in the document (master plan §3.2(3)).
-Comparison ignores case, line breaks and runs of spaces, and the style of quotes and dashes."""
+Comparison ignores case, line breaks and runs of spaces, the style of quotes and dashes, and how
+an Indian script writes its digits and joins its letters."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 
+from hirevion_core.documents.languages import INDIAN, western_digits
 from hirevion_core.jobs.synonyms import related_terms
 
 _FOLD = str.maketrans(
@@ -18,17 +20,20 @@ _FOLD = str.maketrans(
         "\u2013": "-",
         "\u2014": "-",
         "\u2212": "-",
+        "\u200c": None,
+        "\u200d": None,
     }
 )
 _SPACE = re.compile(r"\s+")
-_TOKEN = re.compile(r"[a-z0-9][a-z0-9+#.]*")
+# Words of any script: the vowel signs of the Indian ones belong to the word.
+_TOKEN = re.compile(rf"[^\W_{INDIAN}](?:[^\W_{INDIAN}]|[+#.])*|[{INDIAN}]+")
 # A quote needs this many letters or digits to count as evidence: one character is in every text.
 MIN_QUOTE_CHARACTERS = 2
 
 
 def fold(text: str) -> str:
     """The form quotes are compared in."""
-    text = unicodedata.normalize("NFKC", text).translate(_FOLD).lower()
+    text = western_digits(unicodedata.normalize("NFKC", text)).translate(_FOLD).lower()
     return _SPACE.sub(" ", text).strip()
 
 

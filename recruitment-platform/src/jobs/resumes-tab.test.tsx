@@ -76,6 +76,57 @@ describe("ResumesTab", () => {
     expect(await screen.findAllByText("Sent")).toHaveLength(2);
   });
 
+  it("waits when the server is busy, and sends the file again with the same key", async () => {
+    const user = userEvent.setup();
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({ items: [], next_cursor: null });
+    vi.mocked(candidatesApi.uploadResume)
+      .mockRejectedValueOnce(
+        new ApiProblem({
+          type: "about:blank",
+          title: "Too many requests",
+          status: 429,
+          code: "rate-limited",
+        }),
+      )
+      .mockResolvedValue(resume({ status: "uploaded" }));
+    renderAdmin(<ResumesTab job={job()} canUpload busyWaitsMs={[10]} />);
+
+    await user.upload(
+      screen.getByLabelText("Choose files"),
+      new File(["Asha"], "asha.pdf", { type: "application/pdf" }),
+    );
+    expect(await screen.findByText("Sent")).toBeInTheDocument();
+    const keys = vi.mocked(candidatesApi.uploadResume).mock.calls.map(([, , key]) => key);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it("counts a large batch, lists only what needs attention, and reads the lists once", async () => {
+    const user = userEvent.setup();
+    vi.mocked(candidatesApi.listResumes).mockResolvedValue({ items: [], next_cursor: null });
+    vi.mocked(candidatesApi.uploadResume).mockImplementation(async (_job, file) => {
+      if (file.name === "resume-7.pdf") {
+        throw new ApiProblem({ type: "about:blank", title: "Empty", status: 422, code: "empty" });
+      }
+      return resume({ status: "uploaded" });
+    });
+    renderAdmin(<ResumesTab job={job()} canUpload />);
+    await waitFor(() => expect(candidatesApi.listResumes).toHaveBeenCalledTimes(1));
+
+    await user.upload(
+      screen.getByLabelText("Choose files"),
+      Array.from(
+        { length: 60 },
+        (_, number) => new File(["x"], `resume-${number}.pdf`, { type: "application/pdf" }),
+      ),
+    );
+    expect(await screen.findByText("59 of 60 files sent, 1 not sent")).toBeInTheDocument();
+    const list = within(screen.getByRole("region", { name: "Uploads" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(1);
+    expect(list.getByText("Not sent: the file is empty")).toBeInTheDocument();
+    await waitFor(() => expect(candidatesApi.listResumes).toHaveBeenCalledTimes(2));
+  });
+
   it("polls while anything is unfinished, and stops once all is final", async () => {
     vi.mocked(candidatesApi.listResumes)
       .mockResolvedValueOnce({

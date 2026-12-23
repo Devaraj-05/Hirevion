@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.settings import repo_env_file
@@ -17,6 +17,11 @@ class DocumentSettings(BaseSettings):
     # Scanning may be switched off only outside production (ClamAV's first start is slow).
     documents_scan: bool = True
     environment: str = "development"
+    # How many resumes one worker process reads, and how many it screens, at the same time
+    # (ADR-0132). Most of that time is spent waiting for the AI vendor. More need a higher limit
+    # with the vendor, and about 40 MB of memory each.
+    documents_at_once: int = Field(4, ge=1, le=32)
+    screening_at_once: int = Field(4, ge=1, le=32)
 
     @model_validator(mode="after")
     def _scan_in_production(self) -> DocumentSettings:

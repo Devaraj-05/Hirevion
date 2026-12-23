@@ -1,5 +1,6 @@
 """Resumes and ZIP uploads through the pipeline into candidates (SP-04b Task 7)."""
 
+import asyncio
 import zipfile
 from collections.abc import Awaitable, Callable, Sequence
 from io import BytesIO
@@ -414,3 +415,38 @@ async def test_no_raw_aadhaar_number_is_stored(
         ).scalar_one()
     assert AADHAAR not in stored and AADHAAR not in (recorded or "")
     assert f"XXXX XXXX {AADHAAR[-4:]}" in stored
+
+
+async def test_two_copies_read_at_the_same_time_cost_one_ai_call(
+    app_db: Database, services: DocumentServices, blobs: MemoryBlobs, acme: Actor, ai: AiServices
+) -> None:
+    """ADR-0132: several resumes are read at once, and a ZIP may hold the same file twice."""
+    job = await new_job(app_db, acme)
+    copies = [
+        await upload(app_db, acme, job, ASHA.encode(), f"asha-{n}.txt", blobs) for n in range(3)
+    ]
+    await asyncio.gather(
+        *(process_document(services, acme.organization_id, copy.id) for copy in copies)
+    )
+    assert isinstance(ai.llm, MockLLM) and ai.llm.calls == 1
+    found = [await reload(app_db, acme, copy.id) for copy in copies]
+    assert {document.status for document in found} == {"parsed"}
+    assert sum("duplicate_of" in document.flags for document in found) == 2
+
+
+async def test_two_resumes_of_one_person_at_the_same_time_make_one_candidate(
+    app_db: Database, services: DocumentServices, blobs: MemoryBlobs, acme: Actor
+) -> None:
+    job = await new_job(app_db, acme)
+    versions = [
+        await upload(
+            app_db, acme, job, (ASHA + f"\nVersion {number}\n").encode(), "asha.txt", blobs
+        )
+        for number in range(4)
+    ]
+    await asyncio.gather(
+        *(process_document(services, acme.organization_id, version.id) for version in versions)
+    )
+    async with app_db.tenant(acme.organization_id) as session:
+        assert len((await session.scalars(select(Candidate))).all()) == 1
+        assert len((await session.scalars(select(Application))).all()) == 1

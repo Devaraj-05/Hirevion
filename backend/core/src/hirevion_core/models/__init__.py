@@ -23,6 +23,7 @@ from hirevion_core.models.coding import CodingSubmission, CodingTelemetry
 from hirevion_core.models.department import Department
 from hirevion_core.models.desktop_release import AppCheck, DesktopChannel, DesktopRelease
 from hirevion_core.models.document import Document
+from hirevion_core.models.embedding_rebuild import EmbeddingRebuild
 from hirevion_core.models.evaluation import (
     Evaluation,
     HumanScore,
@@ -85,6 +86,7 @@ from hirevion_core.models.proctoring import (
 from hirevion_core.models.quota import Quota
 from hirevion_core.models.recording import Recording, RecordingSegment
 from hirevion_core.models.reporting import (
+    ApplicationOutcome,
     ApplicationStatusHistory,
     CandidateNote,
     HiringInput,
@@ -118,6 +120,7 @@ __all__ = [
     "AppRule",
     "Application",
     "ApplicationHistory",
+    "ApplicationOutcome",
     "ApplicationStatusHistory",
     "AuditLog",
     "AuthToken",
@@ -146,6 +149,7 @@ __all__ = [
     "DesktopRelease",
     "Document",
     "DocumentPassage",
+    "EmbeddingRebuild",
     "Evaluation",
     "FeatureFlag",
     "HelpMessage",

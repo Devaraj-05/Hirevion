@@ -27,6 +27,7 @@ from pdfplumber.page import PDFPageAggregatorWithMarkedContent
 from pdfplumber.utils.exceptions import PdfminerException
 
 from hirevion_core.documents.files import DocumentRejected, inflation_check
+from hirevion_core.documents.languages import broken
 
 MAX_PAGES = 50
 # Smaller than this, text is unreadable on screen or paper.
@@ -445,9 +446,10 @@ def extract(data: bytes, kind: str) -> ExtractedText:
 
 
 def needs_ocr(page_texts: Sequence[str]) -> list[int]:
-    """The (1-based) pages with almost no text layer: scans, or images of text."""
+    """The (1-based) pages with almost no text layer (scans, or images of text), and those whose
+    text layer is damaged: an Indian script saved as it was drawn, or a font without its letters."""
     return [
         number
         for number, text in enumerate(page_texts, start=1)
-        if len("".join(text.split())) < OCR_THRESHOLD
+        if len("".join(text.split())) < OCR_THRESHOLD or broken(text)
     ]

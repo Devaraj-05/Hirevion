@@ -18,6 +18,7 @@ from pathlib import PurePath
 from typing import Any
 
 from hirevion_core.documents import pii
+from hirevion_core.documents.languages import INDIAN
 from hirevion_core.documents.sections import detect
 from hirevion_core.models import Candidate, Document
 
@@ -95,6 +96,11 @@ _CONTACT_KINDS = frozenset(
 _TRIM = " .,;:()[]\"'"
 
 
+def _whole(pattern: str) -> str:
+    """`pattern` as whole words. The vowel signs of an Indian script end no word."""
+    return rf"(?<![\w{INDIAN}]){pattern}(?![\w{INDIAN}])"
+
+
 def _name_patterns(names: Iterable[str]) -> list[re.Pattern[str]]:
     """What identifies the candidate in a line: their whole name (either order), and each part of
     three letters or more. A name of short parts ("Li Wu") is matched whole only."""
@@ -107,9 +113,9 @@ def _name_patterns(names: Iterable[str]) -> list[re.Pattern[str]]:
         for order in (tokens, tokens[::-1]):
             if len(order) > 1:
                 joined = r"\W+".join(re.escape(token) for token in order)
-                patterns.append(re.compile(rf"\b{joined}\b", re.IGNORECASE))
+                patterns.append(re.compile(_whole(joined), re.IGNORECASE))
         patterns += [
-            re.compile(rf"\b{re.escape(token)}\b", re.IGNORECASE)
+            re.compile(_whole(re.escape(token)), re.IGNORECASE)
             for token in tokens
             if len(token) > 2
         ]
@@ -133,7 +139,14 @@ def _personal_blocks(text: str) -> list[tuple[int, int]]:
 def blind_text(text: str, profile: dict[str, Any], extra_names: Iterable[str] = ()) -> str:
     text = text.translate(_APOSTROPHES)
     name_item = profile.get("name")
-    names = [str(name_item["value"])] if isinstance(name_item, dict) else []
+    # A name in another script is also known in Latin letters: the passages are in English.
+    names = (
+        [str(name_item[key]) for key in ("value", "quote", "original") if name_item.get(key)]
+        if isinstance(name_item, dict) and name_item.get("original")
+        else [str(name_item["value"])]
+        if isinstance(name_item, dict)
+        else []
+    )
     patterns = _name_patterns([*names, *extra_names])
     contact_lines = {
         text.count("\n", 0, match.start) for match in pii.find(text) if match.kind in _CONTACT_KINDS

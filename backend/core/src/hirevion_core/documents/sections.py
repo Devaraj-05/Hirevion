@@ -1,5 +1,5 @@
 """Normalising extracted text, and finding the sections of a job description or resume by their
-headings."""
+headings, in the languages of `languages.py` (ADR-0136)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,17 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from hirevion_core.documents import languages
+from hirevion_core.documents.languages import INDIAN, JOINERS
+
 # Invisible characters that hide or reorder text: zero-width ones, bidi overrides and isolates,
 # the word joiner, the byte-order mark, and the ones that carry a message without showing: Unicode
 # tag characters (a hidden ASCII alphabet), variation selectors, the soft hyphen, fillers and the
-# deprecated formatting controls. Resumes use them to smuggle keywords (SP-04b flags).
+# deprecated formatting controls. Resumes use them to smuggle keywords (SP-04b flags). In the
+# Indian scripts the two joiners are part of the spelling, so there they stay and don't count.
 _HIDDEN = re.compile(
-    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e"
+    rf"(?<![{INDIAN}])[{JOINERS}]|"
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b\u200e\u200f\u202a-\u202e"
     "\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
 )
 # Control characters other than the tab, line breaks and the form feed (a page break).
@@ -71,8 +76,12 @@ _HEADINGS: dict[str, tuple[str, ...]] = {
     ),
     "languages": ("languages", "languages known"),
 }
-_HEADING_LINE = re.compile(r"^[ \t#*•\-]*([A-Za-z][A-Za-z '\u2019\-]{1,40}?)[ \t]*:?[ \t]*$", re.M)
-_LOOKUP = {heading: name for name, headings in _HEADINGS.items() for heading in headings}
+_HEADING_LINE = re.compile(r"^[ \t#*•\-]*([^\W\d_][^\n:]{1,48}?)[ \t]*:?[ \t]*$", re.M)
+# English last: a heading two languages share opens what it opens in English.
+_LOOKUP = {
+    **languages.headings(),
+    **{heading: name for name, listed in _HEADINGS.items() for heading in listed},
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +108,7 @@ def detect(text: str) -> list[Section]:
     """The sections whose headings the text uses, in order; each runs to the next heading."""
     found: list[tuple[str, int, int]] = []
     for match in _HEADING_LINE.finditer(text):
-        name = _LOOKUP.get(match.group(1).strip().lower().replace("\u2019", "'"))
+        name = _LOOKUP.get(languages.plain(match.group(1)))
         if name is not None:
             found.append((name, match.start(), match.end()))
     return [

@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import CITEXT, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
-from hirevion_core.models.job import EMBEDDING_DIMENSIONS
+from hirevion_core.models.job import EMBEDDING_DIMENSIONS, EMBEDDING_NAMED
 
 # PRD §18's screening stages; SP-04b sets `parsed`, SP-05 the rest. SP-07a adds `interview`
 # (invited, in progress) and `interviewed` (the interview is complete).
@@ -79,6 +79,7 @@ class Candidate(IdMixin, TenantMixin, TimestampMixin, Base):
             postgresql_where=text("email IS NOT NULL"),
         ),
         Index("ix_candidates_organization_id_phone", "organization_id", "phone"),
+        CheckConstraint(EMBEDDING_NAMED, name="embedding_model"),
         Index("ix_candidates_organization_id_updated_at", "organization_id", "updated_at", "id"),
         Index(
             "ix_candidates_name_trgm",
@@ -96,6 +97,8 @@ class Candidate(IdMixin, TenantMixin, TimestampMixin, Base):
     profile: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     flags: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    embedding_model: Mapped[str | None] = mapped_column(Text)
+    embedding_dimensions: Mapped[int | None] = mapped_column(Integer)
     resume_document_id: Mapped[UUID | None]
     created_by: Mapped[UUID | None]
 

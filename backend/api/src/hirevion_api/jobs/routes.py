@@ -31,6 +31,8 @@ from hirevion_api.jobs.schemas import (
     JobStatusChange,
     JobSummary,
     JobVersionResponse,
+    MustHaveResponse,
+    MustHavesResponse,
     RequirementResponse,
     SkillResponse,
     SkillSuggestion,
@@ -55,6 +57,8 @@ from hirevion_core.models import (
     Team,
     User,
 )
+from hirevion_core.models.listed import LISTED_JOB
+from hirevion_core.screening.must_haves import must_haves
 
 router = api_router(tags=["jobs"])
 
@@ -273,7 +277,7 @@ async def list_jobs(
         scope = await resource_scope(session, principal.user_id)
         rows, next_cursor = await paginate(
             session,
-            jobs.jobs_statement(scope, filters),
+            jobs.jobs_statement(scope, filters).options(*LISTED_JOB),
             [Job.updated_at, Job.id],
             page,
             descending=True,
@@ -418,6 +422,33 @@ async def get_job_criteria(job_id: UUID, request: Request, principal: ViewsJobs)
     requirements, and the role's other titles, seniority and experience."""
     async with own_tenant(request, principal) as session:
         return criteria_response(await _reachable(session, principal, job_id))
+
+
+@router.get("/jobs/{job_id}/must-haves")
+async def get_must_haves(job_id: UUID, request: Request, principal: ViewsJobs) -> MustHavesResponse:
+    """The job's must-haves, whom they turn away and whether they're too many (ADR-0133). The
+    numbers of people need `candidates.view`; without it they're left out."""
+    async with own_tenant(request, principal) as session:
+        detail = await _reachable(session, principal, job_id)
+        people = "candidates.view" in principal.permissions
+        found = await must_haves(session, detail.job, people=people)
+        return MustHavesResponse(
+            limit=found.limit,
+            checked=found.checked if people else None,
+            turned_away=found.turned_away if people else None,
+            warnings=found.warnings,
+            items=[
+                MustHaveResponse(
+                    key=item.key,
+                    kind=item.kind,
+                    label=item.label,
+                    on_fail=item.on_fail,  # type: ignore[arg-type]
+                    failed=item.failed if people else None,
+                    alone=item.alone if people else None,
+                )
+                for item in found.items
+            ],
+        )
 
 
 @router.put("/jobs/{job_id}/criteria")

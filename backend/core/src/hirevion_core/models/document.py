@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hirevion_core.db.base import Base, IdMixin, TenantMixin, TimestampMixin
-from hirevion_core.models.job import EMBEDDING_DIMENSIONS
+from hirevion_core.models.job import EMBEDDING_DIMENSIONS, EMBEDDING_NAMED
 
 DOCUMENT_KINDS = ("jd", "resume", "archive")
 DOCUMENT_STATUSES = (
@@ -58,6 +58,7 @@ class Document(IdMixin, TenantMixin, TimestampMixin, Base):
             f"status IN ({', '.join(repr(s) for s in DOCUMENT_STATUSES)})", name="status"
         ),
         Index("ix_documents_job_id_created_at", "job_id", "created_at"),
+        CheckConstraint(EMBEDDING_NAMED, name="embedding_model"),
     )
 
     kind: Mapped[str] = mapped_column(Text)
@@ -75,8 +76,16 @@ class Document(IdMixin, TenantMixin, TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     text: Mapped[str | None] = mapped_column(Text)
     pages: Mapped[int | None] = mapped_column(Integer)
+    # What a resume is written in, as "hi" or "de", when that can be told (ADR-0136).
+    language: Mapped[str | None] = mapped_column(Text)
     flags: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     extraction: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # A resume on its way: its pages (masked), then its parse, so that a retry pays for neither
+    # again (ADR-0132). Empty once it's parsed. JSON null and no value are both "nothing yet".
+    reading: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # A resume's own embedding (C8-23): a job's ranking reads the resume uploaded to it.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    # What made it (ADR-0134): vectors of two models are never compared.
+    embedding_model: Mapped[str | None] = mapped_column(Text)
+    embedding_dimensions: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[UUID | None]

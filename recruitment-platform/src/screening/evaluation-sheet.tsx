@@ -372,6 +372,7 @@ function Evaluation({
             version: result.scoring_version,
           })}
         </p>
+        <SimilarityLine result={result} />
       </Section>
       <CandidateRounds applicationId={screening.application_id} />
       {canManage ? (
@@ -471,6 +472,20 @@ function Overall({ result }: { result: ScreeningResult }) {
       </ul>
       {reshared ? <p className="text-muted-foreground text-xs">{t("sheet.reshared")}</p> : null}
     </Section>
+  );
+}
+
+/** How close the resume's words are to the job's. No part of the score: it only puts people with
+ * the same score in order. While a new embedding model is taken up there is no figure. */
+function SimilarityLine({ result }: { result: ScreeningResult }) {
+  const t = useTranslations("screening");
+  if (result.semantic_similarity == null && result.similarity_status !== "rebuilding") return null;
+  return (
+    <p className="text-muted-foreground text-xs">
+      {result.semantic_similarity == null
+        ? t("evidence.similarityRebuilding")
+        : t("evidence.similarity", { value: result.semantic_similarity.toFixed(2) })}
+    </p>
   );
 }
 
@@ -1054,11 +1069,7 @@ function Factors({
         ) : null,
       )}
       <History entries={history} />
-      {result.semantic_similarity != null ? (
-        <p className="text-muted-foreground text-xs">
-          {t("evidence.similarity", { value: result.semantic_similarity.toFixed(2) })}
-        </p>
-      ) : null}
+      <SimilarityLine result={result} />
       {result.blind != null ? (
         <p className="text-muted-foreground text-xs">
           {result.blind ? t("evidence.blind") : t("evidence.notBlind")}

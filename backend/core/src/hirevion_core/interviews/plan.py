@@ -45,6 +45,7 @@ from hirevion_core.coding.starters import (
     starters,
 )
 from hirevion_core.db.session import Database
+from hirevion_core.documents.originals import Originals
 from hirevion_core.engine import phrasing
 from hirevion_core.engine.context import ContextBuilder, InterviewContext, LibraryQuestion
 from hirevion_core.engine.guardrails import safe_statement
@@ -1213,6 +1214,7 @@ async def compose(
         written = await coding_item(ai, interview, inputs, next_number([*writer.fixed, *fresh]))
         if written is not None:
             fresh.append(written)
+    fresh = _with_originals(fresh, context.profile)
     return Composed(fresh, writer.models[-1] if writer.models else None, writer.report)
 
 
@@ -1223,7 +1225,16 @@ async def one_more(
     recruiter who wants another (Q64); None when none passed the checks."""
     writer = _Writer(ai, interview, draft)
     found = await writer.write({skill: {rung: int(rung == difficulty) for rung in RUNGS}})
+    found = _with_originals(found, draft.inputs.context.profile)
     return found[0] if found else None
+
+
+def _with_originals(
+    items: Sequence[dict[str, Any]], profile: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Each question with the resume's own words beside the English it quotes (ADR-0136)."""
+    originals = Originals(profile)
+    return [{**entry, "source_ref": originals.beside(entry["source_ref"])} for entry in items]
 
 
 def _to_replace(

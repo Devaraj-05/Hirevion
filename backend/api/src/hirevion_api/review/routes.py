@@ -27,7 +27,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, job_scope_clause, resource_scope
 from hirevion_core.candidates.candidates import get_candidate
-from hirevion_core.hiring import inputs, notes, scores, workflow
+from hirevion_core.hiring import inputs, notes, outcomes, scores, workflow
 from hirevion_core.interviews.lifecycle import reference
 from hirevion_core.messages.service import DECISIONS
 from hirevion_core.models import (
@@ -334,6 +334,8 @@ async def _hiring_state(
         (row for row in rows if row.decision and row.to_status == application.hiring_status),
         None,
     )
+    selected = application.hiring_status == "selected"
+    worked = await outcomes.outcome_of(session, application) if selected else None
     return schemas.HiringStateResponse(
         application_id=application.id,
         candidate_id=application.candidate_id,
@@ -350,6 +352,8 @@ async def _hiring_state(
         decision=_history(decision, people) if decision is not None else None,
         history=[_history(row, people) for row in rows],
         inputs=[_input(row, people) for row in given],
+        outcome=worked.outcome if worked is not None else None,  # type: ignore[arg-type]
+        outcome_editable=selected and "candidates.manage" in principal.permissions,
     )
 
 
@@ -392,6 +396,21 @@ async def change_hiring_status(
         state = await _hiring_state(session, principal, application, job)
         state.email = sent
         return state
+
+
+@router.put("/applications/{application_id}/outcome")
+async def record_work_outcome(
+    application_id: UUID,
+    body: schemas.WorkOutcomeBody,
+    request: Request,
+    principal: ManagesCandidates,
+) -> schemas.HiringStateResponse:
+    """How the job went for somebody who was selected, some months later (ADR-0133). It's only
+    compared with the resume scores, over many people, on the figures page."""
+    async with own_tenant(request, principal) as session:
+        application, job = await _application(session, principal, application_id)
+        await outcomes.record_outcome(session, principal.actor(request), application, body.outcome)
+        return await _hiring_state(session, principal, application, job)
 
 
 @router.post("/applications/{application_id}/hiring-inputs", status_code=201)

@@ -45,6 +45,8 @@ class ResumeDocumentResponse(BaseModel):
     flags: dict[str, Any]
     can_open: bool = False
     """Whether the original file can be opened: stored, scanned and clean (C8-44)."""
+    language: str | None = None
+    """What the resume is written in, as "hi" or "de", when that can be told (ADR-0136)."""
     candidate: CandidateRef | None
     created_at: datetime
     updated_at: datetime

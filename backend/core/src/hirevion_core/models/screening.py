@@ -62,7 +62,8 @@ class ScreeningConfig(IdMixin, TenantMixin, TimestampMixin, Base):
 class ScreeningResult(IdMixin, TenantMixin, Base):
     """One application's screening (PRD §16): the match score, each factor with its evidence,
     and what's missing. Results are immutable; screening again with the same inputs reuses one
-    (`cache_key`)."""
+    (`cache_key`). One figure is worked out again when the embedding model changes: the
+    similarity, which is no part of the score (ADR-0134)."""
 
     __tablename__ = "screening_results"
     __table_args__ = (
@@ -87,6 +88,9 @@ class ScreeningResult(IdMixin, TenantMixin, Base):
             "('strong', 'good', 'partial', 'limited', 'review')",
             name="match_category",
         ),
+        CheckConstraint(
+            "(semantic_similarity IS NULL) = (similarity_model IS NULL)", name="similarity_model"
+        ),
     )
 
     application_id: Mapped[UUID] = mapped_column(index=True)
@@ -109,6 +113,8 @@ class ScreeningResult(IdMixin, TenantMixin, Base):
     missing: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     knockouts: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     semantic_similarity: Mapped[float | None] = mapped_column(Float)
+    # The one model both of its vectors came from (ADR-0134).
+    similarity_model: Mapped[str | None] = mapped_column(Text)
     # Each requirement and gate skill as the resume showed it, and the overall (C8-37, ADR-0095);
     # null for results made before. A recruiter's verifications are kept apart and laid over it.
     eligibility: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

@@ -633,6 +633,9 @@
             "title": "Purposes",
             "type": "array"
           },
+          "vectors": {
+            "$ref": "#/components/schemas/Vectors"
+          },
           "window_days": {
             "title": "Window Days",
             "type": "integer"
@@ -642,7 +645,8 @@
           "configuration",
           "budget",
           "purposes",
-          "window_days"
+          "window_days",
+          "vectors"
         ],
         "title": "AiPage",
         "type": "object"
@@ -10500,6 +10504,29 @@
             "title": "Job Title",
             "type": "string"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_started",
+                  "left_early",
+                  "below",
+                  "as_expected",
+                  "above"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "outcome_editable": {
+            "default": false,
+            "title": "Outcome Editable",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "under_review",
@@ -15861,6 +15888,119 @@
           "from_round_id"
         ],
         "title": "MovedItem",
+        "type": "object"
+      },
+      "MustHaveResponse": {
+        "properties": {
+          "alone": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alone"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "on_fail": {
+            "enum": [
+              "not_eligible",
+              "review"
+            ],
+            "title": "On Fail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "on_fail",
+          "failed",
+          "alone"
+        ],
+        "title": "MustHaveResponse",
+        "type": "object"
+      },
+      "MustHavesResponse": {
+        "properties": {
+          "checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MustHaveResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "turned_away": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turned Away"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "too_many",
+                "turns_most_away"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "limit",
+          "checked",
+          "turned_away",
+          "warnings",
+          "items"
+        ],
+        "title": "MustHavesResponse",
         "type": "object"
       },
       "NetworkRoom": {
@@ -21845,6 +21985,16 @@
             ],
             "title": "Semantic Similarity"
           },
+          "similarity_status": {
+            "default": "none",
+            "enum": [
+              "ready",
+              "rebuilding",
+              "none"
+            ],
+            "title": "Similarity Status",
+            "type": "string"
+          },
           "skill_match": {
             "additionalProperties": true,
             "title": "Skill Match",
@@ -24791,6 +24941,84 @@
         "title": "Scopes",
         "type": "object"
       },
+      "ScoreBand": {
+        "properties": {
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          },
+          "category": {
+            "enum": [
+              "strong",
+              "good",
+              "partial",
+              "limited",
+              "review"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "hits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hits"
+          },
+          "known": {
+            "title": "Known",
+            "type": "integer"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "screened": {
+            "title": "Screened",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "screened",
+          "known",
+          "hits",
+          "average",
+          "low",
+          "high"
+        ],
+        "title": "ScoreBand",
+        "type": "object"
+      },
       "ScoreChangeBody": {
         "properties": {
           "new_score": {
@@ -24912,6 +25140,146 @@
         "title": "ScoreChangeResponse",
         "type": "object"
       },
+      "ScoreComparison": {
+        "properties": {
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "cautions": {
+            "items": {
+              "enum": [
+                "who_is_known",
+                "saw_the_score",
+                "both_by_ai",
+                "several_versions"
+              ],
+              "type": "string"
+            },
+            "title": "Cautions",
+            "type": "array"
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreCorrelation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "interview",
+              "people",
+              "decision",
+              "work"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "left_out": {
+            "title": "Left Out",
+            "type": "integer"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "score_known": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Known"
+          },
+          "score_unknown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Unknown"
+          },
+          "verdict": {
+            "enum": [
+              "too_few",
+              "goes_along",
+              "no_link",
+              "opposite"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "people",
+          "jobs",
+          "verdict",
+          "correlation",
+          "bands",
+          "score_known",
+          "score_unknown",
+          "left_out",
+          "cautions",
+          "definition"
+        ],
+        "title": "ScoreComparison",
+        "type": "object"
+      },
+      "ScoreCorrelation": {
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "low",
+          "high",
+          "people",
+          "jobs"
+        ],
+        "title": "ScoreCorrelation",
+        "type": "object"
+      },
       "ScoreSheet": {
         "properties": {
           "created_at": {
@@ -25014,6 +25382,42 @@
           "missing"
         ],
         "title": "ScoreSheet",
+        "type": "object"
+      },
+      "ScoreValidity": {
+        "properties": {
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreComparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "least_each": {
+            "title": "Least Each",
+            "type": "integer"
+          },
+          "least_people": {
+            "title": "Least People",
+            "type": "integer"
+          },
+          "screened": {
+            "title": "Screened",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "screened",
+          "least_people",
+          "least_each",
+          "comparisons",
+          "definition"
+        ],
+        "title": "ScoreValidity",
         "type": "object"
       },
       "ScoreValueResponse": {
@@ -25583,6 +25987,16 @@
               }
             ],
             "title": "Semantic Similarity"
+          },
+          "similarity_status": {
+            "default": "none",
+            "enum": [
+              "ready",
+              "rebuilding",
+              "none"
+            ],
+            "title": "Similarity Status",
+            "type": "string"
           },
           "skill_match": {
             "additionalProperties": true,
@@ -30255,6 +30669,119 @@
         "title": "UserUpdate",
         "type": "object"
       },
+      "Vectors": {
+        "description": "The organisation's stored vectors, which matching compares (ADR-0134).",
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "dimensions": {
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "of_another_model": {
+            "title": "Of Another Model",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "budget-exceeded",
+                  "ai-unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "rebuilding",
+              "waiting"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "vectors": {
+            "title": "Vectors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "dimensions",
+          "vectors",
+          "of_another_model",
+          "status",
+          "reason",
+          "total",
+          "done",
+          "refused",
+          "cost_usd",
+          "estimated_usd",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "Vectors",
+        "type": "object"
+      },
       "VerificationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -30871,6 +31398,33 @@
         "title": "WithdrawBody",
         "type": "object"
       },
+      "WorkOutcomeBody": {
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_started",
+                  "left_early",
+                  "below",
+                  "as_expected",
+                  "above"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "WorkOutcomeBody",
+        "type": "object"
+      },
       "WorkspaceBody": {
         "properties": {
           "content": {
@@ -31397,6 +31951,207 @@
         ]
       }
     },
+    "/api/v1/analytics/score-validity": {
+      "get": {
+        "description": "Whether the resume scores match what happened later: the interview, what people\nrecommended, the decision and how the job went (ADR-0133). It never changes a weight.",
+        "operationId": "get_score_validity",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recruiter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recruiter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Team"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
+          },
+          {
+            "in": "query",
+            "name": "interviewStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "scheduled",
+                    "invited",
+                    "in_progress",
+                    "interrupted",
+                    "completed",
+                    "evaluating",
+                    "evaluated",
+                    "expired",
+                    "cancelled",
+                    "abandoned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interviewstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "candidateStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "under_review",
+                    "shortlisted",
+                    "interview_invited",
+                    "interview_started",
+                    "interview_completed",
+                    "additional_review",
+                    "selected",
+                    "rejected",
+                    "on_hold"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Candidatestatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreValidity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Score Validity",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/v1/applications/{application_id}/emails": {
       "get": {
         "description": "Every email to the candidate about this job, with what became of it, and whether their\naddress still takes email.",
@@ -31746,6 +32501,70 @@
           }
         },
         "summary": "Change Hiring Status",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/outcome": {
+      "put": {
+        "description": "How the job went for somebody who was selected, some months later (ADR-0133). It's only\ncompared with the resume scores, over many people, on the figures page.",
+        "operationId": "record_work_outcome",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOutcomeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiringStateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Record Work Outcome",
         "tags": [
           "review"
         ]
@@ -43080,6 +43899,60 @@
         "summary": "List Job Messages",
         "tags": [
           "messages"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/must-haves": {
+      "get": {
+        "description": "The job's must-haves, whom they turn away and whether they're too many (ADR-0133). The\nnumbers of people need `candidates.view`; without it they're left out.",
+        "operationId": "get_must_haves",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MustHavesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Must Haves",
+        "tags": [
+          "jobs"
         ]
       }
     },

@@ -77,7 +77,6 @@ from .identity import (
     work,
 )
 from .identity_e2e import SUITES as IDENTITY_SUITES
-from .identity_e2e import IdentityE2EError
 from .identity_e2e import run as run_identity_e2e
 from .livekit import (
     Grants,
@@ -103,6 +102,7 @@ from .load import (
 from .mail_check import describe_smtp, send_test_mail
 from .smoke import run_smoke
 from .stack import ALL_PROFILES, compose_command, select_profiles
+from .throwaway import StackError
 from .trust import LOCAL_CA_PATH, export_ca_command, trust_ca_command
 
 app = typer.Typer(help="Hirevion developer CLI.", no_args_is_help=True)
@@ -543,7 +543,7 @@ def identity_e2e_command(
         raise typer.Exit(code=2)
     try:
         code = run_identity_e2e(repo_root(), only=only, grep=grep, build=build)
-    except IdentityE2EError as error:
+    except StackError as error:
         console.print(escape(str(error)))
         raise typer.Exit(code=1) from None
     raise typer.Exit(code=code)
@@ -923,6 +923,47 @@ def _own_set(
         if outcome.accuracy
         else f"This is a trial of the tool, not an accuracy result. Report: {target}"
     )
+
+
+BULK_REPORT = Path("docs/evals/2026-12-bulk-resumes.md")
+
+
+@app.command("load-resumes")
+def load_resumes_command(
+    count: Annotated[int, typer.Option(min=20, max=10_000, help="How many files.")] = 1000,
+    workers: Annotated[int, typer.Option(min=1, max=8, help="Worker processes.")] = 2,
+    at_once: Annotated[
+        int, typer.Option(min=1, max=32, help="Resumes each worker reads at the same time.")
+    ] = 8,
+    per_minute: Annotated[
+        int, typer.Option(min=10, help="Calls a minute the AI vendor allows.")
+    ] = 240,
+    speed: Annotated[
+        float, typer.Option(min=0.01, max=5, help="The vendor's delays, times this; 1 is usual.")
+    ] = 1.0,
+    report: Annotated[Path, typer.Option(help="Where to write the results.")] = BULK_REPORT,
+    keep: Annotated[bool, typer.Option("--keep", help="Keep the made-up files.")] = False,
+) -> None:
+    """Send a thousand made-up resumes for one job through the real API and workers, with a
+    stand-in for the AI, kill a worker on the way, and check that nothing is lost, doubled or slow
+    (ADR-0132). Needs Docker and about 2.5 GB of memory; starts and removes its own stack."""
+    from .bulk_resumes import Options, markdown, run
+
+    options = Options(count, workers, at_once, per_minute, speed)
+    root = repo_root()
+    try:
+        outcome = run(root, options, say=typer.echo, keep=keep)
+    except StackError as error:
+        typer.echo(str(error))
+        raise typer.Exit(code=1) from None
+    target = report if report.is_absolute() else root / report
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(markdown(outcome), encoding="utf-8", newline="\n")
+    for check in outcome.checks:
+        typer.echo(f"{'ok ' if check.ok else 'NO '} {check.name}: {check.detail}")
+    typer.echo(f"Report: {target}")
+    if not outcome.ok:
+        raise typer.Exit(code=1)
 
 
 @app.command("label-resumes")
@@ -1369,6 +1410,40 @@ def eval_agreement_command(
     documents = [
         report_markdown(figures, f"Human agreement: {slug}") for slug, figures in scored.items()
     ]
+    for text in documents:
+        console.print(escape(text))
+    if report is not None:
+        target = report if report.is_absolute() else Path.cwd() / report
+        write_report(target, "\n".join(documents))
+        console.print(f"Report: {target}")
+
+
+@app.command("score-results")
+def score_results_command(
+    organization: Annotated[
+        str | None, typer.Option(help="Only this organisation, by its slug.")
+    ] = None,
+    job: Annotated[int | None, typer.Option(min=1, help="Only this job, by its number.")] = None,
+    report: Annotated[
+        Path | None, typer.Option(help="Write the figures as Markdown: totals only, no names.")
+    ] = None,
+) -> None:
+    """Whether the resume scores match what happened later: the interview, what interviewers
+    recommended, the decision and how the job went (ADR-0133). Changes nothing, and says nothing
+    below 30 people."""
+    from .interview_eval import NotUsable, write_report
+    from .score_results import gather, markdown
+
+    _require_env(repo_root())
+    try:
+        found = asyncio.run(gather(organization, job))
+    except NotUsable as error:
+        console.print(str(error))
+        raise typer.Exit(code=1) from None
+    documents = [markdown(slug, result) for slug, result in found.items() if result.screened]
+    if not documents:
+        console.print("Nobody has been ranked yet.")
+        return
     for text in documents:
         console.print(escape(text))
     if report is not None:

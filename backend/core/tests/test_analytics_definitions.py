@@ -5,7 +5,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from hirevion_core.analytics.catalogue import ADVERSE_IMPACT, ANALYTICS, FUNNEL, KPIS
+from hirevion_core.analytics.catalogue import (
+    ADVERSE_IMPACT,
+    ANALYTICS,
+    FUNNEL,
+    KPIS,
+    SCORE_RESULTS,
+    SCORE_VALIDITY,
+)
 
 DOC = Path(__file__).resolve().parents[3] / "docs" / "analytics" / "metrics.md"
 
@@ -14,9 +21,10 @@ def test_every_metric_is_in_the_definitions_page_word_for_word() -> None:
     text = DOC.read_text(encoding="utf-8")
     for metric in (*ANALYTICS, *KPIS):
         assert f"`{metric.key}` ({metric.unit}): {metric.definition}" in text, metric.key
-    for key, definition in FUNNEL:
+    for key, definition in (*FUNNEL, *SCORE_RESULTS):
         assert f"`{key}`: {definition}" in text, key
     assert ADVERSE_IMPACT in text
+    assert SCORE_VALIDITY in text
 
 
 def test_there_are_twelve_analytics_nine_stages_and_twenty_kpis() -> None:

@@ -268,6 +268,37 @@ ELSEWHERE = {
     "desktop_crash_rate": "crash-reporting",
 }
 
+# The comparison of resume scores with what happened later (`validity.py`, ADR-0133).
+SCORE_RESULTS: tuple[tuple[str, str], ...] = (
+    (
+        "interview",
+        "The overall score of the person's latest interview (0 to 10), from its first evaluation.",
+    ),
+    (
+        "people",
+        "What the people who met them recommended: each one's latest word, averaged. It counts as "
+        "a yes from halfway between hold and hire.",
+    ),
+    (
+        "decision",
+        "Selected (yes) or rejected (no) after an interview was held. Somebody turned away "
+        "without one is left out: that decision follows the score, so it can't confirm it.",
+    ),
+    (
+        "work",
+        "How the job went, as a recruiter recorded it for somebody selected. As expected or "
+        "above counts as a yes; below expectations or gone within the first months as a no. "
+        "Somebody who never started isn't counted.",
+    ),
+)
+SCORE_VALIDITY = (
+    "Applications with a match category and a later result, compared inside each job (jobs with "
+    "fewer than five such people are left out): Spearman's rank correlation with its 95% range. "
+    "Nothing is concluded from fewer than 30 people, or from fewer than 10 with a yes or 10 with "
+    "a no. The range above zero means that higher scores did better; the range holding zero means "
+    "that no link was found, not that there is none."
+)
+
 ADVERSE_IMPACT = (
     "Selection rate per group: applications that reached the shortlist over screened "
     "applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 "

@@ -82,6 +82,34 @@ export async function changeHiringStatus(
   );
 }
 
+export type WorkOutcome = NonNullable<HiringState["outcome"]>;
+
+export async function getHiringState(applicationId: string): Promise<HiringState> {
+  return required(
+    (
+      await apiClient().GET(
+        "/api/v1/applications/{application_id}/hiring",
+        application(applicationId),
+      )
+    ).data,
+  );
+}
+
+/** How the job went for somebody selected; null takes it back (ADR-0133). */
+export async function recordOutcome(
+  applicationId: string,
+  outcome: WorkOutcome | null,
+): Promise<HiringState> {
+  return required(
+    (
+      await apiClient().PUT("/api/v1/applications/{application_id}/outcome", {
+        ...application(applicationId),
+        body: { outcome },
+      })
+    ).data,
+  );
+}
+
 export type ProctoringEvents = Schemas["ProctoringReport"];
 
 /** A hundred proctoring events with their review outcomes, from the page `cursor` names (the
@@ -102,6 +130,7 @@ export async function getProctoringEvents(id: string, cursor?: string): Promise<
 }
 
 export const reviewKeys = {
+  hiring: (applicationId: string) => ["review", "hiring", applicationId] as const,
   events: (id: string) => ["review", "events", id] as const,
   media: (id: string) => ["review", "media", id] as const,
   notes: (id: string) => ["review", "notes", id] as const,

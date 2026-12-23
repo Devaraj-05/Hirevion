@@ -58,6 +58,13 @@ SENIORITY_LEVELS = (
 EDUCATION_LEVELS = ("diploma", "bachelor", "master", "doctorate")
 _NO_ITEMS = text("'{}'::text[]")
 EMBEDDING_DIMENSIONS = 1536
+# A stored vector names the model that made it, and its length (ADR-0134).
+EMBEDDING_NAMED = (
+    "(embedding IS NULL) = (embedding_model IS NULL) "
+    "AND (embedding IS NULL) = (embedding_dimensions IS NULL) "
+    "AND (embedding IS NULL OR "
+    "(embedding_model <> '' AND embedding_dimensions = vector_dims(embedding)))"
+)
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -87,6 +94,7 @@ class Job(IdMixin, TenantMixin, TimestampMixin, Base):
             ["organization_id", "interview_template_id"],
             ["interview_templates.organization_id", "interview_templates.id"],
         ),
+        CheckConstraint(EMBEDDING_NAMED, name="embedding_model"),
         CheckConstraint(_in("status", JOB_STATUSES), name="status"),
         CheckConstraint(
             f"work_model IS NULL OR {_in('work_model', WORK_MODELS)}", name="work_model"
@@ -130,6 +138,8 @@ class Job(IdMixin, TenantMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(Text, server_default="draft")
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    embedding_model: Mapped[str | None] = mapped_column(Text)
+    embedding_dimensions: Mapped[int | None] = mapped_column(Integer)
     jd_document_id: Mapped[UUID | None]
     # PRD §11's "Interview Template": what new interviews for this job use by default (SP-07a).
     interview_template_id: Mapped[UUID | None]

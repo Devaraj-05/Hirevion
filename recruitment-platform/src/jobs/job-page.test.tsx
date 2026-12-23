@@ -29,7 +29,16 @@ vi.mock("./api", async (importOriginal) => ({
   updateJob: vi.fn(),
   getJobChoices: vi.fn(),
   getDescription: vi.fn(),
+  getMustHaves: vi.fn(),
 }));
+
+const FEW_GATES: api.MustHaves = {
+  limit: 5,
+  checked: 0,
+  turned_away: 0,
+  warnings: [],
+  items: [],
+};
 
 beforeEach(() => {
   resetNavigation("/jobs/j-1");
@@ -40,6 +49,7 @@ beforeEach(() => {
     interview_templates: [],
   });
   vi.mocked(api.getDescription).mockResolvedValue(null);
+  vi.mocked(api.getMustHaves).mockResolvedValue(FEW_GATES);
 });
 
 describe("JobPage", () => {
@@ -76,6 +86,48 @@ describe("JobPage", () => {
     expect(
       await screen.findByText(/give it a title, a description and at least one required skill/),
     ).toBeInTheDocument();
+  });
+
+  it("shows gates that would turn too many away before the job is opened", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getJob).mockResolvedValue(job({ status: "draft" }));
+    vi.mocked(api.setJobStatus)
+      .mockReset()
+      .mockResolvedValue(job({ status: "open" }));
+    vi.mocked(api.getMustHaves).mockResolvedValue({
+      ...FEW_GATES,
+      warnings: ["too_many"],
+      items: ["Python", "Kafka", "Rust", "Go", "Scala", "SQL"].map((label) => ({
+        key: label,
+        kind: "skill",
+        label,
+        on_fail: "not_eligible",
+        failed: 0,
+        alone: 0,
+      })),
+    });
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Open job" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Open Backend Engineer with these gates?",
+    });
+    expect(dialog).toHaveTextContent("6 gates are too many");
+    expect(api.setJobStatus).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Open anyway" }));
+    await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "open"));
+  });
+
+  it("opens the job at once when the gates are fine, or can't be read", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getJob).mockResolvedValue(job({ status: "draft" }));
+    vi.mocked(api.setJobStatus)
+      .mockReset()
+      .mockResolvedValue(job({ status: "open" }));
+    vi.mocked(api.getMustHaves).mockRejectedValue(new Error("offline"));
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Open job" }));
+    await waitFor(() => expect(api.setJobStatus).toHaveBeenCalledWith("j-1", "open"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("offers no status moves to someone who can only view", async () => {

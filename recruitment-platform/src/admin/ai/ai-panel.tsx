@@ -19,7 +19,9 @@ import { useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import { type AiConfiguration, aiKeys, getAiPage, getUsage, saveAlertPercent } from "./api";
+import { VectorsCard } from "./vectors-card";
 
+const VECTORS_POLL_MS = 10_000;
 const TIERS = ["fast", "strong", "vision"] as const;
 
 /** What the AI calls run on, by name: the profile, each route's provider and models (vision and
@@ -72,7 +74,13 @@ export function AiPanel() {
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const id = useId();
-  const page = useQuery({ queryKey: aiKeys.page, queryFn: getAiPage });
+  const page = useQuery({
+    queryKey: aiKeys.page,
+    queryFn: ({ client, queryKey }) => getAiPage(client.getQueryData(queryKey) !== undefined),
+    // While the vectors are made again, their progress moves.
+    refetchInterval: (query) =>
+      query.state.data?.vectors.status === "rebuilding" ? VECTORS_POLL_MS : false,
+  });
   // Seeded once, so a refetch (the window regaining focus) never clears what is being typed.
   const [percent, setPercent] = useState<string | null>(null);
   useEffect(() => {
@@ -88,7 +96,7 @@ export function AiPanel() {
   });
   if (page.isError) return <QueryFailed onRetry={() => void page.refetch()} />;
   if (!page.data) return <Skeleton className="h-64 w-full" />;
-  const { budget, configuration, purposes } = page.data;
+  const { budget, configuration, purposes, vectors } = page.data;
   const money = (value: number) =>
     format.number(value, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
   const share = budget.budget_usd > 0 ? Math.min(1, budget.spent_usd / budget.budget_usd) : 1;
@@ -149,6 +157,7 @@ export function AiPanel() {
         </CardContent>
       </Card>
       <RoutesCard configuration={configuration} />
+      <VectorsCard vectors={vectors} />
       <Card className="max-w-4xl">
         <CardHeader>
           <CardTitle>{t("purposesTitle")}</CardTitle>

@@ -20,13 +20,14 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.ai.vectors import StoredVector, stored
 from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
 from hirevion_core.candidates.intelligence import build as build_intelligence
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
 
 # What the pipeline keeps beside the profile in `Document.extraction`.
-_NOT_PROFILE = frozenset({"dropped", "sections", "model", "intelligence", "warnings"})
+_NOT_PROFILE = frozenset({"dropped", "sections", "model", "intelligence", "warnings", "english"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +43,7 @@ class Resume:
 
     profile: dict[str, Any]
     skills: list[ResumeSkill]
-    embedding: list[float] | None
+    embedding: StoredVector | None
     intelligence: dict[str, Any] | None = None
     """As stored when the resume was parsed; None for one parsed before C8-36 or a person's
     record (`resume_intelligence` works it out)."""
@@ -113,13 +114,13 @@ async def application_resume(
     profile (made before C8-23, or by hand) reads the person's record, as it did before."""
     profile = resume_profile(document)
     if profile is not None and document is not None:
-        embedding = document.embedding
+        embedding = stored(document)
         if embedding is None and candidate.resume_document_id == document.id:
-            embedding = candidate.embedding  # parsed before resumes kept their own
+            embedding = stored(candidate)  # parsed before resumes kept their own
         return Resume(
             profile,
             await resume_skills(session, profile),
-            _vector(embedding),
+            embedding,
             stored_intelligence(document),
         )
     rows: Sequence[CandidateSkill] = (
@@ -132,9 +133,5 @@ async def application_resume(
     return Resume(
         dict(candidate.profile or {}),
         [ResumeSkill(row.name, row.skill_id, row.years) for row in rows],
-        _vector(candidate.embedding),
+        stored(candidate),
     )
-
-
-def _vector(value: Any) -> list[float] | None:
-    return None if value is None else [float(x) for x in value]

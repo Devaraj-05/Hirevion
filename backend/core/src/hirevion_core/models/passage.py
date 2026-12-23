@@ -19,7 +19,8 @@ class DocumentPassage(IdMixin, TenantMixin, Base):
     """A piece of a resume or of a job version, embedded for semantic retrieval (C8-38, ADR-0096):
     a resume's summary, jobs and projects, each in the resume's own words, or a job version's
     title, responsibilities, skills and domain. Retrieval proposes evidence; it never proves it.
-    `model` says which embedding model made `embedding`: only passages of one model are compared.
+    `model` says which embedding model made `embedding`: only passages of one model are compared,
+    and a trigger keeps the passages of one resume, or of one job version, to one model (ADR-0134).
     """
 
     __tablename__ = "document_passages"
@@ -37,6 +38,10 @@ class DocumentPassage(IdMixin, TenantMixin, Base):
         ),
         CheckConstraint("(document_id IS NULL) <> (job_id IS NULL)", name="owner"),
         CheckConstraint("(job_id IS NULL) = (job_version IS NULL)", name="job_version"),
+        CheckConstraint(
+            "model NOT IN ('', 'unknown') AND dimensions = vector_dims(embedding)",
+            name="embedding_model",
+        ),
         Index(
             "uq_document_passages_document",
             "organization_id",
@@ -68,4 +73,5 @@ class DocumentPassage(IdMixin, TenantMixin, Base):
     section: Mapped[str | None] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     model: Mapped[str] = mapped_column(Text)
+    dimensions: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

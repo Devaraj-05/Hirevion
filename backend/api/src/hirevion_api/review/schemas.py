@@ -24,6 +24,7 @@ HiringStatus = Literal[
     "on_hold",
 ]
 Recommendation = Literal["strong_hire", "hire", "hold", "no_hire", "strong_no_hire"]
+WorkOutcome = Literal["not_started", "left_early", "below", "as_expected", "above"]
 ScoreScope = Literal["overall", "skill", "communication", "question"]
 MediaKind = Literal["camera", "screen", "third_eye", "audio"]
 
@@ -169,6 +170,15 @@ class HiringStateResponse(BaseModel):
     inputs: list[HiringInputResponse]
     email: EmailOutcome | None = None
     """What became of the email sent with the change just made."""
+    outcome: WorkOutcome | None = None
+    """How the job went since, for somebody selected (ADR-0133)."""
+    outcome_editable: bool = False
+    """Whether this reader may record it now."""
+
+
+class WorkOutcomeBody(BaseModel):
+    outcome: WorkOutcome | None
+    """None takes it back."""
 
 
 class PendingReviewItem(BaseModel):

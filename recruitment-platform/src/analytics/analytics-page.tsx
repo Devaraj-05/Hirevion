@@ -1,29 +1,15 @@
 "use client";
 
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  KpiTile,
-  TableScroll,
-} from "@hirevion/ui";
+import { Badge, KpiTile, TableScroll } from "@hirevion/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 import { dashboardQuery } from "@/dashboard/dashboard-figures";
 import { QueryFailed } from "@/data/query-failed";
-import {
-  type AnalyticsKpi,
-  type AnalyticsSummary,
-  analyticsKeys,
-  type ExportTable,
-  exportHref,
-  getAnalytics,
-} from "./api";
+import { type AnalyticsKpi, type AnalyticsSummary, analyticsKeys, getAnalytics } from "./api";
+import { ScoreResults } from "./score-results";
+import { Section } from "./section";
 
 /**
  * The analytics page (A6 SP-21; PRD §73, §74, §106): the dashboard's filters, then the figures.
@@ -47,7 +33,12 @@ export function AnalyticsFigures({ live, canExport }: { live: boolean; canExport
       </p>
     );
   }
-  return <AnalyticsView data={result.data} query={canExport ? query : null} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <AnalyticsView data={result.data} query={canExport ? query : null} />
+      {result.data.withheld.includes("candidates") ? null : <ScoreResults query={query} />}
+    </div>
+  );
 }
 
 /** `query` is the filters for the CSV links; null for a reader who may not export. */
@@ -106,46 +97,6 @@ function useValue() {
         return format.number(value);
     }
   };
-}
-
-function Section({
-  title,
-  lead,
-  table,
-  query,
-  children,
-  className,
-}: {
-  title: string;
-  lead?: ReactNode;
-  table?: ExportTable;
-  query: Record<string, string | undefined> | null;
-  children: ReactNode;
-  className?: string;
-}) {
-  const t = useTranslations("analytics");
-  return (
-    <Card className={className}>
-      <CardHeader className="grid-cols-[1fr_auto] items-start gap-3">
-        <div className="grid gap-1">
-          <CardTitle>{title}</CardTitle>
-          {lead ? <p className="text-muted-foreground text-sm">{lead}</p> : null}
-        </div>
-        {table && query ? (
-          <a
-            href={exportHref(table, query)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-accent text-sm hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-ring"
-            download
-          >
-            <Download aria-hidden className="size-4" />
-            {t("export")}
-            <span className="sr-only">{t("exportOf", { name: title })}</span>
-          </a>
-        ) : null}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
 }
 
 /** Horizontal bars: the label and the number are text beside each bar. */

@@ -57,6 +57,7 @@ from hirevion_core.documents import intake
 from hirevion_core.documents.archive import MAX_ARCHIVE_BYTES
 from hirevion_core.jobs import jobs
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
+from hirevion_core.models.listed import LISTED_CANDIDATE, LISTED_DOCUMENT
 from hirevion_core.storage.paths import BlobPath, download_name
 
 router = api_router(tags=["candidates"])
@@ -126,6 +127,7 @@ def _resume_response(document: Document, candidate: Candidate | None) -> ResumeD
         parent_id=document.parent_id,
         flags=document.flags,
         can_open=can_open(document),
+        language=document.language,
         candidate=CandidateRef(id=candidate.id, name=candidate.name) if candidate else None,
         created_at=document.created_at,
         updated_at=document.updated_at,
@@ -180,8 +182,10 @@ async def list_resumes(
     """The job's resumes and archives, newest first, with their progress."""
     async with own_tenant(request, principal) as session:
         await _job_in_scope(session, principal, job_id)
-        statement = select(Document).where(
-            Document.job_id == job_id, Document.kind.in_(("resume", "archive"))
+        statement = (
+            select(Document)
+            .options(*LISTED_DOCUMENT)
+            .where(Document.job_id == job_id, Document.kind.in_(("resume", "archive")))
         )
         if status is not None:
             statement = statement.where(Document.status == status)
@@ -194,7 +198,11 @@ async def list_resumes(
         people = {
             candidate.id: candidate
             for candidate in (
-                await session.scalars(select(Candidate).where(Candidate.id.in_(candidate_ids)))
+                await session.scalars(
+                    select(Candidate)
+                    .options(*LISTED_CANDIDATE)
+                    .where(Candidate.id.in_(candidate_ids))
+                )
             ).all()
         }
         return Page(
@@ -263,7 +271,9 @@ async def list_applications(
         )
         people = (
             await session.scalars(
-                select(Candidate).where(Candidate.id.in_({row.candidate_id for row in rows}))
+                select(Candidate)
+                .options(*LISTED_CANDIDATE)
+                .where(Candidate.id.in_({row.candidate_id for row in rows}))
             )
         ).all()
         summaries = await _summaries(session, people)
@@ -306,7 +316,7 @@ async def list_candidates(
             session,
             candidates.candidates_statement(
                 scope, CandidateFilters(query=q, job_id=job_id, stage_group=stage_group)
-            ),
+            ).options(*LISTED_CANDIDATE),
             [Candidate.updated_at, Candidate.id],
             page,
             descending=True,

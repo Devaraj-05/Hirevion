@@ -48,6 +48,7 @@ from hirevion_core.models import (
     Job,
     JobRound,
 )
+from hirevion_core.models.listed import LISTED_CANDIDATE
 
 MAX_WORDS = 200
 MAX_SKILLS = 10
@@ -209,7 +210,11 @@ async def search(
     ids = [row.id for row in shown]
     people = {
         person.id: person
-        for person in (await session.scalars(select(Candidate).where(Candidate.id.in_(ids)))).all()
+        for person in (
+            await session.scalars(
+                select(Candidate).options(*LISTED_CANDIDATE).where(Candidate.id.in_(ids))
+            )
+        ).all()
     }
     applications = await _applications(session, scope, ids)
     excerpts = (
@@ -262,12 +267,14 @@ async def _excerpts(
         return {}
     wanted = cast(literal(query), TSQUERY)
     options = "StartSel=\ue000, StopSel=\ue001, MaxWords=22, MinWords=12, MaxFragments=1"
+    # A resume in another language is also found by its English (ADR-0136).
+    said = func.concat_ws("\n", Document.text, Document.extraction["english"].astext)
     statement = (
         select(
             CandidateSearch.candidate_id,
-            func.ts_headline(
-                text("'simple'"), func.left(Document.text, 200_000), wanted, options
-            ).label("part"),
+            func.ts_headline(text("'simple'"), func.left(said, 200_000), wanted, options).label(
+                "part"
+            ),
         )
         .distinct(CandidateSearch.candidate_id)
         .join(

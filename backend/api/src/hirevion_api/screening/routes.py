@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from openpyxl import Workbook
 from sqlalchemy import and_, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
@@ -52,12 +53,15 @@ from hirevion_api.screening.schemas import (
     ScreeningResultResponse,
     ScreeningSummary,
     ScreenRequest,
+    SimilarityStatus,
     VerificationRequest,
 )
 from hirevion_core.access import UNSET
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid, NotFound
 from hirevion_core.access.scope import resource_scope
+from hirevion_core.ai.settings import load_ai_settings
+from hirevion_core.ai.vectors import configured
 from hirevion_core.db.search import like_escape
 from hirevion_core.hiring.rounds import job_rounds
 from hirevion_core.jobs import jobs
@@ -70,6 +74,7 @@ from hirevion_core.models import (
     Job,
     ScreeningResult,
 )
+from hirevion_core.models.listed import LISTED_CANDIDATE
 from hirevion_core.screening import config, runner, verification, workflow
 from hirevion_core.screening.config import Config
 from hirevion_core.screening.eligibility import KEY_PATTERN, Verification
@@ -150,6 +155,28 @@ async def _job_in_scope(session: AsyncSession, principal: Principal, job_id: UUI
     )
 
 
+# What a row of the ranking shows of a result (ADR-0132).
+_ROW_OF_RESULT = load_only(
+    ScreeningResult.id,
+    ScreeningResult.score,
+    ScreeningResult.skill_match,
+    ScreeningResult.experience,
+    ScreeningResult.knockouts,
+    ScreeningResult.eligibility,
+    ScreeningResult.criteria,
+    ScreeningResult.match_category,
+    ScreeningResult.scoring_version,
+    ScreeningResult.relevant_months,
+    ScreeningResult.total_months,
+    ScreeningResult.semantic_similarity,
+    ScreeningResult.similarity_model,
+    ScreeningResult.versions,
+    ScreeningResult.blind,
+    ScreeningResult.created_at,
+    raiseload=True,
+)
+
+
 def _brief(candidate: Candidate) -> CandidateBrief:
     return CandidateBrief(
         id=candidate.id,
@@ -160,21 +187,47 @@ def _brief(candidate: Candidate) -> CandidateBrief:
     )
 
 
-def _result(result: ScreeningResult, found: dict[str, Verification]) -> ScreeningResultResponse:
+def _similarity(
+    request: Request, result: ScreeningResult | None
+) -> tuple[float | None, SimilarityStatus]:
+    """The figure, only when it comes from today's embedding model: one of an earlier model means
+    something else, and is being worked out again (ADR-0134)."""
+    if result is None:
+        return None, "none"
+    state = request.app.state
+    if getattr(state, "embedding_model", None) is None:
+        state.embedding_model = configured(load_ai_settings())[0]
+    if result.similarity_model == state.embedding_model:
+        return result.semantic_similarity, "ready"
+    waits = result.similarity_model is not None or "similarity" in (result.versions or {})
+    return None, "rebuilding" if waits else "none"
+
+
+def _result(
+    request: Request, result: ScreeningResult, found: dict[str, Verification]
+) -> ScreeningResultResponse:
     """The result as a recruiter sees it: its eligibility with the verifications laid over it,
     and the knock-outs that follow."""
     seen = verification.view(result, found)
     fields = {
         name: getattr(result, name)
         for name in ScreeningResultResponse.model_fields
-        if name not in ("eligibility", "knockouts")
+        if name not in ("eligibility", "knockouts", "similarity_status")
     }
+    value, status = _similarity(request, result)
     return ScreeningResultResponse.model_validate(
-        {**fields, "eligibility": seen, "knockouts": verification.knockouts(result, seen)}
+        {
+            **fields,
+            "eligibility": seen,
+            "knockouts": verification.knockouts(result, seen),
+            "semantic_similarity": value,
+            "similarity_status": status,
+        }
     )
 
 
 def _ranked(
+    request: Request,
     application: Application,
     result: ScreeningResult | None,
     candidate: Candidate,
@@ -183,6 +236,7 @@ def _ranked(
     seen = verification.view(result, found)
     bucket = BUCKET_OF[seen["status"]] if seen else None
     category = result.match_category if result else None
+    value, status = _similarity(request, result)
     return RankedApplication(
         application_id=application.id,
         rank=application.rank,
@@ -202,11 +256,13 @@ def _ranked(
         top_skills=_top_skills(result),
         gaps=_gaps(result, seen),
         suggested=bucket == "eligible" and category in SUGGESTED,
-        semantic_similarity=result.semantic_similarity if result else None,
+        semantic_similarity=value,
+        similarity_status=status,
         blind=result.blind if result else None,
         recruiter_id=application.recruiter_id,
         hiring_manager_id=application.hiring_manager_id,
         screened_at=result.created_at if result else None,
+        language=(result.versions or {}).get("language") if result else None,
     )
 
 
@@ -465,7 +521,9 @@ async def screening_results(
             result.id: result
             for result in (
                 await session.scalars(
-                    select(ScreeningResult).where(
+                    select(ScreeningResult)
+                    .options(_ROW_OF_RESULT)
+                    .where(
                         ScreeningResult.id.in_(
                             [row.screening_result_id for row in rows if row.screening_result_id]
                         )
@@ -477,7 +535,9 @@ async def screening_results(
             person.id: person
             for person in (
                 await session.scalars(
-                    select(Candidate).where(Candidate.id.in_({row.candidate_id for row in rows}))
+                    select(Candidate)
+                    .options(*LISTED_CANDIDATE)
+                    .where(Candidate.id.in_({row.candidate_id for row in rows}))
                 )
             ).all()
         }
@@ -497,6 +557,7 @@ async def screening_results(
         return Page(
             items=[
                 _ranked(
+                    request,
                     row,
                     results.get(row.screening_result_id) if row.screening_result_id else None,
                     people[row.candidate_id],
@@ -543,7 +604,7 @@ async def application_screening(
                 if resume
                 else None
             ),
-            result=_result(result, found.get(application.id, {})) if result else None,
+            result=_result(request, result, found.get(application.id, {})) if result else None,
             history=[HistoryEntry.model_validate(entry) for entry in history],
         )
 

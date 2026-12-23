@@ -66,7 +66,8 @@ REPAIR = (
 # model tells queries from passages (NVIDIA's `input_type`).
 QUERY_AREAS = frozenset({"jd", "job"})
 OCR_INSTRUCTION = (
-    "Transcribe all text on this page exactly, in reading order, keeping line breaks. Set "
+    "Transcribe all text on this page exactly, in reading order, keeping line breaks. Keep its "
+    "own language and script; don't translate or transliterate. Set "
     "confidence between 0 and 1 for how legible the page is."
 )
 _LABEL = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -426,8 +427,16 @@ class OpenAICompatible:
         )
         return LlmResult(reply.value, model, reply.usage.input_tokens, reply.usage.output_tokens)
 
+    @property
+    def embedding_model(self) -> str:
+        return self.endpoint.embedding_model
+
+    @property
+    def embedding_dimensions(self) -> int:
+        return self.settings.embedding_dimensions
+
     async def embed(self, ctx: AiContext, texts: Sequence[str]) -> Embeddings:
-        model, dimensions = self.endpoint.embedding_model, self.settings.embedding_dimensions
+        model, dimensions = self.embedding_model, self.embedding_dimensions
         extra = dict(self.endpoint.embedding_body or {})
         if "input_type" in extra and ctx.purpose.split(".", 1)[0] in QUERY_AREAS:
             # Asymmetric retrieval models: the job is the query a resume (a passage) answers.

@@ -738,6 +738,7 @@
       "sent": "Sent",
       "failedUpload": "Not sent: {reason}",
       "uploads": "Uploads",
+      "progress": "{sent, number} of {total, number} files sent{failed, plural, =0 {} other {, # not sent}}",
       "caption": "Resumes for this job",
       "file": "File",
       "status": "Status",
@@ -902,7 +903,16 @@
         "statementRequired": "Say what the requirement is.",
         "titlesHint": "Other titles the job goes by, separated by commas."
       },
-      "policies": "{onFail} · {ifAbsent}"
+      "policies": "{onFail} · {ifAbsent}",
+      "mustHaves": {
+        "tooMany": "{count} gates are too many",
+        "tooManyWhy": "Each gate turns people away by itself, however good the rest of their resume is. If 85 of 100 suitable people meet each one, only {left} of 100 meet all {count}. Keep the {limit} you couldn't do without, and let the others add to the score.",
+        "most": "These gates turn {share} of the people away",
+        "mostWhy": "A resume often leaves out what somebody can do. Check whether each gate is something you couldn't teach or ask about in the interview.",
+        "away": "The gates turn away {away} of {checked} ranked people.",
+        "alone": "Without this one gate they would be eligible, or need a look:",
+        "aloneItem": "{name}: {count, plural, one {# person} other {# people}}"
+      }
     },
     "scoring": {
       "title": "Scoring",
@@ -1081,6 +1091,11 @@
         "outOf": "{value, number} of 5",
         "rated": "{name} {value, number} of 5"
       }
+    },
+    "openConfirm": {
+      "title": "Open {title} with these gates?",
+      "review": "Look at the criteria",
+      "confirm": "Open anyway"
     }
   },
   "auth": {
@@ -1739,7 +1754,29 @@
         "versions": "Models and prompt versions"
       },
       "ms": "{value} ms",
-      "embedding": "Embeddings (every stored vector): {provider}, {model}"
+      "embedding": "Embeddings (every stored vector): {provider}, {model}",
+      "vectors": {
+        "title": "Data for comparing resumes with jobs",
+        "lead": "Each resume and job is turned into numbers (vectors) that say how close they are. Only vectors of the same model are ever compared.",
+        "status": {
+          "rebuilding": "Being rebuilt",
+          "waiting": "Paused"
+        },
+        "changed": "The model changed to {model}, so every vector of the earlier model is made again. Scores and rankings stay as they are; the similarity to the job says “being rebuilt” until it's done.",
+        "progress": "{done, number} of {total, number} made again",
+        "cost": "Cost so far: {cost}",
+        "costOf": "Cost so far: {cost}, of about {estimate}",
+        "underACent": "less than $0.01",
+        "meterLabel": "{percent}% made again",
+        "reasons": {
+          "budget-exceeded": "This month's AI budget is spent. It goes on by itself once there is budget again.",
+          "ai-unavailable": "The AI service doesn't answer. It's tried again every 10 minutes."
+        },
+        "none": "There are none yet. New ones are made with {model}.",
+        "current": "{count, plural, one {# vector, made with {model}.} other {# vectors, all made with {model}.}}",
+        "finished": "{count, plural, one {# was} other {# were}} last made again on {when}, for {cost}.",
+        "refused": "{count, plural, one {# couldn't be made again: the AI refused its text. It isn't compared with anything.} other {# couldn't be made again: the AI refused their text. They aren't compared with anything.}}"
+      }
     },
     "usage": {
       "title": "Usage this month",
@@ -2602,7 +2639,8 @@
       "close": "Close",
       "historyEntry": "{action}: {from} → {to}",
       "override": "against the ranking",
-      "similarity": "Similarity to the job: {value}",
+      "similarity": "Similarity to the job: {value}. It isn't part of the score; it only orders people who tie.",
+      "similarityRebuilding": "Similarity to the job: being rebuilt with a new AI model",
       "blind": "Screened blind: the AI did not see the name or personal details.",
       "notBlind": "Not blind: the AI saw the name and personal details.",
       "historyActions": {
@@ -3848,6 +3886,19 @@
       "noWords": "Only the notice's version was kept for this answer.",
       "notRecorded": "The candidate chose not to have this recorded: {what}.",
       "noLonger": "The candidate took back their consent to this: {what}. The summary says what happened to it."
+    },
+    "afterHire": {
+      "title": "How the job went",
+      "hint": "Compared with the resume scores on the Analytics page, over many people. It changes nothing about this person.",
+      "notRecorded": "Not recorded",
+      "saved": "Recorded.",
+      "outcomes": {
+        "above": "Better than expected",
+        "as_expected": "As expected",
+        "below": "Below expectations",
+        "left_early": "Left in the first months",
+        "not_started": "Never started"
+      }
     }
   },
   "reports": {
@@ -4067,7 +4118,47 @@
         "location": "Location"
       }
     },
-    "withheld": "Some figures are left out: your role doesn't include candidates or proctoring."
+    "withheld": "Some figures are left out: your role doesn't include candidates or proctoring.",
+    "scores": {
+      "title": "Do the resume scores match what happened later?",
+      "lead": "Each result beside the resume score people had. Nothing here changes a weight: read it and decide.",
+      "loading": "Comparing…",
+      "empty": "Nobody is ranked under these filters.",
+      "how": "How this is worked out",
+      "kinds": {
+        "interview": "The interview's score",
+        "people": "What interviewers recommended",
+        "decision": "The decision after the interview",
+        "work": "How the job went"
+      },
+      "verdicts": {
+        "too_few": "Too few people to say",
+        "goes_along": "Higher scores did better",
+        "no_link": "No link found",
+        "opposite": "Higher scores did worse"
+      },
+      "found": "Rank correlation {value}, 95% between {low} and {high}: {people} people in {jobs, plural, one {# job} other {# jobs}}.",
+      "tooFew": "{people, plural, =0 {Nobody has} one {# person has} other {# people have}} this result. It takes at least {least}{each, plural, =0 {} other {, with # or more who did well and # or more who didn't}}, at least five to a job.",
+      "leftOut": "{count, plural, one {# person was} other {# people were}} turned away without an interview. That decision follows the score, so it isn't counted.",
+      "cautions": {
+        "who_is_known": "Only some of the ranked people have this result. Their average resume score is {known}; the others' is {unknown}. A real link looks weaker inside such a group.",
+        "who_is_known_plain": "Only some of the ranked people have this result.",
+        "saw_the_score": "The people who judged could see the score, so the two agree more than they would by themselves.",
+        "both_by_ai": "Both scores come from an AI and may share a mistake.",
+        "several_versions": "The scores were made with different settings, prompts or models."
+      },
+      "match": "Match",
+      "ranked": "Ranked",
+      "known": "With this result",
+      "average": "Average, of 10",
+      "well": {
+        "people": "Recommended",
+        "decision": "Selected",
+        "work": "Went well"
+      },
+      "of": "{hits} of {known}",
+      "range": "{low} to {high}"
+    }
   },
   "routeHints": {
     "platformOrganizations": "Every organisation: create, suspend, set quotas",

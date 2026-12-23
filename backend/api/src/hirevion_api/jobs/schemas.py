@@ -366,3 +366,24 @@ class JobChoices(BaseModel):
     teams: list[Choice]
     people: list[Choice]
     interview_templates: list[Choice]
+
+
+class MustHaveResponse(BaseModel):
+    key: str
+    kind: str
+    label: str
+    on_fail: Literal["not_eligible", "review"]
+    failed: int | None
+    """People whose resume doesn't meet it."""
+    alone: int | None
+    """Those of them who meet every other must-have that turns people away."""
+
+
+class MustHavesResponse(BaseModel):
+    limit: int
+    """More must-haves than this get a warning."""
+    checked: int | None
+    """People checked against the must-haves as they are now."""
+    turned_away: int | None
+    warnings: list[Literal["too_many", "turns_most_away"]]
+    items: list[MustHaveResponse]

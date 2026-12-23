@@ -16,6 +16,7 @@ from hirevion_core.access.scope import ResourceScope
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.mock import MockLLM
 from hirevion_core.ai.settings import AiSettings
+from hirevion_core.ai.vectors import StoredVector, keep
 from hirevion_core.candidates import profiles
 from hirevion_core.db.session import Database
 from hirevion_core.documents.resume import ResumeResult
@@ -38,10 +39,10 @@ MakeOrganization = Callable[[str], Awaitable[UUID]]
 DIMENSIONS = 1536
 
 
-def vector(axis: int) -> list[float]:
+def vector(axis: int) -> StoredVector:
     out = [0.0] * DIMENSIONS
     out[axis] = 1.0
-    return out
+    return StoredVector(out, "mock-embedding")
 
 
 def item(value: Any) -> dict[str, Any]:
@@ -78,7 +79,7 @@ async def upload(
     await profiles.build(
         session, document, ResumeResult(profile, 0, "fake"), flags={}, embedding=vector(axis)
     )
-    document.embedding = vector(axis)
+    keep(document, vector(axis))
     document.extraction = {**profile, "dropped": 0, "sections": [], "model": "fake"}
     await session.flush()
     return document
@@ -97,7 +98,8 @@ async def two_jobs_one_person(app_db: Database, acme: Actor) -> tuple[Job, Job, 
         data = await jobs.create_job(session, acme, JobChanges(title="Data", skills=both))
         platform = await jobs.create_job(session, acme, JobChanges(title="Platform", skills=both))
         # Both jobs read like the first resume, so its embedding matches and the other's doesn't.
-        data.embedding = platform.embedding = vector(0)
+        keep(data, vector(0))
+        keep(platform, vector(0))
         await upload(session, acme, data, resume_profile("Python", "Data engineer", 3), 0, "a")
         await upload(session, acme, platform, resume_profile("Go", "Go developer", 9), 1, "b")
         candidate = await session.scalar(select(Candidate))

@@ -52,6 +52,9 @@ def private_names(profile: dict[str, Any], people: Iterable[str] = ()) -> tuple[
     """The names a question may never say: the candidate's, and those of the employers and
     schools on their resume; the longest first, so a full name goes before its parts."""
     found: dict[str, None] = {}
+    called = profile.get("name")
+    if isinstance(called, dict) and called.get("original"):  # their name in Latin letters
+        people = [*people, str(called.get("quote") or "")]
     for person in people:
         found.update(dict.fromkeys([person, *person.split()]))
     for part, key in (("positions", "company"), ("education", "institution")):

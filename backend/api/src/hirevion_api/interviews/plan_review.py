@@ -70,6 +70,7 @@ def _question(entry: dict[str, Any]) -> PlannedQuestionBody:
         else (entry.get("source") or "generated"),
         reason=QuestionReason(code=code, message=message),  # type: ignore[arg-type]
         quote=ref.get("quote"),
+        original=ref.get("original"),
         expected_concepts=[str(c) for c in entry.get("expected_concepts") or []],
         follow_ups=_rules(entry.get("follow_up_rules") or []),
         languages=[str(lang) for lang in entry.get("languages") or []],

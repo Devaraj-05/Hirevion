@@ -177,6 +177,14 @@ class MockEmbeddings(_Mock):
     # Tests may name another model, or script a purpose's vectors with a function of the texts.
     model = "mock-embedding"
 
+    @property
+    def embedding_model(self) -> str:
+        return self.model
+
+    @property
+    def embedding_dimensions(self) -> int:
+        return self.settings.embedding_dimensions
+
     async def embed(self, ctx: AiContext, texts: Sequence[str]) -> Embeddings:
         model, dimensions = self.model, self.settings.embedding_dimensions
 

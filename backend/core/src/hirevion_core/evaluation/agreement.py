@@ -12,22 +12,9 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
+from hirevion_core.stats import ranks
+
 CATEGORIES = 11  # whole points from 0 to 10
-
-
-def _ranks(values: Sequence[float]) -> list[float]:
-    order = sorted(range(len(values)), key=lambda i: values[i])
-    ranks = [0.0] * len(values)
-    start = 0
-    while start < len(order):
-        end = start
-        while end + 1 < len(order) and values[order[end + 1]] == values[order[start]]:
-            end += 1
-        average = (start + end) / 2 + 1
-        for position in range(start, end + 1):
-            ranks[order[position]] = average
-        start = end + 1
-    return ranks
 
 
 def spearman(a: Sequence[float], b: Sequence[float]) -> float | None:
@@ -35,7 +22,7 @@ def spearman(a: Sequence[float], b: Sequence[float]) -> float | None:
         raise ValueError("the two scorers must have scored the same items")
     if len(a) < 2:
         return None
-    ra, rb = _ranks(a), _ranks(b)
+    ra, rb = ranks(a), ranks(b)
     mean_a, mean_b = sum(ra) / len(ra), sum(rb) / len(rb)
     covariance = sum((x - mean_a) * (y - mean_b) for x, y in zip(ra, rb, strict=True))
     spread_a = sum((x - mean_a) ** 2 for x in ra)

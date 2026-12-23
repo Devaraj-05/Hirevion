@@ -34,6 +34,22 @@ export async function getAnalytics(
   );
 }
 
+export type ScoreValidity = components["schemas"]["ScoreValidity"];
+export type ScoreComparison = ScoreValidity["comparisons"][number];
+
+/** The resume scores beside what happened later, under the page's filters (ADR-0133). */
+export async function getScoreValidity(
+  query: Record<string, string | undefined> = {},
+): Promise<ScoreValidity> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/analytics/score-validity", {
+        params: { query: cleaned(query) },
+      })
+    ).data,
+  );
+}
+
 /** The CSV download for one table under the page's filters (a plain link: the gateway sends
  * /api/* to the backend with the session cookie). */
 export function exportHref(table: ExportTable, query: Record<string, string | undefined>): string {

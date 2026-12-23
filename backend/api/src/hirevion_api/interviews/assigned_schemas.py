@@ -310,6 +310,8 @@ class PlannedQuestionBody(BaseModel):
     """Why it is in the interview."""
     quote: str | None
     """For a resume question: the resume line it comes from."""
+    original: str | None = None
+    """What `quote` translates, for a resume in another language (ADR-0136)."""
     expected_concepts: list[str]
     """What a strong answer covers."""
     follow_ups: list[FollowUpRule]

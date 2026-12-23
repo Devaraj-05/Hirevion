@@ -117,8 +117,8 @@ The design is in [ADR-0011](../architecture/adr/0011-storage-ai-metering.md).
     A bad request is never moved.
   - `HV_AI_SCREENING_PROVIDER`, `HV_AI_INTERVIEW_PROVIDER` and `HV_AI_EMBEDDING_PROVIDER`
     (`openrouter`, `nemotron` or `gemini`) move a route; `hv doctor` then asks for that
-    provider's key. Changing the embedding provider makes stored vectors incomparable:
-    re-process the documents.
+    provider's key. After a change of the embedding provider or
+    its model, the vectors stored earlier are made again in the background (ADR-0134).
   - `mock` needs no network (tests use it).
   - Model names are the `HV_OPENROUTER_*` and `HV_NEMOTRON_*` settings (`HV_LLM_MODEL_*`,
     `HV_EMBEDDING_MODEL` and `HV_VISION_MODEL` for Gemini and OpenAI).
@@ -430,6 +430,10 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
 - **ClamAV** (compose profile `core`) scans uploads on `127.0.0.1:3310`
   (`HV_CLAMAV_HOST`, `HV_CLAMAV_PORT`). Its first start downloads signatures for a few minutes.
   Until it's healthy, set `HV_DOCUMENTS_SCAN=false`; production refuses that setting.
+- **Hundreds of resumes at once** (ADR-0132): a worker reads and screens `HV_DOCUMENTS_AT_ONCE` and
+  `HV_SCREENING_AT_ONCE` at the same time. At most 40 of each are in the queue; the others wait in
+  `outbox_events`, and organisations take turns. `uv run hv load-resumes --count 60 --speed 0.1
+  --per-minute 600` tries the whole way in about six minutes with a stack of its own.
 - **When a description is stuck or failed:**
   - "Try again" on the Description tab re-queues a failed one.
   - Each failure has a reason: `unreadable`, `too-many-pages`, `no-text`, `ai-failed`,
@@ -474,6 +478,7 @@ How the pipeline works is in [ADR-0015](../architecture/adr/0015-jobs-and-docume
   - Each parsed resume's summary, jobs and projects are embedded once, after the parse, into `document_passages` (purpose `resume.passages`). A failed embedding leaves the parse as it is.
   - A job version's title, responsibilities, skills and domain are embedded (`job.passages`) when it is first matched.
   - `screening.matching.match_application` matches skills by rules, retrieves passages with pgvector, makes one checked evidence call (`screening.evidence`) and works out relevant months. Screening calls it from C8-39; until then it is tested on its own.
+  - Every stored vector names its model (`embedding_model`, or `model` for passages), and two models are never compared ([ADR-0134](../architecture/adr/0134-vectors-and-their-models.md)). When the configured model changes, the worker makes the earlier vectors again in batches. Progress and cost: Settings > AI and usage, or `SELECT model, status, reason, done, total, cost_usd FROM embedding_rebuilds;` (as the admin role).
   - To see what was embedded: `SELECT kind, ordinal, model, left(text, 60) FROM document_passages WHERE document_id = '<id>' ORDER BY kind, ordinal;` (as the admin role).
 - **Scoring and ranking (C8-39, [ADR-0097](../architecture/adr/0097-scoring-ranking-shortlist.md)):**
   - Screening is eligibility, then `match_application` (the one AI call: `screening.evidence`), then a deterministic score (`screening/scoring.py`) kept with each category's score, weight and contribution.

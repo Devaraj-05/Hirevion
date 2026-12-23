@@ -187,6 +187,7 @@ async def save(
             "section": passage.section,
             "embedding": vector,
             "model": embedded.model,
+            "dimensions": len(vector),
         }
         for passage, vector in zip(passages, embedded.vectors, strict=True)
     ]
@@ -258,6 +259,7 @@ async def copy(session: AsyncSession, *, source: UUID, target: UUID) -> None:
             section=row.section,
             embedding=row.embedding,
             model=row.model,
+            dimensions=row.dimensions,
         )
         for row in rows
     )
@@ -276,6 +278,15 @@ async def of_document(session: AsyncSession, document_id: UUID) -> list[Document
 
 
 # Retrieval
+
+
+def _of_one_model(found: Any, query: Any, document_id: UUID) -> Any:
+    """The document's passages that can be compared with `query`: of its model and its length."""
+    return and_(
+        found.document_id == document_id,
+        found.model == query.model,
+        found.dimensions == query.dimensions,
+    )
 
 
 async def retrieve(
@@ -299,7 +310,7 @@ async def retrieve(
             .label("rank"),
         )
         .select_from(query)
-        .join(found, and_(found.document_id == document_id, found.model == query.model))
+        .join(found, _of_one_model(found, query, document_id))
         .where(query.job_id == job_id, query.job_version == job_version)
         .subquery()
     )
@@ -333,7 +344,7 @@ async def similarities(
     rows = await session.execute(
         select(found.ordinal, 1 - found.embedding.cosine_distance(query.embedding))
         .select_from(query)
-        .join(found, and_(found.document_id == document_id, found.model == query.model))
+        .join(found, _of_one_model(found, query, document_id))
         .where(
             query.job_id == job_id,
             query.job_version == job_version,

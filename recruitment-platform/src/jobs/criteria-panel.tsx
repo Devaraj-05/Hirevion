@@ -27,7 +27,8 @@ import {
   type JobCriteria,
   saveCriteria,
 } from "./api";
-import { keys } from "./queries";
+import { MustHavesNotice } from "./must-haves";
+import { keys, useMustHaves } from "./queries";
 
 const IMPORTANCES = ["required", "preferred", "optional"] as const;
 const WEIGHTS = [1, 2, 3, 4, 5] as const;
@@ -81,6 +82,7 @@ export function CriteriaPanel({ jobId, canEdit }: { jobId: string; canEdit: bool
   const [editing, setEditing] = useState(false);
   const criteria = useQuery({ queryKey: keys.criteria(jobId), queryFn: () => getCriteria(jobId) });
   const data = criteria.data;
+  const mustHaves = useMustHaves(jobId);
 
   return (
     <section aria-labelledby={headingId} className="grid gap-3">
@@ -97,6 +99,7 @@ export function CriteriaPanel({ jobId, canEdit }: { jobId: string; canEdit: bool
           </Button>
         ) : null}
       </div>
+      {mustHaves.data ? <MustHavesNotice found={mustHaves.data} /> : null}
       {criteria.isPending ? (
         <Skeleton className="h-32 w-full" />
       ) : criteria.isError ? (
@@ -225,12 +228,18 @@ function CriteriaSheet({
   const [industry, setIndustry] = useState(criteria.industry ?? "");
   const [titles, setTitles] = useState(criteria.alternative_titles.join(", "));
   const [tried, setTried] = useState(false);
+  const mustHaves = useMustHaves(jobId);
+  // The gates as they stand in the sheet, before they're saved.
+  const gates =
+    skills.filter((skill) => skill.mandatory).length +
+    requirements.filter((item) => item.mandatory && item.on_fail !== "flag").length;
 
   const save = useMutation({
     mutationFn: (body: CriteriaBody) => saveCriteria(jobId, body),
     onSuccess: (saved) => {
       queryClient.setQueryData(keys.criteria(jobId), saved);
       void queryClient.invalidateQueries({ queryKey: keys.job(jobId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: keys.mustHaves(jobId) });
       toast.success(t("sheet.saved"), {});
       onClose();
     },
@@ -329,6 +338,12 @@ function CriteriaSheet({
                 {t("sheet.titlesHint")}
               </p>
             </div>
+          </div>
+
+          <div aria-live="polite">
+            {mustHaves.data && gates > mustHaves.data.limit ? (
+              <MustHavesNotice found={mustHaves.data} count={gates} />
+            ) : null}
           </div>
 
           <section aria-labelledby={`${id}-skills`} className="grid gap-2">

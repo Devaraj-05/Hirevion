@@ -1046,7 +1046,7 @@ async def _ask_for_embedding(session: AsyncSession, job: Job, changed: Sequence[
             session,
             job.organization_id,
             DOCUMENTS_TOPIC,
-            {"action": "embed-job", "job_id": str(job.id)},
+            {"action": "embed-job", "job_id": str(job.id), "lane": f"{job.id}:job"},
             key=str(job.id),
         )
 
@@ -1139,7 +1139,7 @@ async def apply_jd(
         session,
         job.organization_id,
         DOCUMENTS_TOPIC,
-        {"action": "embed-job", "job_id": str(job.id)},
+        {"action": "embed-job", "job_id": str(job.id), "lane": f"{job.id}:job"},
         key=str(job.id),
     )
     return job

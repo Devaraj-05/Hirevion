@@ -21,8 +21,16 @@ from hirevion_api.review.schemas import HiringStatus
 from hirevion_api.routing import api_router
 from hirevion_core.access.audit import record
 from hirevion_core.access.scope import resource_scope
-from hirevion_core.analytics.catalogue import ADVERSE_IMPACT, ANALYTICS, FUNNEL, KPIS
+from hirevion_core.analytics.catalogue import (
+    ADVERSE_IMPACT,
+    ANALYTICS,
+    FUNNEL,
+    KPIS,
+    SCORE_RESULTS,
+    SCORE_VALIDITY,
+)
 from hirevion_core.analytics.figures import Analytics, analytics, scored
+from hirevion_core.analytics.validity import Validity, score_validity
 from hirevion_core.dashboard import DashboardFilters
 
 router = api_router(tags=["analytics"])
@@ -133,6 +141,97 @@ class AnalyticsSummary(BaseModel):
     """Sections the reader may not see; they come back empty."""
 
 
+class ScoreBand(BaseModel):
+    category: Literal["strong", "good", "partial", "limited", "review"]
+    screened: int
+    known: int
+    """How many of them have this result."""
+    hits: int | None
+    """For how many it went well; none for the interview, which has an average."""
+    average: float | None
+    low: float | None
+    high: float | None
+    """The 95% range of the share; none while there are too few to conclude from."""
+
+
+class ScoreCorrelation(BaseModel):
+    value: float
+    low: float
+    high: float
+    people: int
+    jobs: int
+
+
+class ScoreComparison(BaseModel):
+    kind: Literal["interview", "people", "decision", "work"]
+    people: int
+    jobs: int
+    verdict: Literal["too_few", "goes_along", "no_link", "opposite"]
+    correlation: ScoreCorrelation | None
+    """None while there are too few to conclude from."""
+    bands: list[ScoreBand]
+    score_known: float | None
+    score_unknown: float | None
+    """The average resume score of those with this result, and of those without."""
+    left_out: int
+    """People turned away without an interview (`decision`)."""
+    cautions: list[Literal["who_is_known", "saw_the_score", "both_by_ai", "several_versions"]]
+    definition: str
+
+
+class ScoreValidity(BaseModel):
+    screened: int
+    least_people: int
+    least_each: int
+    comparisons: list[ScoreComparison]
+    definition: str
+
+
+def _validity(result: Validity) -> ScoreValidity:
+    definitions = dict(SCORE_RESULTS)
+    return ScoreValidity(
+        screened=result.screened,
+        least_people=result.minimum["people"],
+        least_each=result.minimum["each"],
+        comparisons=[
+            ScoreComparison(
+                kind=one.kind,
+                people=one.people,
+                jobs=one.jobs,
+                verdict=one.verdict,
+                correlation=ScoreCorrelation(
+                    value=round(one.correlation.value, 2),
+                    low=round(one.correlation.low, 2),
+                    high=round(one.correlation.high, 2),
+                    people=one.correlation.people,
+                    jobs=one.correlation.groups,
+                )
+                if one.correlation
+                else None,
+                bands=[
+                    ScoreBand(
+                        category=band.category,  # type: ignore[arg-type]
+                        screened=band.screened,
+                        known=band.known,
+                        hits=band.hits,
+                        average=band.average,
+                        low=None if band.low is None else round(band.low, 4),
+                        high=None if band.high is None else round(band.high, 4),
+                    )
+                    for band in one.bands
+                ],
+                score_known=one.score_known,
+                score_unknown=one.score_unknown,
+                left_out=one.left_out,
+                cautions=one.cautions,
+                definition=definitions[one.kind],
+            )
+            for one in result.comparisons
+        ],
+        definition=SCORE_VALIDITY,
+    )
+
+
 def _filters(
     date_from: datetime | None,
     date_to: datetime | None,
@@ -225,6 +324,31 @@ async def get_analytics(
             **_limits(principal),
         )
     return _summary(result)
+
+
+@router.get("/analytics/score-validity")
+async def get_score_validity(
+    request: Request,
+    principal: ViewsAnalytics,
+    date_from: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    date_to: Annotated[AwareDatetime | None, Query(alias="to")] = None,
+    recruiter: UUID | None = None,
+    team: UUID | None = None,
+    job: UUID | None = None,
+    department: UUID | None = None,
+    interview_status: Annotated[InterviewStatus | None, Query(alias="interviewStatus")] = None,
+    candidate_status: Annotated[HiringStatus | None, Query(alias="candidateStatus")] = None,
+) -> ScoreValidity:
+    """Whether the resume scores match what happened later: the interview, what people
+    recommended, the decision and how the job went (ADR-0133). It never changes a weight."""
+    filters = _filters(
+        date_from, date_to, recruiter, team, job, department, interview_status, candidate_status
+    )
+    async with own_tenant(request, principal) as session:
+        scope = await resource_scope(session, principal.user_id)
+        # Somebody who only reviews interviews sees no figures about all candidates.
+        sees = "candidates.view" in principal.permissions and not principal.reviewer_only
+        return _validity(await score_validity(session, scope, filters, candidates=sees))
 
 
 def _rows(table: str, result: Analytics) -> tuple[list[str], list[list[Any]]]:

@@ -47,6 +47,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/score-validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Score Validity
+         * @description Whether the resume scores match what happened later: the interview, what people
+         *     recommended, the decision and how the job went (ADR-0133). It never changes a weight.
+         */
+        get: operations["get_score_validity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/emails": {
         parameters: {
             query?: never;
@@ -167,6 +188,27 @@ export interface paths {
          *     interview's own statuses can't be chosen. Every change is audited.
          */
         post: operations["change_hiring_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record Work Outcome
+         * @description How the job went for somebody who was selected, some months later (ADR-0133). It's only
+         *     compared with the resume scores, over many people, on the figures page.
+         */
+        put: operations["record_work_outcome"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3593,6 +3635,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/must-haves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Must Haves
+         * @description The job's must-haves, whom they turn away and whether they're too many (ADR-0133). The
+         *     numbers of people need `candidates.view`; without it they're left out.
+         */
+        get: operations["get_must_haves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/not-told": {
         parameters: {
             query?: never;
@@ -6933,6 +6996,7 @@ export interface components {
             configuration: components["schemas"]["AiConfiguration"];
             /** Purposes */
             purposes: components["schemas"]["Purpose"][];
+            vectors: components["schemas"]["Vectors"];
             /** Window Days */
             window_days: number;
         };
@@ -10574,6 +10638,13 @@ export interface components {
             job_id: string;
             /** Job Title */
             job_title: string;
+            /** Outcome */
+            outcome?: ("not_started" | "left_early" | "below" | "as_expected" | "above") | null;
+            /**
+             * Outcome Editable
+             * @default false
+             */
+            outcome_editable: boolean;
             /**
              * Status
              * @enum {string}
@@ -12188,6 +12259,37 @@ export interface components {
             from_round_id: string | null;
             /** Name */
             name: string;
+        };
+        /** MustHaveResponse */
+        MustHaveResponse: {
+            /** Alone */
+            alone: number | null;
+            /** Failed */
+            failed: number | null;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /**
+             * On Fail
+             * @enum {string}
+             */
+            on_fail: "not_eligible" | "review";
+        };
+        /** MustHavesResponse */
+        MustHavesResponse: {
+            /** Checked */
+            checked: number | null;
+            /** Items */
+            items: components["schemas"]["MustHaveResponse"][];
+            /** Limit */
+            limit: number;
+            /** Turned Away */
+            turned_away: number | null;
+            /** Warnings */
+            warnings: ("too_many" | "turns_most_away")[];
         };
         /**
          * NetworkRoom
@@ -14486,6 +14588,12 @@ export interface components {
             screened_at: string | null;
             /** Semantic Similarity */
             semantic_similarity: number | null;
+            /**
+             * Similarity Status
+             * @default none
+             * @enum {string}
+             */
+            similarity_status: "ready" | "rebuilding" | "none";
             /** Skill Match */
             skill_match: {
                 [key: string]: unknown;
@@ -15593,6 +15701,26 @@ export interface components {
             /** Scopes */
             scopes: string[];
         };
+        /** ScoreBand */
+        ScoreBand: {
+            /** Average */
+            average: number | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "strong" | "good" | "partial" | "limited" | "review";
+            /** High */
+            high: number | null;
+            /** Hits */
+            hits: number | null;
+            /** Known */
+            known: number;
+            /** Low */
+            low: number | null;
+            /** Screened */
+            screened: number;
+        };
         /** ScoreChangeBody */
         ScoreChangeBody: {
             /** New Score */
@@ -15640,6 +15768,49 @@ export interface components {
             /** Target */
             target: string | null;
         };
+        /** ScoreComparison */
+        ScoreComparison: {
+            /** Bands */
+            bands: components["schemas"]["ScoreBand"][];
+            /** Cautions */
+            cautions: ("who_is_known" | "saw_the_score" | "both_by_ai" | "several_versions")[];
+            correlation: components["schemas"]["ScoreCorrelation"] | null;
+            /** Definition */
+            definition: string;
+            /** Jobs */
+            jobs: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "interview" | "people" | "decision" | "work";
+            /** Left Out */
+            left_out: number;
+            /** People */
+            people: number;
+            /** Score Known */
+            score_known: number | null;
+            /** Score Unknown */
+            score_unknown: number | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "too_few" | "goes_along" | "no_link" | "opposite";
+        };
+        /** ScoreCorrelation */
+        ScoreCorrelation: {
+            /** High */
+            high: number;
+            /** Jobs */
+            jobs: number;
+            /** Low */
+            low: number;
+            /** People */
+            people: number;
+            /** Value */
+            value: number;
+        };
         /** ScoreSheet */
         ScoreSheet: {
             /**
@@ -15681,6 +15852,19 @@ export interface components {
             status: "open" | "submitted";
             /** Submitted At */
             submitted_at: string | null;
+        };
+        /** ScoreValidity */
+        ScoreValidity: {
+            /** Comparisons */
+            comparisons: components["schemas"]["ScoreComparison"][];
+            /** Definition */
+            definition: string;
+            /** Least Each */
+            least_each: number;
+            /** Least People */
+            least_people: number;
+            /** Screened */
+            screened: number;
         };
         /** ScoreValueResponse */
         ScoreValueResponse: {
@@ -15889,6 +16073,12 @@ export interface components {
             scoring_version: number;
             /** Semantic Similarity */
             semantic_similarity: number | null;
+            /**
+             * Similarity Status
+             * @default none
+             * @enum {string}
+             */
+            similarity_status: "ready" | "rebuilding" | "none";
             /** Skill Match */
             skill_match: {
                 [key: string]: unknown;
@@ -17626,6 +17816,41 @@ export interface components {
              */
             team_ids?: string[] | null;
         };
+        /**
+         * Vectors
+         * @description The organisation's stored vectors, which matching compares (ADR-0134).
+         */
+        Vectors: {
+            /** Cost Usd */
+            cost_usd: number;
+            /** Dimensions */
+            dimensions: number;
+            /** Done */
+            done: number;
+            /** Estimated Usd */
+            estimated_usd: number | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Model */
+            model: string;
+            /** Of Another Model */
+            of_another_model: number;
+            /** Reason */
+            reason: ("budget-exceeded" | "ai-unavailable") | null;
+            /** Refused */
+            refused: number;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "current" | "rebuilding" | "waiting";
+            /** Total */
+            total: number;
+            /** Vectors */
+            vectors: number;
+        };
         /** VerificationRequest */
         VerificationRequest: {
             /** Reason */
@@ -17867,6 +18092,11 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** WorkOutcomeBody */
+        WorkOutcomeBody: {
+            /** Outcome */
+            outcome: ("not_started" | "left_early" | "below" | "as_expected" | "above") | null;
+        };
         /** WorkspaceBody */
         WorkspaceBody: {
             /** Content */
@@ -17981,6 +18211,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_score_validity: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                recruiter?: string | null;
+                team?: string | null;
+                job?: string | null;
+                department?: string | null;
+                interviewStatus?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
+                candidateStatus?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreValidity"];
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {
@@ -18222,6 +18499,50 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HiringStatusBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiringStateResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    record_work_outcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkOutcomeBody"];
             };
         };
         responses: {
@@ -25923,6 +26244,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_BatchSummary_"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_must_haves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MustHavesResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from pathlib import PurePath
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.ai.vectors import StoredVector, keep
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.candidates import search
 from hirevion_core.candidates.dedupe import match
@@ -58,6 +60,16 @@ async def _replace_skills(
         )
 
 
+async def one_at_a_time(session: AsyncSession, organization_id: UUID) -> None:
+    """Holds the organisation's candidates until this transaction ends. Several resumes are read
+    at once (ADR-0132): two of the same person would each find nobody and make a candidate."""
+    await session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtextextended(f"candidates:{organization_id}", 0))
+        )
+    )
+
+
 async def ensure_application(
     session: AsyncSession, document: Document, candidate: Candidate
 ) -> None:
@@ -99,7 +111,7 @@ async def build(
     result: ResumeResult,
     *,
     flags: dict[str, Any],
-    embedding: list[float] | None,
+    embedding: StoredVector | None,
 ) -> Candidate:
     profile = result.profile
     email = _value(profile, "email")
@@ -108,6 +120,7 @@ async def build(
     # A name taken from the file's name stands in until the candidate has a real one; it never
     # matches anyone (every "resume.pdf" would be the same person).
     stand_in = PurePath(document.filename or "").stem or "Unnamed candidate"
+    await one_at_a_time(session, document.organization_id)
     found = await match(session, email=email, phone=phone, name=parsed_name)
     candidate_flags = {**flags}
     if found.possible_duplicate_of is not None:
@@ -131,7 +144,8 @@ async def build(
     candidate.headline = headline(profile) or candidate.headline
     candidate.profile = profile
     candidate.flags = candidate_flags
-    candidate.embedding = embedding if embedding is not None else candidate.embedding
+    if embedding is not None:
+        keep(candidate, embedding)
     candidate.resume_document_id = document.id
     await session.flush()
     await _replace_skills(session, candidate, list(profile.get("skills") or []))

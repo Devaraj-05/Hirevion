@@ -18,13 +18,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import secrets
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
@@ -37,19 +36,30 @@ from hirevion_core.db.session import create_database
 from hirevion_core.identity.bootstrap import SEED_SSO_DOMAIN, create_super_admin, seed_identity
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.models import VerifiedDomain
-from hirevion_core.settings import CoreSettings
 
 from .envfile import generate_local_secrets
-
-NETWORK = "hv-audit-sso"
-POSTGRES = "hv-audit-sso-postgres"
-VALKEY = "hv-audit-sso-valkey"
-KEYCLOAK = "hv-audit-sso-keycloak"
-AUTHENTIK = "hv-audit-sso-authentik"
-CONTAINERS = (AUTHENTIK, KEYCLOAK, VALKEY, POSTGRES)
+from .throwaway import (
+    Docker,
+    StackError,
+    Stores,
+    answers,
+    clean_up,
+    core_settings,
+    must,
+    psql,
+    run_docker,
+    start_stores,
+    stop,
+    wait_until,
+)
 
 POSTGRES_PORT = 5463
 VALKEY_PORT = 6463
+STORES = Stores("hv-audit-sso", POSTGRES_PORT, VALKEY_PORT)
+NETWORK = STORES.network
+KEYCLOAK = "hv-audit-sso-keycloak"
+AUTHENTIK = "hv-audit-sso-authentik"
+
 KEYCLOAK_PORT = 8190
 AUTHENTIK_PORT = 9190
 API_PORT = 8063
@@ -59,7 +69,6 @@ AUTHENTIK_URL = f"http://127.0.0.1:{AUTHENTIK_PORT}"
 # The browser suite's gateway: the origin the local realm's redirect addresses name.
 WEB_ORIGIN = "http://app.hirevion.localhost:3100"
 
-COMPOSE = Path("infrastructure/local/compose.yaml")
 REALM = Path("infrastructure/local/keycloak/hirevion-dev-realm.json")
 KEYCLOAK_BUILD = Path("infrastructure/testing/identity")
 KEYCLOAK_IMAGE = "hv-audit-sso-keycloak:local"
@@ -75,27 +84,6 @@ SUITES = ("sign-in", "provisioning")
 ELSEWHERE = f"works.elsewhere@{SEED_SSO_DOMAIN}"
 
 
-class IdentityE2EError(Exception):
-    """The suite couldn't start; the message says why."""
-
-
-Docker = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
-
-
-def _docker(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 (fixed commands, never a shell)
-        list(command), check=False, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
-def compose_image(compose: str, service: str) -> str:
-    """The image the local stack pins for `service`, so that this suite runs the same one."""
-    found = re.search(rf"(?ms)^  {re.escape(service)}:\n(?:    .*?\n)*?    image: (\S+)$", compose)
-    if found is None:
-        raise IdentityE2EError(f"{COMPOSE.as_posix()} has no image for {service}")
-    return found.group(1)
-
-
 def new_secrets() -> dict[str, str]:
     """Every secret of this run."""
     return {
@@ -104,22 +92,6 @@ def new_secrets() -> dict[str, str]:
         "HV_IDENTITY_AUTHENTIK_TOKEN": secrets.token_urlsafe(32),
         "AUTHENTIK_SECRET_KEY": secrets.token_urlsafe(48),
     }
-
-
-def core_settings(values: Mapping[str, str]) -> CoreSettings:
-    return CoreSettings(
-        _env_file=None,  # type: ignore[call-arg]
-        postgres_host="127.0.0.1",
-        postgres_port=POSTGRES_PORT,
-        postgres_db="hirevion",
-        postgres_user="hirevion",
-        postgres_password=SecretStr(values["POSTGRES_PASSWORD"]),
-        postgres_app_password=SecretStr(values["POSTGRES_APP_PASSWORD"]),
-        postgres_relay_password=SecretStr(values["POSTGRES_RELAY_PASSWORD"]),
-        valkey_host="127.0.0.1",
-        valkey_port=VALKEY_PORT,
-        valkey_password=SecretStr(values["VALKEY_PASSWORD"]),
-    )
 
 
 def identity_settings(values: Mapping[str, str]) -> IdentitySettings:
@@ -135,7 +107,7 @@ def identity_settings(values: Mapping[str, str]) -> IdentitySettings:
 def api_environment(base: Mapping[str, str], values: Mapping[str, str]) -> dict[str, str]:
     """The API's environment. Each value is set here, because a developer's own `.env` would
     fill in whatever is missing."""
-    core = core_settings(values)
+    core = core_settings(values, STORES)
     generated = {name: values[name] for name in generate_local_secrets()}
     return {
         **base,
@@ -169,95 +141,8 @@ def playwright_command(pnpm: str, suite: str, *, grep: str | None) -> list[str]:
     return command + (["--grep", grep] if grep else [])
 
 
-def clean_up(docker: Docker) -> None:
-    docker(["docker", "rm", "--force", "--volumes", *CONTAINERS])
-    docker(["docker", "network", "rm", NETWORK])
-
-
-def _must(docker: Docker, command: Sequence[str], what: str) -> str:
-    result = docker(command)
-    if result.returncode != 0:
-        raise IdentityE2EError(f"{what}: {result.stderr.strip()[-600:]}")
-    return result.stdout
-
-
-def _wait(what: str, ready: Callable[[], bool], seconds: int, docker: Docker, name: str) -> None:
-    """Until `ready`; a container that stopped, or never gets there, is shown by its last words."""
-    until = time.monotonic() + seconds
-    while time.monotonic() < until:
-        if ready():
-            return
-        state = docker(["docker", "inspect", "--format", "{{.State.Running}}", name])
-        if state.returncode == 0 and state.stdout.strip() == "false":
-            break
-        time.sleep(2)
-    log = docker(["docker", "logs", "--tail", "400", name])
-    raise IdentityE2EError(f"{what} didn't start.\n{_last_words(log.stdout + log.stderr)}")
-
-
-def _last_words(log: str) -> str:
-    """The lines that name a failure, or else the last ones; in characters any console shows."""
-    lines = log.splitlines()
-    told = [line for line in lines if re.search(r"error|exception|fatal", line, re.IGNORECASE)]
-    words = "\n".join(line[:600] for line in (told or lines)[-15:])
-    return words.encode("ascii", "replace").decode()
-
-
-def _answers(url: str) -> bool:
-    try:
-        return httpx.get(url, timeout=5, trust_env=False).status_code == 200
-    except httpx.HTTPError:
-        return False
-
-
-def _start_stores(root: Path, values: Mapping[str, str], docker: Docker) -> None:
-    compose = (root / COMPOSE).read_text(encoding="utf-8")
-    _must(docker, ["docker", "network", "create", NETWORK], "Docker isn't answering")
-    _must(
-        docker,
-        [
-            *("docker", "run", "--detach", "--name", POSTGRES, "--network", NETWORK),
-            *("--publish", f"127.0.0.1:{POSTGRES_PORT}:5432", "--memory", "768m"),
-            *("--env", "POSTGRES_USER=hirevion", "--env", "POSTGRES_DB=hirevion"),
-            *("--env", f"POSTGRES_PASSWORD={values['POSTGRES_PASSWORD']}"),
-            compose_image(compose, "postgres"),
-            # It is thrown away, so it needn't survive a power cut.
-            *("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"),
-        ],
-        "The database didn't start",
-    )
-    _must(
-        docker,
-        [
-            *("docker", "run", "--detach", "--name", VALKEY, "--network", NETWORK),
-            *("--publish", f"127.0.0.1:{VALKEY_PORT}:6379", "--memory", "256m"),
-            # For `valkey-cli` inside, which the tests use to forget rate limits.
-            *("--env", f"REDISCLI_AUTH={values['VALKEY_PASSWORD']}"),
-            compose_image(compose, "valkey"),
-            *("valkey-server", "--save", "", "--requirepass", values["VALKEY_PASSWORD"]),
-        ],
-        "Valkey didn't start",
-    )
-
-    def accepts() -> bool:
-        # Over TCP: while it creates the database, the server listens on its socket only.
-        asked = ["docker", "exec", POSTGRES, "pg_isready", "--host", "127.0.0.1", "--quiet"]
-        return docker(asked).returncode == 0
-
-    _wait("The database", accepts, 120, docker, POSTGRES)
-    extensions = "".join(
-        f"CREATE EXTENSION IF NOT EXISTS {name};" for name in ("vector", "pg_trgm", "citext")
-    )
-    _psql(docker, extensions)
-
-
-def _psql(docker: Docker, statement: str) -> None:
-    command = ["docker", "exec", POSTGRES, "psql", "-U", "hirevion", "-d", "hirevion", "-q"]
-    _must(docker, [*command, "-c", statement], "The database refused its set-up")
-
-
 def _start_keycloak(values: Mapping[str, str], docker: Docker) -> None:
-    _must(
+    must(
         docker,
         [
             *("docker", "run", "--detach", "--name", KEYCLOAK),
@@ -299,7 +184,7 @@ def import_realm(root: Path, password: str) -> None:
 async def _prepare_database(values: Mapping[str, str]) -> None:
     """The schema, one development account per role, and the provider's email domain, with one
     address in it that another organisation has. The tests make the connection, as an admin."""
-    core, identity = core_settings(values), identity_settings(values)
+    core, identity = core_settings(values, STORES), identity_settings(values)
     await migrate(core)
     admin, db = create_database(core, "admin"), create_database(core, "app")
     try:
@@ -327,9 +212,9 @@ async def _prepare_database(values: Mapping[str, str]) -> None:
 
 
 def _start_authentik(values: Mapping[str, str], docker: Docker) -> None:
-    _psql(docker, "CREATE DATABASE authentik")
+    psql(docker, STORES, "CREATE DATABASE authentik")
     settings = {
-        "AUTHENTIK_POSTGRESQL__HOST": POSTGRES,
+        "AUTHENTIK_POSTGRESQL__HOST": STORES.postgres,
         "AUTHENTIK_POSTGRESQL__NAME": "authentik",
         "AUTHENTIK_POSTGRESQL__USER": "hirevion",
         "AUTHENTIK_POSTGRESQL__PASSWORD": values["POSTGRES_PASSWORD"],
@@ -345,7 +230,7 @@ def _start_authentik(values: Mapping[str, str], docker: Docker) -> None:
         "AUTHENTIK_WEB__WORKERS": "1",
         "AUTHENTIK_WORKER__PROCESSES": "1",
     }
-    _must(
+    must(
         docker,
         [
             *("docker", "run", "--detach", "--name", AUTHENTIK, "--network", NETWORK),
@@ -372,20 +257,11 @@ def _start_api(root: Path, values: Mapping[str, str], log: IO[bytes]) -> subproc
     )
     until = time.monotonic() + 120
     while time.monotonic() < until and process.poll() is None:
-        if _answers(f"{API_URL}/api/v1/health/live"):
+        if answers(f"{API_URL}/api/v1/health/live"):
             return process
         time.sleep(1)
-    _stop(process)
-    raise IdentityE2EError(f"The API didn't start; see {log.name}")
-
-
-def _stop(process: subprocess.Popen[bytes]) -> None:
-    process.terminate()
-    try:
-        process.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=20)
+    stop(process)
+    raise StackError(f"The API didn't start; see {log.name}")
 
 
 def suite_environment(
@@ -397,7 +273,7 @@ def suite_environment(
         "HV_API_INTERNAL_URL": API_URL,
         "HV_SEED_PASSWORD": values["HV_SEED_PASSWORD"],
         "HV_IDENTITY_BUILD": "true" if build else "false",
-        "HV_IDENTITY_VALKEY_CONTAINER": VALKEY,
+        "HV_IDENTITY_VALKEY_CONTAINER": STORES.valkey,
         "HV_IDENTITY_KEYCLOAK_CONTAINER": KEYCLOAK,
         "HV_IDENTITY_KEYCLOAK_URL": KEYCLOAK_URL,
         "HV_IDENTITY_KEYCLOAK_PASSWORD": values["HV_IDENTITY_KEYCLOAK_PASSWORD"],
@@ -421,17 +297,17 @@ def run(
 ) -> int:
     """Runs the suite; the browser tests' exit code. `build` False serves the web app's last
     build."""
-    docker = _docker
+    docker = run_docker
     pnpm = shutil.which("pnpm")
     if shutil.which("docker") is None or pnpm is None:
-        raise IdentityE2EError("Docker and pnpm are needed (`uv run hv doctor` says more).")
+        raise StackError("Docker and pnpm are needed (`uv run hv doctor` says more).")
     suites = [only] if only else list(SUITES)
     values = new_secrets()
-    clean_up(docker)  # what an interrupted run left
+    clean_up(docker, STORES, (AUTHENTIK, KEYCLOAK))  # what an interrupted run left
     try:
         if "sign-in" in suites:
             say("Building the test Keycloak.")
-            _must(
+            must(
                 docker,
                 [
                     *("docker", "build", "--quiet", "--tag", KEYCLOAK_IMAGE, "--file"),
@@ -441,7 +317,7 @@ def run(
                 "The test Keycloak couldn't be built",
             )
         say("Starting a database for this run.")
-        _start_stores(root, values, docker)
+        start_stores(root, STORES, values, docker)
         asyncio.run(_prepare_database(values))
         failed = 0
         for index, suite in enumerate(suites):
@@ -453,7 +329,7 @@ def run(
             failed = failed or code
         return failed
     finally:
-        clean_up(docker)
+        clean_up(docker, STORES, (AUTHENTIK, KEYCLOAK))
 
 
 def _run_suite(
@@ -470,13 +346,13 @@ def _run_suite(
     if suite == "sign-in":
         _start_keycloak(values, docker)
         up = f"{KEYCLOAK_URL}/realms/master/.well-known/openid-configuration"
-        _wait("Keycloak", lambda: _answers(up), 420, docker, KEYCLOAK)
+        wait_until("Keycloak", lambda: answers(up), 420, docker, KEYCLOAK)
         import_realm(root, values["HV_IDENTITY_KEYCLOAK_PASSWORD"])
     else:
         _start_authentik(values, docker)
-        _wait(
+        wait_until(
             "authentik",
-            lambda: _answers(f"{AUTHENTIK_URL}/-/health/ready/"),
+            lambda: answers(f"{AUTHENTIK_URL}/-/health/ready/"),
             600,
             docker,
             AUTHENTIK,
@@ -493,5 +369,5 @@ def _run_suite(
                 env=suite_environment(os.environ, values, build=build),
             ).returncode
         finally:
-            _stop(api)
+            stop(api)
             docker(["docker", "rm", "--force", "--volumes", server])

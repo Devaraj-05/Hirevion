@@ -21,6 +21,7 @@ import { ScoresPanel } from "@/review/scores-panel";
 import { timelineEnd } from "@/review/sync";
 import { BlindForm } from "@/scoring/blind-form";
 import { ScoreSheets } from "@/scoring/score-sheets";
+import { AfterHire } from "./after-hire";
 import { evaluationHref } from "./api";
 import { WorthChecking } from "./attention";
 import { CandidateFeedback } from "./candidate-feedback";
@@ -251,6 +252,9 @@ function Header({ interview, canOpenJob }: { interview: Interview; canOpenJob: b
               />
             </dd>
           </div>
+        ) : null}
+        {interview.hiring_status === "selected" ? (
+          <AfterHire applicationId={interview.application_id} />
         ) : null}
       </dl>
     </section>

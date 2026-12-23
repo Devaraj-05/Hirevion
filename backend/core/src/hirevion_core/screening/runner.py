@@ -8,8 +8,9 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ARRAY, Integer, Text, Uuid, bindparam, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
@@ -75,21 +76,34 @@ BUCKET_OF = {"pass": "eligible", "needs_review": "review", "fail": "not_eligible
 BUCKET_ORDER = {"eligible": 0, "review": 1, "not_eligible": 2}
 
 
+# All the changed ranks in one statement: a job with a thousand resumes changes hundreds of them
+# after every screening (ADR-0132).
+_SET_RANKS = text(
+    "UPDATE applications AS a SET rank = v.rank, bucket = v.bucket, updated_at = now() "
+    "FROM unnest(:ids, :ranks, :buckets) AS v(id, rank, bucket) WHERE a.id = v.id"
+).bindparams(
+    bindparam("ids", type_=ARRAY(Uuid)),
+    bindparam("ranks", type_=ARRAY(Integer)),
+    bindparam("buckets", type_=ARRAY(Text)),
+)
+
+
 def _missing_last(value: float | int | None) -> float:
     return -(float(value) if value is not None else -1.0)
 
 
-def _order_key(row: Any, bucket: str | None) -> tuple[Any, ...]:
+def _order_key(row: Any, bucket: str | None, *, similarity: bool = True) -> tuple[Any, ...]:
     """The bucket (eligible, review, not eligible; a result made before C8-37 counts as
     eligible), then the score, the must-have score, relevant months, semantic similarity, who
     applied first and the id: no two applications are ever equal, so the order is the same every
-    time."""
+    time. `similarity` is False while the job's similarities come from two embedding models: those
+    can't be put in order (ADR-0134)."""
     return (
         BUCKET_ORDER[bucket or "eligible"],
         -row.score,
         _missing_last(row.must_have_score),
         _missing_last(row.relevant_months),
-        _missing_last(row.semantic_similarity),
+        _missing_last(row.semantic_similarity if similarity else None),
         row.created_at,
         str(row.id),
     )
@@ -113,6 +127,7 @@ async def rerank(session: AsyncSession, job_id: UUID) -> None:
                 Application.created_at,
                 ScreeningResult.score,
                 ScreeningResult.semantic_similarity,
+                ScreeningResult.similarity_model,
                 ScreeningResult.must_have_score,
                 ScreeningResult.relevant_months,
                 ScreeningResult.eligibility,
@@ -128,15 +143,29 @@ async def rerank(session: AsyncSession, job_id: UUID) -> None:
         buckets[row.id] = BUCKET_OF[seen["status"]] if seen else None
     ranks: dict[UUID, int] = {}
     scores: dict[UUID, int] = {}
-    ordered = sorted(rows, key=lambda row: _order_key(row, buckets[row.id]))
+    models = {row.similarity_model for row in rows if row.semantic_similarity is not None}
+    ordered = sorted(
+        rows, key=lambda row: _order_key(row, buckets[row.id], similarity=len(models) <= 1)
+    )
+    changed: list[UUID] = []
     for rank, row in enumerate(ordered, start=1):
         ranks[row.id], scores[row.id] = rank, row.score
         if row.rank != rank or row.bucket != buckets[row.id]:
-            await session.execute(
-                update(Application)
-                .where(Application.id == row.id)
-                .values(rank=rank, bucket=buckets[row.id])
-            )
+            changed.append(row.id)
+    if changed:
+        await session.execute(
+            _SET_RANKS,
+            {
+                "ids": changed,
+                "ranks": [ranks[one] for one in changed],
+                "buckets": [buckets[one] for one in changed],
+            },
+        )
+        # The statement goes past the session: what it holds already gets the new values.
+        for held in list(session.identity_map.values()):
+            if isinstance(held, Application) and held.id in buckets:
+                set_committed_value(held, "rank", ranks[held.id])
+                set_committed_value(held, "bucket", buckets[held.id])
     waiting = await session.scalar(
         select(func.count())
         .select_from(Application)

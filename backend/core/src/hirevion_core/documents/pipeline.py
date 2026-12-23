@@ -19,9 +19,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from dataclasses import dataclass, replace
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 from uuid import UUID
+from weakref import WeakValueDictionary
 
 from sqlalchemy import func, select
 
@@ -33,6 +36,7 @@ from hirevion_core.ai.types import (
     AiOutputInvalid,
     AiRequestError,
 )
+from hirevion_core.ai.vectors import StoredVector, keep, stored
 from hirevion_core.candidates import dedupe, intelligence, profiles, search
 from hirevion_core.candidates.resumes import resume_profile
 from hirevion_core.db.session import Database
@@ -40,6 +44,8 @@ from hirevion_core.documents import archive, hidden, ocr, pii
 from hirevion_core.documents.files import DocumentRejected, sniff
 from hirevion_core.documents.intake import CONTENT_TYPES, BlobStore, queue
 from hirevion_core.documents.jd import extract_jd
+from hirevion_core.documents.languages import detect_language
+from hirevion_core.documents.originals import english_text
 from hirevion_core.documents.resume import ResumeResult, parse_resume
 from hirevion_core.documents.scan import Scanner
 from hirevion_core.documents.sections import detect, normalise
@@ -82,6 +88,8 @@ class _Claimed:
     sha256: str | None
     pasted: str | None
     created_by: UUID | None
+    flags: dict[str, Any]
+    reading: dict[str, Any] | None
 
 
 async def _set(
@@ -96,15 +104,17 @@ async def _set(
 async def _fail(
     services: DocumentServices, organization_id: UUID, document_id: UUID, code: str
 ) -> None:
-    await _set(services, organization_id, document_id, status="failed", error_code=code)
+    await _set(
+        services, organization_id, document_id, status="failed", error_code=code, reading=None
+    )
 
 
 async def _embed(
     services: DocumentServices, organization_id: UUID, purpose: str, text: str, ref: str
-) -> list[float]:
+) -> StoredVector:
     context = AiContext(organization_id=organization_id, purpose=purpose, input_refs={"ref": ref})
     result = await services.ai.embeddings.embed(context, [text[:EMBED_CHARACTERS]])
-    return result.vectors[0]
+    return StoredVector(result.vectors[0], result.model)
 
 
 async def _claim(
@@ -124,6 +134,8 @@ async def _claim(
             document.sha256,
             document.text,
             document.created_by,
+            dict(document.flags),
+            document.reading,
         )
 
 
@@ -157,17 +169,47 @@ async def _scanned(
     return data
 
 
+_reading: WeakValueDictionary[tuple[UUID, str], asyncio.Lock] = WeakValueDictionary()
+
+
+@asynccontextmanager
+async def _alone(organization_id: UUID, claimed: _Claimed) -> AsyncIterator[None]:
+    """One copy of a resume at a time. An agency's ZIP holds the same file twice, and since
+    several are read at once (ADR-0132) both would be paid for; the second waits and takes the
+    first one's result."""
+    if claimed.kind != "resume" or not claimed.sha256:
+        yield
+        return
+    key = (organization_id, claimed.sha256)
+    lock = _reading.get(key)
+    if lock is None:
+        lock = _reading[key] = asyncio.Lock()
+    async with lock:
+        yield
+
+
 async def process_document(
     services: DocumentServices, organization_id: UUID, document_id: UUID
 ) -> None:
     claimed = await _claim(services, organization_id, document_id)
     if claimed is None:
         return
+    async with _alone(organization_id, claimed):
+        await _process(services, organization_id, claimed)
+
+
+async def _process(services: DocumentServices, organization_id: UUID, claimed: _Claimed) -> None:
     if (
         claimed.kind == "resume"
         and claimed.sha256
         and await _reuse_copy(services, organization_id, claimed, claimed.sha256)
     ):
+        return
+    if claimed.kind == "resume" and claimed.reading and claimed.pasted:
+        # A try before this one got as far as the text: it isn't scanned, read or paid for again.
+        await _parse_resume(
+            services, organization_id, claimed, claimed.pasted, claimed.flags, claimed.reading
+        )
         return
 
     if claimed.blob_path is None:
@@ -323,7 +365,7 @@ async def _process_jd(
         }
         job = await session.get(Job, document.job_id) if document.job_id else None
         if job is not None and job.embedding is None:
-            job.embedding = vector
+            keep(job, vector)
         # A job made from this file fills itself in (C8-23); any other waits for review.
         await jobs.fill_imported_job(session, document)
 
@@ -370,24 +412,48 @@ async def _process_resume(
         flags["injection_removed"] = removed
     masked = await asyncio.to_thread(pii.mask, text)
     page_texts = await asyncio.to_thread(_masked_pages, raw.page_texts) or [masked.text]
+    flags = {**flags, "pii": masked.counts}
+    reading = {"pages": page_texts}
+    language = detect_language(masked.text)
     await _set(
         services,
         organization_id,
         claimed.id,
-        status="parsing",
         text=masked.text,
         pages=raw.pages,
-        flags={**flags, "pii": masked.counts},
+        language=language.code if language else None,
+        flags=flags,
+        reading=reading,
     )
+    await _parse_resume(services, organization_id, claimed, masked.text, flags, reading)
+
+
+async def _parse_resume(
+    services: DocumentServices,
+    organization_id: UUID,
+    claimed: _Claimed,
+    text: str,
+    flags: dict[str, Any],
+    reading: dict[str, Any],
+) -> None:
+    """From the masked text to the person's record. Each answer of the AI is kept as it comes:
+    a vendor that refuses the next call, or a worker that dies, doesn't cost it again."""
+    await _set(services, organization_id, claimed.id, status="parsing")
     try:
-        result = await parse_resume(
-            services.ai.llm, organization_id, masked.text, page_texts, document_id=claimed.id
-        )
+        if parsed := reading.get("parsed"):
+            result = ResumeResult(parsed["profile"], parsed["dropped"], parsed["model"])
+        else:
+            result = await parse_resume(
+                services.ai.llm, organization_id, text, reading["pages"], document_id=claimed.id
+            )
+            await _set(
+                services, organization_id, claimed.id, reading={**reading, "parsed": asdict(result)}
+            )
         vector = await _embed(
             services,
             organization_id,
             "resume.embed",
-            profile_text(result.profile) or masked.text,
+            profile_text(result.profile) or text,
             str(claimed.id),
         )
     except (AiOutputInvalid, AiRequestError):
@@ -396,7 +462,8 @@ async def _process_resume(
     except AiBudgetExceeded:
         await _fail(services, organization_id, claimed.id, "budget-exceeded")
         return
-    await _save_resume(services, organization_id, claimed.id, result, flags, vector, masked.text)
+    about = {name: value for name, value in flags.items() if name != "pii"}
+    await _save_resume(services, organization_id, claimed.id, result, about, vector, text)
     await _keep_passages(services, organization_id, claimed.id, result.profile)
 
 
@@ -423,26 +490,30 @@ async def _save_resume(
     document_id: UUID,
     result: ResumeResult,
     flags: dict[str, Any],
-    vector: list[float],
+    vector: StoredVector,
     text: str,
 ) -> None:
     async with services.db.tenant(organization_id) as session:
         document = await session.get_one(Document, document_id)
+        # Worked out once, as of the upload, for every job to read (C8-36, ADR-0094).
+        worked_out = await intelligence.build(
+            session, result.profile, as_of=document.created_at.date()
+        )
         await profiles.build(session, document, result, flags=flags, embedding=vector)
         document.status = "parsed"
         document.error_code = None
+        document.reading = None
         # The resume keeps its own embedding: a job ranks on the resume uploaded to it (C8-23).
-        document.embedding = vector
+        keep(document, vector)
         document.extraction = {
             **result.profile,
             "dropped": result.dropped,
             "sections": [section.name for section in detect(text)],
             "model": result.model,
-            # Worked out once, as of the upload, for every job to read (C8-36, ADR-0094).
-            "intelligence": await intelligence.build(
-                session, result.profile, as_of=document.created_at.date()
-            ),
+            "intelligence": worked_out,
         }
+        if english := english_text(result.profile):
+            document.extraction = {**document.extraction, "english": english}
 
 
 async def _reuse_copy(
@@ -461,10 +532,12 @@ async def _reuse_copy(
             session, resume_profile(copy) or {}, as_of=document.created_at.date()
         )
         document.text, document.pages, document.extraction = copy.text, copy.pages, extraction
-        document.embedding = copy.embedding
+        document.language = copy.language
+        keep(document, stored(copy))
         document.flags = {**copy.flags, "duplicate_of": str(copy.id)}
+        await profiles.one_at_a_time(session, organization_id)
         await profiles.ensure_application(session, document, candidate)
-        document.status, document.error_code = "parsed", None
+        document.status, document.error_code, document.reading = "parsed", None, None
         # The same words, so the same passages: no AI call (C8-38).
         await passages.copy(session, source=copy.id, target=document.id)
         await session.flush()
@@ -561,7 +634,7 @@ async def embed_job(services: DocumentServices, organization_id: UUID, job_id: U
     async with services.db.tenant(organization_id) as session:
         job = await session.get(Job, job_id)
         if job is not None:
-            job.embedding = vector
+            keep(job, vector)
 
 
 async def handle_event(

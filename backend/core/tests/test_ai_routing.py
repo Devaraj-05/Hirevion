@@ -96,7 +96,22 @@ def _purposes_in(tree: ast.Module, where: str) -> tuple[set[str], list[str]]:
     """Each `AiContext(...)`'s purpose: a literal, a module constant, or, for a parameter, its
     default and the literals the enclosing function's callers in the module pass. Module constants
     named `PURPOSE` or `*_PURPOSE` count too, since other modules pass them (`ocr.JD_PURPOSE`).
-    Anything else is unresolved."""
+    A constant mapping's purposes count when one is looked up in it. Usage a vendor reported by
+    itself (`recorder.note`: the interview's voice and hearing) is no call to route. Anything
+    else is unresolved."""
+    mappings: dict[str, list[ast.expr]] = {
+        node.target.id: node.value.values
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and isinstance(node.value, ast.Dict)
+    }
+    noted = {
+        inner
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _called_name(node) == "note"
+        for inner in ast.walk(node)
+    }
     constants = {
         target.id: node.value.value
         for node in tree.body
@@ -123,7 +138,21 @@ def _purposes_in(tree: ast.Module, where: str) -> tuple[set[str], list[str]]:
         for call in ast.walk(function):
             if not (isinstance(call, ast.Call) and _called_name(call) == "AiContext"):
                 continue
+            if call in noted:
+                continue
             purpose = _purpose_argument(call)
+            if (
+                isinstance(purpose, ast.Subscript)
+                and isinstance(purpose.value, ast.Name)
+                and purpose.value.id in mappings
+            ):
+                # The names among them are constants of their own modules, found there.
+                found |= {
+                    value.value
+                    for value in mappings[purpose.value.id]
+                    if isinstance(value, ast.Constant) and isinstance(value.value, str)
+                }
+                continue
             if isinstance(purpose, ast.Constant) and isinstance(purpose.value, str):
                 found.add(purpose.value)
             elif isinstance(purpose, ast.Name) and purpose.id in constants:

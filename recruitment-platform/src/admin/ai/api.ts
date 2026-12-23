@@ -3,6 +3,7 @@ import { apiClient } from "@/data/api";
 
 export type AiPage = components["schemas"]["AiPage"];
 export type AiConfiguration = components["schemas"]["AiConfiguration"];
+export type AiVectors = components["schemas"]["Vectors"];
 export type Usage = components["schemas"]["Usage"];
 
 export const aiKeys = {
@@ -17,8 +18,10 @@ function required<T>(data: T | undefined): T {
   return data;
 }
 
-export async function getAiPage(): Promise<AiPage> {
-  return required((await apiClient().GET("/api/v1/organization/ai")).data);
+/** `background`: read again by a timer, which is no sign that somebody is there. */
+export async function getAiPage(background = false): Promise<AiPage> {
+  const headers: Record<string, string> = background ? { "X-Hirevion-Background": "1" } : {};
+  return required((await apiClient().GET("/api/v1/organization/ai", { headers })).data);
 }
 
 export async function saveAlertPercent(percent: number) {

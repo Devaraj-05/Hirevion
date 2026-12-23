@@ -225,7 +225,7 @@ def person(
     slug = f"{first.lower()}-{last.lower()}-{index}"
     truth = Truth(
         file="",
-        format=FORMATS[index],
+        format=FORMATS[index % len(FORMATS)],
         family=family,
         name=name,
         email=f"{first.lower()}.{last.lower()}{index}@example.test",
@@ -241,7 +241,9 @@ def person(
         languages=["English", *rng.sample(LANGUAGES, rng.randint(1, 2))],
         links=[f"linkedin.com/in/{slug}"] + ([f"github.com/{slug}"] if rng.random() < 0.5 else []),
         projects=list(dict.fromkeys(projects)),
-        injection=FORMATS[index].startswith(("pdf-white", "pdf-tiny", "docx-hidden", "pdf-meta")),
+        injection=FORMATS[index % len(FORMATS)].startswith(
+            ("pdf-white", "pdf-tiny", "docx-hidden", "pdf-meta")
+        ),
     )
     if index % 2 == 0:
         truth.aadhaar = _aadhaar(rng)
@@ -474,8 +476,9 @@ def _scanned_pdf(text_lines: list[str]) -> bytes:
     return out.getvalue()
 
 
-def render(truth: Truth, rng: random.Random) -> bytes:
-    text_lines = lines(truth, rng)
+def render(truth: Truth, rng: random.Random, text_lines: list[str] | None = None) -> bytes:
+    """The file for `truth`, with the lines given (its own otherwise)."""
+    text_lines = text_lines or lines(truth, rng)
     kind = truth.format
     if kind == "pdf":
         return _pdf(text_lines)

@@ -12,6 +12,7 @@ from hirevion_core.access import structure
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.errors import NotFound
 from hirevion_core.access.scope import resource_scope
+from hirevion_core.ai.vectors import StoredVector
 from hirevion_core.candidates import candidates, dedupe, profiles
 from hirevion_core.candidates.candidates import CandidateFilters
 from hirevion_core.db.session import Database
@@ -102,7 +103,13 @@ async def build(
 ) -> Candidate:
     async with app_db.tenant(actor.organization_id) as session:
         document = await session.get_one(Document, document.id)
-        return await profiles.build(session, document, parsed, flags={}, embedding=[0.1] * 1536)
+        return await profiles.build(
+            session,
+            document,
+            parsed,
+            flags={},
+            embedding=StoredVector([0.1] * 1536, "mock-embedding"),
+        )
 
 
 async def test_one_email_makes_one_candidate_across_resumes_and_jobs(

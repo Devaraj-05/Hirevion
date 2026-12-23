@@ -44,6 +44,7 @@ from hirevion_core.screening import evidence, scoring
 from hirevion_core.screening.engine import screen_application
 from hirevion_core.screening.runner import rerank
 from hirevion_core.settings import load_core_settings
+from hirevion_core.stats import Interval, wilson
 
 from .labelled_set import CATEGORIES, GRADES, Label, OwnJob, OwnSet
 from .resume_eval import (
@@ -62,22 +63,8 @@ FEW = 30
 """Below this many labelled resumes the report says that its numbers are only a hint."""
 ROUNDS = 2000
 
-Interval = tuple[float, float]
-
 
 # Measures
-
-
-def wilson(k: int, n: int) -> Interval:
-    """The 95% interval of a share: right for small counts and for 0 of n, where the usual one
-    claims to be certain."""
-    if n == 0:
-        return 0.0, 1.0
-    z, share = 1.959964, k / n
-    middle = share + z * z / (2 * n)
-    spread = z * math.sqrt(share * (1 - share) / n + z * z / (4 * n * n))
-    scale = 1 + z * z / n
-    return max(0.0, (middle - spread) / scale), min(1.0, (middle + spread) / scale)
 
 
 def kappa(pairs: Sequence[tuple[str, str]], *, weighted: bool = False) -> float | None:

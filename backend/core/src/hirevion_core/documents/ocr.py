@@ -9,6 +9,7 @@ call's record keeps no text.
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from io import BytesIO
@@ -29,6 +30,8 @@ MAX_FRAMES = 50
 MAX_SIDE = 3_000
 RENDER_SCALE = 200 / 72
 LOW_CONFIDENCE = 0.6
+# PDFium may only be used by one thread at a time; several documents are read at once (ADR-0132).
+_PDFIUM = threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,11 @@ def _image_pages(data: bytes) -> list[bytes]:
 
 
 def _pdf_pages(data: bytes, pages: Sequence[int]) -> list[bytes]:
+    with _PDFIUM:
+        return _rendered(data, pages)
+
+
+def _rendered(data: bytes, pages: Sequence[int]) -> list[bytes]:
     try:
         document = pdfium.PdfDocument(data)
     except pdfium.PdfiumError as error:

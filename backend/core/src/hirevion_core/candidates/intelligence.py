@@ -2,7 +2,8 @@
 deterministically, with no AI, once per resume, and kept in `Document.extraction["intelligence"]`
 for every job to use.
 
-- **Dates.** `parse_month` reads "2019-03", "03/2019", "Mar 2019", "Summer 2017", "Q3 2019", a
+- **Dates.** `parse_month` reads "2019-03", "03/2019", "Mar 2019", "mars 2019", "Summer 2017", a
+  month and "until today" in each of the languages of `documents/languages.py`, "Q3 2019", a
   year alone (the whole year, so uncertain) and "Present" (the month the resume was uploaded).
 - **Experience, in months.** Each job is an interval with an estimate and the least and most it
   could be. Professional work is merged, so overlapping jobs count once; internships are counted
@@ -33,6 +34,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core.documents import languages
+from hirevion_core.documents.languages import plain, western_digits
 from hirevion_core.documents.resume import mentions
 from hirevion_core.jobs.taxonomy import NormalisedSkill, resolve_skills
 from hirevion_core.jobs.taxonomy_data import ambiguous_terms, curated_skills, fold
@@ -116,7 +119,8 @@ _NOW = frozenset(
 _YEAR_MONTH = re.compile(r"(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?")
 _MONTH_YEAR = re.compile(r"(\d{1,2})[-/.](\d{4})")
 _QUARTER = re.compile(r"q([1-4])\s*'?\s*(\d{4}|\d{2})")
-_NAMED = re.compile(r"([a-z]+)\.?,?\s*'?\s*(\d{4}|\d{2})")
+_NAMED = re.compile(r"([^\d]+?)\.?,?\s*(?:\bdel?\s+)?'?\s*(\d{4}|\d{2})")
+_DAY_FIRST = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})")
 _YEAR = re.compile(r"\d{4}")
 
 
@@ -129,10 +133,10 @@ def _year(text: str, as_of: date) -> int | None:
 
 def parse_month(value: str | None, *, as_of: date) -> MonthSpan | None:
     """The months `value` can mean, or None when it isn't a date this reads."""
-    text = " ".join(str(value or "").lower().split()).strip(" .,()")
+    text = western_digits(plain(str(value or ""))).strip(" .,()")
     if not text:
         return None
-    if text in _NOW:
+    if text in _NOW or text in languages.NOW:
         now = _index(as_of.year, as_of.month)
         return MonthSpan(now, now)
     month: int | None = None
@@ -141,6 +145,13 @@ def parse_month(value: str | None, *, as_of: date) -> MonthSpan | None:
         year, month = _year(found[1], as_of), int(found[2])
     elif found := _MONTH_YEAR.fullmatch(text):
         year, month = _year(found[2], as_of), int(found[1])
+    elif found := _DAY_FIRST.fullmatch(text):
+        year, first, second = _year(found[3], as_of), int(found[1]), int(found[2])
+        # "04/05/2019": one country's 4 May is another's 5 April, so either.
+        named = [one for one in (second, first) if 1 <= one <= 12]
+        if not named or max(first, second) > 31:
+            return None
+        months = (named[0],) * 2 if "." in text else (min(named), max(named))
     elif found := _QUARTER.fullmatch(text):
         quarter = int(found[1])
         year, months = _year(found[2], as_of), (quarter * 3 - 2, quarter * 3)
@@ -148,8 +159,8 @@ def parse_month(value: str | None, *, as_of: date) -> MonthSpan | None:
         name, year = found[1], _year(found[2], as_of)
         if name in _SEASONS:
             months = _SEASONS[name]
-        elif name in _MONTHS:
-            month = _MONTHS[name]
+        elif name in _MONTHS or name in languages.MONTHS:
+            month = _MONTHS.get(name) or languages.MONTHS[name]
         else:
             return None
     elif _YEAR.fullmatch(text):

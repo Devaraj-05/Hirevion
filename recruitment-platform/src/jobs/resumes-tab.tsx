@@ -5,7 +5,7 @@ import { Badge, type BadgeTone, Button, EmptyState, Skeleton } from "@hirevion/u
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, CornerDownRight, FileStack, LoaderCircle } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { getResumeSummary, listResumes, type ResumeDocument, uploadResume } from "@/candidates/api";
 import { FlagBadges } from "@/candidates/flags";
@@ -22,6 +22,12 @@ import { keys } from "./queries";
 
 const POLL_MS = 2_000;
 const PARALLEL = 3;
+/** With more files than this, only the ones under way and the failed ones are listed. */
+const LISTED = 20;
+/** The lists behind an upload are read again this often at most, however fast files arrive. */
+const REFRESH_MS = 3_000;
+/** How long to wait when the server asks for fewer requests; its count starts again each minute. */
+const BUSY_WAITS_MS = [5_000, 10_000, 20_000, 30_000, 30_000, 30_000];
 const ACCEPT = ".pdf,.doc,.docx,.rtf,.odt,.html,.htm,.txt,.md,.jpg,.jpeg,.png,.tif,.tiff,.zip";
 const FINAL = new Set(["parsed", "quarantined", "failed"]);
 const ERRORS = [
@@ -71,11 +77,13 @@ export function ResumesTab({
   job,
   canUpload,
   pollMs = POLL_MS,
+  busyWaitsMs = BUSY_WAITS_MS,
   active = true,
 }: {
   job: Job;
   canUpload: boolean;
   pollMs?: number;
+  busyWaitsMs?: readonly number[];
   /** False while the tab is kept mounted behind another: it doesn't poll then. */
   active?: boolean;
 }) {
@@ -105,6 +113,22 @@ export function ResumesTab({
     void queryClient.invalidateQueries({ queryKey: ["jobs", "detail", jobId] });
     void queryClient.invalidateQueries({ queryKey: keys.list });
   }
+  // A thousand files would otherwise read every list a thousand times, and use up the requests
+  // the server allows in a minute.
+  const refreshed = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function refreshSoon() {
+    refreshed.current ??= setTimeout(() => {
+      refreshed.current = null;
+      refresh();
+    }, REFRESH_MS);
+  }
+  const sending = uploads.some(({ state }) => state === "queued" || state === "uploading");
+  useEffect(() => {
+    if (!sending) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [sending]);
   const retry = useMutation({
     mutationFn: (document: ResumeDocument) => retryDocument(document.id),
     onSuccess: refresh,
@@ -124,6 +148,20 @@ export function ResumesTab({
       : (error.detail ?? error.title);
   }
 
+  /** Sends one file. A server that is busy is asked again with the same key, so that a file can
+   * never arrive twice. */
+  async function sendOne(file: File, key: string) {
+    for (const wait of busyWaitsMs) {
+      try {
+        return await uploadResume(jobId, file, key);
+      } catch (error) {
+        if (!(isApiProblem(error) && (error.status === 429 || error.status === 503))) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    return uploadResume(jobId, file, key);
+  }
+
   async function send(files: File[]) {
     const queued = files.map((file) => ({
       id: crypto.randomUUID(),
@@ -141,16 +179,21 @@ export function ResumesTab({
         if (!item) return;
         update(item.id, { state: "uploading" });
         try {
-          await uploadResume(jobId, item.file, item.key);
+          await sendOne(item.file, item.key);
           update(item.id, { state: "sent" });
         } catch (error) {
           update(item.id, { state: "failed", reason: reasonOf(error) });
         }
-        refresh();
+        refreshSoon();
       }
     }
     await Promise.all(Array.from({ length: Math.min(PARALLEL, queued.length) }, worker));
+    refresh();
   }
+  const many = uploads.length > LISTED;
+  const listed = many
+    ? uploads.filter(({ state }) => state === "uploading" || state === "failed")
+    : uploads;
 
   // A ZIP's resumes follow it, indented, when they are on the same page.
   const children = new Map<string, ResumeDocument[]>();
@@ -302,37 +345,48 @@ export function ResumesTab({
           <h2 id={`uploads-${jobId}`} className="font-semibold text-[0.9375rem]">
             {t("uploads")}
           </h2>
-          <ul
-            className="surface-card max-h-64 divide-y divide-separator overflow-y-auto"
-            aria-live="polite"
-          >
-            {uploads.map((upload) => (
-              <li key={upload.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                {upload.state === "failed" ? (
-                  <CircleAlert className="size-4 shrink-0 text-danger" aria-hidden />
-                ) : upload.state === "sent" ? (
-                  <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
-                ) : (
-                  <LoaderCircle
-                    className="size-4 shrink-0 animate-spin text-muted-foreground"
-                    aria-hidden
-                  />
-                )}
-                <span className="min-w-0 flex-1 truncate">{upload.name}</span>
-                <span
-                  className={
-                    upload.state === "failed"
-                      ? "text-danger text-xs"
-                      : "text-muted-foreground text-xs"
-                  }
-                >
-                  {upload.state === "failed"
-                    ? t("failedUpload", { reason: upload.reason ?? "" })
-                    : t(upload.state)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {many ? (
+            <p className="text-muted-foreground text-sm tabular-nums">
+              {t("progress", {
+                sent: uploads.filter(({ state }) => state === "sent").length,
+                total: uploads.length,
+                failed: uploads.filter(({ state }) => state === "failed").length,
+              })}
+            </p>
+          ) : null}
+          {listed.length > 0 ? (
+            <ul
+              className="surface-card max-h-64 divide-y divide-separator overflow-y-auto"
+              aria-live="polite"
+            >
+              {listed.map((upload) => (
+                <li key={upload.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  {upload.state === "failed" ? (
+                    <CircleAlert className="size-4 shrink-0 text-danger" aria-hidden />
+                  ) : upload.state === "sent" ? (
+                    <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
+                  ) : (
+                    <LoaderCircle
+                      className="size-4 shrink-0 animate-spin text-muted-foreground"
+                      aria-hidden
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{upload.name}</span>
+                  <span
+                    className={
+                      upload.state === "failed"
+                        ? "text-danger text-xs"
+                        : "text-muted-foreground text-xs"
+                    }
+                  >
+                    {upload.state === "failed"
+                      ? t("failedUpload", { reason: upload.reason ?? "" })
+                      : t(upload.state)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
       {page.error && page.rows.length === 0 ? (

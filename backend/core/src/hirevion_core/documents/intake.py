@@ -96,7 +96,12 @@ async def queue(session: AsyncSession, document: Document, action: str = "proces
         session,
         document.organization_id,
         DOCUMENTS_TOPIC,
-        {"action": action, "document_id": str(document.id)},
+        {
+            "action": action,
+            "document_id": str(document.id),
+            # Whose turn it is (`OutboxRelay`): a job's resumes don't hold up its description.
+            "lane": f"{document.job_id}:{'jd' if document.kind == 'jd' else 'resumes'}",
+        },
         key=str(document.id),
     )
 

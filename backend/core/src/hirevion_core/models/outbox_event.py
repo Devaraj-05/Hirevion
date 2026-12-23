@@ -23,6 +23,13 @@ class OutboxEvent(IdMixin, TenantMixin, Base):
             "created_at",
             postgresql_where=text("published_at IS NULL"),
         ),
+        # When the topics that take turns last moved (`platform_health()`, migration 0055).
+        Index(
+            "ix_outbox_events_turns",
+            "topic",
+            "published_at",
+            postgresql_where=text("topic IN ('documents', 'screening')"),
+        ),
     )
 
     topic: Mapped[str] = mapped_column(Text)

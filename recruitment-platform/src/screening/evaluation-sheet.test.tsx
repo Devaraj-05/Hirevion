@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answerMessages } from "@/messages/test-data";
@@ -83,6 +83,7 @@ function screening(
       missing: [],
       knockouts: [],
       semantic_similarity: 0.6,
+      similarity_status: "ready",
       blind: true,
       job_version: 3,
       config_version: 0,
@@ -264,6 +265,20 @@ describe("EvaluationSheet", () => {
     expect(overall).toHaveTextContent(
       "A category with nothing to judge gives its points to the others.",
     );
+  });
+
+  it("shows the similarity, or that it's being rebuilt with another model", async () => {
+    open();
+    expect(await screen.findByText(/^Similarity to the job: 0\.60\./)).toBeVisible();
+    cleanup();
+    vi.mocked(api.getApplicationScreening).mockResolvedValue(
+      screening({ semantic_similarity: null, similarity_status: "rebuilding" }),
+    );
+    open();
+    expect(
+      await screen.findByText("Similarity to the job: being rebuilt with a new AI model"),
+    ).toBeVisible();
+    expect(screen.queryByText(/Similarity to the job: \d/)).toBeNull();
   });
 
   it("shows each skill with where the resume shows it", async () => {

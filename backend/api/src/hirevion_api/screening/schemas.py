@@ -77,6 +77,8 @@ class ScreenAccepted(BaseModel):
 
 Bucket = Literal["eligible", "review", "not_eligible"]
 MatchCategory = Literal["strong", "good", "partial", "limited", "review"]
+# `rebuilding`: the figure came from an earlier embedding model and is being worked out again.
+SimilarityStatus = Literal["ready", "rebuilding", "none"]
 ResultSort = Literal[
     "rank", "score", "must_have", "relevant_experience", "responsibilities", "required_coverage"
 ]
@@ -150,7 +152,11 @@ class EligibilityItem(BaseModel):
     """Why, as a stable word: `enough`, `below`, `absent`, `elsewhere`, `missing`, ..."""
     reason: str
     quote: str | None
-    """The resume's own words, when there are any."""
+    """The resume's own words, when there are any; in English for a resume in another language."""
+    original: str | None = None
+    """What `quote` translates, as the resume says it (ADR-0136)."""
+    translation_unsure: bool = False
+    """The translation is missing, or has a number the resume doesn't."""
     verification: EligibilityVerification | None
 
 
@@ -199,6 +205,7 @@ class RankedApplication(BaseModel):
     """On the suggested shortlist: eligible, and strong or good. Shortlisting stays the
     recruiter's decision."""
     semantic_similarity: float | None
+    similarity_status: SimilarityStatus = "none"
     blind: bool | None
     """Whether the AI read a blind resume for this result; null when not screened yet."""
     recruiter_id: UUID | None
@@ -208,6 +215,8 @@ class RankedApplication(BaseModel):
     """The candidate's latest interview for this job; null when none (C8-25)."""
     round_id: UUID | None = None
     """Which of the job's rounds they are in (ADR-0124); null when in none."""
+    language: str | None = None
+    """What the resume is written in ("hi"), when known (ADR-0136)."""
 
 
 class ScreeningResultResponse(BaseModel):
@@ -242,8 +251,10 @@ class ScreeningResultResponse(BaseModel):
     warnings: list[dict[str, Any]] = Field(default_factory=list)
     versions: dict[str, Any] = Field(default_factory=dict)
     """What made it: job, configuration, parser, intelligence, eligibility, matching, evidence
-    prompt, scoring, embedding model, blind rules."""
+    prompt, scoring, embedding model, blind rules, and the resume's language (`language`)."""
     semantic_similarity: float | None
+    """From two vectors of today's embedding model, or null."""
+    similarity_status: SimilarityStatus = "none"
     blind: bool | None
     job_version: int
     config_version: int

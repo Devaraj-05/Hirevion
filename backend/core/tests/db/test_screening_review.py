@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.actor import Actor
@@ -537,3 +537,38 @@ async def test_a_rejection_after_an_interview_keeps_the_score_and_rank_in_the_hi
             )
         ).first()
         assert last is not None and last.to_stage == "rejected" and last.rank == 3
+
+
+async def test_a_new_order_is_written_in_one_statement(
+    app_db: Database, acme: Actor, ai: AiServices
+) -> None:
+    """ADR-0132: one update for each moved application made a job of a thousand resumes send
+    hundreds of statements after every screening."""
+    job, first = await new_application(app_db, acme, sha="1" * 64)
+    ids = [first.id]
+    for number in range(2, 8):
+        _, application = await new_application(app_db, acme, sha=str(number) * 64, job=job)
+        ids.append(application.id)
+    for application_id in ids:
+        await screen_application(app_db, ai, acme.organization_id, application_id)
+    sent: list[str] = []
+
+    def note(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        if statement.startswith("UPDATE applications"):
+            sent.append(statement)
+
+    event.listen(app_db.engine.sync_engine, "before_cursor_execute", note)
+    try:
+        async with app_db.tenant(acme.organization_id) as session:
+            held = await session.get_one(Application, ids[-1])
+            await runner.rerank(session, job.id)
+            assert sum("rank = v.rank" in statement for statement in sent) == 1
+            assert not any("rank=" in statement.split("WHERE")[0] for statement in sent)
+            assert held.rank is not None and held.bucket is not None  # what was loaded knows
+    finally:
+        event.remove(app_db.engine.sync_engine, "before_cursor_execute", note)
+    async with app_db.tenant(acme.organization_id) as session:
+        ranks = (
+            await session.scalars(select(Application.rank).where(Application.job_id == job.id))
+        ).all()
+    assert sorted(rank or 0 for rank in ranks) == list(range(1, 8))

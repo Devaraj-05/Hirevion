@@ -13,6 +13,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from hirevion_core.documents import languages
+from hirevion_core.documents.languages import INDIAN, western_digits
+
 # The Verhoeff tables: multiplication in the dihedral group D5, the position permutation and
 # the inverse.
 _D = (
@@ -46,7 +49,7 @@ _AADHAAR = re.compile(rf"(?<![\dX])([2-9]\d{{3}}){_GROUP}(\d{{4}}){_GROUP}(\d{{4
 # A number right after its label is masked whether or not it passes a check, since a scan
 # misreads digits and these are what the label says they are.
 _AADHAAR_LABELLED = re.compile(
-    rf"\b(?:aadhaar|aadhar|adhaar|uidai?)\b[^\n\d]{{0,25}}?"
+    rf"(?:\b(?:aadhaar|aadhar|adhaar|uidai?)\b|(?<!\w)(?:{languages.AADHAAR}))[^\n\d]{{0,25}}?"
     rf"(\d{{4}}{_GROUP}\d{{4}}{_GROUP}\d{{4}})(?!\d)",
     re.IGNORECASE,
 )
@@ -73,6 +76,12 @@ _LABELLED = {
 _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHJLPT][A-Z][0-9]{4}[A-Z]\b", re.IGNORECASE)
 _MASKED_KINDS = frozenset({"aadhaar", "pan", *_LABELLED})
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+# A number after a word for "phone" is one, however the country writes it ("06 12 34 56 78").
+_PHONE_LABELLED = re.compile(
+    rf"(?<!\w)(?:{languages.PHONE})(?!\w)[^\n\d+(]{{0,12}}"
+    r"(\+?\(?\d(?:[\s().\-/]{0,2}\d){7,14})(?!\d)",
+    re.IGNORECASE,
+)
 _PHONE = re.compile(
     r"(?<![\w+])(?:(?:\+?91)[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"  # Indian mobiles
     r"|(?<![\w+])\+(?!91)\d{1,3}[\s-]?\d(?:[\s-]?\d){6,11}(?!\d)"  # other E.164 numbers
@@ -86,8 +95,13 @@ _DATE = (
     rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTHS}\s*,?\s*\d{{4}}"
     rf"|{_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}"
 )
+_WORD = rf"[^\W\d_{INDIAN}]+\.?|[{INDIAN}]+"
 _DOB = re.compile(
-    rf"\b(?:D\.?O\.?B\.?|Date\s+of\s+Birth|Born(?:\s+on)?)\b[^\n\d]{{0,30}}?({_DATE})",
+    rf"\b(?:D\.?O\.?B\.?|Date\s+of\s+Birth|Born(?:\s+on)?)\b[^\n\d]{{0,30}}?({_DATE})"
+    # In another language the month is a word this needn't know: it stands in a date after "born".
+    rf"|(?<!\w)(?:{languages.BORN})[^\n\d]{{0,30}}?"
+    rf"({_DATE}|\d{{4}}-\d{{2}}-\d{{2}}"
+    rf"|\d{{1,2}}\.?(?:er)?\s+(?:de\s+)?(?:{_WORD})\s*,?\s*(?:de\s+)?\d{{4}})",
     re.IGNORECASE,
 )
 
@@ -122,7 +136,7 @@ def verhoeff_valid(digits: str) -> bool:
 
 def normalise_phone(value: str) -> str | None:
     """The digits of a phone number, with India's 91 or 0 prefix dropped from a mobile."""
-    digits = re.sub(r"\D", "", value)
+    digits = re.sub(r"\D", "", western_digits(value))
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
@@ -131,7 +145,8 @@ def normalise_phone(value: str) -> str | None:
 
 
 def find(text: str) -> list[PiiMatch]:
-    """Every recognised item, in text order."""
+    """Every recognised item, in text order. The digits of every script count."""
+    text = western_digits(text)
     found: list[PiiMatch] = [
         PiiMatch("aadhaar", m.start(1), m.end(1), m.group(1))
         for m in _AADHAAR_LABELLED.finditer(text)
@@ -145,10 +160,15 @@ def find(text: str) -> list[PiiMatch]:
     found += [PiiMatch("pan", m.start(), m.end(), m.group()) for m in _PAN.finditer(text)]
     found += [PiiMatch("email", m.start(), m.end(), m.group()) for m in _EMAIL.finditer(text)]
     taken = [(m.start, m.end) for m in found if m.kind in _MASKED_KINDS]
-    for match in _PHONE.finditer(text):
-        if not any(start < match.end() and match.start() < end for start, end in taken):
-            found.append(PiiMatch("phone", match.start(), match.end(), match.group().strip()))
-    found += [PiiMatch("dob", m.start(1), m.end(1), m.group(1)) for m in _DOB.finditer(text)]
+    for pattern, group in ((_PHONE, 0), (_PHONE_LABELLED, 1)):
+        for match in pattern.finditer(text):
+            first, last = match.span(group)
+            if not any(start < last and first < end for start, end in taken):
+                found.append(PiiMatch("phone", first, last, match.group(group).strip()))
+                taken.append((first, last))
+    for match in _DOB.finditer(text):
+        group = 1 if match.group(1) else 2
+        found.append(PiiMatch("dob", match.start(group), match.end(group), match.group(group)))
     return sorted(found, key=lambda m: m.start)
 
 

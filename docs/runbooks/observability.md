@@ -46,7 +46,7 @@ Attributes are fixed sets (purpose, provider, stage, kind, outcome, target, stre
 | Recording gaps | more than 3 stalled tracks in 15 minutes | the desktops' upload logs; storage health |
 | Upload failures | more than 5 in 15 minutes | the failed documents' `error_code` |
 | Many interviews abandoned | over 20% of the last day's ended interviews | WebRTC and desktop crash panels; candidate support requests |
-| Outbox stuck | an event has waited over a minute, for 5 minutes | Valkey up? the relay's log lines |
+| Outbox stuck | an event has waited over a minute, for 5 minutes. Resumes take turns and may wait longer: for `documents` and `screening`, none has gone out for over a minute (ADR-0132) | Valkey up? the relay's log lines; for resumes, also the workers and the AI vendor |
 | Events gave up | a dead-letter stream grew in 15 minutes | Platform → Health lists the dead letters and their topics |
 | Valkey memory high | over 512 MB for 10 minutes | stream lengths; a consumer that stopped acknowledging |
 | Desktops rejoining over 5% of interviews | over the last day | GlitchTip's crash reports for the release in use; the WebRTC panel (dropped networks) |

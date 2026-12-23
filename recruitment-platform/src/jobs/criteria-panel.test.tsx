@@ -13,6 +13,7 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   getCriteria: vi.fn(),
+  getMustHaves: vi.fn(),
   saveCriteria: vi.fn(),
 }));
 vi.mock("@/screening/api", async (importOriginal) => ({
@@ -93,9 +94,28 @@ const CONFIG: screeningApi.ScreeningConfig = {
   source: "job",
 };
 
+function mustHaves(names: string[], found: Partial<api.MustHaves> = {}): api.MustHaves {
+  return {
+    limit: 5,
+    checked: 0,
+    turned_away: 0,
+    warnings: [],
+    items: names.map((name) => ({
+      key: name,
+      kind: "skill",
+      label: name,
+      on_fail: "not_eligible",
+      failed: 0,
+      alone: 0,
+    })),
+    ...found,
+  };
+}
+
 beforeEach(() => {
   resetNavigation("/jobs/j-1", "");
   vi.mocked(api.getCriteria).mockResolvedValue(CRITERIA);
+  vi.mocked(api.getMustHaves).mockResolvedValue(mustHaves(["Python"]));
   vi.mocked(api.saveCriteria).mockReset();
   vi.mocked(screeningApi.getScreeningConfig).mockResolvedValue(CONFIG);
   vi.mocked(screeningApi.saveScreeningConfig).mockReset();
@@ -206,5 +226,58 @@ describe("ScoringPanel", () => {
     const again = await screen.findByRole("dialog", { name: "Edit scoring" });
     await user.click(within(again).getByRole("button", { name: "Use the organisation's default" }));
     await waitFor(() => expect(screeningApi.resetScreeningConfig).toHaveBeenCalledWith("j-1"));
+  });
+});
+
+describe("the gates' warning", () => {
+  it("says nothing about a few gates nobody was checked against", async () => {
+    renderAdmin(<CriteriaPanel jobId="j-1" canEdit />);
+    await screen.findByRole("list", { name: "Skills" });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByText(/turn away/)).not.toBeInTheDocument();
+  });
+
+  it("says how many a few gates turn away, without a warning", async () => {
+    vi.mocked(api.getMustHaves).mockResolvedValue(
+      mustHaves(["Python"], { checked: 50, turned_away: 12 }),
+    );
+    renderAdmin(<CriteriaPanel jobId="j-1" canEdit />);
+    expect(
+      await screen.findByText("The gates turn away 12 of 50 ranked people."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("warns with the reason, and names the gates that turn people away alone", async () => {
+    const names = ["Python", "Kafka", "Rust", "Go", "Scala", "SQL"];
+    const found = mustHaves(names, {
+      checked: 50,
+      turned_away: 43,
+      warnings: ["too_many", "turns_most_away"],
+    });
+    found.items = found.items.map((item) =>
+      item.label === "Kafka" ? { ...item, failed: 30, alone: 9 } : item,
+    );
+    vi.mocked(api.getMustHaves).mockResolvedValue(found);
+    renderAdmin(<CriteriaPanel jobId="j-1" canEdit />);
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("6 gates are too many");
+    expect(note).toHaveTextContent("only 38 of 100 meet all 6");
+    expect(note).toHaveTextContent("43 of 50");
+    expect(within(note).getByText("Kafka: 9 people")).toBeInTheDocument();
+  });
+
+  it("warns while the gates are being chosen, before they're saved", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getMustHaves).mockResolvedValue(mustHaves(["Python"], { limit: 2 }));
+    renderAdmin(<CriteriaPanel jobId="j-1" canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Edit criteria" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit matching criteria" });
+    // Python and the degree are gates already; a third is one too many here.
+    expect(within(sheet).queryByRole("note")).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("checkbox", { name: "Go is a gate" }));
+    expect(await within(sheet).findByRole("note")).toHaveTextContent("3 gates are too many");
+    await user.click(within(sheet).getByRole("checkbox", { name: "Go is a gate" }));
+    await waitFor(() => expect(within(sheet).queryByRole("note")).not.toBeInTheDocument());
   });
 });

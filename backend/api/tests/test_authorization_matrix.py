@@ -96,6 +96,7 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/jobs/{job_id}/versions": (("jobs.view",), False),
     "GET /api/v1/jobs/{job_id}/criteria": (("jobs.view",), False),
     "PUT /api/v1/jobs/{job_id}/criteria": (("jobs.create",), False),
+    "GET /api/v1/jobs/{job_id}/must-haves": (("jobs.view",), False),
     "POST /api/v1/jobs/{job_id}/jd": (("jobs.create",), False),
     "GET /api/v1/jobs/{job_id}/jd": (("jobs.view",), False),
     "POST /api/v1/jobs/{job_id}/jd/apply": (("jobs.create",), False),
@@ -240,6 +241,8 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     # A6 SP-21: the analytics page; its CSV export also needs reports.export (checked inside).
     "GET /api/v1/analytics": (("reports.analytics.view",), False),
     "GET /api/v1/analytics/export": (("reports.analytics.view",), False),
+    # C9 Q32: the resume scores beside what happened later; candidates.view is checked inside.
+    "GET /api/v1/analytics/score-validity": (("reports.analytics.view",), False),
     # D5-1 SP-22: retention, legal holds, data-subject requests (erasure needs a step-up).
     "GET /api/v1/organization/retention": (("admin.retention.manage",), False),
     "PUT /api/v1/organization/retention": (("admin.retention.manage",), False),
@@ -454,6 +457,7 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         False,
     ),
     "POST /api/v1/applications/{application_id}/hiring-inputs": (("hiring.input",), False),
+    "PUT /api/v1/applications/{application_id}/outcome": (("candidates.manage",), False),
     "GET /api/v1/reviews/pending": (("reports.interview.view",), False),
     "GET /api/v1/pipeline": (("candidates.view",), False),
     "GET /api/v1/candidates/{candidate_id}/360": (("candidates.view",), False),

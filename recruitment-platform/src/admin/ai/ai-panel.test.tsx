@@ -54,6 +54,21 @@ const PAGE = {
     },
   ],
   window_days: 30,
+  vectors: {
+    model: "nemo-embed",
+    dimensions: 1536,
+    vectors: 1200,
+    of_another_model: 0,
+    status: "current" as const,
+    reason: null,
+    total: 0,
+    done: 0,
+    refused: 0,
+    cost_usd: 0,
+    estimated_usd: null,
+    started_at: null,
+    finished_at: null,
+  },
 };
 const USAGE = {
   month: "2026-12-01",
@@ -115,6 +130,67 @@ describe("AiPanel", () => {
     await user.type(percent, "60");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saveAlertPercent).toHaveBeenCalledWith(60);
+  });
+});
+
+describe("The vectors", () => {
+  const vectors = {
+    ...PAGE.vectors,
+    model: "newer-embed",
+    of_another_model: 900,
+    status: "rebuilding" as "rebuilding" | "waiting" | "current",
+    reason: null as "budget-exceeded" | null,
+    total: 1200,
+    done: 300,
+    cost_usd: 0.004,
+    estimated_usd: 0.02 as number | null,
+    started_at: "2026-12-23T09:00:00Z",
+  };
+
+  it("says which model they are of", async () => {
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("1,200 vectors, all made with nemo-embed.")).toBeVisible();
+    expect(screen.queryByText("Being rebuilt")).toBeNull();
+  });
+
+  it("shows how far a rebuild is and what it costs", async () => {
+    vi.mocked(getAiPage).mockResolvedValue({ ...PAGE, vectors });
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("Being rebuilt")).toBeVisible();
+    expect(screen.getByText("300 of 1,200 made again")).toBeVisible();
+    expect(screen.getByText("Cost so far: less than $0.01, of about $0.02")).toBeVisible();
+    expect(screen.getByRole("img", { name: "25% made again" })).toBeVisible();
+  });
+
+  it("says why it waits", async () => {
+    vi.mocked(getAiPage).mockResolvedValue({
+      ...PAGE,
+      vectors: { ...vectors, status: "waiting", reason: "budget-exceeded" },
+    });
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("Paused")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("This month's AI budget is spent.");
+  });
+
+  it("says when it was done, and what the AI refused", async () => {
+    vi.mocked(getAiPage).mockResolvedValue({
+      ...PAGE,
+      vectors: {
+        ...vectors,
+        status: "current",
+        of_another_model: 1,
+        vectors: 1200,
+        done: 1199,
+        refused: 1,
+        finished_at: "2026-12-23T09:30:00Z",
+      },
+    });
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("1,199 vectors, all made with newer-embed.")).toBeVisible();
+    expect(
+      screen.getByText(/^1,199 were last made again on .*, for less than \$0\.01\.$/),
+    ).toBeVisible();
+    expect(screen.getByText(/1 couldn't be made again/)).toBeVisible();
   });
 });
 

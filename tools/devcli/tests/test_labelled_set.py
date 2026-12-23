@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from hirevion_core.stats import wilson
 from hirevion_devcli.cli import app
 from hirevion_devcli.labelled_eval import (
     Found,
@@ -19,7 +20,6 @@ from hirevion_devcli.labelled_eval import (
     markdown,
     resampled,
     tau_b,
-    wilson,
 )
 from hirevion_devcli.labelled_set import (
     Label,

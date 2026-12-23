@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Request
@@ -23,8 +23,10 @@ from hirevion_api.routing import api_router
 from hirevion_core.access.platform import target_organization
 from hirevion_core.ai import admin
 from hirevion_core.ai.settings import load_ai_settings
+from hirevion_core.ai.vectors import configured
 from hirevion_core.db.session import switch_tenant
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
+from hirevion_core.screening import rebuild
 
 router = api_router(tags=["ai-admin"])
 
@@ -68,11 +70,34 @@ class AiConfiguration(BaseModel):
     default_monthly_budget_usd: float
 
 
+class Vectors(BaseModel):
+    """The organisation's stored vectors, which matching compares (ADR-0134)."""
+
+    model: str
+    """The model every new vector comes from."""
+    dimensions: int
+    vectors: int
+    of_another_model: int
+    """Still of an earlier model: compared with nothing until they are made again."""
+    status: Literal["current", "rebuilding", "waiting"]
+    reason: Literal["budget-exceeded", "ai-unavailable"] | None
+    """Why the rebuild waits."""
+    total: int
+    done: int
+    refused: int
+    """What the AI wouldn't take: these keep their earlier vector."""
+    cost_usd: float
+    estimated_usd: float | None
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 class AiPage(BaseModel):
     configuration: AiConfiguration
     budget: Budget
     purposes: list[Purpose]
     window_days: int
+    vectors: Vectors
 
 
 class AiSettingsBody(BaseModel):
@@ -108,11 +133,13 @@ async def get_ai(request: Request, principal: ManagesAi) -> AiPage:
     async with own_tenant(request, principal) as session:
         purposes = await admin.usage_by_purpose(session, now - timedelta(days=WINDOW_DAYS))
         budget = await admin.budget(session, principal.organization_id, settings, now)
+        vectors = await rebuild.state(session, rebuild.Target(*configured(settings)))
     return AiPage(
         configuration=AiConfiguration(**admin.routes_view(settings)),
         budget=Budget(**budget),
         purposes=[Purpose(**p) for p in purposes],
         window_days=WINDOW_DAYS,
+        vectors=Vectors(**vectors),
     )
 
 

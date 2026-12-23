@@ -78,6 +78,24 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 
 Selection rate per group: applications that reached the shortlist over screened applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 (the four-fifths rule) is flagged for a person to look into; groups under 5 screened applications aren't compared. Hirevion collects no protected characteristics, so the groups are the application's source and the candidate's stated location.
 
+## Do the resume scores match what happened later? (ADR-0133)
+
+`GET /api/v1/analytics/score-validity`, and `uv run hv score-results` in a terminal. It never changes a weight or a threshold; a person reads it and decides.
+
+Applications with a match category and a later result, compared inside each job (jobs with fewer than five such people are left out): Spearman's rank correlation with its 95% range. Nothing is concluded from fewer than 30 people, or from fewer than 10 with a yes or 10 with a no. The range above zero means that higher scores did better; the range holding zero means that no link was found, not that there is none.
+
+- `interview`: The overall score of the person's latest interview (0 to 10), from its first evaluation.
+- `people`: What the people who met them recommended: each one's latest word, averaged. It counts as a yes from halfway between hold and hire.
+- `decision`: Selected (yes) or rejected (no) after an interview was held. Somebody turned away without one is left out: that decision follows the score, so it can't confirm it.
+- `work`: How the job went, as a recruiter recorded it for somebody selected. As expected or above counts as a yes; below expectations or gone within the first months as a no. Somebody who never started isn't counted.
+
+What bends the figures is said beside each one:
+
+- `who_is_known`: fewer than nine in ten of the ranked people have this result, and they had higher scores to begin with. Inside such a group a real link looks weaker than it is.
+- `saw_the_score`: those who recommended or decided could see the score, which makes the two agree more.
+- `both_by_ai`: both scores come from an AI, so they may share a mistake.
+- `several_versions`: the scores were made with different settings, prompts or models.
+
 ## Export
 
 Each table downloads as CSV under the same filters (`GET /api/v1/analytics/export?table=…`; it needs `reports.export` as well). Every export is audited as `analytics.exported`, and a cell that a spreadsheet would run as a formula is prefixed with an apostrophe.
