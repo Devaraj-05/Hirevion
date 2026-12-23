@@ -499,12 +499,7 @@ async def _save_resume(
         worked_out = await intelligence.build(
             session, result.profile, as_of=document.created_at.date()
         )
-        await profiles.build(session, document, result, flags=flags, embedding=vector)
-        document.status = "parsed"
-        document.error_code = None
-        document.reading = None
-        # The resume keeps its own embedding: a job ranks on the resume uploaded to it (C8-23).
-        keep(document, vector)
+        # Before the profile, which puts what the resume says into the search.
         document.extraction = {
             **result.profile,
             "dropped": result.dropped,
@@ -514,6 +509,12 @@ async def _save_resume(
         }
         if english := english_text(result.profile):
             document.extraction = {**document.extraction, "english": english}
+        await profiles.build(session, document, result, flags=flags, embedding=vector)
+        document.status = "parsed"
+        document.error_code = None
+        document.reading = None
+        # The resume keeps its own embedding: a job ranks on the resume uploaded to it (C8-23).
+        keep(document, vector)
 
 
 async def _reuse_copy(
@@ -525,6 +526,9 @@ async def _reuse_copy(
         if copy is None or copy.id == claimed.id or copy.candidate_id is None:
             return False
         document = await session.get_one(Document, claimed.id)
+        if document.candidate_id not in (None, copy.candidate_id):
+            # The same file sent in by somebody else (ADR-0151) is read again, for their record.
+            return False
         candidate = await session.get_one(Candidate, copy.candidate_id)
         extraction = dict(copy.extraction or {})
         # Worked out again: "present" means this copy's upload, not the first one's.

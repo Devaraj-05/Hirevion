@@ -133,6 +133,11 @@ function Details({ question }: { question: PlannedQuestion }) {
           <div className="grid gap-0.5">
             <p className="font-medium text-xs">{t("quote")}</p>
             <p className="text-muted-foreground">{`“${quote}”`}</p>
+            {question.original ? (
+              <p className="text-muted-foreground">
+                {t("original")} <q dir="auto">{question.original}</q>
+              </p>
+            ) : null}
           </div>
         ) : null}
         {concepts.length > 0 ? (

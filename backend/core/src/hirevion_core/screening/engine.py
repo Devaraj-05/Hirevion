@@ -359,7 +359,9 @@ async def screen_application(
     )
     strengths, concerns, missing = scoring.summary_lines(matched, scored)
     # Read in English, shown with the resume's own words (ADR-0136).
-    language = str((profile.get("language") or {}).get("code") or "") or None
+    known = profile.get("language") or {}
+    language = str(known.get("code") or "") or None
+    untested = [{"reason": "language-untested"}] if known.get("tested") is False else []
     originals = Originals(profile)
     matched, assessed = originals.beside(matched), originals.beside(assessed)
     experience = matched.get("experience") or {}
@@ -410,7 +412,7 @@ async def screen_application(
             required_coverage=scored["required_coverage"],
             must_have_score=scored["must_have_score"],
             responsibilities_score=scored["responsibilities_score"],
-            warnings=list(matched.get("warnings") or []),
+            warnings=[*(matched.get("warnings") or []), *untested],
             versions={
                 "job": job_version,
                 "config": settings.version,

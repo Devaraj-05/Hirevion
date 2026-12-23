@@ -17,7 +17,8 @@
       "policy": "Policy",
       "consent": "Your consent",
       "emails": "Emails from recruiters",
-      "times": "Choose your time"
+      "times": "Choose your time",
+      "applications": "Your applications"
     },
     "nav": {
       "label": "Candidate portal",
@@ -28,7 +29,8 @@
       "report": "Report",
       "signOut": "Sign out",
       "signIn": "Sign in",
-      "consent": "Consent"
+      "consent": "Consent",
+      "applications": "Applications"
     },
     "login": {
       "intro": "Sign in to see your interviews, download the app and make requests.",
@@ -134,7 +136,16 @@
       "contents": "Contents",
       "support": "Questions about your data? Write to {email}, or make a request.",
       "loadFailed": "The policies aren't available right now. Try again in a moment.",
-      "versions": "{title}: this page and its earlier versions"
+      "versions": "{title}: this page and its earlier versions",
+      "ai": {
+        "title": "How AI is used",
+        "resume": "Your resume: AI compares it with the job's requirements and suggests an order for the recruiting team to read.",
+        "interview": "The interview: an AI interviewer asks the questions. Afterwards AI scores your answers against the job's criteria, with quotes.",
+        "never": "AI doesn't judge your emotions, your character, your accent or how you look.",
+        "person": "A person reads the results and makes every decision. AI rejects nobody.",
+        "ask": "You can ask how AI was used in a decision about you, ask a person to look again, or ask for another way than the AI interview.",
+        "requests": "Make a request"
+      }
     },
     "reportPage": {
       "intro": "After your interview, the organisation decides what it shares with you. Its internal reports stay confidential.",
@@ -338,6 +349,20 @@
         "limited": "That was a lot of changes. Try again in an hour.",
         "other": "That didn't work. Check your connection and try again."
       }
+    },
+    "applications": {
+      "intro": "The jobs you applied for, and where each application is.",
+      "none": "You have no applications here.",
+      "loadFailed": "Your applications can't be shown just now. Try again in a few minutes.",
+      "applied": "Applied {date}",
+      "changed": "Last change {date}",
+      "closed": "The job is closed",
+      "states": {
+        "received": "Received",
+        "in_review": "In review",
+        "interview": "Interview",
+        "answered": "Answered"
+      }
     }
   },
   "routes": {
@@ -377,7 +402,10 @@
     "settingsAudit": "Audit log",
     "settingsIntegrations": "Integrations",
     "settingsApiKeys": "API keys",
-    "settingsWebhooks": "Webhooks"
+    "settingsWebhooks": "Webhooks",
+    "notifications": "Notifications",
+    "notificationSettings": "How you are told",
+    "settingsCareers": "Careers page"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -407,14 +435,6 @@
       "label": "Go to",
       "placeholder": "Search pages…",
       "empty": "No matching pages."
-    },
-    "notifications": {
-      "open": "Notifications",
-      "title": "Notifications",
-      "close": "Close",
-      "empty": "You're all caught up",
-      "emptyHint": "Interview, report and proctoring updates will appear here.",
-      "seeAll": "See all notifications"
     },
     "account": {
       "menu": "Your account",
@@ -1096,6 +1116,44 @@
       "title": "Open {title} with these gates?",
       "review": "Look at the criteria",
       "confirm": "Open anyway"
+    },
+    "careers": {
+      "title": "Careers page",
+      "hint": "Show this job on your public careers page, where people can apply.",
+      "published": "Show on the careers page",
+      "isShown": "Anyone can see this job now.",
+      "notOpen": "The job shows once it is open.",
+      "pageOff": "Your organisation's careers page is off. An admin can switch it on in Settings.",
+      "pastDay": "The last day to apply has passed, so the job doesn't show.",
+      "view": "See the job's page",
+      "closesOn": "Last day to apply",
+      "closesHint": "Optional. The job leaves the page after this day.",
+      "showSalary": "Show the pay range",
+      "questions": "Questions in the form",
+      "questionsHint": "Name, email, phone and resume are always there. Answers are shown to your team and never change a score.",
+      "question": "Question {number}",
+      "label": "Question",
+      "kind": "Kind of answer",
+      "kinds": {
+        "text": "Text",
+        "choice": "One of several answers",
+        "number": "Number",
+        "yes_no": "Yes or no"
+      },
+      "options": "Answers to choose from",
+      "optionsHint": "One on each line, 2 to 20.",
+      "required": "Must be answered",
+      "add": "Add a question",
+      "remove": "Remove question {number}",
+      "saved": "Careers page settings of this job saved",
+      "problems": {
+        "required": "Write the question.",
+        "too-long": "This is too long. Shorten it.",
+        "options": "Give 2 to 20 different answers.",
+        "protected-topic": "This asks about a protected part of someone's life. Ask about the work instead.",
+        "date-passed": "Choose today or a later day.",
+        "no-salary": "Give the job a pay range and its currency first."
+      }
     }
   },
   "auth": {
@@ -2486,6 +2544,26 @@
       "noneTitle": "No candidates yet",
       "none": "Candidates appear here once a job has resumes.",
       "clear": "Clear the search"
+    },
+    "language": {
+      "badge": "In {language}",
+      "quote": "“{quote}”",
+      "original": "In the resume:",
+      "unsure": "This translation may be wrong. Check it against the resume's own words.",
+      "another": "another language"
+    },
+    "sentForms": {
+      "title": "Sent from the careers page",
+      "sent": "Sent {date}",
+      "again": "Applied again",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "file": "File",
+      "noAnswer": "Not answered",
+      "yes": "Yes",
+      "no": "No",
+      "future": "Agreed to hear about other jobs"
     }
   },
   "screening": {
@@ -2702,7 +2780,6 @@
       "lastUsed": "last used {month}",
       "byAi": "Judged from the resume's words",
       "gate": "Gate",
-      "quote": "“{quote}”",
       "experience": "Experience",
       "relevant": "{relevant} relevant, of {total} in all",
       "noWork": "No dated work on the resume.",
@@ -2801,7 +2878,9 @@
       "reshared": "A category with nothing to judge gives its points to the others.",
       "untitled": "Screening",
       "gatePolicy": "Gate: {policy}",
-      "openResume": "Open resume"
+      "openResume": "Open resume",
+      "translated": "This resume is in {language}. The quotes are an AI translation into English, with the resume's own words under each.",
+      "untested": "Hirevion hasn't been tested with resumes in {language}. Read this one yourself before you decide."
     }
   },
   "questions": {
@@ -3448,7 +3527,8 @@
           "unsayable": "It holds something that can't be read aloud.",
           "duplicate": "Another question of this interview already asks this.",
           "no_expected_points": "It's a new question now. Say what a strong answer covers, so the answer can be scored."
-        }
+        },
+        "original": "In the resume's own words:"
       },
       "form": {
         "editTitle": "Edit the question",
@@ -4184,7 +4264,8 @@
     "settingsAudit": "Who did what, and when",
     "settingsIntegrations": "Jobs and candidates in from your ATS, results back",
     "settingsApiKeys": "Keys your own systems use to read from Hirevion",
-    "settingsWebhooks": "Your own systems hear what happens in Hirevion"
+    "settingsWebhooks": "Your own systems hear what happens in Hirevion",
+    "settingsCareers": "A public page with your open jobs and a form to apply"
   },
   "ui": {
     "pipeline": {
@@ -4597,6 +4678,33 @@
         "copyTitle": "Copy this token now",
         "copyLead": "It won't be shown again. Paste it into your directory's provisioning settings."
       }
+    },
+    "careers": {
+      "lead": "A public page with your open jobs. People apply there, and their applications arrive in the job like the resumes you upload.",
+      "pageTitle": "Your page",
+      "enabled": "Show the careers page",
+      "enabledHint": "A job is on it once its recruiter switches that on in the job.",
+      "slug": "Address",
+      "slugHint": "3 to 60 small letters, digits and hyphens. If you change it, links to the old address stop working.",
+      "intro": "About your organisation",
+      "introHint": "Shown above the jobs. You can use Markdown for headings, lists and links.",
+      "privacy": "Your own privacy notice",
+      "privacyHint": "Optional. A link to it is shown at the foot of every page.",
+      "shareTitle": "Share it",
+      "open": "Open the page",
+      "shown": "{count, plural, =0 {No job is on the page yet.} one {# job is on the page.} other {# jobs are on the page.}}",
+      "off": "The page is off, so this address shows nothing.",
+      "link": "Page address",
+      "snippet": "Link for your website",
+      "snippetHint": "Paste this into your website. It is a plain link and loads nothing from us.",
+      "snippetText": "See our open jobs",
+      "sitemap": "Sitemap for search engines",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copying didn't work. Select the text and copy it.",
+      "saved": "Careers page saved",
+      "slugInvalid": "Use 3 to 60 small letters, digits and hyphens, starting and ending with a letter or digit.",
+      "urlInvalid": "Give the whole address, starting with https://"
     }
   },
   "scoring": {
@@ -5044,5 +5152,238 @@
     "rescheduleOnJob": "Give the interview a new time on the job's Interviews tab, then close this request.",
     "sayWhy": "Say why, so the candidate understands.",
     "cancel": "Cancel"
+  },
+  "aiLimits": {
+    "close": "Close",
+    "points": {
+      "does": "What the AI does",
+      "misses": "What it misses",
+      "mishears": "What it gets wrong",
+      "signals": "What was noticed during the interview",
+      "accuracy": "How accurate it is",
+      "you": "What you do"
+    },
+    "screening": {
+      "open": "How far to trust these scores",
+      "title": "How far to trust these scores",
+      "does": "It compares each resume with the job's requirements, and quotes the lines each point rests on.",
+      "misses": "It reads only what the resume says. A skill nobody wrote down counts as missing, and unusual wording or layout can hide one.",
+      "accuracy": "That is only known once your organisation has measured it on its own resumes. Don't decide by a few points' difference.",
+      "you": "Open the evidence before you decide, also for people further down the list. You can decide against the ranking: give a reason, and both are kept. Nobody is rejected by the AI."
+    },
+    "interview": {
+      "open": "How far to trust these scores",
+      "title": "How far to trust these scores",
+      "does": "It scores the words of each answer against the job's criteria, with quotes. How a person sounds or looks isn't scored, and emotions and character are never judged.",
+      "mishears": "Speech recognition can mishear words, above all with noise or an accent it knows less well. Listen to an answer before you rely on a low score for it.",
+      "signals": "Events are things to look at, not proof. The software can take another object for a phone, or thinking for looking away. Look at the picture or the recording.",
+      "accuracy": "That is only known once your colleagues have scored interviews without seeing the AI's scores. Settings, Scoring checks, shows how far the two agree.",
+      "you": "Read the answers and form your own view first. You can change a score or decide differently, and the AI's score stays on record. The decision is always a person's."
+    }
+  },
+  "notifications": {
+    "bell": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
+    "bellMany": "Notifications, more than 99 unread",
+    "many": "99+",
+    "title": "Notifications",
+    "all": "See all notifications",
+    "settings": "How you are told",
+    "filter": "Show",
+    "everything": "All",
+    "unread": "Unread",
+    "kind": "About",
+    "anyKind": "Everything",
+    "readAll": "Mark all as read",
+    "read": "Mark as read",
+    "unreadAgain": "Mark as unread",
+    "delete": "Delete",
+    "actionsFor": "{action}: {what}",
+    "isUnread": "Unread",
+    "emptyTitle": "Nothing new",
+    "empty": "When a candidate needs help, an interview report is ready or something stops working, you read it here.",
+    "emptyUnread": "You have read everything.",
+    "emptyKind": "You haven't been told anything about this lately.",
+    "kept": "A notification is deleted 30 days after you read it, and after 90 days in any case.",
+    "someone": "A candidate",
+    "says": {
+      "help_requested": "{who} asked for help",
+      "no_time_suits": "None of the interview times suits {who}",
+      "evaluation_ready": "{count, plural, one {The interview report of {who} is ready} other {# interview reports are ready}}",
+      "decision_needed": "{count, plural, one {# candidate waits for your decision} other {# candidates wait for your decision}}",
+      "resumes_screened": "{count, plural, one {# resume screened} other {# resumes screened}}",
+      "interview_scheduled": "{count, plural, one {An interview with {who} was scheduled} other {# interviews scheduled}}",
+      "interview_booked": "{who} chose an interview time",
+      "interview_completed": "{count, plural, one {{who} finished the interview} other {# interviews finished}}",
+      "interview_missed": "{count, plural, one {{how, select, abandoned {The interview of {who} stopped early} other {{who} didn''t take the interview in time}}} other {# interviews didn''t take place or stopped early}}",
+      "request_received": "{who} sent a request: {request}",
+      "request_due": "Answer {who} by {due}: {request}",
+      "email_bounced": "Email to {who} can''t be delivered",
+      "connection_failing": "{what, select, webhook {The webhook “{name}” was turned off} other {The connection “{name}” stopped working}}",
+      "budget_warning": "{percent}% of this month''s AI budget is used",
+      "new_sign_in": "New sign-in to your account from {place}"
+    },
+    "place": "{browser} on {system}",
+    "unknownPlace": "an unknown browser",
+    "kinds": {
+      "help_requested": "A candidate asks for help",
+      "no_time_suits": "None of the times suits a candidate",
+      "evaluation_ready": "An interview report is ready",
+      "decision_needed": "Candidates wait for a decision",
+      "resumes_screened": "Resumes are screened",
+      "interview_scheduled": "An interview is scheduled",
+      "interview_booked": "A candidate chooses a time",
+      "interview_completed": "An interview is finished",
+      "interview_missed": "An interview is missed or stops early",
+      "request_received": "A candidate sends a request",
+      "request_due": "A data request must be answered soon",
+      "email_bounced": "An email can't be delivered",
+      "connection_failing": "A webhook or integration stops working",
+      "budget_warning": "The AI budget is running out",
+      "new_sign_in": "A sign-in from a new device"
+    },
+    "preferences": {
+      "intro": "Choose what you are told about, and how. This is only about you; others choose for themselves.",
+      "whatTitle": "What you are told",
+      "whatHint": "You are only told about jobs and candidates you can see.",
+      "caption": "How you are told of each thing",
+      "what": "What happens",
+      "inApp": "In the app",
+      "email": "Email",
+      "inAppFor": "In the app: {what}",
+      "emailFor": "Email: {what}",
+      "emails": {
+        "off": "No email",
+        "now": "At once",
+        "daily": "In a daily summary"
+      },
+      "anyHour": "Also in quiet hours",
+      "whenTitle": "When emails come",
+      "quiet": "Quiet hours",
+      "quietHint": "Emails wait until these hours are over. What can't wait still comes at once.",
+      "from": "From",
+      "until": "Until",
+      "sameTime": "Quiet hours need two different times.",
+      "dailyAt": "Daily summary at",
+      "zone": "Time zone",
+      "organizationZone": "Your organisation's: {zone}",
+      "saved": "Saved",
+      "organizationZoneUnknown": "The time zone of your organisation"
+    }
+  },
+  "careers": {
+    "title": "Jobs at {company}",
+    "describe": "Open jobs at {company}, and how to apply.",
+    "home": "All jobs at {company}",
+    "website": "{company} website",
+    "privacy": "Privacy at {company}",
+    "notices": "Privacy and recording notices",
+    "signIn": "Sign in as a candidate",
+    "help": "Questions? Write to {email}",
+    "list": {
+      "found": "{count, plural, =0 {No open jobs} one {# open job} other {# open jobs}}",
+      "narrow": "Find a job",
+      "search": "Job title or word",
+      "location": "Location",
+      "department": "Department",
+      "employmentType": "Type of job",
+      "workModel": "Where you work",
+      "any": "Any",
+      "show": "Show jobs",
+      "clear": "Clear",
+      "none": "There are no open jobs just now. Look again later.",
+      "noMatch": "No open job matches this. Try fewer choices.",
+      "more": "More jobs",
+      "first": "Back to the first jobs",
+      "posted": "Posted {date}",
+      "closes": "Apply by {date}"
+    },
+    "job": {
+      "facts": "About the job",
+      "salary": "Pay",
+      "salaryFrom": "From {amount}",
+      "salaryTo": "Up to {amount}",
+      "experience": "Experience",
+      "years": "{min} to {max} years",
+      "yearsFrom": "{min} years or more",
+      "yearsTo": "Up to {max} years",
+      "description": "Description",
+      "responsibilities": "What you will do",
+      "qualifications": "What we look for",
+      "apply": "Apply for this job",
+      "closedTitle": "This job no longer takes applications",
+      "closedText": "It may have been filled, or its last day has passed."
+    },
+    "form": {
+      "title": "Apply for this job",
+      "lead": "We will send you an email with a link. Your application counts once you open that link and confirm.",
+      "optional": "optional",
+      "name": "Your name",
+      "email": "Email",
+      "emailHint": "The link to confirm goes here.",
+      "phone": "Phone",
+      "phoneHint": "With the country or area code.",
+      "resume": "Your resume",
+      "resumeHint": "PDF, Word (DOCX), JPG or PNG, up to 10 MB.",
+      "questions": "Questions from {company}",
+      "choose": "Choose one",
+      "yes": "Yes",
+      "no": "No",
+      "consent": "Your agreement",
+      "read": "Read:",
+      "trap": "Leave this empty",
+      "send": "Send application",
+      "sending": "Sending…",
+      "back": "What you filled in may be gone. Use your browser's Back button to get it back."
+    },
+    "policies": {
+      "privacy": "Privacy policy",
+      "data-retention": "Data retention policy",
+      "deletion": "Data deletion process"
+    },
+    "problems": {
+      "name-required": "Write your name.",
+      "too-long": "This is too long. Shorten it.",
+      "email-invalid": "Give an email address like name@example.com.",
+      "phone-invalid": "Give the number with its country or area code.",
+      "resume-too-large": "The file is larger than 10 MB. Choose a smaller one.",
+      "answer-required": "Answer this question.",
+      "answer-number": "Give a number.",
+      "answer-choice": "Choose one of the answers.",
+      "consent-required": "Tick this box to apply.",
+      "form-stale": "This page was open for a long time. Press Send application again.",
+      "form-too-fast": "That was quick. Check the form and send it again.",
+      "job-closed": "This job no longer takes applications.",
+      "rate-limited": "Too many applications came from your network. Try again in an hour.",
+      "unknown": "Your application wasn't sent. Try again in a few minutes.",
+      "resume-empty": "Add your resume. If you did, the file is empty: choose another.",
+      "resume-unsupported-type": "Send your resume as a PDF, a Word file (DOCX), a JPG or a PNG.",
+      "resume-unreadable": "The file can't be read. If it has a password, take it off and add it again."
+    },
+    "sent": {
+      "title": "Check your email",
+      "text": "We sent a link to the address you gave. Open it within 48 hours to confirm your application for {job}.",
+      "missing": "Nothing there after a few minutes? Look in your spam folder, or check the address and apply again."
+    },
+    "confirm": {
+      "page": "Confirm your application",
+      "title": "Confirm your application",
+      "text": "You applied for {job} at {company} as {email}.",
+      "file": "Resume: {file}",
+      "button": "Confirm my application",
+      "notYou": "Wasn't it you? Close this page. We delete the form after 48 hours.",
+      "failed": "That didn't work. Try again in a few minutes.",
+      "doneTitle": "We have your application",
+      "doneText": "{company} has your application for {job}. People there read it and decide.",
+      "repeatedText": "You had already applied for {job} at {company}. We added what you sent now to that application.",
+      "follow": "You can follow your application here:",
+      "password": "Choose a password",
+      "signIn": "Sign in to follow it",
+      "goneTitle": "This link no longer works",
+      "goneText": "It may be older than 48 hours. If you still want to apply, send the form again."
+    },
+    "missingTitle": "There is no such page",
+    "missingText": "Check the address, or go to the company's own website.",
+    "failedTitle": "This page can't be shown just now",
+    "failedText": "Try again in a few minutes."
   }
 }

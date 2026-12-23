@@ -37,6 +37,7 @@ const EDUCATION: api.EligibilityItem = {
   code: "absent",
   reason: "The resume lists no education",
   quote: null,
+  translation_unsure: false,
   verification: null,
 };
 const PYTHON_GATE: api.EligibilityItem = {
@@ -51,6 +52,7 @@ const PYTHON_GATE: api.EligibilityItem = {
   code: "missing",
   reason: "Not on the resume",
   quote: null,
+  translation_unsure: false,
   verification: {
     status: "pass",
     reason: "Confirmed on a call",
@@ -437,5 +439,64 @@ describe("EvaluationSheet", () => {
     expect(
       await screen.findByText("The resume couldn't be read, so nothing here could be judged."),
     ).toBeInTheDocument();
+  });
+
+  it("shows a translated resume's own words under each quote", async () => {
+    const hindi = "पाइथन में भुगतान एपीआई बनाए";
+    const english = screening({ versions: { scoring: 2, language: "hi" } });
+    const criteria = english.result?.criteria as { skills: { evidence: object[] }[] };
+    vi.mocked(api.getApplicationScreening).mockResolvedValue({
+      ...english,
+      result: {
+        ...(english.result as api.ScreeningResult),
+        criteria: {
+          ...criteria,
+          skills: criteria.skills.map((skill, at) =>
+            at === 0
+              ? {
+                  ...skill,
+                  evidence: [
+                    {
+                      quote: "Built payment APIs in Python",
+                      original: hindi,
+                      translation_unsure: true,
+                    },
+                  ],
+                }
+              : skill,
+          ),
+        },
+      },
+    });
+    open();
+    const skills = await screen.findByRole("region", { name: "Skills" });
+    expect(skills).toHaveTextContent("“Built payment APIs in Python”");
+    const own = within(skills).getByText(hindi);
+    expect(own).toHaveAttribute("lang", "hi");
+    expect(skills).toHaveTextContent("This translation may be wrong.");
+    expect(screen.getByText(/^This resume is in Hindi\./)).toBeInTheDocument();
+    expect(screen.queryByText(/hasn't been tested/)).not.toBeInTheDocument();
+  });
+
+  it("asks for a reading by hand when nobody tried the resume's language", async () => {
+    vi.mocked(api.getApplicationScreening).mockResolvedValue(
+      screening({
+        versions: { scoring: 2, language: "und" },
+        warnings: [{ reason: "language-untested" }],
+      }),
+    );
+    open();
+    expect(
+      await screen.findByText(/hasn't been tested with resumes in another language/),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about the language of an English resume", async () => {
+    vi.mocked(api.getApplicationScreening).mockResolvedValue(
+      screening({ versions: { scoring: 2, language: "en" } }),
+    );
+    open();
+    await screen.findByRole("region", { name: "Skills" });
+    expect(screen.queryByText(/This resume is in/)).not.toBeInTheDocument();
   });
 });

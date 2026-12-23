@@ -11,6 +11,7 @@ import { getResumeSummary, listResumes, type ResumeDocument, uploadResume } from
 import { FlagBadges } from "@/candidates/flags";
 import { OpenFile } from "@/candidates/open-file";
 import { keys as candidateKeys } from "@/candidates/queries";
+import { LanguageBadge } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { Figures } from "@/ui/figures";
@@ -231,6 +232,11 @@ export function ResumesTab({
           ) : (
             <span className="text-muted-foreground">{"—"}</span>
           )}
+          {document.language && document.language !== "en" ? (
+            <span>
+              <LanguageBadge language={document.language} />
+            </span>
+          ) : null}
           <FlagBadges flags={document.flags} />
         </div>
       ),

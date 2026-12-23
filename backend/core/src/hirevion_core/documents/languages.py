@@ -47,7 +47,10 @@ OTHERS = {
     "zh": "Chinese",
     "ja": "Japanese",
     "ko": "Korean",
+    "und": "another language",
 }
+UNKNOWN = "und"
+"""Certainly not English, and not one we can name (Polish, Turkish, Indonesian)."""
 _SCRIPTS: tuple[tuple[int, int, str], ...] = (
     (0x0900, 0x097F, "hi"),
     (0x0980, 0x09FF, "bn"),
@@ -173,6 +176,9 @@ ENOUGH = 3.0
 """The least a language has to gather; below it a text is too short to say."""
 CLEARLY = 1.4
 """How far it has to be ahead of the next one."""
+LONG_ENOUGH = 40
+ACCENTED = 0.015
+_EVERYDAY = frozenset({"and", "of", "the", "with", "for", "to", "from", "by", "on", "as"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,7 +237,21 @@ def detect_language(text: str) -> Language | None:
         script, most = counted.most_common(1)[0]
         if most / letters >= SCRIPT_SHARE:
             return Language(_within(script, text), round(most / letters, 2))
-    return _latin(text) if latin else None
+    return (_latin(text) or _unknown(text)) if latin else None
+
+
+def _unknown(text: str) -> Language | None:
+    """A longer text in Latin letters that is in none of the languages known here: it has letters
+    English has not, or none of the words no English text is without. Read as English, its
+    lines would show nothing, and nobody would be told."""
+    words = _LATIN_WORD.findall(text.lower())
+    if len(words) < LONG_ENOUGH:
+        return None
+    letters = "".join(words)
+    accented = sum(not char.isascii() for char in letters) / len(letters)
+    if accented >= ACCENTED or not _EVERYDAY.intersection(words):
+        return Language(UNKNOWN, 0.0)
+    return None
 
 
 def foreign(text: str) -> bool:

@@ -18,6 +18,13 @@ import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { OpenFile } from "@/candidates/open-file";
+import {
+  type Quoted,
+  ResumeQuote,
+  translated,
+  useLanguageName,
+} from "@/candidates/resume-language";
+import { SentForms } from "@/careers/sent-forms";
 import { QueryFailed } from "@/data/query-failed";
 import { type EmailText, messageKeys } from "@/messages/api";
 import { CandidateEmails } from "@/messages/candidate-emails";
@@ -96,7 +103,7 @@ interface SkillRecord {
   last_used?: string | null;
   status: Status;
   source?: "rules" | "llm";
-  evidence?: { quote?: string }[];
+  evidence?: Quoted[];
 }
 
 interface Judged {
@@ -104,7 +111,7 @@ interface Judged {
   kind: string;
   text: string;
   status: Status;
-  evidence?: { quote?: string; kind?: string }[];
+  evidence?: Quoted[];
   reasoning?: string;
   flags?: string[];
 }
@@ -168,8 +175,29 @@ function unique(items: readonly string[]): string[] {
   return [...new Set(items)];
 }
 
-function quotes(evidence: readonly { quote?: string }[] | undefined, limit = 2): string[] {
-  return unique((evidence ?? []).map((item) => item.quote ?? "").filter(Boolean)).slice(0, limit);
+/** The first lines quoted, each once. */
+function Quotes({
+  evidence,
+  language,
+  limit = 2,
+}: {
+  evidence: readonly Quoted[] | undefined;
+  language: string | null;
+  limit?: number;
+}) {
+  const once = new Map<string, Quoted>();
+  for (const item of evidence ?? []) {
+    if (item.quote && !once.has(item.quote)) once.set(item.quote, item);
+  }
+  return [...once]
+    .slice(0, limit)
+    .map(([quote, item]) => <ResumeQuote key={quote} item={item} language={language} />);
+}
+
+/** The language of the resume a result was made from; null for one scored before it was kept. */
+function languageOf(result: ScreeningResult): string | null {
+  const code = result.versions?.language;
+  return typeof code === "string" ? code : null;
 }
 
 /** "4 years 2 months", in the catalogue's words. */
@@ -281,6 +309,7 @@ export function EvaluationSheet({
           <div className="grid gap-4 text-sm">
             <p>{t("evidence.noResult")}</p>
             <CandidateRounds applicationId={applicationId} />
+            <SentForms applicationId={applicationId} />
             <CandidateEmails applicationId={applicationId} canManage={canManage} />
             <History entries={detail.data?.history ?? []} />
           </div>
@@ -289,6 +318,7 @@ export function EvaluationSheet({
         ) : (
           <div className="grid gap-6">
             <CandidateRounds applicationId={applicationId} />
+            <SentForms applicationId={applicationId} />
             <CandidateEmails applicationId={applicationId} canManage={canManage} />
             <Factors result={result} history={detail.data.history} />
           </div>
@@ -315,20 +345,21 @@ function Evaluation({
   const judged = matching.criteria ?? [];
   const projects = judged.find((item) => item.kind === "projects");
   const eligibility = result.eligibility;
+  const language = languageOf(result);
   return (
     <div className="grid gap-6 text-sm">
       <Overall result={result} />
       <Section title={t("sheet.skills")}>
         <ul className="surface-card divide-y divide-separator">
           {skills.map((skill) => (
-            <SkillRow key={skill.key} skill={skill} />
+            <SkillRow key={skill.key} skill={skill} language={language} />
           ))}
         </ul>
       </Section>
       <Experience experience={matching.experience ?? null} />
       <Section title={t("sheet.projects")}>
         {projects ? (
-          <JudgedRow item={projects} labelled={false} />
+          <JudgedRow item={projects} language={language} labelled={false} />
         ) : (
           <p className="text-muted-foreground">{t("sheet.noProjects")}</p>
         )}
@@ -342,6 +373,7 @@ function Evaluation({
                 jobId={jobId}
                 applicationId={screening.application_id}
                 item={item}
+                language={language}
                 canManage={canManage}
               />
             ))}
@@ -358,7 +390,7 @@ function Evaluation({
               .filter((item) => (JUDGED_KINDS as readonly string[]).includes(item.kind))
               .map((item) => (
                 <li key={item.id} className="px-4 py-3">
-                  <JudgedRow item={item} />
+                  <JudgedRow item={item} language={language} />
                 </li>
               ))}
           </ul>
@@ -382,6 +414,7 @@ function Evaluation({
           name={screening.candidate.name}
         />
       ) : null}
+      <SentForms applicationId={screening.application_id} />
       <CandidateEmails applicationId={screening.application_id} canManage={canManage} />
       <Notes candidateId={screening.candidate.id} />
       <History entries={screening.history} />
@@ -406,7 +439,10 @@ function Overall({ result }: { result: ScreeningResult }) {
   const reshared = judged.length < CATEGORIES.filter((name) => categories[name]).length;
   const overall = result.eligibility?.status ?? null;
   const category = result.match_category ?? null;
-  const unread = (result.warnings ?? []).some((warning) => warning.reason === "resume-unread");
+  const warned = (reason: string) =>
+    (result.warnings ?? []).some((warning) => warning.reason === reason);
+  const language = languageOf(result);
+  const languageName = useLanguageName();
   return (
     <Section title={t("sheet.overall")}>
       <div className="flex flex-wrap items-center gap-2">
@@ -425,9 +461,17 @@ function Overall({ result }: { result: ScreeningResult }) {
       {overall === "pass" && category && SUGGESTED.includes(category) ? (
         <p className="text-xs">{t("sheet.suggested")}</p>
       ) : null}
-      {unread ? (
+      {warned("resume-unread") ? (
         <p role="note" className="rounded-lg bg-warning-subtle p-3 text-warning text-xs">
           {t("sheet.unread")}
+        </p>
+      ) : null}
+      {translated(language) ? (
+        <p className="text-xs">{t("sheet.translated", { language: languageName(language) })}</p>
+      ) : null}
+      {language && warned("language-untested") ? (
+        <p role="note" className="rounded-lg bg-warning-subtle p-3 text-warning text-xs">
+          {t("sheet.untested", { language: languageName(language) })}
         </p>
       ) : null}
       {result.evidence_coverage != null ? (
@@ -489,7 +533,7 @@ function SimilarityLine({ result }: { result: ScreeningResult }) {
   );
 }
 
-function SkillRow({ skill }: { skill: SkillRecord }) {
+function SkillRow({ skill, language }: { skill: SkillRecord; language: string | null }) {
   const t = useTranslations("screening.sheet");
   const duration = useDuration();
   const month = useMonth();
@@ -525,17 +569,21 @@ function SkillRow({ skill }: { skill: SkillRecord }) {
         {own && skill.last_used ? ` · ${t("lastUsed", { month: month(skill.last_used) })}` : ""}
       </p>
       {skill.source === "llm" ? <p className="text-muted-foreground text-xs">{t("byAi")}</p> : null}
-      {quotes(skill.evidence).map((quote) => (
-        <p key={quote} className="text-muted-foreground text-xs">
-          {t("quote", { quote })}
-        </p>
-      ))}
+      <Quotes evidence={skill.evidence} language={language} />
     </li>
   );
 }
 
 /** One judgement of the AI's; `labelled` says its kind (not under a heading that says it). */
-function JudgedRow({ item, labelled = true }: { item: Judged; labelled?: boolean }) {
+function JudgedRow({
+  item,
+  language,
+  labelled = true,
+}: {
+  item: Judged;
+  language: string | null;
+  labelled?: boolean;
+}) {
   const t = useTranslations("screening.sheet");
   const kind = !labelled
     ? undefined
@@ -556,11 +604,7 @@ function JudgedRow({ item, labelled = true }: { item: Judged; labelled?: boolean
       {item.reasoning ? (
         <p className="text-xs">{t("reasoning", { text: item.reasoning })}</p>
       ) : null}
-      {quotes(item.evidence, 3).map((quote) => (
-        <p key={quote} className="text-muted-foreground text-xs">
-          {t("quote", { quote })}
-        </p>
-      ))}
+      <Quotes evidence={item.evidence} language={language} limit={3} />
       {(item.flags ?? [])
         .filter((flag): flag is (typeof FLAGS)[number] =>
           (FLAGS as readonly string[]).includes(flag),
@@ -621,11 +665,13 @@ function RequirementRow({
   jobId,
   applicationId,
   item,
+  language,
   canManage,
 }: {
   jobId: string;
   applicationId: string;
   item: EligibilityItem;
+  language: string | null;
   canManage: boolean;
 }) {
   const t = useTranslations("screening.sheet");
@@ -673,9 +719,7 @@ function RequirementRow({
         </p>
       ) : null}
       <p className="text-xs">{item.reason}</p>
-      {item.quote ? (
-        <p className="text-muted-foreground text-xs">{t("quote", { quote: item.quote })}</p>
-      ) : null}
+      <ResumeQuote item={item} language={language} />
       {item.verification ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs">{t("verifiedBy", { reason: item.verification.reason })}</p>

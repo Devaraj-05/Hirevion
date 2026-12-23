@@ -28,8 +28,10 @@ import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FlagBadges } from "@/candidates/flags";
+import { LanguageBadge, translated } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
+import { AiLimits } from "@/evaluation/ai-limits";
 import { STATUS_TONES } from "@/interviews/assigned-api";
 import { ScheduleDialog } from "@/interviews/schedule-dialog";
 import type { JobStatus } from "@/jobs/api";
@@ -382,11 +384,16 @@ export function RankingTab({
             ) : null}
             <span className="sr-only">{t("openHint")}</span>
           </button>
-          {row.suggested || flagged(row) || row.blind === false || hasFlags(row) ? (
+          {row.suggested ||
+          flagged(row) ||
+          row.blind === false ||
+          hasFlags(row) ||
+          translated(row.language) ? (
             <div className="flex flex-wrap gap-1">
               {row.suggested ? <Badge tone="success">{t("suggestedBadge")}</Badge> : null}
               {flagged(row) ? <Badge tone="warning">{t("knockout")}</Badge> : null}
               {row.blind === false ? <Badge tone="warning">{t("notBlindBadge")}</Badge> : null}
+              <LanguageBadge language={row.language} />
               <FlagBadges flags={row.candidate.flags} />
             </div>
           ) : null}
@@ -589,6 +596,7 @@ export function RankingTab({
             {t("rankedTitle")}
           </h2>
           <p className="text-muted-foreground text-xs">{t("rankedLead")}</p>
+          <AiLimits about="screening" />
         </div>
         {current?.screened === 0 && !filtered ? null : (
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
