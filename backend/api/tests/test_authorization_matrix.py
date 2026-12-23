@@ -416,6 +416,13 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         ("reports.score.modify",),
         False,
     ),
+    "GET /api/v1/jobs/{job_id}/rounds": (("jobs.view",), False),
+    "PUT /api/v1/jobs/{job_id}/rounds": (("jobs.create",), False),
+    "POST /api/v1/jobs/{job_id}/rounds/moves": (("candidates.manage",), False),
+    "GET /api/v1/applications/{application_id}/rounds": (("candidates.view",), False),
+    "POST /api/v1/applications/{application_id}/rounds/notes": (("candidates.view",), False),
+    "GET /api/v1/hiring-rounds/defaults": (("jobs.view",), False),
+    "PUT /api/v1/hiring-rounds/defaults": (("admin.organization.manage",), False),
     "GET /api/v1/applications/{application_id}/hiring": (("candidates.view",), False),
     "POST /api/v1/applications/{application_id}/hiring-status": (
         ("candidates.manage",),

@@ -47,7 +47,12 @@ from hirevion_core.models import Interview, Recording, RecordingSegment
 from hirevion_core.outbox import publish_event
 from hirevion_core.recordings import tracks
 from hirevion_core.recordings.continuity import gap_payload
-from hirevion_core.recordings.ffmpeg import Concatenator, FfmpegError, FfmpegMissing
+from hirevion_core.recordings.ffmpeg import (
+    Concatenator,
+    FfmpegError,
+    FfmpegMissing,
+    NothingReadable,
+)
 from hirevion_core.recordings.segments import (
     ENDED_STATUSES,
     GAP_TOPIC,
@@ -348,6 +353,7 @@ class Assembler:
             recording.assembled_bytes = size
             recording.assembled_sha256 = digest
             recording.duration_ms = timeline["duration_ms"]
+            recording.started_at = datetime.fromisoformat(timeline["started_at"])
             recording.gaps = timeline["gaps"]
             recording.assembled_at = finished
             recording.attempts = 0
@@ -400,7 +406,7 @@ class Assembler:
                 raise failure  # not one segment's fault
             return good
         if not good:
-            raise failure or FfmpegError("ffmpeg can't read any of the segments")
+            raise NothingReadable(f"ffmpeg can't read any of the segments: {failure}") from failure
         await self._concat(workdir, files, good, output, container)
         return good
 
@@ -453,7 +459,9 @@ class Assembler:
             recording.assembly_claim = None
             recording.attempts += 1
             recording.note = f"{type(error).__name__}: {error}"[:300]
-            if recording.attempts >= self.settings.recording_assembly_attempts:
+            # The files won't change: a second look rules out a bad moment of this machine.
+            hopeless = isinstance(error, NothingReadable) and recording.attempts >= 2
+            if hopeless or recording.attempts >= self.settings.recording_assembly_attempts:
                 recording.status = "failed"
             else:
                 recording.status = "assembly-pending"

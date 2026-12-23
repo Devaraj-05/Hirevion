@@ -91,6 +91,9 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
         ),
         ForeignKeyConstraint(["organization_id", "team_id"], ["teams.organization_id", "teams.id"]),
         ForeignKeyConstraint(
+            ["organization_id", "round_id"], ["job_rounds.organization_id", "job_rounds.id"]
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "recruiter_id"], ["users.organization_id", "users.id"]
         ),
         CheckConstraint(_in("status", INTERVIEW_STATUSES), name="status"),
@@ -116,6 +119,8 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
     candidate_id: Mapped[UUID]
     job_id: Mapped[UUID]
     candidate_account_id: Mapped[UUID | None]
+    # The job's round it is held for, when the job has rounds (ADR-0124).
+    round_id: Mapped[UUID | None]
     template_id: Mapped[UUID]
     template_version: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(Text, server_default="scheduled")

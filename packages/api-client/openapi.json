@@ -1811,6 +1811,56 @@
         "title": "ApplicationResponse",
         "type": "object"
       },
+      "ApplicationRounds": {
+        "properties": {
+          "can_note": {
+            "description": "Whether you may write about the round they are in.",
+            "title": "Can Note",
+            "type": "boolean"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoundItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/RoundMoveItem"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What people noted in the job's rounds.",
+            "items": {
+              "$ref": "#/components/schemas/RoundNote"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RoundItem"
+            },
+            "title": "Rounds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "current",
+          "rounds",
+          "moves",
+          "notes",
+          "can_note"
+        ],
+        "title": "ApplicationRounds",
+        "type": "object"
+      },
       "ApplicationRow": {
         "description": "One run of one app the candidate had open (C8-27). No window titles and no path.",
         "properties": {
@@ -2692,7 +2742,7 @@
                 "type": "null"
               }
             ],
-            "description": "None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.",
+            "description": "None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.",
             "title": "Template Id"
           },
           "template_version": {
@@ -5956,6 +6006,55 @@
           "job_id"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "DefaultRound": {
+        "properties": {
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ai_interview",
+              "live_interview",
+              "assessment",
+              "hr",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "DefaultRound",
+        "type": "object"
+      },
+      "DefaultRounds": {
+        "properties": {
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultRound"
+            },
+            "maxItems": 50,
+            "title": "Rounds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rounds"
+        ],
+        "title": "DefaultRounds",
         "type": "object"
       },
       "Defaults": {
@@ -9840,7 +9939,7 @@
                 "type": "null"
               }
             ],
-            "description": "None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.",
+            "description": "None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.",
             "title": "Template Id"
           },
           "template_version": {
@@ -12688,6 +12787,45 @@
         "title": "JobResponse",
         "type": "object"
       },
+      "JobRounds": {
+        "properties": {
+          "archived": {
+            "items": {
+              "$ref": "#/components/schemas/RoundItem"
+            },
+            "title": "Archived",
+            "type": "array"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RoundItem"
+            },
+            "title": "Rounds",
+            "type": "array"
+          },
+          "suggested": {
+            "description": "What to start from while the job has no rounds: the organisation's, else Round 1, Round 2 and HR.",
+            "items": {
+              "$ref": "#/components/schemas/DefaultRound"
+            },
+            "title": "Suggested",
+            "type": "array"
+          },
+          "unplaced": {
+            "description": "Undecided candidates of the job in no round.",
+            "title": "Unplaced",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rounds",
+          "archived",
+          "unplaced",
+          "suggested"
+        ],
+        "title": "JobRounds",
+        "type": "object"
+      },
       "JobStatusChange": {
         "properties": {
           "status": {
@@ -13731,6 +13869,105 @@
           "recovery_codes_left"
         ],
         "title": "MfaStatusResponse",
+        "type": "object"
+      },
+      "MoveBody": {
+        "properties": {
+          "application_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Application Ids",
+            "type": "array"
+          },
+          "preview": {
+            "default": false,
+            "description": "Says what would happen, and changes nothing.",
+            "title": "Preview",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "round_id": {
+            "format": "uuid",
+            "title": "Round Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_ids",
+          "round_id"
+        ],
+        "title": "MoveBody",
+        "type": "object"
+      },
+      "MoveResponse": {
+        "properties": {
+          "moved": {
+            "items": {
+              "$ref": "#/components/schemas/MovedItem"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedItem"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "moved",
+          "skipped"
+        ],
+        "title": "MoveResponse",
+        "type": "object"
+      },
+      "MovedItem": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "from_round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Round Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "name",
+          "from_round_id"
+        ],
+        "title": "MovedItem",
         "type": "object"
       },
       "NetworkRoom": {
@@ -19000,6 +19237,18 @@
             ],
             "title": "Relevant Months"
           },
+          "round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
           "score": {
             "anyOf": [
               {
@@ -21268,6 +21517,336 @@
           }
         },
         "title": "RoleUpdate",
+        "type": "object"
+      },
+      "RoundBody": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A round that is there already; none for a new one.",
+            "title": "Id"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "interview_template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An AI interview round's own set-up; the job's when none.",
+            "title": "Interview Template Id"
+          },
+          "kind": {
+            "enum": [
+              "ai_interview",
+              "live_interview",
+              "assessment",
+              "hr",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "RoundBody",
+        "type": "object"
+      },
+      "RoundItem": {
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "decided": {
+            "description": "Those selected or rejected while they were in it.",
+            "title": "Decided",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "interview_template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Template Id"
+          },
+          "interview_template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Template Name"
+          },
+          "kind": {
+            "enum": [
+              "ai_interview",
+              "live_interview",
+              "assessment",
+              "hr",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Candidates in the round about whom nothing is decided yet.",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "name",
+          "kind",
+          "owner_id",
+          "owner_name",
+          "instructions",
+          "interview_template_id",
+          "interview_template_name",
+          "waiting",
+          "decided",
+          "archived"
+        ],
+        "title": "RoundItem",
+        "type": "object"
+      },
+      "RoundMoveItem": {
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Round"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Round"
+          }
+        },
+        "required": [
+          "id",
+          "from_round",
+          "to_round",
+          "actor_name",
+          "reason",
+          "created_at"
+        ],
+        "title": "RoundMoveItem",
+        "type": "object"
+      },
+      "RoundNote": {
+        "properties": {
+          "author_id": {
+            "format": "uuid",
+            "title": "Author Id",
+            "type": "string"
+          },
+          "author_name": {
+            "title": "Author Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interview_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Id"
+          },
+          "ratings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ratings",
+            "type": "object"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "recommendation": {
+            "enum": [
+              "strong_hire",
+              "hire",
+              "hold",
+              "no_hire",
+              "strong_no_hire"
+            ],
+            "title": "Recommendation",
+            "type": "string"
+          },
+          "round_id": {
+            "format": "uuid",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "round_name": {
+            "title": "Round Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "author_id",
+          "author_name",
+          "interview_id",
+          "recommendation",
+          "ratings",
+          "rationale",
+          "created_at",
+          "round_id",
+          "round_name"
+        ],
+        "title": "RoundNote",
+        "type": "object"
+      },
+      "RoundsBody": {
+        "properties": {
+          "rounds": {
+            "description": "All of the job's rounds, in order. One left out is archived.",
+            "items": {
+              "$ref": "#/components/schemas/RoundBody"
+            },
+            "maxItems": 50,
+            "title": "Rounds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rounds"
+        ],
+        "title": "RoundsBody",
         "type": "object"
       },
       "RubricCriterion": {
@@ -24005,6 +24584,35 @@
           "reason"
         ],
         "title": "SkippedApplication",
+        "type": "object"
+      },
+      "SkippedItem": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "code": {
+            "enum": [
+              "already-there",
+              "decided",
+              "interview-active"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "name",
+          "code"
+        ],
+        "title": "SkippedItem",
         "type": "object"
       },
       "SnapshotRequest": {
@@ -27906,6 +28514,124 @@
         "summary": "Change Hiring Status",
         "tags": [
           "review"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/rounds": {
+      "get": {
+        "description": "Which round the candidate is in, every move with who and why, and what people noted.",
+        "operationId": "get_application_rounds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Application Rounds",
+        "tags": [
+          "rounds"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/rounds/notes": {
+      "post": {
+        "description": "What a person saw in the round the candidate is in now: a recommendation, optional ratings\nand the reasons. For the round's owner, whoever manages candidates, and hiring managers. It\ninforms the decision and moves nobody.",
+        "operationId": "add_round_note",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HiringInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Add Round Note",
+        "tags": [
+          "rounds"
         ]
       }
     },
@@ -32755,6 +33481,98 @@
         "summary": "See Help Request",
         "tags": [
           "interviews"
+        ]
+      }
+    },
+    "/api/v1/hiring-rounds/defaults": {
+      "get": {
+        "description": "The rounds a new job starts with; none until the organisation chooses.",
+        "operationId": "get_default_rounds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Default Rounds",
+        "tags": [
+          "rounds"
+        ]
+      },
+      "put": {
+        "description": "Changes the rounds new jobs start with. Jobs that are there keep theirs.",
+        "operationId": "set_default_rounds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultRounds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Set Default Rounds",
+        "tags": [
+          "rounds"
         ]
       }
     },
@@ -38809,6 +39627,186 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/rounds": {
+      "get": {
+        "description": "The job's rounds in order, with how many candidates stand in each.",
+        "operationId": "get_job_rounds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Job Rounds",
+        "tags": [
+          "rounds"
+        ]
+      },
+      "put": {
+        "description": "Arranges the job's rounds: adds, renames, reorders and archives them in one step. `409\nround-in-use` when a round to archive still has undecided candidates.",
+        "operationId": "set_job_rounds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRounds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Set Job Rounds",
+        "tags": [
+          "rounds"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/rounds/moves": {
+      "post": {
+        "description": "Moves candidates to a round, with a reason. Those already there, decided about, or with an\ninterview scheduled or under way stay where they are and are listed with why. With `preview`\nthe same answer comes without changing anything.",
+        "operationId": "move_between_rounds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Move Between Rounds",
+        "tags": [
+          "rounds"
+        ]
+      }
+    },
     "/api/v1/jobs/{job_id}/screen": {
       "post": {
         "description": "Screens the job's candidates in the background (PRD §90). Results that are still current\nare reused, so screening again costs nothing for unchanged candidates.",
@@ -39162,6 +40160,29 @@
               ],
               "description": "Part of the candidate's name or email.",
               "title": "Q"
+            }
+          },
+          {
+            "description": "One of the job's rounds, or `none` for those in no round.",
+            "in": "query",
+            "name": "round",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "const": "none",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of the job's rounds, or `none` for those in no round.",
+              "title": "Round"
             }
           },
           {

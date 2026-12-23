@@ -24,6 +24,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.access.scope import ResourceScope, interview_scope_clause, job_scope_clause
 from hirevion_core.db.search import like_escape
+from hirevion_core.hiring.rounds import round_of
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import invitations
 from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS, By, record_event, transition
@@ -423,8 +424,15 @@ async def _assign_one(
     )
     if active is not None:
         return skip("already-assigned", "The candidate already has an interview for this job")
-    # The chosen template, else the job's, else the organisation's standard one (C8-25).
-    template_id = assignment.template_id or job.interview_template_id or await standard()
+    # The chosen template, else the round's, else the job's, else the organisation's standard one
+    # (C8-25, ADR-0124).
+    held_for = await round_of(session, application)
+    template_id = (
+        assignment.template_id
+        or (held_for.interview_template_id if held_for is not None else None)
+        or job.interview_template_id
+        or await standard()
+    )
     version = await _version(session, template_id, assignment.template_version)
     if version is None:
         return skip("template-unavailable", "The template is archived or has no such version")
@@ -448,6 +456,7 @@ async def _assign_one(
         application_id=application.id,
         candidate_id=candidate.id,
         job_id=job.id,
+        round_id=held_for.id if held_for is not None else None,
         template_id=template_id,
         template_version=version.version,
         status="scheduled",

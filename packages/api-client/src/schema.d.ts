@@ -111,6 +111,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application Rounds
+         * @description Which round the candidate is in, every move with who and why, and what people noted.
+         */
+        get: operations["get_application_rounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/rounds/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Round Note
+         * @description What a person saw in the round the candidate is in now: a recommendation, optional ratings
+         *     and the reasons. For the round's owner, whoever manages candidates, and hiring managers. It
+         *     informs the decision and moves nobody.
+         */
+        post: operations["add_round_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/screening": {
         parameters: {
             query?: never;
@@ -1663,6 +1705,30 @@ export interface paths {
          * @description Tells the candidate that someone is looking at it.
          */
         post: operations["see_help_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hiring-rounds/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Default Rounds
+         * @description The rounds a new job starts with; none until the organisation chooses.
+         */
+        get: operations["get_default_rounds"];
+        /**
+         * Set Default Rounds
+         * @description Changes the rounds new jobs start with. Jobs that are there keep theirs.
+         */
+        put: operations["set_default_rounds"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3341,6 +3407,53 @@ export interface paths {
         get: operations["summarise_resumes"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Rounds
+         * @description The job's rounds in order, with how many candidates stand in each.
+         */
+        get: operations["get_job_rounds"];
+        /**
+         * Set Job Rounds
+         * @description Arranges the job's rounds: adds, renames, reorders and archives them in one step. `409
+         *     round-in-use` when a round to archive still has undecided candidates.
+         */
+        put: operations["set_job_rounds"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/rounds/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Between Rounds
+         * @description Moves candidates to a round, with a reason. Those already there, decided about, or with an
+         *     interview scheduled or under way stay where they are and are listed with why. With `preview`
+         *     the same answer comes without changing anything.
+         */
+        post: operations["move_between_rounds"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6510,6 +6623,24 @@ export interface components {
              */
             stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
         };
+        /** ApplicationRounds */
+        ApplicationRounds: {
+            /**
+             * Can Note
+             * @description Whether you may write about the round they are in.
+             */
+            can_note: boolean;
+            current: components["schemas"]["RoundItem"] | null;
+            /** Moves */
+            moves: components["schemas"]["RoundMoveItem"][];
+            /**
+             * Notes
+             * @description What people noted in the job's rounds.
+             */
+            notes: components["schemas"]["RoundNote"][];
+            /** Rounds */
+            rounds: components["schemas"]["RoundItem"][];
+        };
         /**
          * ApplicationRow
          * @description One run of one app the candidate had open (C8-27). No window titles and no path.
@@ -6839,7 +6970,7 @@ export interface components {
             starts_at: string;
             /**
              * Template Id
-             * @description None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.
+             * @description None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.
              */
             template_id?: string | null;
             /**
@@ -8065,6 +8196,26 @@ export interface components {
             job_id: string;
             /** Reason */
             reason?: string | null;
+        };
+        /** DefaultRound */
+        DefaultRound: {
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ai_interview" | "live_interview" | "assessment" | "hr" | "other";
+            /** Name */
+            name: string;
+        };
+        /** DefaultRounds */
+        DefaultRounds: {
+            /** Rounds */
+            rounds: components["schemas"]["DefaultRound"][];
         };
         /**
          * Defaults
@@ -9446,7 +9597,7 @@ export interface components {
             starts_at: string;
             /**
              * Template Id
-             * @description None: each job's own interview template (PRD §11), or the organisation's standard one when the job has none.
+             * @description None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.
              */
             template_id?: string | null;
             /**
@@ -10228,6 +10379,23 @@ export interface components {
             /** Work Model */
             work_model: ("onsite" | "hybrid" | "remote") | null;
         };
+        /** JobRounds */
+        JobRounds: {
+            /** Archived */
+            archived: components["schemas"]["RoundItem"][];
+            /** Rounds */
+            rounds: components["schemas"]["RoundItem"][];
+            /**
+             * Suggested
+             * @description What to start from while the job has no rounds: the organisation's, else Round 1, Round 2 and HR.
+             */
+            suggested: components["schemas"]["DefaultRound"][];
+            /**
+             * Unplaced
+             * @description Undecided candidates of the job in no round.
+             */
+            unplaced: number;
+        };
         /** JobStatusChange */
         JobStatusChange: {
             /**
@@ -10594,6 +10762,43 @@ export interface components {
              * @description Whether the user must keep it on.
              */
             required: boolean;
+        };
+        /** MoveBody */
+        MoveBody: {
+            /** Application Ids */
+            application_ids: string[];
+            /**
+             * Preview
+             * @description Says what would happen, and changes nothing.
+             * @default false
+             */
+            preview: boolean;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Round Id
+             * Format: uuid
+             */
+            round_id: string;
+        };
+        /** MoveResponse */
+        MoveResponse: {
+            /** Moved */
+            moved: components["schemas"]["MovedItem"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedItem"][];
+        };
+        /** MovedItem */
+        MovedItem: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** From Round Id */
+            from_round_id: string | null;
+            /** Name */
+            name: string;
         };
         /**
          * NetworkRoom
@@ -12620,6 +12825,8 @@ export interface components {
             recruiter_id: string | null;
             /** Relevant Months */
             relevant_months?: number | null;
+            /** Round Id */
+            round_id?: string | null;
             /** Score */
             score: number | null;
             /** Scoring Version */
@@ -13448,6 +13655,141 @@ export interface components {
             name?: string | null;
             /** Permissions */
             permissions?: ("dashboard.view" | "jobs.view" | "jobs.create" | "candidates.view" | "candidates.manage" | "candidates.requests.view" | "candidates.requests.manage" | "interviews.view" | "interviews.manage" | "interviews.templates.view" | "interviews.templates.manage" | "questions.view" | "questions.manage" | "reports.view" | "reports.interview.view" | "reports.proctoring.view" | "reports.candidate.view" | "reports.analytics.view" | "reports.export" | "reports.release" | "reports.score.modify" | "hiring.input" | "hiring.decide" | "notifications.view" | "account.manage" | "admin.view" | "admin.organization.manage" | "admin.users.manage" | "admin.roles.manage" | "admin.teams.manage" | "admin.departments.manage" | "admin.ai.manage" | "admin.integrations.manage" | "admin.security.manage" | "admin.proctoring.manage" | "admin.retention.manage" | "admin.branding.manage" | "admin.webhooks.manage" | "admin.api_keys.manage" | "admin.usage.view" | "admin.audit.view" | "platform.view" | "platform.organizations.manage" | "platform.ai.manage" | "platform.security.manage" | "platform.app_catalog.manage" | "platform.desktop_releases.manage" | "platform.audit.view" | "platform.health.view")[] | null;
+        };
+        /** RoundBody */
+        RoundBody: {
+            /**
+             * Id
+             * @description A round that is there already; none for a new one.
+             */
+            id?: string | null;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /**
+             * Interview Template Id
+             * @description An AI interview round's own set-up; the job's when none.
+             */
+            interview_template_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ai_interview" | "live_interview" | "assessment" | "hr" | "other";
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+        };
+        /** RoundItem */
+        RoundItem: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Decided
+             * @description Those selected or rejected while they were in it.
+             */
+            decided: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instructions */
+            instructions: string;
+            /** Interview Template Id */
+            interview_template_id: string | null;
+            /** Interview Template Name */
+            interview_template_name: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ai_interview" | "live_interview" | "assessment" | "hr" | "other";
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id: string | null;
+            /** Owner Name */
+            owner_name: string | null;
+            /** Position */
+            position: number;
+            /**
+             * Waiting
+             * @description Candidates in the round about whom nothing is decided yet.
+             */
+            waiting: number;
+        };
+        /** RoundMoveItem */
+        RoundMoveItem: {
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** From Round */
+            from_round: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** To Round */
+            to_round: string | null;
+        };
+        /** RoundNote */
+        RoundNote: {
+            /**
+             * Author Id
+             * Format: uuid
+             */
+            author_id: string;
+            /** Author Name */
+            author_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Interview Id */
+            interview_id: string | null;
+            /** Ratings */
+            ratings: {
+                [key: string]: number;
+            };
+            /** Rationale */
+            rationale: string;
+            /**
+             * Recommendation
+             * @enum {string}
+             */
+            recommendation: "strong_hire" | "hire" | "hold" | "no_hire" | "strong_no_hire";
+            /**
+             * Round Id
+             * Format: uuid
+             */
+            round_id: string;
+            /** Round Name */
+            round_name: string;
+        };
+        /** RoundsBody */
+        RoundsBody: {
+            /**
+             * Rounds
+             * @description All of the job's rounds, in order. One left out is archived.
+             */
+            rounds: components["schemas"]["RoundBody"][];
         };
         /** RubricCriterion */
         RubricCriterion: {
@@ -14515,6 +14857,21 @@ export interface components {
             code: string;
             /** Reason */
             reason: string;
+        };
+        /** SkippedItem */
+        SkippedItem: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "already-there" | "decided" | "interview-active";
+            /** Name */
+            name: string;
         };
         /**
          * SnapshotRequest
@@ -15901,6 +16258,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HiringStateResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_application_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRounds"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_round_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HiringInputBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRounds"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -19241,6 +19682,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamHelp"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_default_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultRounds"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_default_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultRounds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultRounds"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -23249,6 +23770,134 @@ export interface operations {
             };
         };
     };
+    get_job_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRounds"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_job_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoundsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRounds"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    move_between_rounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     screen_job: {
         parameters: {
             query?: never;
@@ -23427,6 +24076,8 @@ export interface operations {
                 sort?: "rank" | "score" | "must_have" | "relevant_experience" | "responsibilities" | "required_coverage";
                 /** @description Part of the candidate's name or email. */
                 q?: string | null;
+                /** @description One of the job's rounds, or `none` for those in no round. */
+                round?: string | "none" | null;
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */

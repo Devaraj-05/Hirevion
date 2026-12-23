@@ -55,6 +55,7 @@ from hirevion_core.models.interview_session import (
     WorkspaceSnapshot,
 )
 from hirevion_core.models.job import Job, JobRequirement, JobSkill, JobVersion
+from hirevion_core.models.job_round import JobRound, RoundMove
 from hirevion_core.models.organization import Organization
 from hirevion_core.models.outbox_event import OutboxEvent
 from hirevion_core.models.passage import DocumentPassage
@@ -148,6 +149,7 @@ __all__ = [
     "Invitation",
     "Job",
     "JobRequirement",
+    "JobRound",
     "JobSkill",
     "JobVersion",
     "LegalHold",
@@ -171,6 +173,7 @@ __all__ = [
     "RequirementVerification",
     "Role",
     "RolePermission",
+    "RoundMove",
     "ScimGroup",
     "ScimGroupMember",
     "ScimUser",

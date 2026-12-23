@@ -205,6 +205,8 @@ class RankedApplication(BaseModel):
     screened_at: datetime | None
     interview_status: InterviewStatus | None = None
     """The candidate's latest interview for this job; null when none (C8-25)."""
+    round_id: UUID | None = None
+    """Which of the job's rounds they are in (ADR-0124); null when in none."""
 
 
 class ScreeningResultResponse(BaseModel):

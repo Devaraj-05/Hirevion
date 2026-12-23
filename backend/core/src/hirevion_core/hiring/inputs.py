@@ -40,6 +40,7 @@ async def add_input(
     ratings: Mapping[str, int],
     rationale: str,
     interview: Interview | None = None,
+    round_id: UUID | None = None,
 ) -> HiringInput:
     if recommendation not in RECOMMENDATIONS:
         raise Invalid("invalid-recommendation", "Choose a recommendation", field="recommendation")
@@ -51,11 +52,15 @@ async def add_input(
             field="rationale",
         )
     rated = _ratings(ratings)
-    about = interview or await finished_interview(session, application.id)
+    # What a person saw in a round of their own isn't about the AI interview.
+    about = interview or (
+        None if round_id is not None else await finished_interview(session, application.id)
+    )
     row = HiringInput(
         organization_id=application.organization_id,
         application_id=application.id,
         interview_id=about.id if about is not None else None,
+        round_id=round_id,
         author_id=actor.user_id,
         recommendation=recommendation,
         ratings=rated,
@@ -73,6 +78,7 @@ async def add_input(
         details={
             "candidate_id": str(application.candidate_id),
             "interview_id": str(row.interview_id) if row.interview_id else None,
+            "round_id": str(row.round_id) if row.round_id else None,
             "recommendation": recommendation,
         },
     )
@@ -90,11 +96,11 @@ async def all_inputs(session: AsyncSession, application_id: UUID) -> list[Hiring
 
 
 async def current_inputs(session: AsyncSession, application_id: UUID) -> list[HiringInput]:
-    """The latest submission of each author, newest first."""
-    seen: set[UUID] = set()
+    """The latest submission of each author for each round, newest first."""
+    seen: set[tuple[UUID, UUID | None]] = set()
     current: list[HiringInput] = []
     for row in await all_inputs(session, application_id):
-        if row.author_id not in seen:
-            seen.add(row.author_id)
+        if (row.author_id, row.round_id) not in seen:
+            seen.add((row.author_id, row.round_id))
             current.append(row)
     return current

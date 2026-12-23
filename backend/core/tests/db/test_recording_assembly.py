@@ -243,6 +243,10 @@ async def test_a_finished_interviews_tracks_become_one_file_each_with_a_timeline
     assert screen.assembly_claim is None
     expected = b"".join(payload("screen-1", n) for n in (0, 1, 3))
     assert store.blobs[screen.blob_path] == expected
+    # Where the file belongs on the interview's clock, also when its map can't be read.
+    assert screen.started_at == datetime.fromisoformat(
+        json.loads(store.blobs[screen.timeline_path])["started_at"]
+    )
     assert (screen.assembled_bytes, screen.assembled_sha256) == (
         len(expected),
         hashlib.sha256(expected).hexdigest(),
@@ -662,6 +666,26 @@ async def test_a_failure_backs_off_and_eventually_fails_the_track(
     await worker.assemble_interview(org, interview, moment)
     failed = await load(app_db, org, interview, "screen-1")
     assert (failed.status, failed.attempts) == ("failed", 3)
+
+
+async def test_a_track_nothing_can_play_is_given_up_after_a_second_look(
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_hiring: Any,
+) -> None:
+    org = await make_organization("Acme")
+    interview = await completed_interview(admin_engine, org, make_hiring)
+    store = FakeStore()
+    await add_segments(app_db, store, org, interview, "screen-2", [0])
+    worker, _ = assembler(app_db, store, FakeFfmpeg(unreadable=payload("screen-2", 0)))
+    await worker.assemble_interview(org, interview, NOW)
+    row = await load(app_db, org, interview, "screen-2")
+    assert (row.status, row.attempts) == ("assembly-pending", 1) and row.next_attempt_at
+    await worker.assemble_interview(org, interview, row.next_attempt_at + timedelta(seconds=1))
+    row = await load(app_db, org, interview, "screen-2")
+    assert (row.status, row.attempts) == ("failed", 2)
+    assert "can't read any" in (row.note or "")
 
 
 async def test_a_track_with_nothing_acknowledged_fails_with_a_reason(

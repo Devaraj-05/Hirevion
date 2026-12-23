@@ -63,6 +63,7 @@ from hirevion_api.interview_session.webhook import router as livekit_webhook_rou
 from hirevion_api.interviews.assigned import router as assigned_interviews_router
 from hirevion_api.interviews.plan_review import router as plan_review_router
 from hirevion_api.interviews.routes import router as interviews_router
+from hirevion_api.jobs.rounds import router as rounds_router
 from hirevion_api.jobs.routes import router as jobs_router
 from hirevion_api.middleware import (
     BodySizeLimitMiddleware,
@@ -252,6 +253,7 @@ def create_app(
     app.include_router(roles_router)
     app.include_router(platform_router)
     app.include_router(jobs_router)
+    app.include_router(rounds_router)
     app.include_router(candidates_router)
     app.include_router(screening_router)
     app.include_router(interviews_router)

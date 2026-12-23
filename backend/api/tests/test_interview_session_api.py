@@ -192,6 +192,28 @@ async def test_the_contract_before_and_at_the_start_of_a_voice_interview(
     assert done == {"status": "completed"}
 
 
+async def test_a_simulated_candidate_on_a_real_clock_ends_the_interview(
+    interviewer_for: Any,
+    client: AsyncClient,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_user: Any,
+) -> None:
+    """`hv interview-sim` answers in milliseconds: the interview's 45 minutes never run out, so
+    the candidate ends it, and its recordings can be put together."""
+    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
+    desktop = await desktop_for(client, seed)
+    report = await simulate(
+        desktop,
+        str(seed.interview_id),
+        persona("partial", seed.knowledge),
+        interviewer_for(seed),
+        ends_after=4,
+    )
+    assert report.finished and len(report.exchanges) == 4
+
+
 @pytest.mark.parametrize("name", PERSONAS)
 async def test_every_persona_finishes_a_full_interview(
     paced: Any,

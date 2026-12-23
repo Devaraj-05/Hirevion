@@ -58,6 +58,7 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import NotFound
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.db.search import like_escape
+from hirevion_core.hiring.rounds import job_rounds
 from hirevion_core.jobs import jobs
 from hirevion_core.models import (
     Application,
@@ -92,6 +93,7 @@ EXPORT_COLUMNS = (
     "Category",
     "Eligibility",
     "Stage",
+    "Round",
     "Required skills",
     "Preferred skills",
     "Experience",
@@ -191,6 +193,7 @@ def _ranked(
         knockouts=verification.knockouts(result, seen),
         eligibility=seen["status"] if seen else None,
         bucket=bucket,  # type: ignore[arg-type]
+        round_id=application.round_id,
         match_category=category,  # type: ignore[arg-type]
         scoring_version=result.scoring_version if result else None,
         relevant_months=result.relevant_months if result else None,
@@ -412,6 +415,10 @@ async def screening_results(
     q: Annotated[
         str | None, Query(max_length=200, description="Part of the candidate's name or email.")
     ] = None,
+    round: Annotated[
+        UUID | Literal["none"] | None,
+        Query(description="One of the job's rounds, or `none` for those in no round."),
+    ] = None,
 ) -> Page[RankedApplication]:
     """The job's screened candidates (PRD §16): by rank (eligible first, then review, then
     not eligible; C8-39), or highest first by score, must-have score, relevant experience,
@@ -430,6 +437,10 @@ async def screening_results(
             statement = statement.where(Application.bucket == bucket)
         if category:
             statement = statement.where(ScreeningResult.match_category == category)
+        if round is not None:
+            statement = statement.where(
+                Application.round_id.is_(None) if round == "none" else Application.round_id == round
+            )
         if suggested:
             statement = statement.where(
                 Application.bucket == "eligible",
@@ -661,6 +672,7 @@ def _cell(value: Any) -> Any:
 def _rows(
     ranked: Sequence[tuple[Application, ScreeningResult | None, Candidate]],
     found: dict[UUID, dict[str, Verification]],
+    rounds: dict[UUID, str],
 ) -> list[list[Any]]:
     rows = []
     for application, result, candidate in ranked:
@@ -674,6 +686,7 @@ def _rows(
                 _cell((result.match_category or "") if result else ""),
                 _cell(ELIGIBILITY_NAMES[seen["status"]] if seen else ""),
                 _cell(application.stage),
+                _cell(rounds.get(application.round_id, "") if application.round_id else ""),
                 _cell(skills.get("required_score", "")),
                 _cell(skills.get("preferred_score", "")),
                 _cell(result.experience.get("score", "") if result else ""),
@@ -707,7 +720,8 @@ async def export_screening_results(
     async with own_tenant(request, principal) as session:
         job = await _job_in_scope(session, principal, job_id)
         ranked = await runner.ranking(session, job_id)
-        rows = _rows(ranked, await verification.verifications(session, job_id=job_id))
+        names = {row.id: row.name for row in await job_rounds(session, job_id, archived=True)}
+        rows = _rows(ranked, await verification.verifications(session, job_id=job_id), names)
         await record(
             session,
             principal.actor(request),

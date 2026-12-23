@@ -109,7 +109,8 @@ class Recording(IdMixin, TenantMixin, TimestampMixin, Base):
     track: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="recording")
     source: Mapped[str] = mapped_column(Text, server_default="desktop")
-    # LiveKit's id for an Egress recording, and when it started (server time).
+    # LiveKit's id for an Egress recording. When the recording started: LiveKit's own word for an
+    # Egress one, the first segment's start for one the desktop sent.
     egress_id: Mapped[str | None] = mapped_column(Text, unique=True)
     started_at: Mapped[datetime | None]
     # The lowest and highest segment numbers that have been asked for.

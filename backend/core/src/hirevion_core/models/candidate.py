@@ -148,7 +148,13 @@ class Application(IdMixin, TenantMixin, TimestampMixin, Base):
             ["screening_results.organization_id", "screening_results.id"],
             use_alter=True,
         ),
+        ForeignKeyConstraint(
+            ["organization_id", "round_id"], ["job_rounds.organization_id", "job_rounds.id"]
+        ),
         Index("ix_applications_job_id_rank", "job_id", "rank"),
+        Index(
+            "ix_applications_round_id", "round_id", postgresql_where=text("round_id IS NOT NULL")
+        ),
         CheckConstraint(_in("stage", APPLICATION_STAGES), name="stage"),
         CheckConstraint(_in("source", APPLICATION_SOURCES), name="source"),
         CheckConstraint(_in("hiring_status", HIRING_STATUSES), name="hiring_status"),
@@ -160,6 +166,8 @@ class Application(IdMixin, TenantMixin, TimestampMixin, Base):
     document_id: Mapped[UUID | None]
     stage: Mapped[str] = mapped_column(Text, server_default="uploaded")
     hiring_status: Mapped[str] = mapped_column(Text, server_default="under_review")
+    # Which of the job's rounds they are in; null until someone places them (ADR-0124).
+    round_id: Mapped[UUID | None]
     source: Mapped[str] = mapped_column(Text, server_default="upload")
     # Who looks after this candidate for this job; the job's recruiter and manager when unset.
     recruiter_id: Mapped[UUID | None]

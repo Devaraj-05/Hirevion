@@ -28,6 +28,7 @@ from hirevion_core.documents.intake import (
     submit_jd_file,
     submit_jd_text,
 )
+from hirevion_core.hiring.rounds import start_with_defaults
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
     Application,
@@ -731,6 +732,7 @@ async def create_job(
         job.id,
         details={"number": job.number, "title": job.title},
     )
+    await start_with_defaults(session, actor, job.id)
     await _ask_for_embedding(session, job, changed)
     return job
 

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.hiring import rounds
 from hirevion_core.hiring.workflow import change_status, finished_interview
 from hirevion_core.models import Application, Interview, ScreeningResult, User
 from hirevion_core.models.interview import ACTIVE_STATUSES
@@ -157,6 +158,8 @@ async def act(
             rank=application.rank,
             override=overrides[application.id],
         )
+        if action == "shortlist":
+            await rounds.enter_first(session, actor, application, reason=reason)
         await record(
             session,
             actor,

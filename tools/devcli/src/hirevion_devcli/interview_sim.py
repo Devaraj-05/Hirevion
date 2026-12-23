@@ -44,6 +44,9 @@ from hirevion_interview_simulator.telemetry import (
     send_telemetry,
 )
 
+ANSWERS = 24
+"""What a simulated candidate answers before they are done: every stage, and enough to score."""
+
 __all__ = ["NoFfmpeg", "NotSeeded", "SimulationRun", "run_simulation"]
 
 
@@ -192,7 +195,13 @@ async def run_simulation(
 
         async with interviewer(seed.organization_id, seed.interview_id) as voice:
             report = await simulate(
-                desktop, interview, candidate, voice, after_start=after_start if telemetry else None
+                desktop,
+                interview,
+                candidate,
+                voice,
+                after_start=after_start if telemetry else None,
+                ends_after=ANSWERS,
+                coding=coding,
             )
         if hard is not None and began is not None and storage is not None:
             await _phone_recording(storage, seed.organization_id, seed.interview_id, hard, began)
@@ -201,5 +210,5 @@ async def run_simulation(
             await send_segment(
                 desktop, interview, hard.late, began, uploader=http, storage_urls=urls
             )
-    url = f"{load_identity_settings().web_origin.rstrip('/')}/interviews/{interview}"
+    url = f"{load_identity_settings().web_origin.rstrip('/')}/evaluation?interview={interview}"
     return SimulationRun(report, seed.interview_id, url, sent[0] if sent else None, seed.email)

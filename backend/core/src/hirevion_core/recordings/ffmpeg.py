@@ -23,6 +23,10 @@ class FfmpegError(RuntimeError):
     """ffmpeg ran and failed, or timed out."""
 
 
+class NothingReadable(FfmpegError):
+    """ffmpeg can't read any of a track's segments."""
+
+
 class FfmpegMissing(FfmpegError):
     """There is no ffmpeg to run."""
 

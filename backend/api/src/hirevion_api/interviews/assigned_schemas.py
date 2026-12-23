@@ -78,8 +78,8 @@ class AssignBody(BaseModel):
     expires_at: AwareDatetime
     template_id: UUID | None = Field(
         None,
-        description="None: each job's own interview template (PRD §11), or the organisation's "
-        "standard one when the job has none.",
+        description="None: the template of the round the candidate is in, else the job's own (PRD "
+        "§11), or the organisation's standard one when there is none.",
     )
     template_version: int | None = Field(
         None, ge=1, description="None: the template's current version."

@@ -111,6 +111,9 @@ class HiringInput(IdMixin, TenantMixin, Base):
         ForeignKeyConstraint(
             ["organization_id", "author_id"], ["users.organization_id", "users.id"]
         ),
+        ForeignKeyConstraint(
+            ["organization_id", "round_id"], ["job_rounds.organization_id", "job_rounds.id"]
+        ),
         CheckConstraint(_in("recommendation", RECOMMENDATIONS), name="recommendation"),
         CheckConstraint("length(btrim(rationale)) > 0", name="rationale"),
         Index("ix_hiring_inputs_application_id", "application_id", "created_at"),
@@ -118,6 +121,8 @@ class HiringInput(IdMixin, TenantMixin, Base):
 
     application_id: Mapped[UUID]
     interview_id: Mapped[UUID | None]
+    # The round it is about, when a person held it (ADR-0124).
+    round_id: Mapped[UUID | None]
     author_id: Mapped[UUID]
     recommendation: Mapped[str] = mapped_column(Text)
     ratings: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))

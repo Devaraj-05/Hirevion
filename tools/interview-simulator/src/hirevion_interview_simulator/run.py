@@ -66,10 +66,16 @@ async def simulate(
     *,
     max_turns: int = MAX_TURNS,
     after_start: Callable[[DesktopClient, str], Awaitable[None]] | None = None,
+    ends_after: int | None = None,
+    coding: bool = False,
 ) -> SimulationReport:
     """`interviewer` asks and listens, as the voice agent does. `after_start` runs once the
     interview is in progress: the desktop's other traffic (the proctoring telemetry and the
-    recording segments) goes there."""
+    recording segments) goes there.
+
+    An interview lasts as long as its clock says, and this candidate answers in milliseconds: on a
+    real clock they'd be asked questions until `max_turns`. `ends_after` answers (and the `coding`
+    question, when there is one), they are done, and the interview ends as the desktop ends it."""
     report = SimulationReport(candidate.name, interview_id)
     briefing = await client.briefing(interview_id)
     check = await client.system_check(interview_id, briefing["mandatory_checks"])
@@ -82,6 +88,11 @@ async def simulate(
     submitted: str | None = None
     for _ in range(max_turns):
         if state["status"] != "in_progress":
+            break
+        answered = len(report.exchanges)
+        if ends_after is not None and answered >= ends_after and (submitted or not coding):
+            await client.complete(interview_id)
+            state = await client.state(interview_id)
             break
         question = state.get("question")
         if question is None:
