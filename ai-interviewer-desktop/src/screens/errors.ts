@@ -12,6 +12,7 @@ export const KNOWN_ERRORS = [
   "interview-not-available",
   "interview-expired",
   "interview-not-open",
+  "time-not-chosen",
   "interview-already-taken",
   "interview-other-device",
   "otp-invalid",

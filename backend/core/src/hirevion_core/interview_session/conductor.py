@@ -704,6 +704,8 @@ class Conductor:
                 raise Conflict("interview-already-taken", "This interview has already been taken")
             raise Conflict("interview-not-open", f"The interview is {interview.status}")
         if interview.status == "invited":
+            if interview.awaits_time:
+                raise Conflict("time-not-chosen", "Choose a time for the interview first")
             if now < interview.starts_at:
                 raise Conflict("interview-not-open", "The interview's window hasn't opened yet")
             if now >= interview.expires_at:

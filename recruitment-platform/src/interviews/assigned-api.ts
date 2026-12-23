@@ -7,6 +7,7 @@ import type { CodingLanguage } from "@/questions/api";
 /** Interviews (PRD §24, §25): assignment, the list and detail, invitations and changes. */
 
 type Schemas = components["schemas"];
+type BookingOffer = Schemas["BookingOffer"];
 export type Interview = Schemas["InterviewResponse"];
 export type InterviewSummary = Schemas["InterviewSummary"];
 export type InterviewStatus = Interview["status"];
@@ -62,7 +63,13 @@ export async function listInterviews(
     ),
   );
   return required(
-    (await apiClient().GET("/api/v1/interviews", { params: { query: cleaned } })).data,
+    (
+      await apiClient().GET("/api/v1/interviews", {
+        params: { query: cleaned },
+        // It is read again by itself, which doesn't count as somebody using the app.
+        headers: { "X-Hirevion-Background": "1" },
+      })
+    ).data,
   );
 }
 
@@ -76,8 +83,13 @@ export interface AssignInput {
   application_ids: string[];
   /** Absent: the job's template, else the organisation's standard one (C8-25). */
   template_id?: string | null;
-  starts_at: string;
-  expires_at: string;
+  /** The window; or, instead of it, one of the two after it. */
+  starts_at?: string;
+  expires_at?: string;
+  /** Times each candidate chooses from (ADR-0122). */
+  booking?: BookingOffer | null;
+  /** Times that are offered already. */
+  booking_page_id?: string;
   /** The interview's length, 15 to 90 minutes (C8-25); absent: the template's. */
   duration_minutes?: number;
   reviewer_ids?: string[];

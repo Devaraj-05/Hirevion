@@ -1,6 +1,7 @@
 /** The candidate portal's pages (master plan §6.3; SP-07b). */
 export const PORTAL_PAGES = [
   { key: "status", path: "/" },
+  { key: "times", path: "/interviews/[id]/times" },
   { key: "login", path: "/login" },
   { key: "forgotPassword", path: "/forgot-password" },
   { key: "resetPassword", path: "/reset-password/[token]" },

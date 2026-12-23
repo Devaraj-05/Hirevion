@@ -28,6 +28,8 @@ export function formatCountdown(ms: number): string {
   return `${minutes} min ${String(rest).padStart(2, "0")} s`;
 }
 
+const CHOOSING_MS = 15_000;
+
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -69,6 +71,15 @@ export function InterviewsScreen({
     };
   }, [onProfile, onError]);
   const open = profile.interviews.filter((interview) => listed(interview, now));
+  // A time chosen in the browser meanwhile shows here by itself.
+  const choosing = open.some((interview) => offerFor(interview, now) === "choose");
+  useEffect(() => {
+    if (!choosing) return;
+    const timer = window.setInterval(() => {
+      commands.profile().then(onProfile, () => undefined);
+    }, CHOOSING_MS);
+    return () => window.clearInterval(timer);
+  }, [choosing, onProfile]);
 
   const company = organizationLabel(profile.organization);
   const support = supportContact(profile.organization);
@@ -160,10 +171,23 @@ function InterviewRow({
           ))}
         </ul>
         <p>
-          {window.open
-            ? t("closes", { date: when(interview.expires_at) })
-            : t("opens", { date: when(interview.starts_at) })}
+          {offer === "choose"
+            ? t("chooseUntil", { date: when(interview.expires_at) })
+            : window.open
+              ? t("closes", { date: when(interview.expires_at) })
+              : t("opens", { date: when(interview.starts_at) })}
         </p>
+        {offer === "choose" && interview.choose_time_at ? (
+          <p className="max-w-[46ch] text-muted-foreground">
+            {t.rich("chooseHow", {
+              site: () => (
+                <strong className="select-text font-medium text-foreground">
+                  {new URL(interview.choose_time_at ?? "").host}
+                </strong>
+              ),
+            })}
+          </p>
+        ) : null}
         {offer === "start" || offer === "wait" ? (
           <TextButton onClick={() => setAsking(true)}>{t("adjust")}</TextButton>
         ) : null}
@@ -236,6 +260,9 @@ function InterviewAction({
   }
   if (offer === "elsewhere") {
     return <p className="font-medium text-muted-foreground">{t("elsewhere")}</p>;
+  }
+  if (offer === "choose") {
+    return <p className="font-medium">{t("chooseFirst")}</p>;
   }
   return (
     <p className="font-medium tabular-nums" aria-live="polite">

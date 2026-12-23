@@ -226,6 +226,7 @@ fn profile(email: &str) -> ProfileView {
                 coding: true,
                 attempt: "available".into(),
                 reconnect_until: None,
+                choose_time_at: None,
             },
             Interview {
                 id: "00000000-0000-7000-8000-000000000002".into(),
@@ -239,6 +240,7 @@ fn profile(email: &str) -> ProfileView {
                 coding: false,
                 attempt: "not_open".into(),
                 reconnect_until: None,
+                choose_time_at: None,
             },
         ],
     }

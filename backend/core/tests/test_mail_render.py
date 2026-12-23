@@ -68,6 +68,22 @@ CONTEXTS.update(
             "support_email": INTERVIEW["support_email"],
             "link": INTERVIEW["requests_link"],
         },
+        "interview_booking": {
+            **INTERVIEW,
+            "change": "booked",
+            "when": "booked",
+            "times_link": "https://candidate.hirevion.localhost/interviews/1/times",
+            "google_link": "https://calendar.google.com/calendar/render?action=TEMPLATE",
+            "outlook_link": "https://outlook.live.com/calendar/0/deeplink/compose",
+            "link": "https://candidate.hirevion.localhost/interviews/1/times",
+        },
+        "no_time_suits": {
+            "name": "Asha",
+            "job": "Backend Engineer",
+            "interview": "IV-0042",
+            "note": "Any evening",
+            "link": "https://app.hirevion.localhost/jobs/1?tab=interviews",
+        },
         "help_requested": {
             "name": "Asha",
             "job": "Backend Engineer",
@@ -164,6 +180,34 @@ def test_the_reminder_says_whether_the_window_opens_or_closes() -> None:
     assert "opens soon" in render("interview_reminder", "en-US", INTERVIEW).subject
     closes = {**INTERVIEW, "reminder": "closes"}
     assert "closes soon" in render("interview_reminder", "en-US", closes).subject
+
+
+@pytest.mark.parametrize("locale", ["en-IN", "en-US"])
+def test_an_email_says_what_is_left_to_do_about_the_time(locale: str) -> None:
+    """ADR-0122: choose a time, with the password first for who has none; or the chosen one."""
+    choosing = {
+        **CONTEXTS["interview_booking"],
+        "when": "choose",
+        "choose_by": "27 Dec 2026, 5:00 PM IST",
+        "google_link": "",
+        "outlook_link": "",
+    }
+    link = str(choosing["times_link"])
+    first = render("interview_invitation", locale, choosing)
+    known = render("interview_invitation", locale, {**choosing, "account_action": "sign_in"})
+    for mail, there in ((first, False), (known, True)):
+        for part in (mail.text, mail.html):
+            assert "27 Dec 2026, 5:00 PM IST" in part and "within this window" not in part
+            assert (link in part) == there and "calendar" not in part.lower()
+    reminder = render("interview_reminder", locale, choosing)
+    assert "Choose a time" in reminder.subject
+    news = render("interview_reminder", locale, {**choosing, "reminder": "new_times"})
+    assert "New times" in news.subject and "has added new times" in news.text
+    booked = render("interview_booking", locale, CONTEXTS["interview_booking"])
+    assert "confirmed" in booked.subject and "Google" in booked.text and "Outlook" in booked.html
+    given_up = {**CONTEXTS["interview_booking"], "change": "cancelled"}
+    gone = render("interview_booking", locale, given_up)
+    assert "gave up" in gone.subject and link in gone.text
 
 
 def test_a_window_across_a_clock_change_names_both_zones() -> None:

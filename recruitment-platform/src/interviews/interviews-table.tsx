@@ -5,6 +5,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
   IconButton,
@@ -13,8 +15,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Ellipsis } from "lucide-react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
@@ -32,12 +34,15 @@ import {
   sendInvitation,
 } from "./assigned-api";
 import { CancelDialog, RescheduleDialog } from "./interview-dialogs";
+import { awaitsTime, InterviewWhen } from "./interview-when";
 import { ApprovalBadge } from "./plan/approval-badge";
 import { questionsHref } from "./plan/plan-api";
 import { ResultControl } from "./result-control";
 
 const DASH = "—";
 const POLL_MS = 10_000;
+/** While candidates still have to choose a time, which can take days. */
+const CHOOSING_MS = 60_000;
 /** Interviews that are under way: the list reads itself again while one is. */
 const MOVING: ReadonlySet<InterviewStatus> = new Set(["in_progress", "interrupted", "evaluating"]);
 /** Interviews that ended: their evaluation can be opened. */
@@ -69,7 +74,6 @@ export function InterviewsTable({
   const t = useTranslations("interviews.table");
   const statuses = useTranslations("interviews.assigned.statuses");
   const assigned = useTranslations("interviews.assigned");
-  const format = useFormatter();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
@@ -78,8 +82,16 @@ export function InterviewsTable({
   const page = useCursorPage(
     [...interviewKeys.list, filter, pageSize],
     (cursor) => listInterviews({ ...filter, cursor, limit: pageSize }),
-    (rows) => (active && rows.some((row) => MOVING.has(row.status)) ? POLL_MS : false),
+    (rows) => {
+      if (!active) return false;
+      if (rows.some((row) => MOVING.has(row.status))) return POLL_MS;
+      return rows.some((row) => row.status === "invited" && awaitsTime(row)) ? CHOOSING_MS : false;
+    },
   );
+  // The tab stays in the page while another is shown: it is brought up to date when opened again.
+  useEffect(() => {
+    if (active) void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
+  }, [active, queryClient]);
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
@@ -134,11 +146,7 @@ export function InterviewsTable({
       // With the job shown too, a narrow window keeps the status and the result: the score is one click
       // away, in the evaluation.
       className: jobId ? "" : "hidden xl:table-cell",
-      cell: (row) =>
-        format.dateTimeRange(new Date(row.starts_at), new Date(row.expires_at), {
-          dateStyle: "medium",
-          timeStyle: "short",
-        }),
+      cell: (row) => <InterviewWhen interview={row} />,
     },
     {
       id: "status",
@@ -285,6 +293,25 @@ function RowMenu({
         ) : null}
         {can.cancel ? (
           <DropdownMenuItem onSelect={() => onAsk("cancel")}>{assigned("cancel")}</DropdownMenuItem>
+        ) : null}
+        {interview.calendar ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t("calendar.title")}</DropdownMenuLabel>
+            <DropdownMenuItem asChild>
+              <a href={interview.calendar.google} target="_blank" rel="noreferrer">
+                {t("calendar.google")}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={interview.calendar.outlook} target="_blank" rel="noreferrer">
+                {t("calendar.outlook")}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={`/api/v1/interviews/${interview.id}/calendar.ics`}>{t("calendar.file")}</a>
+            </DropdownMenuItem>
+          </>
         ) : null}
         {evaluate ? (
           <DropdownMenuItem asChild>

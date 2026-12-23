@@ -12,7 +12,11 @@ http
     // As Caddy does, the candidate portal's host reaches only the portal's API routes and the
     // signed "no more of these emails" links.
     const portal = (request.headers.host ?? "").startsWith("candidate.");
-    if (portal && request.url?.startsWith("/api/") && !/^\/api\/v1\/(portal|mail\/preferences)\//.test(request.url)) {
+    if (
+      portal &&
+      request.url?.startsWith("/api/") &&
+      !/^\/api\/v1\/(portal|mail\/preferences)\//.test(request.url)
+    ) {
       response.writeHead(404);
       response.end();
       return;

@@ -1,6 +1,6 @@
 Hello {{ name }},
 
-{{ organization }} cancelled your interview for the {{ job }} role, which was due in this window: {{ window }}.{% if reason %}
+{{ organization }} cancelled your interview for the {{ job }} role{% if when | default("window") == "choose" %}.{% elif when | default("window") == "booked" %}, which was booked for {{ window }}.{% else %}, which was due in this window: {{ window }}.{% endif %}{% if reason %}
 They said: {{ reason }}{% endif %}
 
 You don't need to do anything. If you have questions, write to {{ support_email }}.

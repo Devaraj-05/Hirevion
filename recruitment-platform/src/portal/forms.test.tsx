@@ -146,6 +146,14 @@ describe("Welcome", () => {
       "/download",
     );
   });
+
+  it("starts with choosing the time when that is theirs to choose", () => {
+    renderWithIntl(<Welcome email="asha@example.test" choose />);
+    const steps = screen.getAllByRole("listitem").map((step) => step.textContent);
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toContain("Choose the time of your interview");
+    expect(steps[3]).toContain("at your time");
+  });
 });
 
 describe("PortalForgotForm", () => {

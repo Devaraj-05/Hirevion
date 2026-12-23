@@ -22,9 +22,11 @@ MailTemplate = Literal[
     "interview_reminder",
     "interview_rescheduled",
     "interview_cancelled",
+    "interview_booking",
     "candidate_code",
     "candidate_request_received",
     "help_requested",
+    "no_time_suits",
     "candidate_message",
 ]
 MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
@@ -37,9 +39,11 @@ MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "interview_reminder",
     "interview_rescheduled",
     "interview_cancelled",
+    "interview_booking",
     "candidate_code",
     "candidate_request_received",
     "help_requested",
+    "no_time_suits",
     "candidate_message",
 )
 
@@ -55,6 +59,8 @@ class RenderedMail:
     reference: str | None = None
     """How the email names itself, so a report about it can be matched (`mail.deliveries`)."""
     headers: Mapping[str, str] = field(default_factory=dict)
+    calendar: str | None = None
+    """An .ics file that goes with it (ADR-0122)."""
 
 
 _environment = Environment(

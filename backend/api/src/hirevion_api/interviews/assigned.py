@@ -33,6 +33,8 @@ from hirevion_api.interviews.assigned_schemas import (
     SkippedApplication,
     StatusGroup,
 )
+from hirevion_api.interviews.booking import recruiter_link
+from hirevion_api.interviews.booking_schemas import BookingState, CalendarLinksBody
 from hirevion_api.pagination import Page, PageParams, page_params, paginate
 from hirevion_api.problems import ProblemError
 from hirevion_api.routing import api_router
@@ -48,6 +50,7 @@ from hirevion_core.interviews.assignment import (
     InterviewDetail,
     InterviewFilters,
 )
+from hirevion_core.interviews.calendar import add_links, for_recruiter
 from hirevion_core.interviews.lifecycle import reference
 from hirevion_core.interviews.plan_review import approval_state
 from hirevion_core.interviews.templates import interview_rules
@@ -78,6 +81,8 @@ def _assignment(body: AssignBody, application_ids: list[UUID]) -> Assignment:
         application_ids=application_ids,
         starts_at=body.starts_at,
         expires_at=body.expires_at,
+        offer=body.booking.offer() if body.booking is not None else None,
+        booking_page_id=body.booking_page_id,
         template_id=body.template_id,
         template_version=body.template_version,
         timezone=body.timezone,
@@ -176,8 +181,34 @@ async def _standings(
     return {row.id: standing(row) for row in rows}
 
 
+def _calendar(
+    interview: Interview, candidate: Candidate, job: Job, settings: IdentitySettings
+) -> CalendarLinksBody | None:
+    if interview.awaits_time or interview.status not in ("scheduled", "invited"):
+        return None
+    event = for_recruiter(
+        interview, candidate=candidate.name, job=job.title, link=recruiter_link(settings, job)
+    )
+    return CalendarLinksBody.of(add_links(event, work=True))
+
+
+def _booking(interview: Interview) -> BookingState | None:
+    if interview.booking_page_id is None:
+        return None
+    return BookingState(
+        page_id=interview.booking_page_id,
+        booked=interview.booked_at is not None,
+        no_time_at=interview.no_time_at,
+        no_time_note=interview.no_time_note,
+    )
+
+
 def _summary(
-    interview: Interview, candidate: Candidate, job: Job, standing: _Standing
+    interview: Interview,
+    candidate: Candidate,
+    job: Job,
+    standing: _Standing,
+    settings: IdentitySettings,
 ) -> InterviewSummary:
     return InterviewSummary(
         id=interview.id,
@@ -207,13 +238,17 @@ def _summary(
         ended_at=interview.ended_at,
         ended_reason=interview.ended_reason,  # type: ignore[arg-type]
         questions_approval=standing.questions_approval,
+        booking=_booking(interview),
+        calendar=_calendar(interview, candidate, job, settings),
     )
 
 
-def _response(detail: InterviewDetail, standing: _Standing) -> InterviewResponse:
+def _response(
+    detail: InterviewDetail, standing: _Standing, settings: IdentitySettings
+) -> InterviewResponse:
     interview = detail.interview
     return InterviewResponse(
-        **_summary(interview, detail.candidate, detail.job, standing).model_dump(),
+        **_summary(interview, detail.candidate, detail.job, standing, settings).model_dump(),
         template_name=detail.template_name,
         policy=interview.policy,
         questions=interview.questions,
@@ -254,7 +289,10 @@ def _response(detail: InterviewDetail, standing: _Standing) -> InterviewResponse
 
 
 async def _summaries(
-    session: AsyncSession, principal: Principal, rows: list[Interview]
+    session: AsyncSession,
+    principal: Principal,
+    rows: list[Interview],
+    settings: IdentitySettings,
 ) -> list[InterviewSummary]:
     if not rows:
         return []
@@ -270,13 +308,17 @@ async def _summaries(
     }
     standings = await _standings(session, principal, rows)
     return [
-        _summary(row, candidates[row.candidate_id], jobs[row.job_id], standings[row.id])
+        _summary(row, candidates[row.candidate_id], jobs[row.job_id], standings[row.id], settings)
         for row in rows
     ]
 
 
 async def _reloaded(
-    session: AsyncSession, principal: Principal, scope: ResourceScope, interview_id: UUID
+    session: AsyncSession,
+    principal: Principal,
+    scope: ResourceScope,
+    interview_id: UUID,
+    settings: IdentitySettings,
 ) -> InterviewResponse:
     await session.flush()
     session.expire_all()
@@ -284,7 +326,9 @@ async def _reloaded(
         session, interview_id, scope, reviewer_only=principal.reviewer_only
     )
     standings = await _standings(session, principal, [interview])
-    return _response(await assignment.describe(session, interview), standings[interview.id])
+    return _response(
+        await assignment.describe(session, interview), standings[interview.id], settings
+    )
 
 
 @router.get("/interviews")
@@ -322,7 +366,8 @@ async def list_interviews(
             page,
             descending=status_group not in ("upcoming", "awaiting"),
         )
-        return Page(items=await _summaries(session, principal, list(rows)), next_cursor=next_cursor)
+        items = await _summaries(session, principal, list(rows), identity_settings(request))
+        return Page(items=items, next_cursor=next_cursor)
 
 
 @router.post("/interviews", status_code=201)
@@ -348,7 +393,9 @@ async def create_interview(
                 if skipped.code in assignment.INPUT_CODES:
                     raise ProblemError(422, skipped.code, skipped.reason, field="expires_at")
                 raise ProblemError(409, skipped.code, skipped.reason)
-            return await _reloaded(session, principal, scope, result.created[0].id)
+            return await _reloaded(
+                session, principal, scope, result.created[0].id, identity_settings(request)
+            )
 
         return await idem.run(
             session, principal.organization_id, idempotency_scope(principal), create
@@ -380,7 +427,7 @@ async def create_interviews(
             )
         ).all()
         return BulkInterviewResult(
-            created=await _summaries(session, principal, list(created)),
+            created=await _summaries(session, principal, list(created), identity_settings(request)),
             skipped=[
                 SkippedApplication(
                     application_id=item.application_id, code=item.code, reason=item.reason
@@ -397,7 +444,7 @@ async def get_interview(
     """The interview with its pinned policy, reviewers, history and the invitations sent."""
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
-        return await _reloaded(session, principal, scope, interview_id)
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
 
 
 async def locked(
@@ -419,7 +466,7 @@ async def send_invitation(
         await assignment.invite(
             session, principal.actor(request), interview, settings=identity_settings(request)
         )
-        return await _reloaded(session, principal, scope, interview_id)
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
 
 
 @router.post("/interviews/{interview_id}/reschedule")
@@ -438,7 +485,7 @@ async def reschedule_interview(
             reason=body.reason,
             settings=identity_settings(request),
         )
-        return await _reloaded(session, principal, scope, interview_id)
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
 
 
 @router.post("/interviews/{interview_id}/cancel")
@@ -455,7 +502,7 @@ async def cancel_interview(
             reason=body.reason,
             settings=identity_settings(request),
         )
-        return await _reloaded(session, principal, scope, interview_id)
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
 
 
 @router.put("/interviews/{interview_id}/reviewers")
@@ -468,4 +515,4 @@ async def set_interview_reviewers(
         await assignment.set_reviewers(
             session, principal.actor(request), interview, body.reviewer_ids
         )
-        return await _reloaded(session, principal, scope, interview_id)
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))

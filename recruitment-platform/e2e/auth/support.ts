@@ -148,7 +148,12 @@ export async function createJob(
 ): Promise<string> {
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "__Host-hv_csrf");
   const response = await page.request.post("/api/v1/jobs", {
-    headers: { "X-CSRF-Token": csrf?.value ?? "", "Idempotency-Key": randomUUID() },
+    headers: {
+      // As the browser sends it; Playwright's own requests have none, and the API refuses that.
+      Origin: new URL(page.url()).origin,
+      "X-CSRF-Token": csrf?.value ?? "",
+      "Idempotency-Key": randomUUID(),
+    },
     data: {
       title: job.title,
       ...(job.description ? { description: job.description } : {}),

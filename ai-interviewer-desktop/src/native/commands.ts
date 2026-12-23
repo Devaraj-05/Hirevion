@@ -83,6 +83,8 @@ export interface InterviewSummary {
   attempt: "available" | "not_open" | "reconnect" | "elsewhere";
   /** While interrupted: when the one reconnect's window closes. */
   reconnect_until: string | null;
+  /** The page where the candidate chooses its time first (ADR-0122), until `expires_at`. */
+  choose_time_at?: string | null;
 }
 
 export interface Profile {

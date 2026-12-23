@@ -60,6 +60,9 @@ class CandidateInterview(BaseModel):
     once from the laptop that started, or nothing because another laptop started it."""
     reconnect_until: datetime | None = None
     """While interrupted: when the one reconnect's window closes."""
+    choose_time_at: str | None = None
+    """The page where the candidate chooses its time first (ADR-0122), until `expires_at`; it
+    can't be started before."""
 
 
 class SignedInResponse(BaseModel):

@@ -31,6 +31,11 @@ describe("one attempt (C8-9)", () => {
     expect(offerFor(interview(), NOW)).toBe("start");
     expect(offerFor(interview({ starts_at: "2026-11-22T11:00:00Z" }), NOW)).toBe("wait");
     expect(offerFor(interview({ attempt: "not_open" }), NOW)).toBe("wait");
+    const unchosen = interview({
+      attempt: "not_open",
+      choose_time_at: "https://candidate.example.test/interviews/iv-1/times",
+    });
+    expect(offerFor(unchosen, NOW)).toBe("choose");
     expect(offerFor(interview({ status: "interrupted", attempt: "reconnect" }), NOW)).toBe(
       "rejoin",
     );

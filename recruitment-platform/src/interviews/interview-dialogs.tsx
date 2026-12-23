@@ -14,7 +14,7 @@ import {
   rescheduleInterview,
 } from "./assigned-api";
 
-type Target = Pick<InterviewSummary, "id" | "starts_at" | "expires_at">;
+type Target = Pick<InterviewSummary, "id" | "starts_at" | "expires_at" | "booking">;
 
 /** A new window for an interview, with an optional reason the candidate sees (PRD §24). */
 export function RescheduleDialog({
@@ -48,7 +48,11 @@ export function RescheduleDialog({
   }
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <DialogContent title={t("rescheduleTitle")} closeLabel={t("close")}>
+      <DialogContent
+        title={t("rescheduleTitle")}
+        {...(interview.booking ? { description: t("replacesChoice") } : {})}
+        closeLabel={t("close")}
+      >
         <form method="post" noValidate onSubmit={submit} className="grid gap-3">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">

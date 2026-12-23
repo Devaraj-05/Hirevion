@@ -32,6 +32,44 @@ afterEach(() => {
 });
 
 describe("InterviewCard", () => {
+  it("asks for the time first when it is theirs to choose", () => {
+    const unchosen = interview({
+      starts_at: NOW,
+      expires_at: "2026-10-20T08:30:00Z",
+      booking: { booked: false, change_until: null, no_time_at: null },
+    });
+    renderWithIntl(<InterviewCard interview={unchosen} serverNow={NOW} />);
+    expect(screen.getByText(/Choose a time by 20 Oct 2026/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Choose your time" })).toHaveAttribute(
+      "href",
+      "/interviews/0199-iv/times",
+    );
+    expect(screen.queryByText("Window")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ask to reschedule" })).toBeNull();
+  });
+
+  it("shows the time they chose, with a way to change it and their calendar's links", () => {
+    const booked = interview({
+      starts_at: "2026-10-13T06:30:00Z",
+      expires_at: "2026-10-13T07:15:00Z",
+      booking: { booked: true, change_until: "2026-10-13T04:30:00Z", no_time_at: null },
+      calendar: { google: "https://calendar.google.test/x", outlook: "https://outlook.test/x" },
+    });
+    renderWithIntl(<InterviewCard interview={booked} serverNow={NOW} />);
+    expect(screen.getByText("Your time")).toBeVisible();
+    // The day once.
+    expect(screen.getAllByText(/13 Oct 2026/)[0]?.textContent?.match(/13 Oct/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Change your time" })).toHaveAttribute(
+      "href",
+      "/interviews/0199-iv/times",
+    );
+    expect(screen.getByRole("link", { name: "Outlook" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Calendar file" })).toHaveAttribute(
+      "href",
+      "/api/v1/portal/interviews/0199-iv/calendar.ics",
+    );
+  });
+
   it("shows the job, the window in the interview's time zone and when it opens", () => {
     renderWithIntl(<InterviewCard interview={interview()} serverNow={NOW} />);
     expect(screen.getByRole("heading", { name: "Backend Engineer" })).toBeVisible();

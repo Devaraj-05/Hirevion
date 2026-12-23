@@ -60,6 +60,7 @@ Checks 3 to 6 consider every assigned interview: the login succeeds if any one i
 ```
 
 - **`attempt`** (one attempt, C8-9): `available` (start it), `not_open` (wait for the window), `reconnect` (rejoin it, once, from the laptop that started it; while interrupted, `reconnect_until` is when that window closes), or `elsewhere` (another laptop started it). A used attempt isn't listed.
+- **`choose_time_at`** (ADR-0122): only for an interview whose time the candidate chooses first: the portal page where they do that, until `expires_at`. Its `attempt` is `not_open`, and its session token is refused with `409 time-not-chosen`.
 
 **200, a one-time code is needed.** This happens when the organisation requires a code on new devices and this key hasn't been seen:
 

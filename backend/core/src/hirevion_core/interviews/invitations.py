@@ -27,21 +27,27 @@ from hirevion_core.candidate_access.accounts import (
     issue_candidate_token,
 )
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.interviews.calendar import add_links, calendar_file, for_candidate
 from hirevion_core.interviews.computer_requirements import (
     THIRD_EYE_REQUIREMENT,
     system_requirements,
 )
 from hirevion_core.mail.render import MailTemplate
 from hirevion_core.mail.sender import queue_mail
+from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.models import Candidate, Interview, Invitation, Job, Organization
 
-Kind = Literal["invitation", "reminder", "reschedule", "cancellation"]
+Kind = Literal["invitation", "reminder", "reschedule", "cancellation", "booking"]
+Reminder = Literal["opens", "closes", "new_times"]
+Change = Literal["booked", "moved", "cancelled"]
 _TEMPLATES: dict[Kind, MailTemplate] = {
     "invitation": "interview_invitation",
     "reminder": "interview_reminder",
     "reschedule": "interview_rescheduled",
     "cancellation": "interview_cancelled",
+    "booking": "interview_booking",
 }
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -62,6 +68,17 @@ def format_moment(moment: datetime, timezone: str, locale: str) -> str:
     return f"{day}, {_clock(local)}"
 
 
+def format_time(starts_at: datetime, expires_at: datetime, timezone: str, locale: str) -> str:
+    """A time somebody chose: `Mon 28 Dec 2026, 10:00 AM to 10:45 AM IST`."""
+    zone = ZoneInfo(timezone)
+    start, end = starts_at.astimezone(zone), expires_at.astimezone(zone)
+    day = _DAYS[start.weekday()]
+    name = end.tzname() or timezone
+    if start.date() != end.date():
+        return f"{day} {format_window(starts_at, expires_at, timezone, locale)}"
+    return f"{day} {format_moment(starts_at, timezone, locale)} to {_clock(end)} {name}"
+
+
 def format_window(starts_at: datetime, expires_at: datetime, timezone: str, locale: str) -> str:
     """The window in the interview's time zone, named by its abbreviation (IST, PDT, ...). A
     window across a daylight-saving change names each end's own zone."""
@@ -73,6 +90,13 @@ def format_window(starts_at: datetime, expires_at: datetime, timezone: str, loca
     if start_zone != end_zone:
         return f"{start} {start_zone} to {end} {end_zone}"
     return f"{start} to {end} {start_zone}"
+
+
+def format_window_end(interview: Interview) -> str:
+    """When the window ends, with its time zone's name."""
+    zone = interview.expires_at.astimezone(ZoneInfo(interview.timezone)).tzname()
+    end = format_moment(interview.expires_at, interview.timezone, interview.locale)
+    return f"{end} {zone or interview.timezone}"
 
 
 def recorded(policy: dict[str, Any]) -> str:
@@ -111,6 +135,7 @@ def contents(
     """PRD §25's eight contents, as stored on the invitation and rendered into the email.
     `company` is the name candidates see (ADR-0060), the organisation's own by default."""
     portal = settings.candidate_origin.rstrip("/")
+    written = format_time if interview.booked_at is not None else format_window
     return {
         "company": company or organization.name,
         "job": job.title,
@@ -119,9 +144,13 @@ def contents(
             "starts_at": interview.starts_at.isoformat(),
             "expires_at": interview.expires_at.isoformat(),
             "timezone": interview.timezone,
-            "text": format_window(
+            "text": written(
                 interview.starts_at, interview.expires_at, interview.timezone, interview.locale
             ),
+            # "choose": until the candidate has chosen a time, the window is the time left to.
+            "kind": "choose"
+            if interview.awaits_time
+            else ("booked" if interview.booked_at is not None else "window"),
         },
         "desktop_instructions": {
             "download": f"{portal}/download",
@@ -150,10 +179,14 @@ async def send(
     now: datetime,
     sent_by: UUID | None = None,
     reason: str | None = None,
-    reminder: Literal["opens", "closes"] = "opens",
+    reminder: Reminder = "opens",
+    change: Change = "booked",
 ) -> Invitation:
     """Emails the candidate about `interview` (through the outbox, so only if the transaction
-    commits) and records what was sent. Creates the candidate's account on the first one."""
+    commits) and records what was sent. Creates the candidate's account on the first one.
+
+    A calendar file goes with every email that says something new about when it is (ADR-0122);
+    `change` is what the candidate did with their time, for a `booking`."""
     candidate = await session.get_one(Candidate, interview.candidate_id)
     job = await session.get_one(Job, interview.job_id)
     organization = await session.get_one(Organization, interview.organization_id)
@@ -183,9 +216,25 @@ async def send(
     details = contents(
         interview, organization, job, settings, (await brand(session, organization.id)).name
     )
+    company = details["company"]
+    event = for_candidate(interview, company=company, job=job.title, portal=portal)
+    gone = kind == "cancellation" or (kind == "booking" and change == "cancelled")
+    timed = kind != "reminder" and not interview.awaits_time
+    links = add_links(event) if timed and not gone else None
+    mail = load_mail_settings()
     delivery_id = await queue_mail(
         session,
         candidate_id=candidate.id,
+        settings=mail,
+        calendar=calendar_file(
+            event,
+            "CANCEL" if gone else "REQUEST",
+            now=now,
+            organizer=mail.mail_from,
+            attendee=(candidate.name, account.email),
+        )
+        if timed
+        else None,
         organization_id=interview.organization_id,
         template=_TEMPLATES[kind],
         to=account.email,
@@ -197,6 +246,12 @@ async def send(
             "job": details["job"],
             "duration": str(details["duration_minutes"]),
             "window": details["window"]["text"],
+            "when": details["window"]["kind"],
+            "choose_by": format_window_end(interview),
+            "times_link": f"{portal}/interviews/{interview.id}/times",
+            "google_link": links.google if links else "",
+            "outlook_link": links.outlook if links else "",
+            "change": change,
             "download_link": details["desktop_instructions"]["download"],
             "requirements": "\n".join(details["system_requirements"]),
             "recorded": details["privacy_notice"]["recorded"],
@@ -216,7 +271,11 @@ async def send(
         kind=kind,
         sent_to=account.email,
         locale=interview.locale,
-        contents={**details, **({"reminder": reminder} if kind == "reminder" else {})},
+        contents={
+            **details,
+            **({"reminder": reminder} if kind == "reminder" else {}),
+            **({"change": change} if kind == "booking" else {}),
+        },
         delivery_id=delivery_id,
         created_by=sent_by,
     )

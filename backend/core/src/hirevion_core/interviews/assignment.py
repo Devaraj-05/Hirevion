@@ -26,7 +26,7 @@ from hirevion_core.access.scope import ResourceScope, interview_scope_clause, jo
 from hirevion_core.db.search import like_escape
 from hirevion_core.hiring.rounds import round_of
 from hirevion_core.identity.settings import IdentitySettings
-from hirevion_core.interviews import invitations
+from hirevion_core.interviews import booking, invitations
 from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS, By, record_event, transition
 from hirevion_core.interviews.plan import queue_plan
 from hirevion_core.interviews.templates import (
@@ -38,6 +38,7 @@ from hirevion_core.interviews.templates import (
 )
 from hirevion_core.models import (
     Application,
+    BookingPage,
     Candidate,
     Interview,
     InterviewEvent,
@@ -120,8 +121,13 @@ class CodingChoice:
 @dataclass(frozen=True, slots=True)
 class Assignment:
     application_ids: Sequence[UUID]
-    starts_at: datetime
-    expires_at: datetime
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+    """The window, the same for all of them; none when they choose their own time."""
+    offer: booking.Offer | None = None
+    """New times for them to choose from (ADR-0122)."""
+    booking_page_id: UUID | None = None
+    """Or the job's times that are offered already."""
     template_id: UUID | None = None
     """None: each job's own interview template (PRD §11)."""
     template_version: int | None = None
@@ -410,12 +416,16 @@ async def _assign_one(
     now: datetime,
     standard: Callable[[], Awaitable[UUID]],
     rules: InterviewRules,
+    window: tuple[datetime, datetime],
+    page: BookingPage | None,
 ) -> Interview | Skipped:
     def skip(code: str, reason: str) -> Skipped:
         return Skipped(application.id, code, reason)
 
     if job.status != "open":
         return skip("job-not-open", "The job isn't open")
+    if page is not None and page.job_id != job.id:
+        return skip("other-job", "These times are for another job")
     if application.stage in UNASSIGNABLE_STAGES:
         return skip("stage", f"Candidates at the {application.stage} stage can't be interviewed")
     if not candidate.email:
@@ -440,8 +450,12 @@ async def _assign_one(
     if version is None:
         return skip("template-unavailable", "The template is archived or has no such version")
     minutes = assignment.duration_minutes or version.duration_minutes
+    starts_at, expires_at = window
     try:
-        check_window(assignment.starts_at, assignment.expires_at, minutes, now=now)
+        if page is None:
+            check_window(starts_at, expires_at, minutes, now=now)
+        elif page.slot_minutes < minutes:
+            raise Invalid("window-too-short", f"The times are shorter than its {minutes} minutes")
     except Invalid as error:
         return skip(error.code, error.title)
     choice = assignment.coding
@@ -463,8 +477,9 @@ async def _assign_one(
         template_id=template_id,
         template_version=version.version,
         status="scheduled",
-        starts_at=assignment.starts_at,
-        expires_at=assignment.expires_at,
+        starts_at=starts_at,
+        expires_at=expires_at,
+        booking_page_id=page.id if page is not None else None,
         timezone=timezone,
         locale=organization.default_locale,
         duration_minutes=minutes,
@@ -474,6 +489,7 @@ async def _assign_one(
         recruiter_id=job.recruiter_id or actor.user_id,
         created_by=actor.user_id,
         reschedule_count=0,
+        calendar_sequence=0,
     )
     try:
         await _insert(session, interview)
@@ -516,6 +532,35 @@ async def _assign_one(
     return interview
 
 
+async def _when(
+    session: AsyncSession,
+    actor: Actor,
+    assignment: Assignment,
+    scope: ResourceScope,
+    job: Job | None,
+    now: datetime,
+) -> tuple[tuple[datetime, datetime], BookingPage | None]:
+    """The window the interviews get: the one the recruiter set or, for those who choose their
+    own time, how long they have to (ADR-0122)."""
+    chosen = assignment.booking_page_id
+    if assignment.offer is None and chosen is None:
+        if assignment.starts_at is None or assignment.expires_at is None:
+            raise Invalid("invalid-window", "Give the window", field="starts_at")
+        return (assignment.starts_at, assignment.expires_at), None
+    if assignment.starts_at is not None or assignment.expires_at is not None:
+        raise Invalid("invalid-window", "Give a window or times to choose from", field="starts_at")
+    if job is None:
+        return (now, now), None  # no candidate was found: each is skipped before this is used
+    if chosen is not None:
+        page = await booking.get_page(session, chosen, scope)
+    elif assignment.offer is not None:
+        page = await booking.create_page(session, actor, job, assignment.offer, now=now)
+    end = await booking.closes_at(session, page)
+    if page.closed_at is not None or end is None or end <= now:
+        raise Invalid("no-times", "Offer at least one time that can still be taken", field="times")
+    return (now, end), page
+
+
 async def assign(
     session: AsyncSession,
     actor: Actor,
@@ -545,12 +590,13 @@ async def assign(
                 "Choose an active template and one of its versions",
                 field="template_id",
             )
-        check_window(
-            assignment.starts_at,
-            assignment.expires_at,
-            assignment.duration_minutes or version.duration_minutes,
-            now=moment,
-        )
+        if assignment.starts_at is not None and assignment.expires_at is not None:
+            check_window(
+                assignment.starts_at,
+                assignment.expires_at,
+                assignment.duration_minutes or version.duration_minutes,
+                now=moment,
+            )
     rules = await interview_rules(session)
     choice = assignment.coding
     if choice is not None and choice.enabled:
@@ -586,6 +632,8 @@ async def assign(
         return standard_id
 
     result = AssignResult()
+    job_of_page = next((rows[one][1] for one in ids if one in rows), None)
+    window, page = await _when(session, actor, assignment, scope, job_of_page, moment)
     for application_id in ids:
         found = rows.get(application_id)
         if found is None:
@@ -607,11 +655,16 @@ async def assign(
             moment,
             standard,
             rules,
+            window,
+            page,
         )
         if isinstance(outcome, Skipped):
             result.skipped.append(outcome)
         else:
             result.created.append(outcome)
+    if page is not None and assignment.offer is not None and not result.created:
+        await session.delete(page)  # nobody is left to choose from it
+        await session.flush()
     if len(ids) > 1:
         await record(
             session,
@@ -789,6 +842,8 @@ async def reschedule(
             "not-reschedulable", "Only an interview that hasn't started can be rescheduled"
         )
     check_window(starts_at, expires_at, interview.duration_minutes, now=moment)
+    # The recruiter's word replaces the candidate's choice, made or not.
+    await booking.release(session, interview)
     if interview.status == "expired":
         await _require_open_application(session, interview)
         await _require_approval(session, interview)
@@ -812,6 +867,7 @@ async def reschedule(
     interview.starts_at = starts_at
     interview.expires_at = expires_at
     interview.reschedule_count += 1
+    interview.calendar_sequence += 1
     interview.start_reminder_sent_at = None
     interview.expiry_reminder_sent_at = None
     if interview.status == "expired":
@@ -909,6 +965,8 @@ async def cancel(
         raise Conflict("not-cancellable", "Only an interview that hasn't started can be cancelled")
     was_invited = interview.status == "invited"
     interview.cancel_reason = note
+    interview.calendar_sequence += 1
+    await booking.release(session, interview, keep_page=True)
     await transition(
         session, interview, "cancelled", "cancelled", By.user(actor), reason=note, now=moment
     )

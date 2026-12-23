@@ -1,11 +1,16 @@
+{% set how = when | default("window") -%}
 <table role="presentation" style="border-collapse:collapse;margin:16px 0">
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Company</td><td style="padding:2px 0">{{ organization }}</td></tr>
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Role</td><td style="padding:2px 0">{{ job }}</td></tr>
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Duration</td><td style="padding:2px 0">{{ duration }} minutes</td></tr>
-  <tr><td style="padding:2px 12px 2px 0;color:#475569">Window</td><td style="padding:2px 0">{{ window }}</td></tr>
+  <tr><td style="padding:2px 12px 2px 0;color:#475569;vertical-align:top">{% if how == "choose" %}When{% elif how == "booked" %}Your time{% else %}Window{% endif %}</td><td style="padding:2px 0">{% if how == "choose" %}You choose the time, until {{ choose_by }}{% elif how == "booked" %}<strong>{{ window }}</strong>{% else %}{{ window }}{% endif %}</td></tr>
 </table>
-<p>Complete the interview at any time within this window.</p>
-<h2 style="font-size:16px;margin:20px 0 8px">How to take the interview</h2>
+{% if how == "choose" %}{% if account_action == "set_password" %}<p>Choose your password first, then the time that suits you.</p>
+{% else %}<p><a href="{{ times_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Choose your time</a></p>
+{% endif %}{% elif how == "booked" %}<p>Start at the beginning of this time. If you're late, you can still start until it ends. <a href="{{ times_link }}">Move it or give it up</a></p>
+{% else %}<p>Complete the interview at any time within this window.</p>
+{% endif %}{% if google_link | default("") %}<p>Add it to <a href="{{ google_link }}">Google Calendar</a> or <a href="{{ outlook_link }}">Outlook</a>, or open the attached file for any other calendar.</p>
+{% endif %}<h2 style="font-size:16px;margin:20px 0 8px">How to take the interview</h2>
 <ol>
   <li><a href="{{ download_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:6px">Download the Hirevion AI Interview app for Windows</a></li>
   <li>Install it. It installs for you alone, so you don't need administrator rights.</li>

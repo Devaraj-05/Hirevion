@@ -32,11 +32,14 @@ test("a recruiter ranks a job's resumes and reads why one ranks first", async ({
   });
 
   await page.getByRole("link", { name: "Resumes", exact: true }).click();
-  await page.getByLabel("Choose files").setInputFiles({
-    name: "meera-iyer.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(RESUME),
-  });
+  await page
+    .getByRole("region", { name: "Resume uploads" })
+    .getByLabel("Choose files")
+    .setInputFiles({
+      name: "meera-iyer.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(RESUME),
+    });
   await expect(page.getByText("Meera Iyer")).toBeVisible({ timeout: 90_000 });
 
   await page.getByRole("link", { name: "Ranking", exact: true }).click();

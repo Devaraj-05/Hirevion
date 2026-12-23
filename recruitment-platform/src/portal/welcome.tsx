@@ -2,8 +2,9 @@ import { buttonVariants } from "@hirevion/ui";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-/** Shown once, after a candidate has chosen their password: what is left to do, in order. */
-export function Welcome({ email }: { email: string }) {
+/** Shown once, after a candidate has chosen their password: what is left to do, in order; first of
+ * all their time, when that is theirs to choose. */
+export function Welcome({ email, choose = false }: { email: string; choose?: boolean }) {
   const t = useTranslations("portal.welcome");
   return (
     <section
@@ -14,9 +15,10 @@ export function Welcome({ email }: { email: string }) {
         {t("title")}
       </h2>
       <ol className="grid list-decimal gap-1.5 pl-5">
+        {choose ? <li>{t("choose")}</li> : null}
         <li>{t("app")}</li>
         <li>{t("signIn", { email })}</li>
-        <li>{t("start")}</li>
+        <li>{t(choose ? "startAtTime" : "start")}</li>
       </ol>
       <Link href="/download" className={buttonVariants({ className: "w-fit" })}>
         {t("download")}

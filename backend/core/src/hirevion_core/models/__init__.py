@@ -4,6 +4,7 @@ from hirevion_core.models.ai_invocation import AiInvocation
 from hirevion_core.models.api_key import ApiKey
 from hirevion_core.models.audit_log import AuditLog
 from hirevion_core.models.auth_token import AuthToken
+from hirevion_core.models.booking import Booking, BookingPage, BookingSlot
 from hirevion_core.models.branding import BrandLogo
 from hirevion_core.models.candidate import (
     Application,
@@ -119,6 +120,9 @@ __all__ = [
     "ApplicationStatusHistory",
     "AuditLog",
     "AuthToken",
+    "Booking",
+    "BookingPage",
+    "BookingSlot",
     "BrandLogo",
     "Candidate",
     "CandidateAccount",

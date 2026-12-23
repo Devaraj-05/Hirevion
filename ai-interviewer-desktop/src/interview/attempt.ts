@@ -6,7 +6,7 @@ import type { InterviewSummary, Profile } from "../native/commands";
  */
 
 /** What the interviews list offers for an interview. */
-export type Offer = "start" | "rejoin" | "wait" | "elsewhere";
+export type Offer = "start" | "rejoin" | "wait" | "choose" | "elsewhere";
 
 /** The interview the candidate may rejoin now, if any (the one reconnect). */
 export function rejoinable(profile: Profile): InterviewSummary | undefined {
@@ -35,7 +35,8 @@ export function offerFor(interview: InterviewSummary, nowMs: number): Offer {
     case "elsewhere":
       return "elsewhere";
     case "not_open":
-      return "wait";
+      // Its time is the candidate's to choose first (ADR-0122).
+      return interview.choose_time_at ? "choose" : "wait";
     default:
       return Date.parse(interview.starts_at) <= nowMs ? "start" : "wait";
   }

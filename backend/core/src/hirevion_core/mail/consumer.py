@@ -167,6 +167,7 @@ class MailConsumer:
                 mail,
                 reference=self._reference(fields),
                 headers={str(k): str(v) for k, v in (payload.get("headers") or {}).items()},
+                calendar=payload.get("calendar"),
             )
             taken = await self._sender.send(payload["to"], mail)
         except RecipientRefused as refused:

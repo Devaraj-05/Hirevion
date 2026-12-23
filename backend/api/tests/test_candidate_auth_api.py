@@ -183,6 +183,48 @@ async def latest_code(admin_engine: AsyncEngine, to: str) -> str:
     return str(opened_context(load_mail_settings(), payload)["code"])
 
 
+async def test_an_interview_without_a_time_says_where_to_choose_it(
+    client: AsyncClient, app_db: Database, admin_engine: AsyncEngine, make_organization, make_hiring
+) -> None:
+    """ADR-0122: the app can't start it, and tells the candidate where their times are."""
+    org = await make_organization("Acme")
+    _, interview_id, email = await invited_candidate(app_db, admin_engine, make_hiring, org)
+    async with admin_engine.begin() as connection:
+        page = uuid7()
+        await connection.execute(
+            text(
+                "INSERT INTO booking_pages (id, organization_id, job_id, timezone, "
+                "slot_minutes, per_time, notice_minutes, change_minutes, created_by) "
+                "SELECT :page, organization_id, "
+                "job_id, 'Asia/Kolkata', 45, 1, 120, 120, created_by FROM interviews "
+                "WHERE id = :interview"
+            ),
+            {"page": page, "interview": interview_id},
+        )
+        await connection.execute(
+            text("UPDATE interviews SET booking_page_id = :page WHERE id = :interview"),
+            {"page": page, "interview": interview_id},
+        )
+    desktop = Desktop(client)
+    listed = (await desktop.login(email)).json()["interviews"][0]
+    assert listed["attempt"] == "not_open"
+    assert listed["choose_time_at"].endswith(f"/interviews/{interview_id}/times")
+    assert listed["choose_time_at"].startswith("https://candidate.")
+    path = f"/candidate-auth/interviews/{interview_id}/session-token"
+    refused = await desktop.call("POST", path, token=desktop.access)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "time-not-chosen"
+
+    async with admin_engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE interviews SET booked_at = now() WHERE id = :interview"),
+            {"interview": interview_id},
+        )
+    me = await desktop.call("GET", "/candidate-auth/me", token=desktop.access)
+    assert me.json()["interviews"][0]["choose_time_at"] is None
+    assert me.json()["interviews"][0]["attempt"] == "available"
+
+
 async def test_sign_in_me_session_token_and_sign_out(
     client: AsyncClient, app_db: Database, admin_engine: AsyncEngine, make_organization, make_hiring
 ) -> None:

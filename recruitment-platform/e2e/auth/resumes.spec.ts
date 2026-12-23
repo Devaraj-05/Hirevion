@@ -31,11 +31,14 @@ test("a recruiter uploads a resume into a job and sees it read", async ({ page }
 
   await page.getByRole("link", { name: "Resumes", exact: true }).click();
   await expect(page.getByText("Resumes you upload here are used only for this job.")).toBeVisible();
-  await page.getByLabel("Choose files").setInputFiles({
-    name: "meera-iyer.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(RESUME),
-  });
+  await page
+    .getByRole("region", { name: "Resume uploads" })
+    .getByLabel("Choose files")
+    .setInputFiles({
+      name: "meera-iyer.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(RESUME),
+    });
   await expect(page.getByText("Sent")).toBeVisible();
   // Read in the background: the list polls until the resume becomes a candidate.
   await expect(page.getByText("Meera Iyer")).toBeVisible({ timeout: 90_000 });

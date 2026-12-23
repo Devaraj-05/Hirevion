@@ -21,6 +21,7 @@ from hirevion_api.auth.schemas import ForgotPasswordRequest, LoginRequest, Token
 from hirevion_api.brand_schema import candidate_brand
 from hirevion_api.deps import client_ip, get_db, get_storage
 from hirevion_api.idempotency import Idempotency, idempotency
+from hirevion_api.interviews.booking_schemas import CalendarLinksBody, PortalBookingState
 from hirevion_api.portal.cookies import clear_portal_cookies, set_portal_cookies
 from hirevion_api.portal.deps import CurrentCandidate, OptionalCandidate, PortalAuth
 from hirevion_api.portal.schemas import (
@@ -226,7 +227,7 @@ async def list_portal_interviews(
     now = datetime.now(UTC)
     async with get_db(request).tenant(context.organization_id) as session:
         account = await session.get_one(CandidateAccount, context.account_id)
-        items = await portal_interviews(session, account, now)
+        items = await portal_interviews(session, account, now, request.app.state.identity)
     return PortalInterviewList(
         now=now,
         interviews=[
@@ -242,6 +243,14 @@ async def list_portal_interviews(
                 can_take=item.can_take,
                 third_eye=item.third_eye,
                 recorded=item.recorded,
+                booking=PortalBookingState(
+                    booked=item.booking.booked,
+                    change_until=item.booking.change_until,
+                    no_time_at=item.booking.no_time_at,
+                )
+                if item.booking is not None
+                else None,
+                calendar=CalendarLinksBody.of(item.calendar) if item.calendar else None,
             )
             for item in items
         ],

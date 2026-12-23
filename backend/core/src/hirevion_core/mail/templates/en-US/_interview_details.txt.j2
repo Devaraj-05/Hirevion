@@ -1,9 +1,19 @@
+{% set how = when | default("window") -%}
 Company: {{ organization }}
 Role: {{ job }}
 Duration: {{ duration }} minutes
-Window: {{ window }}
+{% if how == "choose" %}When: you choose the time, until {{ choose_by }}
+{% if account_action == "set_password" %}Choose your password first, then the time that suits you.{% else %}Choose your time here: {{ times_link }}{% endif %}
+{% elif how == "booked" %}Your time: {{ window }}
+Start at the beginning of this time. If you're late, you can still start until it ends.
+To move it or give it up: {{ times_link }}
+{% else %}Window: {{ window }}
 Complete the interview at any time within this window.
-
+{% endif %}{% if google_link | default("") %}
+Add it to your calendar with the attached file, or here:
+Google Calendar: {{ google_link }}
+Outlook: {{ outlook_link }}
+{% endif %}
 How to take the interview
 1. Download the Hirevion AI Interview app for Windows: {{ download_link }}
 2. Install it. It installs for you alone, so you don't need administrator rights.

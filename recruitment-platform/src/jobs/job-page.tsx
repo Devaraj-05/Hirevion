@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { InterviewsTable } from "@/interviews/interviews-table";
+import { OfferedTimes } from "@/interviews/offered-times";
 import { JobMessages } from "@/messages/job-messages";
 import { SectionTabs } from "@/page/section-tabs";
 import { RoundsTab } from "@/rounds/rounds-tab";
@@ -213,12 +214,15 @@ export function JobPage({
               ) : tab === "messages" ? (
                 <JobMessages jobId={id} canManage={canManageCandidates} active={shown === tab} />
               ) : tab === "interviews" ? (
-                <InterviewsTable
-                  jobId={id}
-                  canManage={canManageInterviews}
-                  canReview={canReviewInterviews}
-                  active={shown === tab}
-                />
+                <>
+                  {canManageInterviews ? <OfferedTimes jobId={id} active={shown === tab} /> : null}
+                  <InterviewsTable
+                    jobId={id}
+                    canManage={canManageInterviews}
+                    canReview={canReviewInterviews}
+                    active={shown === tab}
+                  />
+                </>
               ) : (
                 <FinishedInterviews jobId={id} active={shown === tab} />
               )}

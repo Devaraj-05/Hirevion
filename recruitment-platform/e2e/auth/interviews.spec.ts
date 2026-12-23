@@ -63,11 +63,14 @@ test("a recruiter schedules a ranked candidate's interview", async ({ page }) =>
   await page.getByRole("button", { name: "Open job" }).click();
   await expect(page.getByText("The job is now Open.")).toBeVisible();
   await page.getByRole("link", { name: "Resumes", exact: true }).click();
-  await page.getByLabel("Choose files").setInputFiles({
-    name: "meera-iyer.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(RESUME),
-  });
+  await page
+    .getByRole("region", { name: "Resume uploads" })
+    .getByLabel("Choose files")
+    .setInputFiles({
+      name: "meera-iyer.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(RESUME),
+    });
   await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
   // Schedule the interview from the ranking: 45 minutes, no coding, invitations now.
   await page.getByRole("link", { name: "Ranking", exact: true }).click();

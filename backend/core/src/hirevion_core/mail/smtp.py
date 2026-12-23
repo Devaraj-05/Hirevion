@@ -43,6 +43,7 @@ class _WirePolicy(EmailPolicy):
 
 _WIRE = _WirePolicy(linesep="\r\n", cte_type="7bit")
 # "Ok 0100018f...-000000" (Amazon SES), "2.0.0 Ok: queued as 4X1y...": the server's own id.
+_METHOD = re.compile(r"^METHOD:([A-Z]+)\r?$", re.MULTILINE)
 _TAKEN = re.compile(r"\bOk:?\s+(?:queued as\s+)?(\S{8,200})\s*$", re.IGNORECASE)
 
 
@@ -87,6 +88,17 @@ def compose(settings: MailSettings, to: str, mail: RenderedMail) -> EmailMessage
         message[name] = value
     message.set_content(mail.text)
     message.add_alternative(mail.html, subtype="html")
+    if mail.calendar:
+        # Attached, not a third form of the text: Outlook would show the event instead of the
+        # email, and with it lose the link the candidate signs in with.
+        method = _METHOD.search(mail.calendar)
+        message.add_attachment(
+            mail.calendar.encode("utf-8"),
+            maintype="text",
+            subtype="calendar",
+            filename="interview.ics",
+            params={"charset": "utf-8", "method": method[1] if method else "PUBLISH"},
+        )
     return message
 
 

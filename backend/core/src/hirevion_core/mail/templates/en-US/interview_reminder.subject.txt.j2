@@ -1,1 +1,1 @@
-{% if reminder == 'closes' %}Your interview window closes soon{% else %}Your interview window opens soon{% endif %}: {{ job }} at {{ organization }}
+{% if reminder == 'new_times' %}New times for your interview{% elif when | default('window') == 'choose' %}Choose a time for your interview{% elif when | default('window') == 'booked' %}Your interview is soon{% elif reminder == 'closes' %}Your interview window closes soon{% else %}Your interview window opens soon{% endif %}: {{ job }} at {{ organization }}

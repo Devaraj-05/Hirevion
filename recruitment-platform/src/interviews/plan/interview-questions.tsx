@@ -12,6 +12,7 @@ import { useIdempotencyKey } from "@/data/idempotency";
 import { QueryFailed } from "@/data/query-failed";
 import { PageHeader } from "@/page/page-header";
 import { getInterview, type Interview, interviewKeys } from "../assigned-api";
+import { useInterviewWhen } from "../interview-when";
 import {
   addQuestion,
   approveQuestions,
@@ -121,7 +122,7 @@ function Questions({
   access: PlanAccess;
 }) {
   const t = useTranslations("interviews.plan");
-  const format = useFormatter();
+  const when = useInterviewWhen();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const adding = useIdempotencyKey();
@@ -207,13 +208,7 @@ function Questions({
       <div>
         <PageHeader
           title={t("title", { name: interview.candidate.name })}
-          description={[
-            interview.job_title,
-            format.dateTimeRange(new Date(interview.starts_at), new Date(interview.expires_at), {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }),
-          ].join(" · ")}
+          description={[interview.job_title, when(interview)].join(" · ")}
           actions={
             plan.can_edit ? (
               <>

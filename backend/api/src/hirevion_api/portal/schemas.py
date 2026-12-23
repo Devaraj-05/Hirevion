@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from hirevion_api.brand_schema import CandidateBrand
+from hirevion_api.interviews.booking_schemas import CalendarLinksBody, PortalBookingState
 from hirevion_core.candidate_portal.requests import MESSAGE_MAX
 
 RequestKind = Literal[
@@ -72,6 +73,14 @@ class PortalInterviewItem(BaseModel):
     can_take: bool = Field(description="Its window is open and it can be started in the app now.")
     third_eye: str
     recorded: str = Field(description="What the interview records, in words.")
+    booking: PortalBookingState | None = Field(
+        None,
+        description="The candidate chooses the time themselves (ADR-0122). Until they have, the "
+        "window is how long they may still choose, and it can't be started.",
+    )
+    calendar: CalendarLinksBody | None = Field(
+        None, description="Links that add it to their calendar, once its time is known."
+    )
 
 
 class PortalInterviewList(BaseModel):

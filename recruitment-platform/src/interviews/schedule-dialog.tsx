@@ -9,12 +9,14 @@ import {
   Input,
   Label,
   NativeSelect,
+  RadioGroup,
+  RadioItem,
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
@@ -31,6 +33,8 @@ import {
   isoToLocal,
   localToIso,
 } from "./assigned-api";
+import { bookingKeys, listBookingPages } from "./booking-api";
+import { BookingFields, newOffer, toOffer, useOfferTimes } from "./booking-fields";
 
 /** The lengths a recruiter may choose (C8-25: 15 to 90 minutes). */
 export const LENGTHS = [15, 20, 30, 45, 60, 75, 90] as const;
@@ -82,7 +86,8 @@ function jobState(job: ScheduleJob | undefined): "open" | "opens" | "resumes" | 
 }
 
 /**
- * "Schedule interviews" (PRD §24, C8-25): the chosen candidates, one window, the length, the
+ * "Schedule interviews" (PRD §24, C8-25): the chosen candidates, one window or times each of them
+ * chooses from (ADR-0122), the length, the
  * coding question and whether to send the invitations now. The organisation's standard
  * interview is used, so no template is chosen. A draft or paused job is opened first. Then it
  * says what was scheduled and who was left out, and why.
@@ -103,6 +108,7 @@ export function ScheduleDialog({
 }) {
   const t = useTranslations("interviews.schedule");
   const languageNames = useTranslations("questions.languages");
+  const format = useFormatter();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const id = useId();
@@ -138,17 +144,33 @@ export function ScheduleDialog({
   );
   const weight = chosenWeight ?? String(defaults.data?.coding?.weight ?? 0);
   const state = jobState(job);
+  // One window for everyone, or times each candidate chooses from (ADR-0122).
+  const [when, setWhen] = useState<"window" | "choose">("window");
+  const [draft, setDraft] = useState(newOffer);
+  const [chosenPage, setChosenPage] = useState("");
+  const jobId = job?.id;
+  const pages = useQuery({
+    queryKey: bookingKeys.pages(jobId ?? ""),
+    queryFn: () => listBookingPages(jobId ?? ""),
+    enabled: when === "choose" && jobId !== undefined,
+  });
+  const offered = (pages.data ?? []).filter((page) => page.free > 0 && page.slot_minutes >= length);
+  const page = offered.find((one) => one.id === chosenPage);
+  const times = useOfferTimes(draft, length, when === "choose" && !page);
+  const offer = when === "choose" && !page ? toOffer(draft, length) : null;
 
   const opens = Date.parse(startsAt);
   const closes = Date.parse(expiresAt);
   const windowError =
-    !startsAt || !expiresAt
-      ? t("windowMissing")
-      : !(closes > opens)
-        ? t("windowOrder")
-        : closes - opens < length * MINUTE_MS
-          ? t("windowShort", { minutes: length })
-          : null;
+    when === "choose"
+      ? null
+      : !startsAt || !expiresAt
+        ? t("windowMissing")
+        : !(closes > opens)
+          ? t("windowOrder")
+          : closes - opens < length * MINUTE_MS
+            ? t("windowShort", { minutes: length })
+            : null;
   const codingMax = Math.min(CODING_MAX, length - CODING_ROOM);
   const minutesValue = Number(minutes);
   const minutesError =
@@ -168,7 +190,10 @@ export function ScheduleDialog({
     )
       ? t("coding.weightInvalid", { max: WEIGHT_MAX })
       : null;
-  const invalid = Boolean(windowError || minutesError || languagesError || weightError);
+  const timesMissing = when === "choose" && !page && (!offer || times.kept.length === 0);
+  const invalid = Boolean(
+    windowError || timesMissing || minutesError || languagesError || weightError,
+  );
 
   const schedule = useMutation({
     mutationFn: async () => {
@@ -177,8 +202,11 @@ export function ScheduleDialog({
       }
       return assignInterviews({
         application_ids: kept,
-        starts_at: localToIso(startsAt),
-        expires_at: localToIso(expiresAt),
+        ...(when === "window"
+          ? { starts_at: localToIso(startsAt), expires_at: localToIso(expiresAt) }
+          : page
+            ? { booking_page_id: page.id }
+            : { booking: offer }),
         duration_minutes: length,
         invite,
         coding: coding
@@ -201,6 +229,7 @@ export function ScheduleDialog({
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      if (jobId) void queryClient.invalidateQueries({ queryKey: bookingKeys.pages(jobId) });
       if (result.created.length > 0) {
         toast.success(t("scheduled", { count: result.created.length }), {});
       }
@@ -273,36 +302,94 @@ export function ScheduleDialog({
                 })}
               </ul>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-starts`}>{t("startsAt")}</Label>
-                <Input
-                  id={`${id}-starts`}
-                  type="datetime-local"
-                  value={startsAt}
-                  onChange={(event) => setStartsAt(event.target.value)}
-                />
+            <RadioGroup
+              value={when}
+              onValueChange={(value) => setWhen(value as typeof when)}
+              aria-label={t("when.label")}
+            >
+              {(["window", "choose"] as const).map((one) => (
+                <div key={one} className="flex items-start gap-2.5">
+                  <RadioItem
+                    id={`${id}-when-${one}`}
+                    value={one}
+                    aria-describedby={`${id}-when-${one}-hint`}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <div className="grid gap-0.5">
+                    <Label htmlFor={`${id}-when-${one}`}>{t(`when.${one}`)}</Label>
+                    <p id={`${id}-when-${one}-hint`} className="text-muted-foreground text-xs">
+                      {t(`when.${one}Hint`)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </RadioGroup>
+            {when === "choose" ? (
+              <div className="grid gap-4">
+                {offered.length > 0 ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-page`}>{t("when.which")}</Label>
+                    <NativeSelect
+                      id={`${id}-page`}
+                      value={page ? page.id : ""}
+                      onChange={(event) => setChosenPage(event.target.value)}
+                      options={[
+                        { value: "", label: t("when.newTimes") },
+                        ...offered.map((one) => ({
+                          value: one.id,
+                          label: t("when.offered", {
+                            date: format.dateTime(new Date(one.created_at), {
+                              dateStyle: "medium",
+                            }),
+                            free: one.free,
+                          }),
+                        })),
+                      ]}
+                    />
+                  </div>
+                ) : null}
+                {page ? null : (
+                  <BookingFields
+                    draft={draft}
+                    onChange={setDraft}
+                    slotMinutes={length}
+                    people={kept.length}
+                    times={times}
+                  />
+                )}
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-expires`}>{t("expiresAt")}</Label>
-                <Input
-                  id={`${id}-expires`}
-                  type="datetime-local"
-                  value={expiresAt}
-                  aria-invalid={windowError ? true : undefined}
-                  aria-describedby={windowError ? `${id}-window-error` : undefined}
-                  onChange={(event) => setExpiresAt(event.target.value)}
-                />
-              </div>
-              <p className="text-muted-foreground text-xs sm:col-span-2">
-                {t("timeZone", { zone: zone(startsAt) })}
-              </p>
-              {windowError ? (
-                <p id={`${id}-window-error`} className="text-danger text-xs sm:col-span-2">
-                  {windowError}
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-starts`}>{t("startsAt")}</Label>
+                  <Input
+                    id={`${id}-starts`}
+                    type="datetime-local"
+                    value={startsAt}
+                    onChange={(event) => setStartsAt(event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-expires`}>{t("expiresAt")}</Label>
+                  <Input
+                    id={`${id}-expires`}
+                    type="datetime-local"
+                    value={expiresAt}
+                    aria-invalid={windowError ? true : undefined}
+                    aria-describedby={windowError ? `${id}-window-error` : undefined}
+                    onChange={(event) => setExpiresAt(event.target.value)}
+                  />
+                </div>
+                <p className="text-muted-foreground text-xs sm:col-span-2">
+                  {t("timeZone", { zone: zone(startsAt) })}
                 </p>
-              ) : null}
-            </div>
+                {windowError ? (
+                  <p id={`${id}-window-error`} className="text-danger text-xs sm:col-span-2">
+                    {windowError}
+                  </p>
+                ) : null}
+              </div>
+            )}
             <div className="grid w-44 gap-1.5">
               <Label htmlFor={`${id}-length`}>{t("length")}</Label>
               <NativeSelect
@@ -442,7 +529,9 @@ export function ScheduleDialog({
                 {invite
                   ? defaults.data?.plan_approval
                     ? t("approvalHint")
-                    : t("inviteHint")
+                    : when === "choose"
+                      ? t("when.inviteHint")
+                      : t("inviteHint")
                   : t("laterHint")}
               </p>
             </div>
@@ -564,6 +653,7 @@ const KNOWN = [
   "window-too-short",
   "window-too-long",
   "coding-too-long",
+  "other-job",
 ] as const;
 
 /** The message key for a skip code; anything new reads as "couldn't be scheduled". */

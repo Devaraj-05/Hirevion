@@ -10,6 +10,11 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from hirevion_api.evaluation.schemas import WithheldReason
+from hirevion_api.interviews.booking_schemas import (
+    BookingOffer,
+    BookingState,
+    CalendarLinksBody,
+)
 from hirevion_api.interviews.schemas import FollowUpRule, _python
 from hirevion_api.review.schemas import HiringStatus
 from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
@@ -76,8 +81,16 @@ class AssignBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    starts_at: AwareDatetime
-    expires_at: AwareDatetime
+    starts_at: AwareDatetime | None = None
+    expires_at: AwareDatetime | None = None
+    booking: BookingOffer | None = Field(
+        None,
+        description="Instead of a window: times the candidates choose from (ADR-0122). Each has "
+        "until the last of them, and is emailed what they chose.",
+    )
+    booking_page_id: UUID | None = Field(
+        None, description="Instead of a window: the job's times that are offered already."
+    )
     template_id: UUID | None = Field(
         None,
         description="None: the template of the round the candidate is in, else the job's own (PRD "
@@ -97,6 +110,17 @@ class AssignBody(BaseModel):
     duration_minutes: int | None = Field(
         None, ge=15, le=90, description="The interview's length; None: the template's."
     )
+
+    @model_validator(mode="after")
+    def _one_way(self) -> AssignBody:
+        """A window, new times or the times offered already: exactly one of the three."""
+        window = self.starts_at is not None or self.expires_at is not None
+        if window and (self.starts_at is None or self.expires_at is None):
+            raise ValueError("give both ends of the window")
+        ways = [window, self.booking is not None, self.booking_page_id is not None]
+        if sum(ways) != 1:
+            raise ValueError("give a window, times to choose from or a page of them")
+        return self
 
 
 class InterviewCreate(AssignBody):
@@ -154,6 +178,11 @@ class InterviewSummary(BaseModel):
     ended_at: datetime | None = None
     ended_reason: EndedReason | None = None
     """Why an interview that was held ended; null before, or when nothing was recorded."""
+    booking: BookingState | None = None
+    """The candidate's own choice of time (ADR-0122); null for an interview with a window."""
+    calendar: CalendarLinksBody | None = None
+    """Links that add an interview still to come to the reader's calendar; null while its time
+    isn't known, and once it has started."""
     questions_approval: QuestionsApproval = "not_needed"
     """Whether a recruiter approved the prepared questions (Q64). `waiting` when the organisation
     asks for it and nobody has; `changed` when they were edited after."""
@@ -173,7 +202,7 @@ class InterviewEventResponse(BaseModel):
 
 class InvitationResponse(BaseModel):
     id: UUID
-    kind: Literal["invitation", "reminder", "reschedule", "cancellation"]
+    kind: Literal["invitation", "reminder", "reschedule", "cancellation", "booking"]
     sent_to: str
     locale: str
     contents: dict[str, Any]

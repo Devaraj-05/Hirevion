@@ -78,6 +78,7 @@ def _interview(view: InterviewView) -> CandidateInterview:
         proctoring_level=view.proctoring_level,  # type: ignore[arg-type]
         coding=view.coding,
         attempt=view.attempt,  # type: ignore[arg-type]
+        choose_time_at=view.choose_time_at,
         reconnect_until=view.reconnect_until,
     )
 

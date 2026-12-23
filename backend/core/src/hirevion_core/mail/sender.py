@@ -37,6 +37,7 @@ async def queue_mail(
     settings: MailSettings | None = None,
     candidate_id: UUID | None = None,
     headers: Mapping[str, str] | None = None,
+    calendar: str | None = None,
 ) -> UUID:
     """Writes the email to the outbox in the caller's transaction: it goes out only if that
     commits. It carries the organisation's brand as it is now (ADR-0060), the logo as a path the
@@ -44,7 +45,8 @@ async def queue_mail(
     `HV_MAIL_KEY`, and only the consumer opens it (ADR-0123).
 
     The id given back is the email's delivery (`mail_deliveries`, ADR-0121); `candidate_id` says
-    whose it is, so it is shown with them and deleted with them."""
+    whose it is, so it is shown with them and deleted with them. `calendar` is an .ics file to go
+    with it (ADR-0122)."""
     look = await brand(session, organization_id)
     values, sealed = sealed_context(settings or load_mail_settings(), to, context)
     payload: dict[str, object] = {"template": template, "to": to, "locale": locale}
@@ -53,6 +55,8 @@ async def queue_mail(
     payload.update({"context": values, "brand": look.as_payload()})
     if headers:
         payload["headers"] = dict(headers)
+    if calendar:
+        payload["calendar"] = calendar
     # The consumer drops an email whose row is gone: the person was deleted meanwhile.
     payload["tracked"] = True
     delivery_id = await publish_event(session, organization_id, MAIL_TOPIC, payload)

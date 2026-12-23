@@ -16,7 +16,8 @@
       "requests": "Requests and data rights",
       "policy": "Policy",
       "consent": "Your consent",
-      "emails": "Emails from recruiters"
+      "emails": "Emails from recruiters",
+      "times": "Choose your time"
     },
     "nav": {
       "label": "Candidate portal",
@@ -50,7 +51,7 @@
       "setIntro": "Choose the password you'll use on this site and in the Hirevion interview app."
     },
     "interviews": {
-      "intro": "Your interviews and their windows. You take each one in the Hirevion interview app.",
+      "intro": "Your interviews and when they are. You take each one in the Hirevion interview app.",
       "empty": "No interviews yet",
       "emptyHint": "When an organisation invites you, the interview appears here.",
       "loadFailed": "Your interviews couldn't be loaded. Try again in a moment.",
@@ -75,7 +76,18 @@
         "cancelled": "Cancelled",
         "abandoned": "Not finished",
         "scheduled": "Scheduled"
-      }
+      },
+      "yours": "Your time",
+      "choose": "Choose your time",
+      "chooseUntil": "Choose a time by {time}",
+      "chooseHint": "You decide when you take this interview.",
+      "change": "Change your time",
+      "noTime": "You said that none of the times suits you. You'll get an email when there are new ones.",
+      "startAt": "Open now: start it in the Hirevion interview app. You can start until {time}.",
+      "calendar": "Add to your calendar:",
+      "google": "Google",
+      "outlook": "Outlook",
+      "file": "Calendar file"
     },
     "countdown": {
       "days": "{n, plural, one {# day} other {# days}}",
@@ -282,7 +294,50 @@
       "app": "Download the interview app on the Windows computer you'll use.",
       "signIn": "Sign in there with {email} and the password you've just chosen.",
       "start": "Run its system check today, then start the interview at any time in its window.",
-      "download": "Download the app"
+      "download": "Download the app",
+      "choose": "Choose the time of your interview, below.",
+      "startAtTime": "Run its system check today, then start the interview there at your time."
+    },
+    "times": {
+      "intro": "Choose when you take your interview for the {job} role. It takes {minutes} minutes, in the Hirevion interview app.",
+      "back": "Your interviews",
+      "loadFailed": "There is no time to choose for this interview, or it couldn't be loaded. Look at your interviews.",
+      "zone": "Your time zone",
+      "until": "You can choose until {time}.",
+      "legend": "Times on {day}",
+      "more": "{count, plural, one {Show # more day} other {Show # more days}}",
+      "pick": "Choose a time above.",
+      "chosen": "{day}, {time}",
+      "book": "Book this time",
+      "move": "Move to this time",
+      "booked": "Your time is booked",
+      "bookedHint": "We've emailed it to you, with a file for your calendar.",
+      "yours": "Your time",
+      "start": "Start at the beginning. If you're late, you can still start until it ends.",
+      "changeUntil": "You can move it or give it up until {time}.",
+      "tooLate": "It's too late to change this time here.",
+      "ask": "Ask {company} to reschedule",
+      "change": "Move to another time",
+      "keep": "Keep this time",
+      "giveUp": "Give up this time",
+      "giveUpAsk": "Give up this time? Somebody else can take it then. You can choose another one that is free.",
+      "giveUpYes": "Yes, give it up",
+      "givenUp": "You gave up your time. Choose another one.",
+      "none": {
+        "title": "None of these suits you?",
+        "titleEmpty": "All the times are taken",
+        "hint": "Tell {company}. They can add other times, and you'll get an email when they do.",
+        "label": "When could you do it? (optional)",
+        "send": "Tell them",
+        "told": "{company} knows that none of these times suits you. You'll get an email when there are new ones."
+      },
+      "errors": {
+        "taken": "Somebody has just taken this time. Choose another one.",
+        "gone": "This time isn't offered any more. Choose another one.",
+        "late": "It's too late for this. Look at the times again.",
+        "limited": "That was a lot of changes. Try again in an hour.",
+        "other": "That didn't work. Check your connection and try again."
+      }
     }
   },
   "routes": {
@@ -2639,7 +2694,8 @@
       "rescheduledToast": "Rescheduled; the candidate has the new window",
       "cancelTitle": "Cancel the interview",
       "cancelHint": "The candidate is told, and goes back to the shortlist.",
-      "cancelledToast": "Interview cancelled"
+      "cancelledToast": "Interview cancelled",
+      "replacesChoice": "The new window replaces the time the candidate chose, or was to choose."
     },
     "evaluation": {
       "title": "Evaluation",
@@ -2795,7 +2851,7 @@
     },
     "schedule": {
       "title": "{count, plural, one {Schedule an interview} other {Schedule # interviews}}",
-      "description": "Everyone chosen gets the same window and length.",
+      "description": "Everyone chosen gets the same rules and length.",
       "startsAt": "Window opens",
       "expiresAt": "Window closes",
       "windowMissing": "Choose when the window opens and closes.",
@@ -2846,7 +2902,8 @@
         "window-past": "the window has already closed",
         "window-too-short": "the window is shorter than the interview",
         "window-too-long": "the window is longer than allowed",
-        "coding-too-long": "the coding question leaves too little time for the rest"
+        "coding-too-long": "the coding question leaves too little time for the rest",
+        "other-job": "these times are for another job"
       },
       "coding": {
         "include": "Include a coding question",
@@ -2873,13 +2930,24 @@
       "approvalHint": "Each invitation goes out once you've approved that interview's questions.",
       "heldInvites": "{count, plural, one {The invitation waits} other {# invitations wait}} until the questions are approved.",
       "heldQuestions": "{count, plural, one {Its questions need} other {# interviews' questions need}} your approval before an invitation can be sent.",
-      "reviewQuestions": "{count, plural, one {Look at the questions} other {See the interviews}}"
+      "reviewQuestions": "{count, plural, one {Look at the questions} other {See the interviews}}",
+      "when": {
+        "label": "When the interviews are",
+        "window": "One window for everyone",
+        "windowHint": "Each candidate starts at any moment of it that suits them.",
+        "choose": "Candidates choose a time",
+        "chooseHint": "You offer times; each candidate books one, and gets it for their calendar.",
+        "which": "Times",
+        "newTimes": "New times",
+        "offered": "Offered on {date} ({free, plural, one {# place free} other {# places free}})",
+        "inviteHint": "Each candidate gets an email with the link to choose their time and how to sign in."
+      }
     },
     "table": {
       "caption": "The job's interviews",
       "candidate": "Candidate",
       "job": "Job",
-      "window": "Window",
+      "window": "When",
       "status": "Interview",
       "score": "Score",
       "result": "Result",
@@ -2927,7 +2995,13 @@
         "additional_review": "Ask for review"
       },
       "questions": "See the questions",
-      "scoreFirst": "Score it by yourself first"
+      "scoreFirst": "Score it by yourself first",
+      "calendar": {
+        "title": "Add to calendar",
+        "google": "Google Calendar",
+        "outlook": "Outlook",
+        "file": "Calendar file"
+      }
     },
     "overview": {
       "figures": "Interviews at a glance",
@@ -3060,6 +3134,69 @@
         "add": "Add question",
         "use": "Use this question",
         "checking": "Checking…"
+      }
+    },
+    "booking": {
+      "firstDay": "First day",
+      "lastDay": "Last day",
+      "weekdays": "On these days",
+      "opens": "From",
+      "closes": "To",
+      "perTime": "People per time",
+      "more": "More rules",
+      "notice": "Can be chosen until",
+      "change": "Can be changed until",
+      "gap": "Pause between times",
+      "noGap": "No pause",
+      "minutes": "{count} minutes",
+      "bookBy": "Last day to choose (optional)",
+      "zone": "Time zone of these hours",
+      "lead": {
+        "none": "The time starts",
+        "hours": "{count, plural, one {# hour before} other {# hours before}}",
+        "days": "{count, plural, one {# day before} other {# days before}}"
+      },
+      "comesTo": "{times, plural, =0 {No times} one {# time} other {# times}}, {places, plural, =0 {no places} one {# place} other {# places}}.",
+      "tooFew": "You chose {count, plural, one {# candidate} other {# candidates}}, so some will find no time.",
+      "chip": "{day}, {time}",
+      "chipsHint": "Press a time to leave it out. Times are for {zone}; each candidate sees them in their own time zone.",
+      "problems": {
+        "weekdays": "Choose at least one day of the week, or add a time below.",
+        "missing": "Fill in both days and both hours.",
+        "days": "The last day must not be before the first.",
+        "hours": "The day must end after it begins.",
+        "perTime": "Choose 1 to {max} people.",
+        "none": "These days and hours have no room for a {minutes}-minute interview that can still be chosen.",
+        "other": "These times can't be offered. Offer up to 500 times, no more than 120 days ahead."
+      },
+      "panel": {
+        "title": "Times to choose from",
+        "open": "Candidates are choosing their time.",
+        "closed": "Candidates can't choose a time at the moment.",
+        "counts": "{taken, plural, one {# place taken} other {# places taken}}, {free} free{choosing, plural, =0 {} one {; # candidate still has to choose} other {; # candidates still have to choose}}.",
+        "noTime": "{count, plural, one {# can't make any of them.} other {# can't make any of them.}}",
+        "manage": "See the times",
+        "chosen": "Everyone has chosen a time."
+      },
+      "manage": {
+        "title": "Times to choose from",
+        "description": "{count, plural, one {One person} other {Up to # people}} for each time of {minutes} minutes.",
+        "noTime": "{count, plural, one {A candidate can't make any of these times. Add one, and they get an email about it.} other {# candidates can't make any of these times. Add one, and they get an email about it.}}",
+        "free": "Free",
+        "remove": "Take back {day}, {time}",
+        "addLabel": "Add a time",
+        "add": "Add",
+        "added": "The time was added.",
+        "stop": "Stop choosing",
+        "start": "Let them choose again",
+        "done": "Done",
+        "close": "Close"
+      },
+      "when": {
+        "choosing": "Choosing a time, until {until}",
+        "never": "No time was chosen",
+        "noTime": "No time suits",
+        "quote": "“{text}”"
       }
     }
   },
@@ -4201,7 +4338,8 @@
         "invitation": "Interview invitation",
         "reminder": "Interview reminder",
         "reschedule": "New interview time",
-        "cancellation": "Interview cancelled"
+        "cancellation": "Interview cancelled",
+        "booking": "Interview time chosen"
       },
       "noAddress": "No email address",
       "change": "Change address",

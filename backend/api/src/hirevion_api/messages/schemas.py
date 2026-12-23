@@ -207,7 +207,7 @@ class CandidateEmail(BaseModel):
 
     id: UUID
     batch_id: UUID | None
-    kind: Literal["message", "invitation", "reminder", "reschedule", "cancellation"]
+    kind: Literal["message", "invitation", "reminder", "reschedule", "cancellation", "booking"]
     purpose: Purpose | None
     subject: str | None
     text: str | None

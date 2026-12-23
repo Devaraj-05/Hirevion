@@ -8,6 +8,7 @@ import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as defaultsApi from "./api";
 import * as api from "./assigned-api";
+import * as bookingApi from "./booking-api";
 import { ScheduleDialog } from "./schedule-dialog";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -15,6 +16,11 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("./assigned-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./assigned-api")>()),
   assignInterviews: vi.fn(),
+}));
+vi.mock("./booking-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./booking-api")>()),
+  previewTimes: vi.fn(),
+  listBookingPages: vi.fn(),
 }));
 vi.mock("@/jobs/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/jobs/api")>()),
@@ -399,5 +405,106 @@ describe("Scheduling for a job that isn't open", () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+  });
+});
+
+describe("when candidates choose the time", () => {
+  const TIMES = ["2026-12-24T04:30:00Z", "2026-12-24T05:15:00Z", "2026-12-28T04:30:00Z"];
+
+  async function choosing(ids: string[] = ["a-1", "a-2"]) {
+    const onDone = open(ids);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText("Length")).toHaveValue("30"));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Candidates choose a time" }));
+    return { dialog, onDone };
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.assignInterviews).mockReset();
+    vi.mocked(api.assignInterviews).mockResolvedValue({ created: [made()], skipped: [] });
+    vi.mocked(bookingApi.previewTimes).mockReset();
+    vi.mocked(bookingApi.previewTimes).mockResolvedValue(TIMES);
+    vi.mocked(bookingApi.listBookingPages).mockReset();
+    vi.mocked(bookingApi.listBookingPages).mockResolvedValue([]);
+  });
+
+  it("offers the days and hours, without the times taken out", async () => {
+    const { dialog } = await choosing();
+    expect(within(dialog).queryByLabelText("Window opens")).toBeNull();
+    expect(await within(dialog).findByText(/3 times, 15 places/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Saturday" }));
+    const chips = within(dialog).getAllByRole("button", { name: /Dec, / });
+    expect(chips).toHaveLength(3);
+    await userEvent.click(chips[1] as HTMLElement);
+    expect(chips[1]).toHaveAttribute("aria-pressed", "false");
+    expect(await within(dialog).findByText(/2 times, 10 places/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() => expect(api.assignInterviews).toHaveBeenCalled());
+    const sent = vi.mocked(api.assignInterviews).mock.calls[0]?.[0];
+    expect(sent).not.toHaveProperty("starts_at");
+    expect(sent).not.toHaveProperty("booking_page_id");
+    expect(sent?.booking).toMatchObject({
+      slot_minutes: 30,
+      per_time: 5,
+      notice_minutes: 120,
+      book_by: null,
+      pattern: { weekdays: [0, 1, 2, 3, 4, 5], opens: "10:00", closes: "17:00" },
+      leave_out: [TIMES[1]],
+    });
+  });
+
+  it("warns when there are fewer places than candidates, and stops an offer of none", async () => {
+    const { dialog } = await choosing(["a-1", "a-2", "a-3"]);
+    vi.mocked(bookingApi.previewTimes).mockResolvedValue([TIMES[0] as string]);
+    const each = within(dialog).getByLabelText("People per time");
+    await userEvent.clear(each);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Choose 1 to 200 people.");
+    expect(within(dialog).getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+    await userEvent.type(each, "2");
+    expect(await within(dialog).findByText(/1 time, 2 places/)).toBeVisible();
+    expect(within(dialog).getByText(/some will find no time/)).toBeVisible();
+    vi.mocked(bookingApi.previewTimes).mockResolvedValue([]);
+    await userEvent.selectOptions(within(dialog).getByLabelText("Length"), "60");
+    expect(await within(dialog).findByText(/no room for a 60-minute interview/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Schedule and invite" })).toBeDisabled();
+  });
+
+  it("can use times that are offered already", async () => {
+    vi.mocked(bookingApi.listBookingPages).mockResolvedValue([
+      {
+        id: "p-1",
+        job_id: "j-1",
+        timezone: "Asia/Kolkata",
+        slot_minutes: 45,
+        per_time: 2,
+        notice_minutes: 120,
+        change_minutes: 120,
+        book_by: null,
+        is_open: true,
+        created_at: "2026-12-23T04:30:00Z",
+        times: [],
+        free: 7,
+        choosing: 1,
+        no_time: 0,
+      },
+    ]);
+    renderAdmin(
+      <ScheduleDialog
+        applicationIds={["a-1"]}
+        names={NAMES}
+        job={{ id: "j-1", status: "open", canOpen: true }}
+        onDone={vi.fn()}
+        onCancel={() => {}}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Candidates choose a time" }));
+    await userEvent.selectOptions(await within(dialog).findByLabelText("Times"), "p-1");
+    expect(within(dialog).queryByLabelText("First day")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() => expect(api.assignInterviews).toHaveBeenCalled());
+    const sent = vi.mocked(api.assignInterviews).mock.calls[0]?.[0];
+    expect(sent?.booking_page_id).toBe("p-1");
+    expect(sent).not.toHaveProperty("booking");
   });
 });

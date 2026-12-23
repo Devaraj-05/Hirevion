@@ -1,0 +1,12 @@
+Hello {{ name }},
+
+{% if change == "cancelled" %}You gave up your time for the {{ job }} interview with {{ organization }}: {{ window }}.
+
+Choose another one here: {{ times_link }}
+
+The attached file takes the old time out of your calendar. If you have questions, write to {{ support_email }}.
+{% else %}{% if change == "moved" %}You moved your interview for the {{ job }} role to a new time: {{ window }}.{% else %}Your interview for the {{ job }} role is booked: {{ window }}.{% endif %}
+
+{% include "en-US/_interview_account.txt.j2" %}
+
+{% include "en-US/_interview_details.txt.j2" %}{% endif %}

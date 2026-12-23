@@ -37,7 +37,7 @@ INTERVIEW_STATUSES = (
 # An application has at most one interview in these at a time.
 ACTIVE_STATUSES = ("scheduled", "invited", "in_progress", "interrupted")
 EVENT_ACTORS = ("user", "candidate", "system", "agent")
-INVITATION_KINDS = ("invitation", "reminder", "reschedule", "cancellation")
+INVITATION_KINDS = ("invitation", "reminder", "reschedule", "cancellation", "booking")
 # Why an interview that was held ended (C9), the same words as the engine's own `ended_reason`.
 ENDED_REASONS = (
     "finished",  # every question was asked
@@ -94,6 +94,10 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
             ["organization_id", "round_id"], ["job_rounds.organization_id", "job_rounds.id"]
         ),
         ForeignKeyConstraint(
+            ["organization_id", "booking_page_id"],
+            ["booking_pages.organization_id", "booking_pages.id"],
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "recruiter_id"], ["users.organization_id", "users.id"]
         ),
         CheckConstraint(_in("status", INTERVIEW_STATUSES), name="status"),
@@ -106,6 +110,11 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
         Index("ix_interviews_application_id", "application_id"),
         Index("ix_interviews_candidate_id", "candidate_id"),
         Index("ix_interviews_status_expires_at", "status", "expires_at"),
+        Index(
+            "ix_interviews_booking_page_id",
+            "booking_page_id",
+            postgresql_where=text("booking_page_id IS NOT NULL"),
+        ),
         Index(
             "uq_interviews_active_application",
             "application_id",
@@ -149,6 +158,20 @@ class Interview(IdMixin, TenantMixin, TimestampMixin, Base):
     start_reminder_sent_at: Mapped[datetime | None]
     expiry_reminder_sent_at: Mapped[datetime | None]
     reschedule_count: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    booking_page_id: Mapped[UUID | None]
+    """The times its candidate chooses from (ADR-0122). Until they have, the window is how long
+    they may still choose, and it can't be started; then it is the time they chose."""
+    booked_at: Mapped[datetime | None]
+    no_time_at: Mapped[datetime | None]
+    """When the candidate said that none of the times suits them, and what they wrote."""
+    no_time_note: Mapped[str | None] = mapped_column(Text)
+    calendar_sequence: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """How often the event in people's calendars has changed (RFC 5545's SEQUENCE)."""
+
+    @property
+    def awaits_time(self) -> bool:
+        """Whether its candidate still has to choose a time; it can't be started before that."""
+        return self.booking_page_id is not None and self.booked_at is None
 
 
 class InterviewEvent(IdMixin, TenantMixin, Base):

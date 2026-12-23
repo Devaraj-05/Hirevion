@@ -1,6 +1,6 @@
 Hello {{ name }},
 
-{% if reminder == "closes" %}Your interview window for the {{ job }} role closes soon, and you haven't started yet.{% else %}Your interview window for the {{ job }} role opens soon.{% endif %}
+{% if reminder == "new_times" %}{{ organization }} has added new times for your interview for the {{ job }} role. Choose the one that suits you.{% elif when | default("window") == "choose" %}You haven't chosen a time for your interview for the {{ job }} role yet. You can choose until {{ choose_by }}.{% elif when | default("window") == "booked" %}Your interview for the {{ job }} role is soon: {{ window }}.{% elif reminder == "closes" %}Your interview window for the {{ job }} role closes soon, and you haven't started yet.{% else %}Your interview window for the {{ job }} role opens soon.{% endif %}
 
 {% include "en-US/_interview_account.txt.j2" %}
 

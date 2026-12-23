@@ -144,6 +144,9 @@ pub struct Interview {
     /// While interrupted: when the one reconnect's window closes (RFC 3339).
     #[serde(default)]
     pub reconnect_until: Option<String>,
+    /// The page where the candidate chooses its time first (ADR-0122), until `expires_at`.
+    #[serde(default)]
+    pub choose_time_at: Option<String>,
 }
 
 fn available() -> String {

@@ -83,7 +83,10 @@
     "adjustTitle": "Ask for an adjustment",
     "adjustLead": "Tell {company} what would help you take this interview. Send it before you start: a recruiter reviews every request.",
     "adjustLater": "You can send a request here once the interview opens.",
-    "closeDialog": "Close"
+    "closeDialog": "Close",
+    "chooseUntil": "Choose your time by {date}",
+    "chooseFirst": "Choose your time first",
+    "chooseHow": "Use the link in your email, or sign in at <site></site> in your browser. Your time shows here once you've chosen it."
   },
   "checks": {
     "title": "System check",
@@ -190,7 +193,8 @@
     "unknown": "Something went wrong. Try again.",
     "interview-already-taken": "You've already taken this interview.",
     "interview-other-device": "This interview was started on another device.",
-    "help-closed": "That request is closed. Ask again to start a new one."
+    "help-closed": "That request is closed. Ask again to start a new one.",
+    "time-not-chosen": "Choose a time for this interview first, on the candidate site."
   },
   "vision": {
     "guidance": {

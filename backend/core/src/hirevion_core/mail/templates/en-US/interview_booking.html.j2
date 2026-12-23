@@ -1,0 +1,10 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>Hello {{ name }},</p>
+{% if change == "cancelled" %}<p>You gave up your time for the {{ job }} interview with {{ organization }}: {{ window }}.</p>
+<p><a href="{{ times_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Choose another time</a></p>
+<p>The attached file takes the old time out of your calendar. If you have questions, write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+{% else %}<p>{% if change == "moved" %}You moved your interview for the {{ job }} role to a new time: <strong>{{ window }}</strong>.{% else %}Your interview for the {{ job }} role is booked: <strong>{{ window }}</strong>.{% endif %}</p>
+{% include "en-US/_interview_account.html.j2" %}
+{% include "en-US/_interview_details.html.j2" %}
+{% endif %}{% endblock %}

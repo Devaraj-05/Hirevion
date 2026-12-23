@@ -24,6 +24,9 @@ const RESUME = [
   "",
 ].join("\n");
 
+// One after the other: both are Meera, and the first link she uses ends her others.
+test.describe.configure({ mode: "default" });
+
 async function noAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
@@ -47,8 +50,9 @@ async function invitation(job: string): Promise<string> {
   throw new Error(`no invitation for ${job}`);
 }
 
-/** As a recruiter: an open job with Meera ranked, and her interview scheduled and sent. */
-async function inviteMeera(page: Page, suffix: string): Promise<string> {
+/** As a recruiter: an open job with Meera ranked, and her interview scheduled and sent, in one
+ * window or with times she chooses from. */
+async function inviteMeera(page: Page, suffix: string, when?: "choose"): Promise<string> {
   const job = `E2E Portal Engineer ${suffix}`;
   await createJob(page, {
     title: job,
@@ -58,11 +62,14 @@ async function inviteMeera(page: Page, suffix: string): Promise<string> {
   await page.getByRole("button", { name: "Open job" }).click();
   await expect(page.getByText("The job is now Open.")).toBeVisible();
   await page.getByRole("link", { name: "Resumes", exact: true }).click();
-  await page.getByLabel("Choose files").setInputFiles({
-    name: "meera-iyer.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(RESUME),
-  });
+  await page
+    .getByRole("region", { name: "Resume uploads" })
+    .getByLabel("Choose files")
+    .setInputFiles({
+      name: "meera-iyer.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(RESUME),
+    });
   await expect(page.getByText(CANDIDATE)).toBeVisible({ timeout: 90_000 });
   await page.getByRole("link", { name: "Ranking", exact: true }).click();
   await page.getByRole("button", { name: "Rank all 1" }).click();
@@ -70,6 +77,11 @@ async function inviteMeera(page: Page, suffix: string): Promise<string> {
   await page.getByLabel(`Select ${CANDIDATE}`).check();
   await page.getByRole("button", { name: "Schedule interviews" }).click();
   const dialog = page.getByRole("dialog", { name: "Schedule an interview" });
+  if (when === "choose") {
+    await dialog.getByRole("radio", { name: "Candidates choose a time" }).click();
+    await expect(dialog.getByText(/\d+ times, \d+ places/)).toBeVisible();
+    await noAxeViolations(page);
+  }
   await dialog.getByRole("button", { name: "Schedule and invite" }).click();
   await expect(dialog.getByRole("status")).toContainText("1 interview scheduled");
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -191,4 +203,40 @@ test("a candidate sets a password from the invitation, sees the interview and as
 
   await candidate.reload();
   await expect(candidate.getByText(`Moved to the 22nd (${suffix})`)).toBeVisible();
+});
+
+test("a candidate chooses their own time, and the recruiter sees it", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const suffix = randomUUID().slice(0, 6);
+  await signedIn(page, RECRUITER, seedPassword());
+  const job = await inviteMeera(page, suffix, "choose");
+  expect(await invitation(job)).toContain("you choose the time");
+
+  const candidate = await candidatePortal(browser, job, `booking passphrase ${suffix}`);
+  await candidate.goto(PORTAL);
+  const card = candidate.getByRole("listitem").filter({ hasText: job });
+  await card.getByRole("link", { name: "Choose your time" }).click();
+  const book = candidate.getByRole("button", { name: "Book this time" });
+  await expect(book).toBeDisabled();
+  await noAxeViolations(candidate);
+  await candidate.getByRole("radio").nth(1).check();
+  await book.click();
+  await expect(candidate.getByRole("status")).toContainText("Your time is booked");
+  await noAxeViolations(candidate);
+
+  // The calendar file has the chosen time, and only the candidate can fetch it.
+  const file = await candidate.getByRole("link", { name: "Calendar file" }).getAttribute("href");
+  const calendar = await candidate.request.get(`${PORTAL}${file}`);
+  expect(calendar.headers()["content-type"]).toContain("text/calendar");
+  expect(await calendar.text()).toContain(`SUMMARY:Interview: ${job}`);
+  const stranger = await browser.newContext();
+  expect((await stranger.request.get(`${PORTAL}${file}`)).status()).toBe(401);
+  await stranger.close();
+
+  await page.getByRole("link", { name: "Interviews", exact: true }).last().click();
+  const times = page.getByRole("region", { name: "Times to choose from" });
+  await expect(times).toContainText("Everyone has chosen a time. 1 place taken");
+  await times.getByRole("button", { name: "See the times" }).click();
+  await expect(page.getByRole("dialog", { name: "Times to choose from" })).toContainText(CANDIDATE);
+  await noAxeViolations(page);
 });

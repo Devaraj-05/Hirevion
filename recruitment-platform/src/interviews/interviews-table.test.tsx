@@ -115,6 +115,41 @@ describe("InterviewsTable", () => {
     expect(api.listInterviews).toHaveBeenCalledWith({ job_id: "j-1", cursor: null, limit: 25 });
   });
 
+  it("says who still has to choose a time, and what they answered", async () => {
+    listed([
+      row({
+        booking: {
+          page_id: "p-1",
+          booked: false,
+          no_time_at: "2026-12-07T04:30:00Z",
+          no_time_note: "Only after 6 pm",
+        },
+      }),
+      row({
+        id: "iv-3",
+        candidate: { id: "c-3", name: "Meera Iyer" },
+        booking: { page_id: "p-1", booked: true, no_time_at: null, no_time_note: null },
+        calendar: { google: "https://calendar.google.test/x", outlook: "https://outlook.test/x" },
+      }),
+    ]);
+    show();
+    const asha = await rowOf("Asha Rao");
+    expect(asha).toHaveTextContent(/Choosing a time, until 9 Dec 2026/);
+    expect(asha).toHaveTextContent("No time suits");
+    expect(asha).toHaveTextContent("“Only after 6 pm”");
+    const meera = await rowOf("Meera Iyer");
+    expect(meera).not.toHaveTextContent("Choosing");
+    await userEvent.click(within(meera).getByRole("button", { name: /Actions/ }));
+    expect(await screen.findByRole("menuitem", { name: "Google Calendar" })).toHaveAttribute(
+      "href",
+      "https://calendar.google.test/x",
+    );
+    expect(screen.getByRole("menuitem", { name: "Calendar file" })).toHaveAttribute(
+      "href",
+      "/api/v1/interviews/iv-3/calendar.ics",
+    );
+  });
+
   it("opens a finished interview's evaluation from the candidate's name", async () => {
     listed([ASHA, RAVI]);
     show();

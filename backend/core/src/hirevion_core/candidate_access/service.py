@@ -120,6 +120,9 @@ class InterviewView:
     attempt: str = "available"
     """What the candidate may do now (C8-9): available, not_open, reconnect or elsewhere."""
     reconnect_until: datetime | None = None
+    choose_time_at: str | None = None
+    """Where they choose its time first, in the portal (ADR-0122); the window is then how long
+    they have for that."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,7 +205,9 @@ def app_version_from(user_agent: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def _view(interview: Interview, job: Job, attempt: AttemptView | None = None) -> InterviewView:
+def _view(
+    interview: Interview, job: Job, attempt: AttemptView | None = None, portal: str = ""
+) -> InterviewView:
     policy = interview.policy
     attempt = attempt or AttemptView("available")
     return InterviewView(
@@ -217,6 +222,11 @@ def _view(interview: Interview, job: Job, attempt: AttemptView | None = None) ->
         coding=bool(policy.get("coding", {}).get("enabled")),
         attempt=attempt.state,
         reconnect_until=attempt.reconnect_until,
+        choose_time_at=(
+            f"{portal.rstrip('/')}/interviews/{interview.id}/times"
+            if interview.awaits_time
+            else None
+        ),
     )
 
 
@@ -226,6 +236,7 @@ async def interview_views(
     *,
     jkt: str | None,
     now: datetime,
+    portal: str,
 ) -> list[InterviewView]:
     """The candidate's interviews with what they may do with each (C8-9); a used attempt isn't
     listed, as a taken interview isn't."""
@@ -240,7 +251,7 @@ async def interview_views(
     for interview, job in pairs:
         attempt = attempt_of(interview, rows.get(interview.id), jkt=jkt, now=now)
         if attempt.state not in ("used", "expired"):
-            views.append(_view(interview, job, attempt))
+            views.append(_view(interview, job, attempt, portal))
     return views
 
 
@@ -634,7 +645,13 @@ class CandidateAuthService:
             account = await session.get_one(CandidateAccount, claims.account_id)
             evaluation = await evaluate(session, account, now)
             candidate, organization = await self._views(session, account)
-            views = await interview_views(session, evaluation.eligible, jkt=claims.jkt, now=now)
+            views = await interview_views(
+                session,
+                evaluation.eligible,
+                jkt=claims.jkt,
+                now=now,
+                portal=self._identity.candidate_origin,
+            )
         return Profile(candidate, organization, views)
 
     async def session_token(
@@ -676,6 +693,8 @@ class CandidateAuthService:
                     "This interview can't be started now",
                     interview_status=interview.status,
                 )
+            if interview.awaits_time:
+                raise Refusal(409, "time-not-chosen", "Choose a time for the interview first")
             if now < interview.starts_at:
                 raise Refusal(
                     409,
@@ -869,7 +888,13 @@ class CandidateAuthService:
             now=now,
         )
         candidate, organization = await self._views(session, account)
-        views = await interview_views(session, evaluation.eligible, jkt=device.jkt, now=now)
+        views = await interview_views(
+            session,
+            evaluation.eligible,
+            jkt=device.jkt,
+            now=now,
+            portal=self._identity.candidate_origin,
+        )
         return SignedIn(
             access_token=access,
             expires_in=int(self._settings.access_ttl.total_seconds()),

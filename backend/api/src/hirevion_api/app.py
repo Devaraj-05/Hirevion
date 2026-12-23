@@ -61,6 +61,7 @@ from hirevion_api.interview_session.recruiter import router as interview_recruit
 from hirevion_api.interview_session.routes import router as interview_session_router
 from hirevion_api.interview_session.webhook import router as livekit_webhook_router
 from hirevion_api.interviews.assigned import router as assigned_interviews_router
+from hirevion_api.interviews.booking import router as booking_router
 from hirevion_api.interviews.plan_review import router as plan_review_router
 from hirevion_api.interviews.routes import router as interviews_router
 from hirevion_api.jobs.rounds import router as rounds_router
@@ -75,6 +76,7 @@ from hirevion_api.middleware import (
     TraceStateGuard,
     UnhandledErrorMiddleware,
 )
+from hirevion_api.portal.booking import router as portal_booking_router
 from hirevion_api.portal.consent import router as portal_consent_router
 from hirevion_api.portal.consent import team_router as interview_consent_router
 from hirevion_api.portal.recruiter import router as candidate_requests_router
@@ -298,7 +300,9 @@ def create_app(
     app.include_router(proctoring_router)
     app.include_router(proctoring_recruiter_router)
     app.include_router(proctoring_live_router)
+    app.include_router(booking_router)
     app.include_router(portal_router)
+    app.include_router(portal_booking_router)
     app.include_router(portal_consent_router)
     app.include_router(interview_consent_router)
     app.include_router(candidate_requests_router)

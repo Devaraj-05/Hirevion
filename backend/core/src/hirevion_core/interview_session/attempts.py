@@ -48,7 +48,8 @@ def attempt_of(
     if status == "expired" or now >= window_end(interview):
         return AttemptView("expired")
     if status == "invited":
-        return AttemptView("available" if now >= interview.starts_at else "not_open")
+        open_now = now >= interview.starts_at and not interview.awaits_time
+        return AttemptView("available" if open_now else "not_open")
     if status not in RUNNING:
         return AttemptView("not_open")
     if row is None:

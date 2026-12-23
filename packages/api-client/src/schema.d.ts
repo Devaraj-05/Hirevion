@@ -997,6 +997,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-pages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Booking Times
+         * @description What an offer comes to, before anyone is asked to choose from it. Nothing is stored.
+         */
+        post: operations["preview_booking_times"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-pages/{page_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Booking Page
+         * @description Stops candidates from choosing, or lets them again. Times already taken stay.
+         */
+        patch: operations["update_booking_page"];
+        trace?: never;
+    };
+    "/api/v1/booking-pages/{page_id}/times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Booking Times
+         * @description Offers more times. Candidates who had said that none suited them are told.
+         */
+        post: operations["add_booking_times"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-pages/{page_id}/times/{time_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Booking Time
+         * @description Takes back a time that nobody has taken (409 when somebody has).
+         */
+        delete: operations["remove_booking_time"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/branding/logos/{sha256}": {
         parameters: {
             query?: never;
@@ -2173,6 +2253,26 @@ export interface paths {
          * @description §30's instructions and the consent notice, purpose by purpose, before the system check.
          */
         get: operations["interview_briefing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/calendar.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Interview Calendar
+         * @description The interview as a calendar file (409 while the candidate still has to choose a time).
+         */
+        get: operations["download_interview_calendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3377,6 +3477,26 @@ export interface paths {
          * @description Shortlist, reject, hold, review or assign, for one candidate or many (PRD §18).
          */
         post: operations["act_on_applications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/booking-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Booking Pages
+         * @description The times offered for the job's interviews, newest first, with who took which.
+         */
+        get: operations["list_booking_pages"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5215,6 +5335,75 @@ export interface paths {
         get: operations["list_portal_interviews"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/interviews/{interview_id}/calendar.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Portal Calendar
+         * @description The interview as a calendar file (409 before a time is chosen, or once it is over).
+         */
+        get: operations["download_portal_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/interviews/{interview_id}/times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portal Times
+         * @description The free times, the one the candidate has, and until when it can be changed.
+         */
+        get: operations["get_portal_times"];
+        put?: never;
+        /**
+         * Choose Portal Time
+         * @description Takes a time, or moves to it from the one they had; a confirmation with a calendar file
+         *     is emailed. Asking again for the same time changes nothing.
+         */
+        post: operations["choose_portal_time"];
+        /**
+         * Give Up Portal Time
+         * @description Gives the time back. The interview stays, waiting for another.
+         */
+        delete: operations["give_up_portal_time"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/interviews/{interview_id}/times/none": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say No Time Suits
+         * @description None of the times suits the candidate; the recruiter is told, and may add others.
+         */
+        post: operations["say_no_time_suits"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7368,6 +7557,169 @@ export interface components {
              */
             file: string;
         };
+        /** BookingOffer */
+        BookingOffer: {
+            /**
+             * Book By
+             * @description After it nobody can choose any more; null: until the last time.
+             */
+            book_by?: string | null;
+            /**
+             * Change Minutes
+             * @description A taken time can be moved or given up until this long before it starts.
+             * @default 120
+             */
+            change_minutes: number;
+            /**
+             * Leave Out
+             * @description Times of the pattern to skip.
+             */
+            leave_out?: string[];
+            /**
+             * Notice Minutes
+             * @description A time can be taken until this long before it starts.
+             * @default 120
+             */
+            notice_minutes: number;
+            pattern?: components["schemas"]["BookingPattern"] | null;
+            /**
+             * Per Time
+             * @description How many people may take the same time.
+             * @default 1
+             */
+            per_time: number;
+            /**
+             * Slot Minutes
+             * @description How long each time is.
+             */
+            slot_minutes: number;
+            /** Times */
+            times?: string[];
+            /**
+             * Timezone
+             * @description The time zone the pattern's hours are in.
+             */
+            timezone: string;
+        };
+        /** BookingPageResponse */
+        BookingPageResponse: {
+            /** Book By */
+            book_by: string | null;
+            /** Change Minutes */
+            change_minutes: number;
+            /** Choosing */
+            choosing: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Free */
+            free: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Open */
+            is_open: boolean;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** No Time */
+            no_time: number;
+            /** Notice Minutes */
+            notice_minutes: number;
+            /** Per Time */
+            per_time: number;
+            /** Slot Minutes */
+            slot_minutes: number;
+            /** Times */
+            times: components["schemas"]["OfferedTimeItem"][];
+            /** Timezone */
+            timezone: string;
+        };
+        /** BookingPageUpdate */
+        BookingPageUpdate: {
+            /** Is Open */
+            is_open: boolean;
+        };
+        /**
+         * BookingPattern
+         * @description The same hours on the same days of the week, by the clock of the offer's time zone: 10:00
+         *     stays 10:00 when the clocks change.
+         */
+        BookingPattern: {
+            /**
+             * Closes
+             * Format: time
+             */
+            closes: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Gap Minutes
+             * @description Between one time and the next.
+             * @default 0
+             */
+            gap_minutes: number;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /**
+             * Opens
+             * Format: time
+             */
+            opens: string;
+            /**
+             * Weekdays
+             * @description 0 is Monday.
+             */
+            weekdays: number[];
+        };
+        /** BookingPreview */
+        BookingPreview: {
+            /** Times */
+            times: string[];
+        };
+        /**
+         * BookingState
+         * @description How a candidate's own choice of time stands.
+         */
+        BookingState: {
+            /** Booked */
+            booked: boolean;
+            /** No Time At */
+            no_time_at: string | null;
+            /** No Time Note */
+            no_time_note: string | null;
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+        };
+        /**
+         * BookingTimes
+         * @description Times to offer: a pattern, single ones, or both.
+         */
+        BookingTimes: {
+            /**
+             * Leave Out
+             * @description Times of the pattern to skip.
+             */
+            leave_out?: string[];
+            pattern?: components["schemas"]["BookingPattern"] | null;
+            /** Times */
+            times?: string[];
+        };
         /** Branding */
         Branding: {
             /**
@@ -7444,6 +7796,13 @@ export interface components {
         BulkInterviewCreate: {
             /** Application Ids */
             application_ids: string[];
+            /** @description Instead of a window: times the candidates choose from (ADR-0122). Each has until the last of them, and is emailed what they chose. */
+            booking?: components["schemas"]["BookingOffer"] | null;
+            /**
+             * Booking Page Id
+             * @description Instead of a window: the job's times that are offered already.
+             */
+            booking_page_id?: string | null;
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
@@ -7451,11 +7810,8 @@ export interface components {
              * @description The interview's length; None: the template's.
              */
             duration_minutes?: number | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
+            /** Expires At */
+            expires_at?: string | null;
             /**
              * Invite
              * @description Send the invitation now (otherwise it's scheduled).
@@ -7464,11 +7820,8 @@ export interface components {
             invite: boolean;
             /** Reviewer Ids */
             reviewer_ids?: string[];
-            /**
-             * Starts At
-             * Format: date-time
-             */
-            starts_at: string;
+            /** Starts At */
+            starts_at?: string | null;
             /**
              * Template Id
              * @description None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.
@@ -7491,6 +7844,16 @@ export interface components {
             created: components["schemas"]["InterviewSummary"][];
             /** Skipped */
             skipped: components["schemas"]["SkippedApplication"][];
+        };
+        /**
+         * CalendarLinksBody
+         * @description Pages that open with the interview filled in, for their reader to save.
+         */
+        CalendarLinksBody: {
+            /** Google */
+            google: string;
+            /** Outlook */
+            outlook: string;
         };
         /** CalibrationResponse */
         CalibrationResponse: {
@@ -7678,7 +8041,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "message" | "invitation" | "reminder" | "reschedule" | "cancellation";
+            kind: "message" | "invitation" | "reminder" | "reschedule" | "cancellation" | "booking";
             /** Purpose */
             purpose: ("general" | "shortlisted" | "selected" | "rejected") | null;
             /** Reason */
@@ -7751,6 +8114,8 @@ export interface components {
              * @enum {string}
              */
             attempt: "available" | "not_open" | "reconnect" | "elsewhere";
+            /** Choose Time At */
+            choose_time_at?: string | null;
             /** Coding */
             coding: boolean;
             /** Duration Minutes */
@@ -9784,6 +10149,24 @@ export interface components {
              */
             updated_at: string;
         };
+        /** FreeTimeItem */
+        FreeTimeItem: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
         /** GapItem */
         GapItem: {
             /** From Seq */
@@ -10315,6 +10698,13 @@ export interface components {
              * Format: uuid
              */
             application_id: string;
+            /** @description Instead of a window: times the candidates choose from (ADR-0122). Each has until the last of them, and is emailed what they chose. */
+            booking?: components["schemas"]["BookingOffer"] | null;
+            /**
+             * Booking Page Id
+             * @description Instead of a window: the job's times that are offered already.
+             */
+            booking_page_id?: string | null;
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
@@ -10322,11 +10712,8 @@ export interface components {
              * @description The interview's length; None: the template's.
              */
             duration_minutes?: number | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
+            /** Expires At */
+            expires_at?: string | null;
             /**
              * Invite
              * @description Send the invitation now (otherwise it's scheduled).
@@ -10335,11 +10722,8 @@ export interface components {
             invite: boolean;
             /** Reviewer Ids */
             reviewer_ids?: string[];
-            /**
-             * Starts At
-             * Format: date-time
-             */
-            starts_at: string;
+            /** Starts At */
+            starts_at?: string | null;
             /**
              * Template Id
              * @description None: the template of the round the candidate is in, else the job's own (PRD §11), or the organisation's standard one when there is none.
@@ -10543,6 +10927,8 @@ export interface components {
              * Format: uuid
              */
             application_id: string;
+            booking?: components["schemas"]["BookingState"] | null;
+            calendar?: components["schemas"]["CalendarLinksBody"] | null;
             /** Cancel Reason */
             cancel_reason: string | null;
             candidate: components["schemas"]["PersonRef"];
@@ -10657,6 +11043,8 @@ export interface components {
              * Format: uuid
              */
             application_id: string;
+            booking?: components["schemas"]["BookingState"] | null;
+            calendar?: components["schemas"]["CalendarLinksBody"] | null;
             candidate: components["schemas"]["PersonRef"];
             /** Candidate Email */
             candidate_email: string | null;
@@ -10764,7 +11152,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "invitation" | "reminder" | "reschedule" | "cancellation";
+            kind: "invitation" | "reminder" | "reschedule" | "cancellation" | "booking";
             /** Locale */
             locale: string;
             /** Sent To */
@@ -11853,6 +12241,26 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** OfferedTimeItem */
+        OfferedTimeItem: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** People */
+            people: components["schemas"]["TakenBy"][];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
         /** OrganizationAdminInvite */
         OrganizationAdminInvite: {
             /** Email */
@@ -12636,8 +13044,30 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * PortalBookingState
+         * @description How the candidate's own choice of time stands.
+         */
+        PortalBookingState: {
+            /** Booked */
+            booked: boolean;
+            /**
+             * Change Until
+             * @description Until when their time can be moved or given up; null before they have one.
+             */
+            change_until: string | null;
+            /**
+             * No Time At
+             * @description When they said that none of the times suits them.
+             */
+            no_time_at: string | null;
+        };
         /** PortalInterviewItem */
         PortalInterviewItem: {
+            /** @description The candidate chooses the time themselves (ADR-0122). Until they have, the window is how long they may still choose, and it can't be started. */
+            booking?: components["schemas"]["PortalBookingState"] | null;
+            /** @description Links that add it to their calendar, once its time is known. */
+            calendar?: components["schemas"]["CalendarLinksBody"] | null;
             /**
              * Can Take
              * @description Its window is open and it can be started in the app now.
@@ -12714,6 +13144,15 @@ export interface components {
             organization?: string | null;
             /** Usable */
             usable: boolean;
+        };
+        /** PortalNoTime */
+        PortalNoTime: {
+            /**
+             * Note
+             * @description When they could, in their own words.
+             * @default
+             */
+            note: string;
         };
         /** PortalOrganization */
         PortalOrganization: {
@@ -12824,6 +13263,63 @@ export interface components {
         PortalSessionResponse: {
             account: components["schemas"]["PortalAccount"];
             organization: components["schemas"]["PortalOrganization"];
+        };
+        /** PortalTimeChoice */
+        PortalTimeChoice: {
+            /**
+             * Time Id
+             * Format: uuid
+             */
+            time_id: string;
+            /**
+             * Timezone
+             * @description Where the candidate is, for the times in their emails.
+             */
+            timezone?: string | null;
+        };
+        /**
+         * PortalTimes
+         * @description The times a candidate can choose from for one interview.
+         */
+        PortalTimes: {
+            booked: components["schemas"]["FreeTimeItem"] | null;
+            /** @description Links that add their time to their calendar, once they have one. */
+            calendar: components["schemas"]["CalendarLinksBody"] | null;
+            /** Can Change */
+            can_change: boolean;
+            /** Change Until */
+            change_until: string | null;
+            /**
+             * Choose Until
+             * @description Null: no time can be chosen any more.
+             */
+            choose_until: string | null;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Free */
+            free: components["schemas"]["FreeTimeItem"][];
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Job Title */
+            job_title: string;
+            /** No Time At */
+            no_time_at: string | null;
+            /** No Time Note */
+            no_time_note: string | null;
+            /**
+             * Now
+             * Format: date-time
+             * @description The server's clock.
+             */
+            now: string;
+            /**
+             * Timezone
+             * @description Where the company thinks they are, or they said they are.
+             */
+            timezone: string;
         };
         /** Preference */
         Preference: {
@@ -16182,6 +16678,16 @@ export interface components {
              */
             type: "table";
         };
+        /** TakenBy */
+        TakenBy: {
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Name */
+            name: string;
+        };
         /** TeamCreate */
         TeamCreate: {
             /** Department Id */
@@ -19188,6 +19694,177 @@ export interface operations {
             };
         };
     };
+    preview_booking_times: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingOffer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPreview"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_booking_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingPageUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPageResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_booking_times: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingTimes"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPageResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_booking_time: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                time_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPageResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_logo: {
         parameters: {
             query?: never;
@@ -21898,6 +22575,44 @@ export interface operations {
             };
         };
     };
+    download_interview_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     cancel_interview: {
         parameters: {
             query?: never;
@@ -24582,6 +25297,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_booking_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPageResponse"][];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -29531,6 +30286,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortalInterviewList"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_portal_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_portal_times: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalTimes"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_portal_time: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalTimeChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalTimes"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    give_up_portal_time: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalTimes"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    say_no_time_suits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalNoTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalTimes"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

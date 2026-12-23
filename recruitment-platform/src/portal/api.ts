@@ -141,6 +141,63 @@ export async function withdrawConsent(
   }
 }
 
+export type PortalTimes = components["schemas"]["PortalTimes"];
+export type TimesResult =
+  | { ok: true; times: PortalTimes }
+  | { ok: false; reason: "taken" | "gone" | "late" | "limited" | "other" };
+
+const TIME_PROBLEMS: Record<string, "taken" | "gone" | "late"> = {
+  "time-taken": "taken",
+  "time-gone": "gone",
+  "time-passed": "late",
+  "too-late-to-change": "late",
+  "choosing-closed": "late",
+  "no-times-offered": "late",
+};
+
+async function timesAnswer(call: Promise<{ data?: PortalTimes }>): Promise<TimesResult> {
+  try {
+    const { data } = await call;
+    return data ? { ok: true, times: data } : { ok: false, reason: "other" };
+  } catch (error) {
+    if (!isApiProblem(error)) return { ok: false, reason: "other" };
+    if (error.status === 429) return { ok: false, reason: "limited" };
+    return { ok: false, reason: TIME_PROBLEMS[error.code] ?? "other" };
+  }
+}
+
+const TIMES = "/api/v1/portal/interviews/{interview_id}/times";
+const of = (interviewId: string) => ({ path: { interview_id: interviewId } });
+
+/** The times as they are now: others choose from them too. */
+export function readTimes(interviewId: string): Promise<TimesResult> {
+  return timesAnswer(portalClient().GET(TIMES, { params: of(interviewId) }));
+}
+
+/** Takes a time, or moves to it. `timezone` is where the candidate is, for their emails. */
+export function chooseTime(
+  interviewId: string,
+  timeId: string,
+  timezone: string,
+): Promise<TimesResult> {
+  return timesAnswer(
+    portalClient().POST(TIMES, {
+      params: of(interviewId),
+      body: { time_id: timeId, timezone },
+    }),
+  );
+}
+
+export function giveUpTime(interviewId: string): Promise<TimesResult> {
+  return timesAnswer(portalClient().DELETE(TIMES, { params: of(interviewId) }));
+}
+
+export function noTimeSuits(interviewId: string, note: string): Promise<TimesResult> {
+  return timesAnswer(
+    portalClient().POST(`${TIMES}/none`, { params: of(interviewId), body: { note } }),
+  );
+}
+
 export type RequestResult =
   | { ok: true; reference: string }
   | { ok: false; reason: "invalid"; problem: string }

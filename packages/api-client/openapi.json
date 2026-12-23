@@ -2738,6 +2738,354 @@
         "title": "Body_upload_resume",
         "type": "object"
       },
+      "BookingOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "book_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After it nobody can choose any more; null: until the last time.",
+            "title": "Book By"
+          },
+          "change_minutes": {
+            "default": 120,
+            "description": "A taken time can be moved or given up until this long before it starts.",
+            "maximum": 20160.0,
+            "minimum": 0.0,
+            "title": "Change Minutes",
+            "type": "integer"
+          },
+          "leave_out": {
+            "description": "Times of the pattern to skip.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Leave Out",
+            "type": "array"
+          },
+          "notice_minutes": {
+            "default": 120,
+            "description": "A time can be taken until this long before it starts.",
+            "maximum": 20160.0,
+            "minimum": 0.0,
+            "title": "Notice Minutes",
+            "type": "integer"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingPattern"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_time": {
+            "default": 1,
+            "description": "How many people may take the same time.",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Per Time",
+            "type": "integer"
+          },
+          "slot_minutes": {
+            "description": "How long each time is.",
+            "maximum": 1440.0,
+            "minimum": 15.0,
+            "title": "Slot Minutes",
+            "type": "integer"
+          },
+          "times": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Times",
+            "type": "array"
+          },
+          "timezone": {
+            "description": "The time zone the pattern's hours are in.",
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone",
+          "slot_minutes"
+        ],
+        "title": "BookingOffer",
+        "type": "object"
+      },
+      "BookingPageResponse": {
+        "properties": {
+          "book_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book By"
+          },
+          "change_minutes": {
+            "title": "Change Minutes",
+            "type": "integer"
+          },
+          "choosing": {
+            "title": "Choosing",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "free": {
+            "title": "Free",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "no_time": {
+            "title": "No Time",
+            "type": "integer"
+          },
+          "notice_minutes": {
+            "title": "Notice Minutes",
+            "type": "integer"
+          },
+          "per_time": {
+            "title": "Per Time",
+            "type": "integer"
+          },
+          "slot_minutes": {
+            "title": "Slot Minutes",
+            "type": "integer"
+          },
+          "times": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedTimeItem"
+            },
+            "title": "Times",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "timezone",
+          "slot_minutes",
+          "per_time",
+          "notice_minutes",
+          "change_minutes",
+          "book_by",
+          "is_open",
+          "created_at",
+          "times",
+          "free",
+          "choosing",
+          "no_time"
+        ],
+        "title": "BookingPageResponse",
+        "type": "object"
+      },
+      "BookingPageUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_open"
+        ],
+        "title": "BookingPageUpdate",
+        "type": "object"
+      },
+      "BookingPattern": {
+        "additionalProperties": false,
+        "description": "The same hours on the same days of the week, by the clock of the offer's time zone: 10:00\nstays 10:00 when the clocks change.",
+        "properties": {
+          "closes": {
+            "format": "time",
+            "title": "Closes",
+            "type": "string"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "gap_minutes": {
+            "default": 0,
+            "description": "Between one time and the next.",
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Gap Minutes",
+            "type": "integer"
+          },
+          "last_day": {
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "opens": {
+            "format": "time",
+            "title": "Opens",
+            "type": "string"
+          },
+          "weekdays": {
+            "description": "0 is Monday.",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays",
+          "first_day",
+          "last_day",
+          "opens",
+          "closes"
+        ],
+        "title": "BookingPattern",
+        "type": "object"
+      },
+      "BookingPreview": {
+        "properties": {
+          "times": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "required": [
+          "times"
+        ],
+        "title": "BookingPreview",
+        "type": "object"
+      },
+      "BookingState": {
+        "description": "How a candidate's own choice of time stands.",
+        "properties": {
+          "booked": {
+            "title": "Booked",
+            "type": "boolean"
+          },
+          "no_time_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Time At"
+          },
+          "no_time_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Time Note"
+          },
+          "page_id": {
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "booked",
+          "no_time_at",
+          "no_time_note"
+        ],
+        "title": "BookingState",
+        "type": "object"
+      },
+      "BookingTimes": {
+        "additionalProperties": false,
+        "description": "Times to offer: a pattern, single ones, or both.",
+        "properties": {
+          "leave_out": {
+            "description": "Times of the pattern to skip.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Leave Out",
+            "type": "array"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingPattern"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "title": "BookingTimes",
+        "type": "object"
+      },
       "Branding": {
         "properties": {
           "accent_color": {
@@ -2955,6 +3303,30 @@
             "title": "Application Ids",
             "type": "array"
           },
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of a window: times the candidates choose from (ADR-0122). Each has until the last of them, and is emailed what they chose."
+          },
+          "booking_page_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of a window: the job's times that are offered already.",
+            "title": "Booking Page Id"
+          },
           "coding": {
             "anyOf": [
               {
@@ -2981,9 +3353,16 @@
             "title": "Duration Minutes"
           },
           "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "invite": {
             "default": true,
@@ -3001,9 +3380,16 @@
             "type": "array"
           },
           "starts_at": {
-            "format": "date-time",
-            "title": "Starts At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
           },
           "template_id": {
             "anyOf": [
@@ -3046,8 +3432,6 @@
           }
         },
         "required": [
-          "starts_at",
-          "expires_at",
           "application_ids"
         ],
         "title": "BulkInterviewCreate",
@@ -3075,6 +3459,25 @@
           "skipped"
         ],
         "title": "BulkInterviewResult",
+        "type": "object"
+      },
+      "CalendarLinksBody": {
+        "description": "Pages that open with the interview filled in, for their reader to save.",
+        "properties": {
+          "google": {
+            "title": "Google",
+            "type": "string"
+          },
+          "outlook": {
+            "title": "Outlook",
+            "type": "string"
+          }
+        },
+        "required": [
+          "google",
+          "outlook"
+        ],
+        "title": "CalendarLinksBody",
         "type": "object"
       },
       "CalibrationResponse": {
@@ -3519,7 +3922,8 @@
               "invitation",
               "reminder",
               "reschedule",
-              "cancellation"
+              "cancellation",
+              "booking"
             ],
             "title": "Kind",
             "type": "string"
@@ -3801,6 +4205,17 @@
             ],
             "title": "Attempt",
             "type": "string"
+          },
+          "choose_time_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choose Time At"
           },
           "coding": {
             "title": "Coding",
@@ -9342,6 +9757,32 @@
         "title": "FoundCandidate",
         "type": "object"
       },
+      "FreeTimeItem": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "FreeTimeItem",
+        "type": "object"
+      },
       "GapItem": {
         "properties": {
           "from_seq": {
@@ -10872,6 +11313,30 @@
             "title": "Application Id",
             "type": "string"
           },
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of a window: times the candidates choose from (ADR-0122). Each has until the last of them, and is emailed what they chose."
+          },
+          "booking_page_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of a window: the job's times that are offered already.",
+            "title": "Booking Page Id"
+          },
           "coding": {
             "anyOf": [
               {
@@ -10898,9 +11363,16 @@
             "title": "Duration Minutes"
           },
           "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "invite": {
             "default": true,
@@ -10918,9 +11390,16 @@
             "type": "array"
           },
           "starts_at": {
-            "format": "date-time",
-            "title": "Starts At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
           },
           "template_id": {
             "anyOf": [
@@ -10963,8 +11442,6 @@
           }
         },
         "required": [
-          "starts_at",
-          "expires_at",
           "application_id"
         ],
         "title": "InterviewCreate",
@@ -11586,6 +12063,26 @@
             "title": "Application Id",
             "type": "string"
           },
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarLinksBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cancel_reason": {
             "anyOf": [
               {
@@ -11925,6 +12422,26 @@
             "title": "Application Id",
             "type": "string"
           },
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarLinksBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "candidate": {
             "$ref": "#/components/schemas/PersonRef"
           },
@@ -12222,7 +12739,8 @@
               "invitation",
               "reminder",
               "reschedule",
-              "cancellation"
+              "cancellation",
+              "booking"
             ],
             "title": "Kind",
             "type": "string"
@@ -15754,6 +16272,40 @@
         "title": "ObserveResponse",
         "type": "object"
       },
+      "OfferedTimeItem": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/TakenBy"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at",
+          "people"
+        ],
+        "title": "OfferedTimeItem",
+        "type": "object"
+      },
       "OrganizationAdminInvite": {
         "additionalProperties": false,
         "properties": {
@@ -17806,8 +18358,72 @@
         "title": "PortalAccount",
         "type": "object"
       },
+      "PortalBookingState": {
+        "description": "How the candidate's own choice of time stands.",
+        "properties": {
+          "booked": {
+            "title": "Booked",
+            "type": "boolean"
+          },
+          "change_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when their time can be moved or given up; null before they have one.",
+            "title": "Change Until"
+          },
+          "no_time_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they said that none of the times suits them.",
+            "title": "No Time At"
+          }
+        },
+        "required": [
+          "booked",
+          "change_until",
+          "no_time_at"
+        ],
+        "title": "PortalBookingState",
+        "type": "object"
+      },
       "PortalInterviewItem": {
         "properties": {
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortalBookingState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidate chooses the time themselves (ADR-0122). Until they have, the window is how long they may still choose, and it can't be started."
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarLinksBody"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Links that add it to their calendar, once its time is known."
+          },
           "can_take": {
             "description": "Its window is open and it can be started in the app now.",
             "title": "Can Take",
@@ -17957,6 +18573,20 @@
           "usable"
         ],
         "title": "PortalLinkResponse",
+        "type": "object"
+      },
+      "PortalNoTime": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "description": "When they could, in their own words.",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "PortalNoTime",
         "type": "object"
       },
       "PortalOrganization": {
@@ -18209,6 +18839,160 @@
           "organization"
         ],
         "title": "PortalSessionResponse",
+        "type": "object"
+      },
+      "PortalTimeChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "time_id": {
+            "format": "uuid",
+            "title": "Time Id",
+            "type": "string"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the candidate is, for the times in their emails.",
+            "title": "Timezone"
+          }
+        },
+        "required": [
+          "time_id"
+        ],
+        "title": "PortalTimeChoice",
+        "type": "object"
+      },
+      "PortalTimes": {
+        "description": "The times a candidate can choose from for one interview.",
+        "properties": {
+          "booked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FreeTimeItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarLinksBody"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Links that add their time to their calendar, once they have one."
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "change_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Until"
+          },
+          "choose_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: no time can be chosen any more.",
+            "title": "Choose Until"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "free": {
+            "items": {
+              "$ref": "#/components/schemas/FreeTimeItem"
+            },
+            "title": "Free",
+            "type": "array"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "no_time_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Time At"
+          },
+          "no_time_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Time Note"
+          },
+          "now": {
+            "description": "The server's clock.",
+            "format": "date-time",
+            "title": "Now",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "Where the company thinks they are, or they said they are.",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "now",
+          "interview_id",
+          "job_title",
+          "duration_minutes",
+          "timezone",
+          "free",
+          "booked",
+          "can_change",
+          "change_until",
+          "choose_until",
+          "no_time_at",
+          "no_time_note",
+          "calendar"
+        ],
+        "title": "PortalTimes",
         "type": "object"
       },
       "Preference": {
@@ -27059,6 +27843,25 @@
         "title": "TableBlock",
         "type": "object"
       },
+      "TakenBy": {
+        "properties": {
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "interview_id",
+          "name"
+        ],
+        "title": "TakenBy",
+        "type": "object"
+      },
       "TeamCreate": {
         "additionalProperties": false,
         "properties": {
@@ -32799,6 +33602,250 @@
         ]
       }
     },
+    "/api/v1/booking-pages/preview": {
+      "post": {
+        "description": "What an offer comes to, before anyone is asked to choose from it. Nothing is stored.",
+        "operationId": "preview_booking_times",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingOffer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Preview Booking Times",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/booking-pages/{page_id}": {
+      "patch": {
+        "description": "Stops candidates from choosing, or lets them again. Times already taken stay.",
+        "operationId": "update_booking_page",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingPageUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Update Booking Page",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/booking-pages/{page_id}/times": {
+      "post": {
+        "description": "Offers more times. Candidates who had said that none suited them are told.",
+        "operationId": "add_booking_times",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingTimes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Add Booking Times",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/booking-pages/{page_id}/times/{time_id}": {
+      "delete": {
+        "description": "Takes back a time that nobody has taken (409 when somebody has).",
+        "operationId": "remove_booking_time",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "time_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Time Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Remove Booking Time",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
     "/api/v1/branding/logos/{sha256}": {
       "get": {
         "description": "An organisation's current logo by its SHA-256 (public; it never changes at this URL).\nRead through a definer function that returns only a current logo of an active\norganisation, so the tenant the session runs in doesn't matter.",
@@ -36984,6 +38031,53 @@
         ]
       }
     },
+    "/api/v1/interviews/{interview_id}/calendar.ics": {
+      "get": {
+        "description": "The interview as a calendar file (409 while the candidate still has to choose a time).",
+        "operationId": "download_interview_calendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Download Interview Calendar",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
     "/api/v1/interviews/{interview_id}/cancel": {
       "post": {
         "description": "Cancels an interview that hasn't started; an invited candidate is told why.",
@@ -40994,6 +42088,64 @@
         "summary": "Act On Applications",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/booking-pages": {
+      "get": {
+        "description": "The times offered for the job's interviews, newest first, with who took which.",
+        "operationId": "list_booking_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BookingPageResponse"
+                  },
+                  "title": "Response List Booking Pages",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "List Booking Pages",
+        "tags": [
+          "interviews"
         ]
       }
     },
@@ -47826,6 +48978,285 @@
           }
         },
         "summary": "List Portal Interviews",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/interviews/{interview_id}/calendar.ics": {
+      "get": {
+        "description": "The interview as a calendar file (409 before a time is chosen, or once it is over).",
+        "operationId": "download_portal_calendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Download Portal Calendar",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/interviews/{interview_id}/times": {
+      "delete": {
+        "description": "Gives the time back. The interview stays, waiting for another.",
+        "operationId": "give_up_portal_time",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Give Up Portal Time",
+        "tags": [
+          "portal"
+        ]
+      },
+      "get": {
+        "description": "The free times, the one the candidate has, and until when it can be changed.",
+        "operationId": "get_portal_times",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Get Portal Times",
+        "tags": [
+          "portal"
+        ]
+      },
+      "post": {
+        "description": "Takes a time, or moves to it from the one they had; a confirmation with a calendar file\nis emailed. Asking again for the same time changes nothing.",
+        "operationId": "choose_portal_time",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalTimeChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Choose Portal Time",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/interviews/{interview_id}/times/none": {
+      "post": {
+        "description": "None of the times suits the candidate; the recruiter is told, and may add others.",
+        "operationId": "say_no_time_suits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalNoTime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Say No Time Suits",
         "tags": [
           "portal"
         ]

@@ -344,7 +344,7 @@ async def test_the_candidate_sees_their_invited_interviews_with_windows(
     account = await _account(app_db, org, hiring.candidate_id)
     now = datetime.now(UTC)
     async with app_db.tenant(org) as session:
-        items = await portal_interviews(session, account, now)
+        items = await portal_interviews(session, account, now, SETTINGS)
     assert [item.id for item in items] == [interview_id]
     [item] = items
     assert item.job_title == "Backend Engineer"

@@ -15,6 +15,7 @@ export const PORTAL_SESSION_COOKIE = "__Host-hv_candidate_session";
 
 export type PortalSession = components["schemas"]["PortalSessionResponse"];
 export type PortalInterviews = components["schemas"]["PortalInterviewList"];
+export type PortalTimes = components["schemas"]["PortalTimes"];
 export type PortalRequest = components["schemas"]["PortalRequestItem"];
 export type PortalReports = components["schemas"]["PortalReportList"];
 export type Notices = components["schemas"]["NoticesResponse"];
@@ -70,6 +71,14 @@ export async function requirePortalSession(): Promise<PortalSession> {
 
 export async function getPortalInterviews(): Promise<PortalInterviews | null> {
   return portalGet<PortalInterviews>("/portal/interviews", await sessionCookie());
+}
+
+/** The times the candidate can choose from for one interview (ADR-0122). */
+export async function getPortalTimes(id: string): Promise<PortalTimes | null> {
+  return portalGet<PortalTimes>(
+    `/portal/interviews/${encodeURIComponent(id)}/times`,
+    await sessionCookie(),
+  );
 }
 
 /** The reports a recruiter released to this candidate (PRD §99), and nothing else. */

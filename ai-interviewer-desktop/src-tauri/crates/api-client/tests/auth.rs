@@ -94,6 +94,7 @@ async fn login_sends_the_contract_body_and_maps_ok() {
     // An answer from before one attempt (C8-9) has no `attempt`: it reads as available.
     assert_eq!(interview.attempt, "available");
     assert_eq!(interview.reconnect_until, None);
+    assert_eq!(interview.choose_time_at, None);
 
     // Tokens never show up in debug output.
     let debug = format!("{signed_in:?} {:?}", login_request());
@@ -343,6 +344,28 @@ fn release_statuses_use_the_contract_spelling() {
         let parsed: ReleaseStatus = serde_json::from_value(json!(text)).expect("parse");
         assert_eq!(parsed, status);
     }
+}
+
+#[test]
+fn an_interview_without_a_time_says_where_to_choose_it() {
+    let interview: hv_api_client::auth::Interview = serde_json::from_value(json!({
+        "id": "i-1",
+        "job_title": "Backend Engineer",
+        "status": "invited",
+        "starts_at": "2026-12-23T10:00:00Z",
+        "expires_at": "2026-12-30T08:30:00Z",
+        "duration_minutes": 45,
+        "third_eye": "optional",
+        "proctoring_level": "standard",
+        "coding": false,
+        "attempt": "not_open",
+        "choose_time_at": "https://candidate.example.test/interviews/i-1/times"
+    }))
+    .expect("an interview");
+    assert_eq!(
+        interview.choose_time_at.as_deref(),
+        Some("https://candidate.example.test/interviews/i-1/times")
+    );
 }
 
 #[test]
