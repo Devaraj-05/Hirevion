@@ -184,8 +184,13 @@ async def save_default_rounds(
     return checked
 
 
-async def _references(session: AsyncSession, rounds: Sequence[RoundInput]) -> None:
-    owners = {r.owner_id for r in rounds if r.owner_id is not None}
+async def _references(
+    session: AsyncSession, rounds: Sequence[RoundInput], current: dict[UUID, JobRound]
+) -> None:
+    """Whom and what the rounds newly name. An owner who left since, or a template archived since,
+    doesn't stop someone from changing the rest."""
+    had = [current[r.id] for r in rounds if r.id is not None and r.id in current]
+    owners = {r.owner_id for r in rounds if r.owner_id is not None} - {r.owner_id for r in had}
     if owners:
         found = set(
             (
@@ -196,7 +201,9 @@ async def _references(session: AsyncSession, rounds: Sequence[RoundInput]) -> No
         )
         if found != owners:
             raise Invalid("invalid-user", "Choose someone in this organisation", field="owner_id")
-    templates = {r.interview_template_id for r in rounds if r.interview_template_id is not None}
+    templates = {r.interview_template_id for r in rounds if r.interview_template_id is not None} - {
+        r.interview_template_id for r in had
+    }
     if templates:
         live = set(
             (
@@ -224,9 +231,9 @@ async def set_rounds(
     job = await session.scalar(select(Job).where(Job.id == job_id).with_for_update())
     if job is None:
         raise NotFound("job-not-found", "No such job")
-    await _references(session, checked)
     now = datetime.now(UTC)
     current = {row.id: row for row in await job_rounds(session, job_id)}
+    await _references(session, checked, current)
     before = [row.name for row in current.values()]
     kept = {r.id for r in checked if r.id is not None}
     if unknown := kept - current.keys():
@@ -337,8 +344,12 @@ async def move(
     busy = set(
         (
             await session.scalars(
+                # An interview belongs to the round it was set up for; one from before the job had
+                # rounds, or its candidate a round, holds nobody back.
                 select(Interview.application_id).where(
-                    Interview.application_id.in_(ids), Interview.status.in_(ACTIVE_STATUSES)
+                    Interview.application_id.in_(ids),
+                    Interview.status.in_(ACTIVE_STATUSES),
+                    Interview.round_id.is_not(None),
                 )
             )
         ).all()
@@ -352,7 +363,6 @@ async def move(
             if application.round_id == target.id
             else "decided"
             if application.hiring_status in DECISION_STATUSES
-            # An interview belongs to the round it was set up for.
             else "interview-active"
             if application.id in busy
             else None

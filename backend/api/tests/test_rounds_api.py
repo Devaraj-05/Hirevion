@@ -150,6 +150,9 @@ async def test_many_are_moved_at_once_after_a_preview_and_each_has_a_history(
     first, second, _ = await three_rounds(recruiter, scene.job_id)
     decided = await another(admin_engine, scene, make_hiring, "Decided Person")
     busy = await another(admin_engine, scene, make_hiring, "Busy Person")
+    early = await another(admin_engine, scene, make_hiring, "Booked Before")
+    assert (await book(recruiter, early)).status_code == 201
+    await move(recruiter, scene.job_id, [busy], first["id"], reason="Start")
     async with admin_engine.begin() as conn:
         await conn.execute(
             text("UPDATE applications SET hiring_status = 'rejected' WHERE id = :id"),
@@ -157,14 +160,17 @@ async def test_many_are_moved_at_once_after_a_preview_and_each_has_a_history(
         )
     booked = await book(recruiter, busy)
     assert booked.status_code == 201, booked.text
-    people = [scene.application_id, decided, busy]
+    people = [scene.application_id, decided, busy, early]
 
     hiring_url = f"/api/v1/applications/{scene.application_id}/hiring"
     status = (await recruiter.get(hiring_url)).json()["status"]
 
     preview = await move(recruiter, scene.job_id, people, second["id"], preview=True)
     assert preview.status_code == 200, preview.text
-    assert [m["application_id"] for m in preview.json()["moved"]] == [str(scene.application_id)]
+    assert [m["application_id"] for m in preview.json()["moved"]] == [
+        str(scene.application_id),
+        str(early),
+    ]
     assert {s["name"]: s["code"] for s in preview.json()["skipped"]} == {
         "Decided Person": "decided",
         "Busy Person": "interview-active",
@@ -214,6 +220,25 @@ async def test_a_round_with_undecided_people_cant_be_put_away(
         recruiter, scene.job_id, [scene.application_id], first["id"], reason="Back"
     )
     assert (into_it.status_code, into_it.json()["code"]) == (409, "round-archived")
+
+
+async def test_an_owner_who_left_doesnt_stop_the_rest_from_changing(
+    recruiter: AsyncClient, scene: Any, make_user: Any, admin_engine: AsyncEngine
+) -> None:
+    owner = await make_user(scene.organization_id, roles=["recruiter"])
+    made = await arrange(recruiter, scene.job_id, [{**THREE[1], "owner_id": str(owner)}])
+    async with admin_engine.begin() as conn:
+        await conn.execute(text("UPDATE users SET status = 'disabled' WHERE id = :u"), {"u": owner})
+    kept = made.json()["rounds"][0]
+    change = {"id": kept["id"], "name": "Panel", "kind": "live_interview", "owner_id": str(owner)}
+    renamed = await arrange(recruiter, scene.job_id, [change])
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["rounds"][0]["name"] == "Panel"
+    # Naming them for another round is refused.
+    again = await arrange(
+        recruiter, scene.job_id, [{"name": "HR", "kind": "hr", "owner_id": str(owner)}]
+    )
+    assert (again.status_code, again.json()["code"]) == (422, "invalid-user")
 
 
 async def test_two_people_moving_the_same_candidate_leave_one_clean_history(

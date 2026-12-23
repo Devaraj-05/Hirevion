@@ -95,6 +95,8 @@ export interface ResultQuery {
   sort?: ResultSort | undefined;
   /** Part of the candidate's name or email. */
   q?: string | undefined;
+  /** One of the job's rounds, or "none" for those in no round. */
+  round?: string | undefined;
   cursor?: string | null | undefined;
   limit?: number;
 }

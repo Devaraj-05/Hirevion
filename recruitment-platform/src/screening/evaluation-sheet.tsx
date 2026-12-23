@@ -19,6 +19,8 @@ import { type ReactNode, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { OpenFile } from "@/candidates/open-file";
 import { QueryFailed } from "@/data/query-failed";
+import { keys as roundKeys } from "@/rounds/api";
+import { CandidateRounds } from "@/rounds/candidate-rounds";
 import {
   type ApplicationAction,
   type ApplicationScreening,
@@ -273,12 +275,16 @@ export function EvaluationSheet({
         ) : !result || !detail.data ? (
           <div className="grid gap-4 text-sm">
             <p>{t("evidence.noResult")}</p>
+            <CandidateRounds applicationId={applicationId} />
             <History entries={detail.data?.history ?? []} />
           </div>
         ) : result.scoring_version === 2 ? (
           <Evaluation jobId={jobId} screening={detail.data} result={result} canManage={canManage} />
         ) : (
-          <Factors result={result} history={detail.data.history} />
+          <div className="grid gap-6">
+            <CandidateRounds applicationId={applicationId} />
+            <Factors result={result} history={detail.data.history} />
+          </div>
         )}
       </SheetContent>
     </Sheet>
@@ -360,6 +366,7 @@ function Evaluation({
           })}
         </p>
       </Section>
+      <CandidateRounds applicationId={screening.application_id} />
       {canManage ? (
         <Decide
           jobId={jobId}
@@ -749,6 +756,9 @@ function Decide({
       void queryClient.invalidateQueries({ queryKey: keys.application(applicationId) });
       void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
       void queryClient.invalidateQueries({ queryKey: keys.summary(jobId) });
+      // Shortlisting someone in no round yet starts the first one.
+      void queryClient.invalidateQueries({ queryKey: roundKeys.application(applicationId) });
+      void queryClient.invalidateQueries({ queryKey: roundKeys.job(jobId) });
     },
     onError: (error, { action }) => {
       if (isApiProblem(error) && error.code === "reason-required") setAsking(action);

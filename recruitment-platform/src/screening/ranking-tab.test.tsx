@@ -5,6 +5,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as defaultsApi from "@/interviews/api";
 import * as assignApi from "@/interviews/assigned-api";
+import * as roundsApi from "@/rounds/api";
 import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -21,6 +22,12 @@ vi.mock("./api", async (importOriginal) => ({
   rankNext: vi.fn(),
   actOnApplications: vi.fn(),
   listUnranked: vi.fn(),
+}));
+vi.mock("@/rounds/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/rounds/api")>()),
+  getJobRounds: vi.fn(),
+  moveToRound: vi.fn(),
+  getApplicationRounds: vi.fn(),
 }));
 vi.mock("@/interviews/assigned-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/assigned-api")>()),
@@ -126,8 +133,35 @@ function summary(overrides: Partial<api.ScreeningSummary> = {}): api.ScreeningSu
   };
 }
 
+const NO_ROUNDS: roundsApi.JobRounds = { rounds: [], archived: [], unplaced: 0, suggested: [] };
+const inRounds = (...names: string[]): roundsApi.JobRounds => ({
+  ...NO_ROUNDS,
+  rounds: names.map((name, index) => ({
+    id: `r-${index + 1}`,
+    position: index + 1,
+    name,
+    kind: "other",
+    owner_id: null,
+    owner_name: null,
+    instructions: "",
+    interview_template_id: null,
+    interview_template_name: null,
+    waiting: 1,
+    decided: 0,
+    archived: false,
+  })),
+});
+
 beforeEach(() => {
   resetNavigation("/jobs/j-1", "tab=ranking");
+  vi.mocked(roundsApi.getJobRounds).mockResolvedValue(NO_ROUNDS);
+  vi.mocked(roundsApi.getApplicationRounds).mockResolvedValue({
+    current: null,
+    rounds: [],
+    moves: [],
+    notes: [],
+    can_note: false,
+  });
   vi.mocked(api.getScreeningSummary).mockResolvedValue(summary());
   vi.mocked(api.listScreeningResults).mockResolvedValue({
     items: [ranked({}), RAVI],
@@ -471,6 +505,59 @@ describe("RankingTab", () => {
         reason: "Not enough backend work",
       }),
     );
+  });
+
+  it("shows each one's round, keeps to one round, and moves those chosen after a preview", async () => {
+    const user = userEvent.setup();
+    vi.mocked(roundsApi.getJobRounds).mockResolvedValue(inRounds("Round 1", "HR"));
+    vi.mocked(api.listScreeningResults).mockResolvedValue({
+      items: [ranked({ round_id: "r-1" }), RAVI],
+      next_cursor: null,
+    });
+    vi.mocked(roundsApi.moveToRound).mockResolvedValue({
+      moved: [{ application_id: "a-1", name: "Asha Rao", from_round_id: "r-1" }],
+      skipped: [],
+    });
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    const table = await screen.findByRole("table", { name: "Ranked candidates for this job" });
+    expect(await within(table).findByRole("columnheader", { name: "Round" })).toBeInTheDocument();
+    expect(within(table).getByText("In no round")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Round" }), "Round 1");
+    await waitFor(() =>
+      expect(api.listScreeningResults).toHaveBeenLastCalledWith(
+        "j-1",
+        expect.objectContaining({ round: "r-1" }),
+      ),
+    );
+    expect(router.replace).toHaveBeenLastCalledWith(
+      "/jobs/j-1?tab=ranking&round=r-1",
+      expect.anything(),
+    );
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Asha Rao" }));
+    await user.click(screen.getByRole("button", { name: "Move to round…" }));
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Round"), "HR");
+    await within(dialog).findByText("1 candidate moves to HR:");
+    await user.type(within(dialog).getByLabelText("Why"), "Good talk");
+    await user.click(within(dialog).getByRole("button", { name: "Move 1 candidate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(roundsApi.moveToRound).toHaveBeenLastCalledWith("j-1", {
+      application_ids: ["a-1"],
+      round_id: "r-2",
+      reason: "Good talk",
+    });
+    expect(screen.queryByRole("button", { name: "Move to round…" })).not.toBeInTheDocument();
+  });
+
+  it("offers no rounds for a job that has none", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select Asha Rao" }));
+    expect(screen.queryByRole("combobox", { name: "Round" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Round" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move to round…" })).not.toBeInTheDocument();
   });
 
   it("offers only the decisions to a reader who may not schedule", async () => {

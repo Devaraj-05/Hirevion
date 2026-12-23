@@ -524,6 +524,7 @@
     "page": {
       "tabs": {
         "description": "Job Description",
+        "rounds": "Rounds",
         "resumes": "Resumes",
         "ranking": "Ranking",
         "interviews": "Interviews",
@@ -870,6 +871,110 @@
       "title": "Close {title}?",
       "body": "{status, select, open {A closed job can't be reopened, and no more interviews can be scheduled for it. To stop for now, pause it instead.} other {A closed job can't be reopened, and no more interviews can be scheduled for it.}}",
       "confirm": "Close job"
+    },
+    "rounds": {
+      "title": "Rounds",
+      "lead": "What candidates for this job go through, in order. A round says where someone stands; selecting or rejecting them stays a separate decision.",
+      "edit": "Edit rounds",
+      "setUp": "Set up rounds",
+      "save": "Save rounds",
+      "cancel": "Cancel",
+      "saved": "Rounds saved",
+      "emptyTitle": "No rounds yet",
+      "empty": "Start from {rounds}, and change them as you like. Without rounds the job works as before.",
+      "emptyReader": "Nobody has set up rounds for this job.",
+      "nobodyYet": "Nobody is in a round yet. Shortlisted candidates start in the first one.",
+      "unplaced": "{count, plural, one {<link>{count, number} candidate</link> is} other {<link>{count, number} candidates</link> are}} in no round yet. Shortlisting someone puts them in the first.",
+      "waiting": "{count, plural, =0 {Nobody waiting} one {{count, number} waiting} other {{count, number} waiting}}",
+      "decided": "{count, plural, one {{count, number} decided} other {{count, number} decided}}",
+      "ownedBy": "Run by {name}",
+      "noOwner": "No one runs it yet",
+      "withTemplate": "uses {name}",
+      "archived": "{count, plural, one {{count, number} archived round} other {{count, number} archived rounds}}",
+      "archivedRound": "{count, plural, =0 {{name}} one {{name}: {count, number} candidate decided} other {{name}: {count, number} candidates decided}}",
+      "position": "{position, number} of {count, number}",
+      "untitled": "Round {position, number}",
+      "name": "Name",
+      "kind": "Kind",
+      "owner": "Run by",
+      "nobody": "No one yet",
+      "gone": "The one chosen before (no longer available)",
+      "template": "Interview template",
+      "jobTemplate": "The job's own",
+      "instructions": "What to find out in this round",
+      "kinds": {
+        "ai_interview": "AI interview",
+        "live_interview": "Live interview",
+        "assessment": "Assessment",
+        "hr": "HR",
+        "other": "Other"
+      },
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "remove": "Remove {name}",
+      "movedTo": "{name} is now number {position, number}",
+      "add": "Add a round",
+      "most": "A job has at most {max, number} rounds.",
+      "nameNeeded": "Give the round a name",
+      "nameTwice": "Another round has this name",
+      "inUse": "Candidates still wait in a round you removed. Move them to another round first, then remove it.",
+      "templateGone": "An interview template you chose was archived. Choose another one.",
+      "saveFailed": "The rounds couldn't be saved. Try again.",
+      "move": {
+        "title": "{count, plural, one {Move {count, number} candidate to a round} other {Move {count, number} candidates to a round}}",
+        "body": "Nothing changes until you press Move. This selects or rejects nobody.",
+        "round": "Round",
+        "choose": "Choose a round",
+        "reason": "Why",
+        "reasonHint": "Kept in each candidate's history. Candidates don't see it.",
+        "cancel": "Cancel",
+        "confirm": "{count, plural, one {Move {count, number} candidate} other {Move {count, number} candidates}}",
+        "confirmNone": "Move",
+        "moving": "{count, plural, one {{count, number} candidate moves to {round}:} other {{count, number} candidates move to {round}:}}",
+        "movingLabel": "Candidates who move",
+        "nobody": "None of them can move to this round.",
+        "staying": "{count, plural, one {{count, number} candidate stays where they are:} other {{count, number} candidates stay where they are:}}",
+        "stayingLabel": "Candidates who stay",
+        "stays": "{name}: {why}",
+        "why": {
+          "already-there": "already in this round",
+          "decided": "already selected or rejected",
+          "interview-active": "has an interview for their round that isn't finished"
+        },
+        "previewFailed": "Who can move couldn't be checked. Choose the round again.",
+        "done": "{count, plural, one {{count, number} candidate moved to {round}} other {{count, number} candidates moved to {round}}}"
+      },
+      "candidate": {
+        "title": "Rounds",
+        "current": "In {name}",
+        "none": "In no round yet",
+        "notes": "Notes from the rounds",
+        "moves": "Moves between rounds",
+        "moved": "From {from} to {to}",
+        "entered": "Entered {to}",
+        "by": "{name}, {when}",
+        "someone": "Someone who left",
+        "recommendation": "Your recommendation after {round}",
+        "choose": "Choose one",
+        "rationale": "What you saw",
+        "save": "Save note",
+        "recommendations": {
+          "strong_hire": "Strong yes",
+          "hire": "Yes",
+          "hold": "Not sure",
+          "no_hire": "No",
+          "strong_no_hire": "Strong no"
+        },
+        "ratings": "Your scores, if you want to give any",
+        "ratingNames": {
+          "technical": "Technical",
+          "communication": "Communication",
+          "role_fit": "Fit for the role"
+        },
+        "notRated": "Not scored",
+        "outOf": "{value, number} of 5",
+        "rated": "{name} {value, number} of 5"
+      }
     }
   },
   "auth": {
@@ -2055,7 +2160,11 @@
           "confirm": "{count, plural, one {Shortlist} other {Shortlist # candidates}}",
           "done": "{count, plural, one {# candidate shortlisted} other {# candidates shortlisted}}"
         }
-      }
+      },
+      "round": "Round",
+      "anyRound": "Any round",
+      "noRound": "In no round",
+      "moveToRound": "Move to round…"
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",

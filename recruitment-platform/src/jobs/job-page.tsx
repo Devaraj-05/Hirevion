@@ -12,6 +12,7 @@ import { useAdminProblem } from "@/admin/problems";
 import { FinishedInterviews } from "@/evaluation/finished-interviews";
 import { InterviewsTable } from "@/interviews/interviews-table";
 import { SectionTabs } from "@/page/section-tabs";
+import { RoundsTab } from "@/rounds/rounds-tab";
 import { RankingTab } from "@/screening/ranking-tab";
 import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, setJobStatus } from "./api";
@@ -21,7 +22,7 @@ import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
 
-const TABS = ["description", "resumes", "ranking", "interviews", "evaluation"] as const;
+const TABS = ["description", "rounds", "resumes", "ranking", "interviews", "evaluation"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -58,7 +59,7 @@ export function JobPage({
   const [editing, setEditing] = useState(false);
 
   const tabs = TABS.filter((tab) =>
-    tab === "description"
+    tab === "description" || tab === "rounds"
       ? true
       : tab === "interviews"
         ? canViewInterviews
@@ -187,6 +188,8 @@ export function JobPage({
             <div key={tab} hidden={tab !== shown}>
               {tab === "description" ? (
                 <DescriptionTab job={current} canEdit={canEdit} active={shown === tab} />
+              ) : tab === "rounds" ? (
+                <RoundsTab jobId={id} canEdit={canEdit} canViewCandidates={canViewCandidates} />
               ) : tab === "resumes" ? (
                 <ResumesTab job={current} canUpload={canManageCandidates} active={shown === tab} />
               ) : tab === "ranking" ? (

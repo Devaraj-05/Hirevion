@@ -15,7 +15,7 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, ChevronRight, CircleCheck, ListOrdered } from "lucide-react";
+import { ArrowRightLeft, CalendarPlus, ChevronRight, CircleCheck, ListOrdered } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
@@ -26,6 +26,8 @@ import { useCursorPage } from "@/data/use-cursor-page";
 import { STATUS_TONES } from "@/interviews/assigned-api";
 import { ScheduleDialog } from "@/interviews/schedule-dialog";
 import type { JobStatus } from "@/jobs/api";
+import { getJobRounds, keys as roundKeys } from "@/rounds/api";
+import { MoveDialog } from "@/rounds/move-dialog";
 import { Figures } from "@/ui/figures";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
@@ -82,9 +84,11 @@ interface View {
   order: ResultSort;
   suggested: boolean;
   q: string | null;
+  /** One of the job's rounds, or "none" for those in no round (ADR-0124). */
+  round: string | null;
   candidate: string | null;
 }
-const VIEW_KEYS = ["bucket", "order", "suggested", "q", "candidate"] as const;
+const VIEW_KEYS = ["bucket", "order", "suggested", "q", "round", "candidate"] as const;
 
 function readView(search: URLSearchParams): View {
   const bucket = search.get("bucket") ?? "";
@@ -94,6 +98,7 @@ function readView(search: URLSearchParams): View {
     order: (SORTS as readonly string[]).includes(order) ? (order as ResultSort) : "rank",
     suggested: search.get("suggested") === "1",
     q: search.get("q")?.trim() || null,
+    round: search.get("round") || null,
     candidate: search.get("candidate") || null,
   };
 }
@@ -123,6 +128,7 @@ function useRankingView() {
     put("order", merged.order === "rank" ? null : merged.order);
     put("suggested", merged.suggested ? "1" : null);
     put("q", merged.q);
+    put("round", merged.round);
     put("candidate", merged.candidate);
     const text = query.toString();
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
@@ -190,11 +196,13 @@ export function RankingTab({
   const categoriesId = useId();
   const sortId = useId();
   const suggestedId = useId();
+  const roundId = useId();
   const [view, change] = useRankingView();
   const [run, setRun] = useState<Run | null>(null);
   const [finished, setFinished] = useState<number | null>(null);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [scheduling, setScheduling] = useState<ReadonlyMap<string, string> | null>(null);
+  const [moving, setMoving] = useState(false);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const canChoose = canSchedule || canRank;
   const problems = useAdminProblem();
@@ -213,8 +221,11 @@ export function RankingTab({
       toast.success(t(`decide.${action}.done`, { count: ids.length }), {});
       void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
       void queryClient.invalidateQueries({ queryKey: keys.summary(jobId) });
+      // Shortlisting starts the first round for those in none.
+      void queryClient.invalidateQueries({ queryKey: roundKeys.job(jobId) });
       for (const id of ids) {
         void queryClient.invalidateQueries({ queryKey: keys.application(id) });
+        void queryClient.invalidateQueries({ queryKey: roundKeys.application(id) });
       }
     },
     onError: (error, { action }) => {
@@ -228,22 +239,28 @@ export function RankingTab({
     queryFn: () => getScreeningSummary(jobId),
     refetchInterval: run && active ? pollMs : false,
   });
+  const rounds = useQuery({ queryKey: roundKeys.job(jobId), queryFn: () => getJobRounds(jobId) });
+  const live = rounds.data?.rounds ?? [];
+  const roundNames = new Map(
+    [...live, ...(rounds.data?.archived ?? [])].map((item) => [item.id, item.name]),
+  );
   const filter = {
     bucket: view.bucket ?? undefined,
     sort: view.order === "rank" ? undefined : view.order,
     suggested: view.suggested || undefined,
     q: view.q ?? undefined,
+    round: view.round ?? undefined,
   };
   const page = useCursorPage([...keys.results(jobId), pageSize, filter], (cursor) =>
     listScreeningResults(jobId, { ...filter, cursor, limit: pageSize }),
   );
   const current = summary.data;
   const done = run && current ? progress(run, current) : 0;
-  const filtered = view.bucket !== null || view.suggested || view.q !== null;
+  const filtered = view.bucket !== null || view.suggested || view.q !== null || view.round !== null;
   // How many the list shown holds: the suggested shortlist is eligible by definition. Nothing
-  // counts what a search finds.
+  // counts what a search finds, or the ranked ones of one round.
   const total =
-    !current || view.q
+    !current || view.q || view.round
       ? undefined
       : view.suggested
         ? view.bucket === null || view.bucket === "eligible"
@@ -437,6 +454,23 @@ export function RankingTab({
         );
       },
     },
+    ...(roundNames.size > 0
+      ? [
+          {
+            id: "round",
+            header: t("round"),
+            className: "w-32",
+            cell: (row: RankedApplication) =>
+              row.round_id ? (
+                <span className="line-clamp-2 break-words text-sm">
+                  {roundNames.get(row.round_id) ?? DASH}
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-xs">{t("noRound")}</span>
+              ),
+          },
+        ]
+      : []),
     {
       id: "interview",
       header: t("interview"),
@@ -533,12 +567,30 @@ export function RankingTab({
         {current?.screened === 0 && !filtered ? null : (
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
             <BucketControl
-              summary={view.q ? undefined : current}
+              summary={view.q || view.round ? undefined : current}
               value={view.bucket}
               onChange={(bucket) => change({ bucket })}
             />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <RankedSearch key={view.q ?? ""} value={view.q} onSearch={(q) => change({ q })} />
+              {roundNames.size > 0 ? (
+                <div className="flex items-center gap-2">
+                  <Label htmlFor={roundId} className="whitespace-nowrap font-normal text-sm">
+                    {t("round")}
+                  </Label>
+                  <NativeSelect
+                    id={roundId}
+                    className="w-40"
+                    value={view.round ?? ""}
+                    onChange={(event) => change({ round: event.target.value || null })}
+                    options={[
+                      { value: "", label: t("anyRound") },
+                      ...[...roundNames].map(([value, label]) => ({ value, label })),
+                      { value: "none", label: t("noRound") },
+                    ]}
+                  />
+                </div>
+              ) : null}
               <div className="flex items-center gap-2">
                 <Switch
                   id={suggestedId}
@@ -644,6 +696,17 @@ export function RankingTab({
                     >
                       {t("decide.shortlistButton")}
                     </Button>
+                    {live.length > 0 ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={decide.isPending || selected.size > DECIDE_MAX}
+                        onClick={() => setMoving(true)}
+                      >
+                        <ArrowRightLeft className="size-4" aria-hidden />
+                        {t("moveToRound")}
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
                 {canSchedule ? (
@@ -676,6 +739,25 @@ export function RankingTab({
             decide.mutate({ ids: [...selected.keys()], action: asking, reason })
           }
           onCancel={() => setAsking(null)}
+        />
+      ) : null}
+      {moving ? (
+        <MoveDialog
+          jobId={jobId}
+          rounds={live}
+          applicationIds={[...selected.keys()]}
+          onCancel={() => setMoving(false)}
+          onDone={(result) => {
+            setMoving(false);
+            setSelected(new Map());
+            void queryClient.invalidateQueries({ queryKey: keys.results(jobId) });
+            void queryClient.invalidateQueries({ queryKey: roundKeys.job(jobId) });
+            for (const person of result.moved) {
+              void queryClient.invalidateQueries({
+                queryKey: roundKeys.application(person.application_id),
+              });
+            }
+          }}
         />
       ) : null}
       {view.candidate ? (

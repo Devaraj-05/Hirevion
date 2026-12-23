@@ -141,6 +141,7 @@ describe("JobPage", () => {
     const links = within(tabs).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Job Description", "/jobs/j-1"],
+      ["Rounds", "/jobs/j-1?tab=rounds"],
       ["Resumes", "/jobs/j-1?tab=resumes"],
       ["Ranking", "/jobs/j-1?tab=ranking"],
     ]);
@@ -194,7 +195,7 @@ describe("JobPage", () => {
     });
   });
 
-  it("shows only the description to someone who can't see candidates", async () => {
+  it("shows only the description and the rounds to someone who can't see candidates", async () => {
     resetNavigation("/jobs/j-1", "tab=ranking");
     vi.mocked(api.getJob).mockResolvedValue(job());
     renderAdmin(<JobPage id="j-1" canEdit={false} />);
@@ -203,7 +204,7 @@ describe("JobPage", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Job Description"]);
+    ).toEqual(["Job Description", "Rounds"]);
     expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument();
   });
 
