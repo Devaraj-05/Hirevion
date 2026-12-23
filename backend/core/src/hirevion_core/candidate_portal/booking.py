@@ -33,6 +33,7 @@ from hirevion_core.models import (
     Interview,
     Job,
 )
+from hirevion_core.webhooks.events import announce_scheduled
 
 NOTE_MAX = 500
 
@@ -195,6 +196,7 @@ async def book(
             **({"previous": own.starts_at.isoformat()} if own is not None else {}),
         },
     )
+    await announce_scheduled(session, interview)
     await invitations.send(
         session,
         interview,

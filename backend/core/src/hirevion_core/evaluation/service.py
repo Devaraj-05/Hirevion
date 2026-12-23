@@ -72,6 +72,7 @@ from hirevion_core.evaluation.speech import (
 from hirevion_core.interviews.lifecycle import By, interview_payload, transition
 from hirevion_core.models import Evaluation, Interview, QuestionEvaluation
 from hirevion_core.outbox import publish_event
+from hirevion_core.webhooks.events import announce, interview_data
 
 log = logging.getLogger(__name__)
 
@@ -466,6 +467,9 @@ async def evaluate_interview(
                 },
                 key=str(interview_id),
             )
+            told = {**interview_data(interview), "evaluation_id": str(evaluation_id)}
+            await announce(session, organization_id, "evaluation.completed", told)
+            await announce(session, organization_id, "report.ready", told)
             return evaluation
     except Exception as error:
         await _fail(db, organization_id, evaluation_id, error)

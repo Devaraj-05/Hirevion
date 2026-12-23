@@ -92,6 +92,12 @@ CONTEXTS.update(
             "when": "during",
             "link": "https://app.hirevion.localhost/interviews?help=def",
         },
+        "webhook_stopped": {
+            "name": "Payroll",
+            "host": "hooks.acme.example",
+            "because": "failing",
+            "link": "https://app.hirevion.localhost/settings/webhooks",
+        },
     }
 )
 

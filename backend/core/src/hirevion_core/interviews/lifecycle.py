@@ -25,6 +25,7 @@ from hirevion_core.hiring.workflow import sync_interview
 from hirevion_core.models import Interview, InterviewEvent
 from hirevion_core.observability import ENDED_FROM, after_commit, signals
 from hirevion_core.outbox import publish_event
+from hirevion_core.webhooks.events import announce, interview_data
 
 TRANSITIONS: dict[str, frozenset[str]] = {
     "scheduled": frozenset({"invited", "cancelled", "expired"}),
@@ -57,12 +58,21 @@ STATUS_GROUPS: dict[str, tuple[str, ...]] = {
 }
 AWAITING = ("interview_completed", "additional_review")
 """Hiring statuses of an application whose interview is done and that no one has decided yet."""
-# Domain events for SP-18's webhooks (PRD §77), queued when an interview reaches a status.
-WEBHOOK_TOPICS = {
+# Domain events for the workers, queued when an interview reaches a status.
+TOPICS = {
     "in_progress": "interview.started",
     "completed": "interview.completed",
     # SP-09: an interview left interrupted past its grace still gets its transcript written.
     "abandoned": "interview.abandoned",
+}
+
+# What the organisation's own systems hear about (PRD §77; `webhooks.events`).
+ANNOUNCED = {
+    "in_progress": "interview.started",
+    "completed": "interview.completed",
+    "abandoned": "interview.abandoned",
+    "cancelled": "interview.cancelled",
+    "expired": "interview.expired",
 }
 
 # SP-10: the internal stream its evaluator consumes. A completed interview queues an event here
@@ -191,7 +201,7 @@ async def transition(
         after_commit(session, partial(signals().interview_ended, target))
     if target in ("in_progress", "completed", "abandoned"):
         await sync_interview(session, interview)  # the application's hiring status (PRD §72)
-    topic = WEBHOOK_TOPICS.get(target)
+    topic = TOPICS.get(target)
     # A resumed interview (interrupted → in progress) didn't start again, and a re-evaluated one
     # (evaluating → completed) didn't complete again; one completed while interrupted did.
     repeat = (
@@ -206,6 +216,14 @@ async def transition(
             topic,
             interview_payload(interview),
             key=str(interview.id),
+        )
+    if target in ANNOUNCED and not repeat:
+        await announce(
+            session,
+            interview.organization_id,
+            ANNOUNCED[target],
+            interview_data(interview),
+            now=moment,
         )
     if target == "completed" and not repeat:
         await publish_event(

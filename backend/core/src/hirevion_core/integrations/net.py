@@ -43,8 +43,9 @@ async def public_addresses(host: str, port: int | None = None) -> list[str]:
     return addresses
 
 
-def check_shape(url: str, *, allow_private: bool) -> str:
-    """The URL without a trailing slash, if its form is acceptable; `AdapterError` otherwise."""
+def check_shape(url: str, *, allow_private: bool, query: bool = False) -> str:
+    """The URL without a trailing slash, if its form is acceptable; `AdapterError` otherwise.
+    With `query` it may carry a query, and stays exactly as it was typed."""
     # urlsplit drops tabs and newlines silently: refuse them, and any other space or control.
     if any(c.isspace() or ord(c) < 32 or c == "\x7f" for c in url):
         raise AdapterError("The base URL can't hold spaces or control characters", "address")
@@ -59,9 +60,9 @@ def check_shape(url: str, *, allow_private: bool) -> str:
         raise AdapterError("The base URL must be an https:// address", "address")
     if parts.scheme == "http" and not allow_private:
         raise AdapterError("The base URL must use https://", "address")
-    if parts.username or parts.password or parts.fragment or parts.query:
+    if parts.username or parts.password or parts.fragment or (parts.query and not query):
         raise AdapterError("The base URL can't hold credentials, a query or a fragment", "address")
-    return url.rstrip("/")
+    return url if query else url.rstrip("/")
 
 
 async def check_reachable_publicly(url: str, *, allow_private: bool) -> None:

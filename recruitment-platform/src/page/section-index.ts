@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Timer,
+  Webhook,
 } from "lucide-react";
 import type messages from "../../messages/en-IN.json";
 
@@ -56,6 +57,7 @@ export const INDEX_ICONS: Record<IndexedKey, LucideIcon> = {
   settingsAudit: ScrollText,
   settingsIntegrations: Cable,
   settingsApiKeys: KeyRound,
+  settingsWebhooks: Webhook,
 };
 
 /** Whether a route is one the indexes describe (and so has an icon and a hint). */

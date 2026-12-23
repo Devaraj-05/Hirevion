@@ -49,6 +49,7 @@ from hirevion_core.models import (
     Interview,
     Job,
 )
+from hirevion_core.webhooks.events import announce, application_data
 
 EXTERNAL_ID_MAX = 200
 DESCRIPTION_MAX = 50_000
@@ -141,6 +142,12 @@ async def _candidate(
             session.add(candidate)
             await session.flush()
             await refresh_search(session, candidate.id)
+            await announce(
+                session,
+                candidate.organization_id,
+                "candidate.created",
+                {"candidate_id": str(candidate.id)},
+            )
             counts["candidates_created"] += 1
         await links.put("candidate", external.external_id, candidate.id)
     return candidate
@@ -174,6 +181,12 @@ async def _application(
         )
         session.add(application)
         await session.flush()
+        await announce(
+            session,
+            application.organization_id,
+            "application.created",
+            application_data(application),
+        )
         counts["applications_created"] += 1
     await links.put("application", external.application_external_id, application.id)
 

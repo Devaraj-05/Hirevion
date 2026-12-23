@@ -47,6 +47,7 @@ from hirevion_core.models import (
 from hirevion_core.screening import config, eligibility, evidence, scoring
 from hirevion_core.screening.blind import BLIND_VERSION
 from hirevion_core.screening.matching import MATCHING_VERSION, match_application
+from hirevion_core.webhooks.events import announce, application_data
 
 SCREENABLE = ("uploaded", "parsed")
 
@@ -427,3 +428,6 @@ async def _link(session: AsyncSession, application: Application, result: Screeni
     if application.stage in SCREENABLE:
         await record_stage(session, application, "screened", "screened", score=result.score)
     await session.flush()
+    await announce(
+        session, application.organization_id, "screening.completed", application_data(application)
+    )

@@ -107,6 +107,7 @@ from hirevion_core.models.third_eye import ThirdEyePairing
 from hirevion_core.models.usage_event import UsageEvent
 from hirevion_core.models.user import MfaRecoveryCode, User
 from hirevion_core.models.web_session import WebSession
+from hirevion_core.models.webhook import WebhookDelivery, WebhookEndpoint
 
 __all__ = [
     "Accommodation",
@@ -220,5 +221,7 @@ __all__ = [
     "UserRole",
     "VerifiedDomain",
     "WebSession",
+    "WebhookDelivery",
+    "WebhookEndpoint",
     "WorkspaceSnapshot",
 ]

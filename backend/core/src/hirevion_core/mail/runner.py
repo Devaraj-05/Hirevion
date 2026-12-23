@@ -59,6 +59,7 @@ from hirevion_core.screening.runner import (
 from hirevion_core.settings import CoreSettings
 from hirevion_core.storage.paths import BlobPath
 from hirevion_core.storage.service import load_optional_storage
+from hirevion_core.webhooks.delivery import WebhookWorker
 
 log = logging.getLogger(__name__)
 
@@ -107,6 +108,8 @@ async def run_workers(
             ),
             # Messages to candidates that were given a time (ADR-0121).
             MessageScheduler(app_db, mail_settings).run_forever(stop),
+            # What the organisations' own systems asked to hear about (ADR-0127).
+            WebhookWorker(app_db, mail_settings).run_forever(stop),
             InterviewScheduler(app_db, load_identity_settings()).run_forever(stop),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).
             ProctorWatcher(ProctorEngine(app_db, redis)).run_forever(stop),

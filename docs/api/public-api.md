@@ -4,7 +4,7 @@ Read jobs, applications, interviews and interview results from your own systems,
 
 ## Authentication
 
-An administrator creates a key in **Administration → API keys**, choosing its scopes and, optionally, an expiry. The key is shown once. Hirevion keeps only a fingerprint of it, so store it in your system's secret store.
+An administrator creates a key in **Settings → API keys**, choosing its scopes and, optionally, an expiry. The key is shown once. Hirevion keeps only a fingerprint of it, so store it in your system's secret store.
 
 Send it with every call:
 

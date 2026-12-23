@@ -1,0 +1,7 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>We turned off the webhook "{{ name }}".</p>
+<p>{% if because == "gone" %}{{ host }} answered that it no longer wants to hear from us (410 Gone).{% else %}{{ host }} has not accepted anything we sent for more than a day, although we tried each event again and again.{% endif %}</p>
+<p>Your system is not told about anything new until someone turns the webhook on again. What happened meanwhile is not sent later.</p>
+<p><a href="{{ link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">See what it answered</a></p>
+{% endblock %}

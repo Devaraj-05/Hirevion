@@ -1,0 +1,8 @@
+We turned off the webhook "{{ name }}".
+
+{% if because == "gone" %}{{ host }} answered that it no longer wants to hear from us (410 Gone).{% else %}{{ host }} has not accepted anything we sent for more than a day, although we tried each event again and again.{% endif %}
+
+Your system is not told about anything new until someone turns the webhook on again. What happened meanwhile is not sent later.
+
+See what {{ host }} answered, and turn it on again:
+{{ link }}

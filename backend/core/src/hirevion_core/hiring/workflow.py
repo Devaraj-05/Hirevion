@@ -28,6 +28,7 @@ from hirevion_core.models import (
     ScreeningResult,
 )
 from hirevion_core.models.candidate import HIRING_STATUSES
+from hirevion_core.webhooks.events import STATUS_EVENTS, announce, application_data
 
 SYSTEM_ONLY = frozenset({"interview_invited", "interview_started", "interview_completed"})
 DECISION_STATUSES = frozenset({"selected", "rejected"})
@@ -84,7 +85,7 @@ def status_for_stage(stage: str) -> str | None:
     return STAGE_STATUS.get(stage)
 
 
-def _add_history(
+async def _add_history(
     session: AsyncSession,
     application: Application,
     target: str,
@@ -107,6 +108,10 @@ def _add_history(
     )
     session.add(row)
     application.hiring_status = target
+    data = {**application_data(application), "status": target, "from_status": row.from_status}
+    await announce(session, application.organization_id, "application.status_changed", data)
+    if target in STATUS_EVENTS:
+        await announce(session, application.organization_id, STATUS_EVENTS[target], data)
     return row
 
 
@@ -128,7 +133,7 @@ async def sync_from_stage(
         return
     if actor_id is None and target in SYSTEM_ONLY and current in HELD_BY_PEOPLE:
         return
-    _add_history(session, application, target, actor_id=actor_id, reason=reason)
+    await _add_history(session, application, target, actor_id=actor_id, reason=reason)
 
 
 async def sync_interview(session: AsyncSession, interview: Interview) -> None:
@@ -151,7 +156,7 @@ async def sync_interview(session: AsyncSession, interview: Interview) -> None:
     elif interview.status in FINISHED and current in BEFORE_INTERVIEW:
         target = "interview_completed"
     if target is not None:
-        _add_history(
+        await _add_history(
             session, application, target, actor_id=None, reason=None, interview_id=interview.id
         )
 
@@ -234,7 +239,7 @@ async def change_status(
 
     stage = STATUS_STAGE.get(target)
     if decisive or reopening or target in ("additional_review", "selected"):
-        row = _add_history(
+        row = await _add_history(
             session,
             application,
             target,
@@ -278,7 +283,9 @@ async def change_status(
             .limit(1)
         )
         if latest is None or application.hiring_status != target:
-            latest = _add_history(session, application, target, actor_id=actor.user_id, reason=note)
+            latest = await _add_history(
+                session, application, target, actor_id=actor.user_id, reason=note
+            )
         row = latest
     else:
         raise Invalid("unknown-status", "That isn't a hiring status", field="status")

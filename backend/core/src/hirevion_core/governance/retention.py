@@ -40,6 +40,7 @@ from hirevion_core.models import (
     Recording,
     RecordingSegment,
     ReportExport,
+    WebhookDelivery,
 )
 from hirevion_core.storage.paths import BlobPath
 
@@ -386,6 +387,7 @@ async def sweep(
     held = await active(session)
     report = SweepReport()
     await _staff_deliveries(session, now - timedelta(days=DELIVERY_DAYS))
+    await _webhook_log(session, now - timedelta(days=WEBHOOK_DAYS))
     for klass in RECORDING_CLASSES:
         cutoff = now - timedelta(days=policy[klass])
         await _recordings(session, organization_id, klass, cutoff, held, blobs, report)
@@ -449,6 +451,7 @@ async def _help(
 
 
 DELIVERY_DAYS = 90
+WEBHOOK_DAYS = 30
 
 
 async def _staff_deliveries(session: AsyncSession, cutoff: datetime) -> None:
@@ -459,6 +462,11 @@ async def _staff_deliveries(session: AsyncSession, cutoff: datetime) -> None:
             MailDelivery.candidate_id.is_(None), MailDelivery.created_at < cutoff
         )
     )
+
+
+async def _webhook_log(session: AsyncSession, cutoff: datetime) -> None:
+    """What was sent to the organisation's own systems (ids only), and what they answered."""
+    await session.execute(delete(WebhookDelivery).where(WebhookDelivery.created_at < cutoff))
 
 
 async def organizations(db: Any) -> list[UUID]:

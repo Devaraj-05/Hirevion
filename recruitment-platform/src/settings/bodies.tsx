@@ -18,6 +18,7 @@ import { RoundsSettings } from "./rounds-settings";
 import { ScoringAgreement } from "./scoring-agreement";
 import { SecuritySettings } from "./security-settings";
 import { UsageSettings } from "./usage-settings";
+import { WebhooksSettings } from "./webhooks-settings";
 
 /** The settings pages' bodies (C9, ADR-0126). Development sessions have no account behind them, so
  * they see the notice instead. */
@@ -42,6 +43,7 @@ export const RetentionSettingsBody = body(RetentionSettings);
 export const AuditSettingsBody = body(AuditLogPanel);
 export const IntegrationsSettingsBody = body(IntegrationsSettings);
 export const ApiKeysSettingsBody = body(ApiKeysSettings);
+export const WebhooksSettingsBody = body(WebhooksSettings);
 
 export async function UsageSettingsBody({ session }: PageBodyProps) {
   return session.source === "dev" ? (

@@ -698,6 +698,8 @@ Re-scoped by product-owner decision, 2026-10-23: no code execution or sandbox; c
 
 ### 6.14 Notifications & webhooks (§75, §77)
 
+> **Webhooks: built 2026-12-23 (ADR-0127), after the audit of 2026-12-22 asked for them.** The rest of this note is from before.
+>
 > **Not built: skipped by product-owner decision, 2026-10-25.** The emails the platform already sends stay: the invitation, reminders, rescheduling and cancellation (SP-07a), the one-time code and password resets (SP-07c, SP-07b), and the portal's request acknowledgements (SP-07b). Not built: the in-app notification centre, per-user preferences, the other §75 events, and every §77 outbound webhook. The design below is kept for a later release.
 
 - **Notification channels:** email, in-app and webhook.

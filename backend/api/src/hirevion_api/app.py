@@ -33,6 +33,7 @@ from hirevion_api import (
     proctoring_admin,
     public_api,
     scim,
+    webhooks,
 )
 from hirevion_api.access.errors import install_access_handlers
 from hirevion_api.access.organization import router as organization_router
@@ -284,6 +285,7 @@ def create_app(
     app.include_router(public_api.router)
     app.include_router(scim.router)
     app.include_router(integrations.router)
+    app.include_router(webhooks.router)
     app.include_router(candidate_auth_router)
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)

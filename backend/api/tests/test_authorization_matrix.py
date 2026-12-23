@@ -286,6 +286,20 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         False,
     ),
     # D6-1 SP-20: API keys.
+    "GET /api/v1/organization/webhooks": (("admin.webhooks.manage",), False),
+    "POST /api/v1/organization/webhooks": (("admin.webhooks.manage",), True),
+    "PATCH /api/v1/organization/webhooks/{webhook_id}": (("admin.webhooks.manage",), True),
+    "DELETE /api/v1/organization/webhooks/{webhook_id}": (("admin.webhooks.manage",), True),
+    "POST /api/v1/organization/webhooks/{webhook_id}/secret": (("admin.webhooks.manage",), True),
+    "POST /api/v1/organization/webhooks/{webhook_id}/test": (("admin.webhooks.manage",), False),
+    "GET /api/v1/organization/webhooks/{webhook_id}/deliveries": (
+        ("admin.webhooks.manage",),
+        False,
+    ),
+    "POST /api/v1/organization/webhooks/{webhook_id}/deliveries/{delivery_id}/again": (
+        ("admin.webhooks.manage",),
+        False,
+    ),
     "GET /api/v1/organization/api-keys": (("admin.api_keys.manage",), False),
     "GET /api/v1/organization/api-keys/scopes": (("admin.api_keys.manage",), False),
     "POST /api/v1/organization/api-keys": (("admin.api_keys.manage",), True),

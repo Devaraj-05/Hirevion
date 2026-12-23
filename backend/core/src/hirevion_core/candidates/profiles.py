@@ -19,6 +19,7 @@ from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.documents.resume import ResumeResult
 from hirevion_core.mail.deliveries import undeliverable
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
+from hirevion_core.webhooks.events import announce, application_data
 
 _audit = AuditService()
 HEADLINE_MAX = 200
@@ -70,15 +71,21 @@ async def ensure_application(
         )
     )
     if application is None:
-        session.add(
-            Application(
-                organization_id=document.organization_id,
-                candidate_id=candidate.id,
-                job_id=document.job_id,
-                document_id=document.id,
-                stage="parsed",
-                created_by=document.created_by,
-            )
+        application = Application(
+            organization_id=document.organization_id,
+            candidate_id=candidate.id,
+            job_id=document.job_id,
+            document_id=document.id,
+            stage="parsed",
+            created_by=document.created_by,
+        )
+        session.add(application)
+        await session.flush()
+        await announce(
+            session,
+            application.organization_id,
+            "application.created",
+            application_data(application),
         )
     else:
         application.document_id = document.id
@@ -128,6 +135,13 @@ async def build(
     candidate.resume_document_id = document.id
     await session.flush()
     await _replace_skills(session, candidate, list(profile.get("skills") or []))
+    if action == "candidate.created":
+        await announce(
+            session,
+            candidate.organization_id,
+            "candidate.created",
+            {"candidate_id": str(candidate.id)},
+        )
 
     await ensure_application(session, document, candidate)
     await session.flush()

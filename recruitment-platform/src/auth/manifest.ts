@@ -273,6 +273,14 @@ export const ROUTES = [
     group: "connections",
   }),
   route({
+    path: "/settings/webhooks",
+    permission: "admin.webhooks.manage",
+    section: "settings",
+    titleKey: "settingsWebhooks",
+    owner: "SP-18",
+    group: "connections",
+  }),
+  route({
     path: "/platform",
     permission: "platform.view",
     section: "platform",

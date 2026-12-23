@@ -56,6 +56,7 @@ from hirevion_core.models.coding import CODING_WEIGHT_MAX
 from hirevion_core.models.interview import ACTIVE_STATUSES
 from hirevion_core.outbox import publish_event
 from hirevion_core.screening.engine import record_stage
+from hirevion_core.webhooks.events import announce, announce_scheduled, interview_data
 
 MAX_BULK = 200
 MAX_WINDOW = timedelta(days=30)
@@ -522,6 +523,11 @@ async def _assign_one(
         },
         key=str(interview.id),
     )
+    await announce(
+        session, interview.organization_id, "interview.created", interview_data(interview)
+    )
+    if page is None:
+        await announce_scheduled(session, interview)
     await queue_plan(session, interview)  # the worker prepares its questions (C8-10)
     await _set_reviewers(session, actor, interview, reviewer_ids)
     if assignment.invite and rules.plan_approval:
@@ -910,6 +916,7 @@ async def reschedule(
         )
         await stage_for_interview(session, interview, actor_id=actor.user_id)
     await session.flush()
+    await announce_scheduled(session, interview)
     return interview
 
 
