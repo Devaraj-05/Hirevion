@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from hirevion_core.access.actor import Actor
@@ -150,6 +150,32 @@ async def search(app_db: Database, actor: Actor, job: Job, **options: Any) -> pa
 
 def names(found: past.Matches) -> list[str]:
     return [match.candidate.name for match in found.people]
+
+
+async def test_more_people_cost_no_more_questions_to_the_database(
+    app_db: Database, acme: Actor
+) -> None:
+    """Resumes read before the last INTELLIGENCE_VERSION have their skills worked out during the
+    search; asking the taxonomy once per person made that the slowest part of it."""
+    old = await a_job(app_db, acme, "Old job", "Python")
+    new = await a_job(app_db, acme, "New job", "Python", "Kafka")
+    asked: list[str] = []
+
+    def note(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        asked.append(statement)
+
+    engine = app_db.engine.sync_engine
+    counts = []
+    for names in (["Asha Rao"], ["Ravi Kumar", "Meera Iyer", "Farah Khan", "Arjun Mehta"]):
+        for name in names:
+            await applicant(app_db, acme, old, name, "Python", f"Skill of {name}")
+        asked.clear()
+        event.listen(engine, "before_cursor_execute", note)
+        found = await search(app_db, acme, new)
+        event.remove(engine, "before_cursor_execute", note)
+        counts.append((found.compared, len(asked)))
+    assert [people for people, _ in counts] == [1, 5]
+    assert counts[0][1] == counts[1][1]
 
 
 async def test_only_people_who_agreed_and_are_in_time_are_found(

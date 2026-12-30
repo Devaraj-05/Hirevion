@@ -59,9 +59,11 @@ export function App() {
     );
   }
   if (Gallery && window.location.hash.startsWith("#/gallery")) {
+    // `&language=hi` shows any state the way an interview in Hindi does.
+    const asked = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("language");
     return (
       <Suspense fallback={null}>
-        <I18nProvider locale="en-US">
+        <I18nProvider locale={interviewLocale(asked, "en-US")}>
           <Gallery />
         </I18nProvider>
       </Suspense>

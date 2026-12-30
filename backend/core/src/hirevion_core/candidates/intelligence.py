@@ -692,18 +692,34 @@ def _listed_names(profile: Mapping[str, Any]) -> list[str]:
     return sorted({name for name in names if name.strip()})
 
 
-async def build(
-    session: AsyncSession, profile: Mapping[str, Any], *, as_of: date
-) -> dict[str, Any]:
-    """`compute` with the names resolved by the taxonomy, ESCO included, and each skill's id."""
-    names = _listed_names(profile)
-    resolved = await resolve_skills(session, names) if names else []
-    lookup = {fold(name): skill for name, skill in zip(names, resolved, strict=True) if skill}
-    result = compute(profile, as_of=as_of, resolve=lambda name: lookup.get(fold(name)))
-    missing = [skill["name"] for skill in result["skills"] if skill["skill_id"] is None]
+async def build_many(
+    session: AsyncSession, profiles: Sequence[tuple[Mapping[str, Any], date]]
+) -> list[dict[str, Any]]:
+    """`compute` for each profile and its day, with the names resolved by the taxonomy, ESCO
+    included, and each skill's id. The taxonomy is asked once, however many profiles there are."""
+    listed = [_listed_names(profile) for profile, _ in profiles]
+    names = sorted({name for some in listed for name in some})
+    resolved = dict(zip(names, await resolve_skills(session, names), strict=True)) if names else {}
+    results = []
+    for (profile, as_of), some in zip(profiles, listed, strict=True):
+        lookup = {fold(name): skill for name in some if (skill := resolved[name])}
+        results.append(compute(profile, as_of=as_of, resolve=_resolver(lookup)))
+    skills = [skill for result in results for skill in result["skills"]]
+    missing = {skill["name"] for skill in skills if skill["skill_id"] is None}
     if missing:
         rows = await session.execute(select(Skill.name, Skill.id).where(Skill.name.in_(missing)))
         ids = {fold(name): str(skill_id) for name, skill_id in rows.all()}
-        for skill in result["skills"]:
+        for skill in skills:
             skill["skill_id"] = skill["skill_id"] or ids.get(fold(skill["name"]))
-    return result
+    return results
+
+
+def _resolver(lookup: Mapping[str, NormalisedSkill]) -> Resolver:
+    return lambda name: lookup.get(fold(name))
+
+
+async def build(
+    session: AsyncSession, profile: Mapping[str, Any], *, as_of: date
+) -> dict[str, Any]:
+    """`build_many` for one profile."""
+    return (await build_many(session, [(profile, as_of)]))[0]

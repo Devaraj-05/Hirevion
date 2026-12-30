@@ -54,7 +54,7 @@ from hirevion_core.branding import brand
 from hirevion_core.candidates import search
 from hirevion_core.candidates.future_jobs import PURPOSE, eligible, standing
 from hirevion_core.candidates.profiles import one_at_a_time
-from hirevion_core.candidates.resumes import resume_intelligence, resume_profile
+from hirevion_core.candidates.resumes import resume_intelligences, resume_profile
 from hirevion_core.governance.retention import get_policy
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.mail.sender import queue_mail
@@ -343,7 +343,9 @@ async def find(
             .options(defer(Candidate.embedding), defer(Document.embedding))
         )
     }
-    titles = await _titles(session, job, [document.id for _, document in people.values()])
+    documents = [document for _, document in people.values()]
+    titles = await _titles(session, job, [document.id for document in documents])
+    read = await resume_intelligences(session, documents)
     minimum = None if job.experience_min is None else float(job.experience_min)
     found: list[Match] = []
     for candidate_id, keep_until, similarity in chosen:
@@ -351,7 +353,7 @@ async def find(
             continue
         candidate, document = people[candidate_id]
         profile = resume_profile(document)
-        known = await resume_intelligence(session, document)
+        known = read.get(document.id)
         if profile is None or known is None:
             continue  # their resume was never read: there is nothing to compare
         records = match_skills(wanted, known.get("skills") or [], relations)

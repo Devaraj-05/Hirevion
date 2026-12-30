@@ -54,6 +54,13 @@ for (const theme of ["light", "dark"] as const) {
     for (const url of PAGES.values()) {
       test(new URL(url).host.split(".")[0] + new URL(url).pathname, async ({ page }) => {
         const problems = await watchForProblems(page);
+        // An emailed link's page asks by itself whether the link still works. Without an answer
+        // the browser notes a 404, sooner or later than the check below.
+        await page.route("**/api/v1/portal/auth/link", (route) =>
+          route.fulfill({
+            json: { usable: true, email: "asha@example.test", organization: "Acme" },
+          }),
+        );
         await page.goto(url);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);

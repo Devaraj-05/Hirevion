@@ -22,10 +22,14 @@ def own_settings_only() -> None:
 def api(port: int) -> None:
     """The API with its workers. Only the AI vendor's answers are made up."""
     import uvicorn
+    from hirevion_api import ratelimit
 
     from .whole_path_set import answer_as_the_vendor
 
     answer_as_the_vendor()
+    # One PC runs everything here, the browser too. A sign-in that waits a second for Valkey is
+    # slow, not wrong: production's quarter of a second would refuse it. The limits stay the same.
+    ratelimit.BUDGET_SECONDS = 5.0
     uvicorn.run("hirevion_api.main:app", host="127.0.0.1", port=port, access_log=False)
 
 

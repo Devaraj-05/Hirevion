@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.ai.vectors import StoredVector, stored
 from hirevion_core.candidates.intelligence import INTELLIGENCE_VERSION
 from hirevion_core.candidates.intelligence import build as build_intelligence
+from hirevion_core.candidates.intelligence import build_many as build_intelligences
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Application, Candidate, CandidateSkill, Document
 
@@ -74,6 +75,23 @@ async def resume_intelligence(
     if stored is not None or profile is None or document is None:
         return stored
     return await build_intelligence(session, profile, as_of=document.created_at.date())
+
+
+async def resume_intelligences(
+    session: AsyncSession, documents: Sequence[Document]
+) -> dict[UUID, dict[str, Any]]:
+    """`resume_intelligence` of many resumes, by the document's id. One that holds no parsed
+    profile isn't in it. After a new INTELLIGENCE_VERSION none is kept, so all are worked out."""
+    out = {}
+    waiting = []
+    for document in documents:
+        if (stored := stored_intelligence(document)) is not None:
+            out[document.id] = stored
+        elif (profile := resume_profile(document)) is not None:
+            waiting.append((document.id, (profile, document.created_at.date())))
+    worked_out = await build_intelligences(session, [one for _, one in waiting])
+    out.update(zip((document_id for document_id, _ in waiting), worked_out, strict=True))
+    return out
 
 
 def profile_for(candidate: Candidate, document: Document | None) -> dict[str, Any]:
