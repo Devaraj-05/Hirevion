@@ -34,6 +34,8 @@ SHAPE = 1
 """Part of the key: raise it when the figures change their meaning or their form."""
 LOOKING = ("%viewed", "%exported", "%downloaded", "%searched", "%opened", "auth.%")
 """Entries of the audit log that say somebody looked, not that something changed."""
+NOT_COUNTED = ("candidate.note_added",)
+"""Changes that no figure counts. Notes are written all day, and would empty the store each time."""
 
 
 async def last_change(session: AsyncSession, organization_id: UUID) -> int:
@@ -44,6 +46,7 @@ async def last_change(session: AsyncSession, organization_id: UUID) -> int:
         .where(
             AuditLog.organization_id == organization_id,
             ~or_(*(AuditLog.action.like(pattern) for pattern in LOOKING)),
+            AuditLog.action.not_in(NOT_COUNTED),
         )
         .order_by(AuditLog.seq.desc())
         .limit(1)

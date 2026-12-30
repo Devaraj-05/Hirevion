@@ -62,6 +62,35 @@ What the numbers say:
 - **Analytics was the slowest route.** It counted everything on every request, and was the first route to break at 5 users. Since 2026-12-30 the figures are counted once and kept for a minute, or until something changes in the organisation (ADR-0137).
 - **Capacity rule of thumb** for sizing: one API process per 30 requests/s of recruiter reads at p95 ≤ 200 ms. Scale the API horizontally (PRD §100: "scale independently"); the API keeps no state of its own.
 
+## Results with 50,000 candidates (2026-12-31)
+
+The same PC with nothing else running, but a database of 50,000 made-up candidates and the mixed day (`--mix mixed`: reading, searching, the bell, and people who write notes). Each step ran for 30 seconds, and no request failed. All times are in milliseconds. "Median route" is the middle one of all pages measured.
+
+| Workers | Users | Requests/s | p50 (median route) | p95 (median route) | p50 analytics | p95 analytics | Slowest other page (p95) |
+|---|---|---|---|---|---|---|---|
+| 1 | 3 | 28.9 | 90 | 145 | 73 | 105 | candidate, 245 |
+| 1 | 5 | 30.1 | 146 | 257 | 116 | 477 | candidate, 415 |
+| 1 | 10 | 26.2 | 339 | 586 | 259 | 1,758 | candidate, 866 |
+| 1 | 20 | 27.6 | 650 | 984 | 562 | 763 | candidate, 1,787 |
+| 2 | 3 | 32.9 | 77 | 120 | 58 | 1,168 | dashboard, 244 |
+| 2 | 5 | 38.8 | 113 | 189 | 78 | 1,303 | dashboard, 300 |
+| 2 | 10 | 43.4 | 211 | 324 | 185 | 295 | candidate, 632 |
+| 2 | 20 | 37.9 | 411 | 930 | 316 | 875 | candidate, 1,490 |
+| 4 | 3 | 33.8 | 71 | 122 | 51 | 1,278 | candidate, 270 |
+| 4 | 5 | 39.9 | 111 | 172 | 80 | 1,593 | dashboard, 316 |
+| 4 | 10 | 47.1 | 170 | 300 | 157 | 297 | candidate, 626 |
+| 4 | 20 | 54.4 | 345 | 532 | 293 | 362 | dashboard, 1,008 |
+
+A "user" here asks for the next page as soon as the last one has come, without a pause. Real people read what they opened, so each of them stands for many colleagues at work.
+
+What the numbers say:
+
+- **How many people one process serves:** about 30 requests/s, as with the small database. Somebody who opens a page every ten seconds makes about 0.3 requests/s (a page asks two or three things), so one process carries roughly 100 recruiters at work at the same time, and four on this PC about 150, with p95 near 300 ms. That is a calculation from the requests, not a run with 100 people.
+- **The budget isn't quite kept with 50,000 candidates.** With three users who never stop, a candidate's page and the dashboard take 220 to 270 ms at p95 against a budget of 200. Nothing fails under load; pages get slower.
+- **Analytics comes from the store.** Counting takes between 1 and 2 seconds with this much data, and happens once a minute as long as nobody changes anything. A step of 30 seconds asks 16 to 42 times, so one or two counts decide its p95; the p50 shows what people usually wait.
+- **The run found a mistake in the store.** Every note somebody wrote threw the figures away, although no figure counts notes: the p50 was 827 ms with one worker and three users, and 2,745 ms with twenty. Leaving notes out (ADR-0137) also gave the other pages room: 15 to 32% more requests/s in every step.
+- **This PC is the limit from two workers on.** The load generator, Postgres and the API share eight processors. A production server with its own database has to be measured by itself.
+
 ## Measuring further
 
 - **The database pool:** each process uses SQLAlchemy's default (5 connections, 10 more on demand, closed when returned). At 10 users, a pool of 20 reached about 35 requests/s, against about 32 with the default, so the pool isn't the limit on this PC. Size it in the cloud plan, against a real database server.

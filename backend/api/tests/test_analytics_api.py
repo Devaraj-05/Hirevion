@@ -550,6 +550,11 @@ async def test_a_second_look_gets_a_copy_until_somebody_changes_something(
     # Looking at something isn't a change: the copy stays.
     await admin.get("/api/v1/analytics/export", params={"table": "funnel"})
     assert (await read(admin))["counted_at"] == third["counted_at"]
+    # Nor does a note change any figure, and people write them all day.
+    someone = (await admin.get("/api/v1/candidates")).json()["items"][0]["id"]
+    written = await admin.post(f"/api/v1/candidates/{someone}/notes", json={"body": "Called."})
+    assert written.status_code == 201, written.text
+    assert (await read(admin))["counted_at"] == third["counted_at"]
 
 
 async def test_a_copy_is_shared_only_by_people_who_see_the_same(
