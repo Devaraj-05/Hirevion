@@ -104,7 +104,10 @@ describe("the interview's events with their footage", () => {
     );
     expect(outline(groups)).toEqual([
       ["GAZE_DEVIATION", "WARNING", "a"],
-      [null, "INFO", "h", "p1", "gone"],
+      [null, "INFO", "h", "loose"],
     ]);
+    // Nobody asked the other sources for a picture then, so none is called missing.
+    const [, loose] = groups.at(-1)?.moments ?? [];
+    expect(loose && tilesOf(loose).map((tile) => tile.picture?.item.id)).toEqual(["p1", "p3"]);
   });
 });

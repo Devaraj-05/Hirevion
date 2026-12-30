@@ -167,9 +167,11 @@ export function ProctoringEvents({
                 <div className="flex flex-wrap items-center gap-2 border-separator border-b px-4 py-2.5 text-sm">
                   {group.kind === null ? null : <Severity of={group.severity} />}
                   <h4 className="font-semibold">{name}</h4>
-                  <span className="ms-auto text-muted-foreground text-xs tabular-nums">
-                    {t("times", { count: group.moments.length })}
-                  </span>
+                  {group.kind === null ? null : (
+                    <span className="ms-auto text-muted-foreground text-xs tabular-nums">
+                      {t("times", { count: group.moments.length })}
+                    </span>
+                  )}
                 </div>
                 <ol aria-label={name} className="divide-y divide-separator">
                   {moments.map((moment) => (
@@ -331,45 +333,47 @@ function MomentRow({
 
   return (
     <li className="grid gap-2.5 px-4 py-2.5">
-      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-        {event ? (
+      {event ? (
+        <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
           <MomentButton
             at={event.started_at}
             anchor={anchor}
             onJump={onJump}
             label={(time) => footage("jump", { time, name: words.full(event) })}
           />
-        ) : null}
-        {detail ? <span className="break-all font-medium">{detail}</span> : null}
-        {moment.alerts.length > 1 ? (
-          <span className="text-muted-foreground tabular-nums">
-            {footage("alerts", { count: moment.alerts.length })}
-          </span>
-        ) : null}
-        {event?.duration_ms ? (
-          <span className="text-muted-foreground tabular-nums">{duration(event.duration_ms)}</span>
-        ) : null}
-        {event && group.kind !== null && event.severity !== group.severity ? (
-          <Severity of={event.severity} />
-        ) : null}
-        {event && event.review_status !== "pending" ? (
-          <Badge tone={dismissed ? "neutral" : "info"}>
-            {statuses(`outcome.${event.review_status}`)}
-          </Badge>
-        ) : null}
-        {missing ? <span className="text-muted-foreground">{footage("none")}</span> : null}
-        {onReview ? (
-          <Button
-            className="ms-auto"
-            size="sm"
-            variant="ghost"
-            aria-expanded={reviewing}
-            onClick={onReview}
-          >
-            {t("review")}
-          </Button>
-        ) : null}
-      </div>
+          {detail ? <span className="break-all font-medium">{detail}</span> : null}
+          {moment.alerts.length > 1 ? (
+            <span className="text-muted-foreground tabular-nums">
+              {footage("alerts", { count: moment.alerts.length })}
+            </span>
+          ) : null}
+          {event.duration_ms ? (
+            <span className="text-muted-foreground tabular-nums">
+              {duration(event.duration_ms)}
+            </span>
+          ) : null}
+          {group.kind !== null && event.severity !== group.severity ? (
+            <Severity of={event.severity} />
+          ) : null}
+          {event.review_status !== "pending" ? (
+            <Badge tone={dismissed ? "neutral" : "info"}>
+              {statuses(`outcome.${event.review_status}`)}
+            </Badge>
+          ) : null}
+          {missing ? <span className="text-muted-foreground">{footage("none")}</span> : null}
+          {onReview ? (
+            <Button
+              className="ms-auto"
+              size="sm"
+              variant="ghost"
+              aria-expanded={reviewing}
+              onClick={onReview}
+            >
+              {t("review")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {event?.review ? (
         <p className="text-muted-foreground text-xs">
           {statuses("reviewedWith", { reason: event.review.reason })}

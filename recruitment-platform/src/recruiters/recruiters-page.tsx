@@ -153,8 +153,10 @@ export function RecruitersOverview({ me }: { me: Me | null }) {
       id: "recruiter",
       header: t("table.recruiter"),
       sort: "asc",
+      // The names take whatever the other columns leave, so they are the last to be cut.
+      className: "w-full",
       cell: (row) => (
-        <div className="grid min-w-0 gap-0.5">
+        <div className="grid min-w-36 gap-0.5">
           <Link
             href={`/recruiters/${encodeURIComponent(row.id)}`}
             className="truncate font-medium hover:underline focus-visible:underline"
@@ -184,21 +186,22 @@ export function RecruitersOverview({ me }: { me: Me | null }) {
       id: "resumes",
       header: t("table.resumes"),
       align: "end",
-      // The figures above carry the totals; narrower windows keep the name and email whole.
-      className: "hidden tabular-nums xl:table-cell",
+      // The figures above carry the totals, and a recruiter's page has theirs: narrower windows
+      // keep the names, what waits and the row's menu.
+      className: "hidden tabular-nums 2xl:table-cell",
       cell: (row) => format.number(row.resumes),
     },
     {
       id: "ranked",
       header: t("table.ranked"),
       align: "end",
-      className: "hidden tabular-nums xl:table-cell",
+      className: "hidden tabular-nums 2xl:table-cell",
       cell: (row) => format.number(row.ranked),
     },
     {
       id: "interviews",
       header: t("table.interviews"),
-      className: "whitespace-nowrap tabular-nums",
+      className: "hidden whitespace-nowrap tabular-nums xl:table-cell",
       cell: (row) => t("table.heldOf", { held: row.completed, total: row.interviews }),
     },
     {
@@ -211,7 +214,7 @@ export function RecruitersOverview({ me }: { me: Me | null }) {
     {
       id: "results",
       header: t("table.results"),
-      className: "whitespace-nowrap tabular-nums",
+      className: "hidden whitespace-nowrap tabular-nums xl:table-cell",
       cell: (row) => t("table.resultsCell", { selected: row.selected, rejected: row.rejected }),
     },
     {

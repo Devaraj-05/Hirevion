@@ -31,8 +31,11 @@ export function Figures({
       )}
     >
       {items.map((item) => (
-        <div key={item.key} className="flex min-w-0 flex-col-reverse gap-0.5 px-5 py-3.5">
-          <dt className="truncate text-muted-foreground text-xs">{item.label}</dt>
+        <div
+          key={item.key}
+          className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-5 py-3.5"
+        >
+          <dt className="text-muted-foreground text-xs">{item.label}</dt>
           <dd
             className={cn(
               "font-semibold text-[1.25rem] tabular-nums leading-7",

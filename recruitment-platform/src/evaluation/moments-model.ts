@@ -103,17 +103,23 @@ export function groupMoments(
     return { kind: group.kind, severity: group.severity, moments };
   });
 
-  const others = [...taken].map(([key, pictures]): Moment => {
-    const event = byId.get(key);
-    return { key, event, alerts: event ? [event] : [], pictures };
-  });
-  if (others.length === 0) return groups;
-  const when = (moment: Moment) =>
-    moment.event ? Date.parse(moment.event.started_at) : Number.MAX_SAFE_INTEGER;
-  return [
-    ...groups,
-    { kind: null, severity: "INFO", moments: others.sort((a, b) => when(a) - when(b)) },
-  ];
+  // What is left belongs to an event that isn't listed, or to none: those share one row.
+  const others: Moment[] = events
+    .filter((event) => taken.has(event.id))
+    .sort(byTime)
+    .map((event) => ({
+      key: event.id,
+      event,
+      alerts: [event],
+      pictures: taken.get(event.id) ?? [],
+    }));
+  const loose = [...taken].flatMap(([key, pictures]) => (byId.has(key) ? [] : pictures));
+  if (loose.length > 0) {
+    others.push({ key: "loose", event: undefined, alerts: [], pictures: loose });
+  }
+  return others.length > 0
+    ? [...groups, { kind: null, severity: "INFO", moments: others }]
+    : groups;
 }
 
 export interface Tile {
@@ -122,9 +128,12 @@ export interface Tile {
 }
 
 /** A moment's tiles: the three sources in order, one without a picture where a source sent
- * nothing, then anything else it has. A moment without any picture has none. */
+ * nothing, then anything else it has. A moment without any picture has none, and pictures that
+ * belong to no event are just themselves: nobody asked the other sources. */
 export function tilesOf(moment: Moment): Tile[] {
-  if (moment.pictures.length === 0) return [];
+  if (moment.pictures.length === 0 || !moment.event) {
+    return moment.pictures.map((picture) => ({ slot: picture.slot, picture }));
+  }
   const placed: Tile[] = SLOTS.map((slot) => ({
     slot,
     picture: moment.pictures.find((picture) => picture.slot === slot),
