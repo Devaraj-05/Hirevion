@@ -102,6 +102,14 @@ log = logging.getLogger(__name__)
 LOCK_TTL_MS = 30_000
 LOCK_WAIT_SECONDS = 10.0
 AGENT_TTL_SECONDS = 8
+AGENT_WAIT_SECONDS = 10.0
+"""How long an interviewer that was sent may take to come before it is looked for."""
+AGENT_AGAIN_SECONDS = 10.0
+"""How often it is looked for after that. LiveKit shows that an agent accepted a job a second or
+two later (more when the agent starts a new process), so not oftener: a second agent would come,
+find the first one's key and leave after 12 seconds, taking a place meanwhile."""
+WANTED_KEY = "hv:agents:wanted"
+"""The interviews that were sent an interviewer, by when to see whether it came."""
 HOT_TTL_SECONDS = 6 * 3600
 WORKSPACE_MAX_BYTES = 256 * 1024
 ANSWER_MAX = 20_000
@@ -180,6 +188,9 @@ class SessionView:
     waiting_until: datetime | None = None
     """The interview waits, its clock stopped, until then at most, while a person helps the
     candidate (ADR-0116)."""
+    interviewer_away: bool = False
+    """No interviewer has come yet, or the one before crashed: the clock stands still until one
+    does (`agent_watch`)."""
     records: tuple[str, ...] = ()
     """What the desktop records: `screen`, `camera`, `mic` (ADR-0128)."""
     identity_stills: bool = False
@@ -251,7 +262,8 @@ def session_view(
     if voice not in VOICE_STATES:
         voice = None
     helped = state.help if state is not None and not ended else None
-    paused = interview.status == "interrupted" or helped is not None
+    away = state is not None and state.agent_away and not ended
+    paused = interview.status == "interrupted" or helped is not None or away
     return SessionView(
         status=interview.status,
         started_at=row.started_at if row is not None else None,
@@ -265,6 +277,7 @@ def session_view(
         message=message,
         notice=notice,
         waiting_until=helped.until if helped is not None else None,
+        interviewer_away=away,
         records=tuple(kind(track) for track in expected_tracks(policy)),
         identity_stills=identity_rules.mode_of(policy) != identity_rules.OFF,
     )
@@ -857,6 +870,7 @@ class Conductor:
                 interview.id, interview.candidate_id, name, expires
             )
             if not await self.agent_alive(interview.id):
+                await self._expect_agent(interview.organization_id, interview.id)
                 dispatch = await self._media.dispatch_agent(interview.id, interview.organization_id)
                 async with self._db.tenant(interview.organization_id) as session:
                     await session.execute(
@@ -905,6 +919,7 @@ class Conductor:
         async with self._turn(interview_id):
             interview, row, state = await self._checkpoint(organization_id, interview_id)
             expected = row.state_seq
+            self._agent_came(state, now)
             if state.stage == "start":
                 turn = self._engine.begin(state, now)
             else:
@@ -1202,6 +1217,7 @@ class Conductor:
                         "interview-not-in-progress", f"The interview is {interview.status}"
                     )
                 state = InterviewState.from_json(row.state)
+                state.agent_away = False
                 if state.help is None:
                     state.clock.resume(now, extend=False)
                 turn = self._engine.finish(state, now, reason)
@@ -1245,6 +1261,7 @@ class Conductor:
                 policy = resume_policy(interview.policy)
                 # The wait for help ends with the connection; what follows is the resume policy's.
                 left = self._engine.stop_waiting(state, now)
+                self._agent_came(state, now)  # it is looked for again when they are back
                 if policy.pause_timer:
                     state.clock.pause(now)
                 row.interruptions += 1
@@ -1384,6 +1401,7 @@ class Conductor:
             state = InterviewState.from_json(row.state)
             if state.ended:
                 return False
+        await self._expect_agent(organization_id, interview_id)
         try:
             dispatch = await self._media.dispatch_agent(interview_id, organization_id)
         except MediaError:
@@ -1401,6 +1419,84 @@ class Conductor:
                 from_status=interview.status,
                 details={"dispatch_id": dispatch},
             )
+        return True
+
+    # Interviews whose interviewer hasn't come (`agent_watch`).
+
+    async def _expect_agent(
+        self, organization_id: UUID, interview_id: UUID, after: float = AGENT_WAIT_SECONDS
+    ) -> None:
+        due = self._clock().timestamp() + after
+        await self._redis.zadd(WANTED_KEY, {f"{organization_id}:{interview_id}": due})
+
+    async def interviewers_wanted(self, limit: int = 200) -> list[tuple[UUID, UUID]]:
+        """The interviews to look at now, taken out so that no other worker looks as well."""
+        now = self._clock().timestamp()
+        names = await self._redis.zrangebyscore(WANTED_KEY, "-inf", now, start=0, num=limit)
+        taken: list[tuple[UUID, UUID]] = []
+        for name in names:
+            if await self._redis.zrem(WANTED_KEY, name):
+                text_ = name.decode() if isinstance(name, bytes) else str(name)
+                organization, _, interview = text_.partition(":")
+                taken.append((UUID(organization), UUID(interview)))
+        return taken
+
+    @staticmethod
+    def _agent_came(state: InterviewState, now: datetime) -> None:
+        """Gives back the time the interview had no interviewer. A wait for help keeps its own
+        pause."""
+        if not state.agent_away:
+            return
+        state.agent_away = False
+        if state.help is None:
+            state.clock.resume(now, extend=True)
+
+    async def look_for_agent(self, organization_id: UUID, interview_id: UUID) -> bool:
+        """Sends the interviewer again when none has come: LiveKit gives a dispatch to nobody
+        when every agent is full, and never looks at it again. The clock stands still until one
+        comes. False when there was nobody to look for."""
+        if self._media is None or await self.agent_alive(interview_id):
+            return False
+        now = self._clock()
+        async with self._turn(interview_id), self._db.tenant(organization_id) as session:
+            interview, row = await self._load(session, interview_id, lock=True)
+            if interview.status != "in_progress" or row is None or not row.state:
+                return False
+            state = InterviewState.from_json(row.state)
+            if state.ended or await self.agent_alive(interview_id):
+                return False
+            # Before sending, so that a media server that can't be reached is tried again.
+            await self._expect_agent(organization_id, interview_id, AGENT_AGAIN_SECONDS)
+            if not state.agent_away or state.clock.paused_since is None:
+                first = not state.agent_away
+                unseen = AGENT_WAIT_SECONDS if first else AGENT_AGAIN_SECONDS
+                state.agent_away = True
+                state.clock.pause(max(state.clock.started_at, now - timedelta(seconds=unseen)))
+                await self._apply(
+                    session,
+                    interview,
+                    row,
+                    state,
+                    Turn(),
+                    now,
+                    by=By.system(),
+                    expected_seq=row.state_seq,
+                )
+                if first:
+                    await record_event(
+                        session,
+                        interview,
+                        "agent.awaited",
+                        By.system(),
+                        from_status=interview.status,
+                    )
+        try:
+            dispatch = await self._media.dispatch_again(interview_id, organization_id)
+        except MediaError:
+            log.exception("Couldn't send another interviewer to interview %s", interview_id)
+            return True
+        if dispatch is not None:
+            log.warning("No interviewer came to interview %s: sent again", interview_id)
         return True
 
     async def candidate_speaking(self, interview_id: UUID, speaking: bool) -> None:

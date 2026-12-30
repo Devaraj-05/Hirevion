@@ -17,11 +17,14 @@ export async function whereEverybodyWas(): Promise<void> {
   for (const person of everybody.filter(({ page }) => !page.isClosed())) {
     const file = await person.picture("when it stopped").catch(() => null);
     if (file === null) continue;
-    const words = await person.page.locator("body").ariaSnapshot();
+    // Without what was typed as a password, and without the hundreds of time zones to choose from.
+    const words = (await person.page.locator("body").ariaSnapshot())
+      .split("\n")
+      .filter((one) => !/^\s*- (option |textbox ".*password)/i.test(one));
     const complaints = person.unexplained().map((one) => `# ${one}`);
     writeFileSync(
       file.replace(/\.png$/, ".txt"),
-      [person.page.url(), ...complaints, words].join("\n"),
+      [person.page.url(), ...complaints, ...words].join("\n"),
     );
   }
 }

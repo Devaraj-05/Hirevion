@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.settings import repo_env_file
@@ -25,6 +25,15 @@ RATES = frozenset(
     }
 )
 Provider = Literal["openrouter", "nemotron", "gemini", "openai"]
+# OpenAI's models in the `production` profile, for each generic name left unset. gpt-5-mini was shut
+# down on 2026-12-11 and gpt-5.4-nano ends on 2027-04-01; these are the replacements OpenAI names
+# (developers.openai.com/api/docs/deprecations, read 2026-12-30). Not yet tried on our own tests.
+OPENAI_MODELS = {
+    "llm_model_fast": "gpt-6-luna",
+    "llm_model_strong": "gpt-6.1-terra",
+    "vision_model": "gpt-6.1-terra",
+    "embedding_model": "text-embedding-3-large",
+}
 # What each `dev` route can use. OpenAI is the production profile (in `dev` it would get
 # Gemini's model names).
 ScreeningProvider = Literal["openrouter", "nemotron", "gemini"]
@@ -181,6 +190,22 @@ class AiSettings(BaseSettings):
             if unknown or not rates or any(rate < 0 for rate in rates.values()):
                 raise ValueError(f"HV_AI_PRICES: {name} needs one of {', '.join(sorted(RATES))}")
         return value
+
+    @model_validator(mode="after")
+    def _openai_models(self) -> AiSettings:
+        """The generic model names mean Gemini's in `dev` and OpenAI's in `production`: OpenAI
+        answers 404 to a Gemini name, at the first candidate's first question."""
+        if self.profile != "production":
+            return self
+        for name, model in OPENAI_MODELS.items():
+            if name not in self.model_fields_set:
+                setattr(self, name, model)
+            elif self.openai_base_url is None and str(getattr(self, name)).startswith("gemini"):
+                raise ValueError(
+                    f"HV_{name.upper()} is a Gemini model, and the production profile calls "
+                    f"OpenAI: leave it out for {model}, or name another OpenAI model"
+                )
+        return self
 
 
 def load_ai_settings() -> AiSettings:

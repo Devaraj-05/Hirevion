@@ -502,6 +502,8 @@ export interface InterviewState {
   notice: { kind: string; id?: string; text?: string } | null;
   /** The interview waits for a person's help, its clock stopped, until then at most (ADR-0116). */
   waiting_until?: string | null;
+  /** No interviewer has come yet, or the one before crashed; the clock stands still (ADR-0166). */
+  interviewer_away?: boolean;
   third_eye?: string;
   /** What this interview records, after what the candidate refused (ADR-0128). A server from before
    * this leaves it out and records everything. */

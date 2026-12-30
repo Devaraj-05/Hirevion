@@ -23,6 +23,21 @@ BOOK = PriceBook(
 )
 
 
+def test_production_names_openai_models_and_refuses_geminis() -> None:
+    settings = AiSettings(profile="production")
+    assert (settings.llm_model_fast, settings.llm_model_strong) == ("gpt-6-luna", "gpt-6.1-terra")
+    assert (settings.vision_model, settings.embedding_model) == (
+        "gpt-6.1-terra",
+        "text-embedding-3-large",
+    )
+    assert AiSettings(profile="dev").llm_model_fast.startswith("gemini")
+    chosen = AiSettings(profile="production", llm_model_fast="gpt-6.2-sol")
+    assert chosen.llm_model_fast == "gpt-6.2-sol" and chosen.llm_model_strong == "gpt-6.1-terra"
+    # What a `.env` made for development leaves behind: refused at once, not in an interview.
+    with pytest.raises(ValueError, match="HV_LLM_MODEL_STRONG is a Gemini model"):
+        AiSettings(profile="production", llm_model_strong="gemini-3.8-flash")
+
+
 def test_token_prices_are_per_million() -> None:
     cost = BOOK.cost("chat-model", input_tokens=2_000_000, output_tokens=500_000)
     assert cost == Decimal("0.40")

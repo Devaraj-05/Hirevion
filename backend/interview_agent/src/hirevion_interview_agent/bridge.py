@@ -64,6 +64,7 @@ def state_message(view: SessionView, voice: Voice | None = None) -> dict[str, An
         "remaining_seconds": view.remaining_seconds,
         "notice": view.notice,
         "waiting_until": view.waiting_until.isoformat() if view.waiting_until else None,
+        "interviewer_away": view.interviewer_away,
     }
 
 

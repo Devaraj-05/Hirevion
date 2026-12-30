@@ -17,7 +17,9 @@ if (!HV_GATEWAY_PORT || !HV_WEB_PORT || !HV_API_INTERNAL_URL || !HV_LOAD_ALIVE) 
 const alive = HV_LOAD_ALIVE;
 setInterval(() => {
   const touched = statSync(alive, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-  if (Date.now() - touched > 30_000) process.exit(1);
+  if (Date.now() - touched <= 30_000) return;
+  console.error("Stopped: the run that started this suite is gone.");
+  process.exit(1);
 }, 2_000).unref();
 
 const second = 1_000 * slower();

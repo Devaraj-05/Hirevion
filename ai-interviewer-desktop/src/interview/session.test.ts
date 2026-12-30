@@ -49,6 +49,10 @@ describe("the agent's hv.state messages", () => {
     const waiting = parseStateMessage(encode({ voice: "paused", waiting_until: until }));
     expect(waiting).toEqual({ voice: "paused", waiting_until: until });
     expect(parseStateMessage(encode({ waiting_until: null }))).toEqual({ waiting_until: null });
+    expect(parseStateMessage(encode({ interviewer_away: false }))).toEqual({
+      interviewer_away: false,
+    });
+    expect(parseStateMessage(encode({ interviewer_away: "no" }))).toEqual({});
     // An interviewer from before live help says nothing about it.
     expect(parseStateMessage(encode({ voice: "listening" }))).toEqual({ voice: "listening" });
   });

@@ -50,6 +50,8 @@ export function parseStateMessage(data: Uint8Array): Partial<InterviewState> | n
   if (typeof message.message === "string") patch.message = message.message;
   if (typeof message.waiting_until === "string") patch.waiting_until = message.waiting_until;
   else if (message.waiting_until === null) patch.waiting_until = null;
+  if (typeof message.interviewer_away === "boolean")
+    patch.interviewer_away = message.interviewer_away;
   return patch;
 }
 

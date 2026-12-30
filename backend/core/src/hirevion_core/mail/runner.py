@@ -44,7 +44,9 @@ from hirevion_core.evaluation.runner import (
 )
 from hirevion_core.governance.retention import RetentionWorker
 from hirevion_core.identity.settings import load_identity_settings
+from hirevion_core.interview_session.agent_watch import InterviewerWatch
 from hirevion_core.interview_session.conductor import Conductor
+from hirevion_core.interview_session.media import build_media
 from hirevion_core.interview_session.transcripts import ABANDONED_TOPIC, handle_completed
 from hirevion_core.interview_session.transcripts import TOPIC as COMPLETED_TOPIC
 from hirevion_core.interviews.plan import PLAN_TOPIC, give_up_plan, handle_plan_event
@@ -107,6 +109,11 @@ async def run_workers(
     mail_settings = mail or load_mail_settings()
     alerts = load_alert_settings()
     try:
+        media = build_media()
+    except ValueError:
+        log.exception("Interviews can't start: the media settings are invalid")
+        media = None
+    try:
         workers = [
             OutboxRelay(relay_db, redis).run_forever(stop),
             # The PRD section 96 gauges: probes, queues, the outbox (ADR-0069).
@@ -144,6 +151,16 @@ async def run_workers(
             ),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).
             ProctorWatcher(ProctorEngine(app_db, redis)).run_forever(stop),
+            # Interviews that no interviewer has come to: it is sent again (ADR-0166).
+            *(
+                [
+                    InterviewerWatch(
+                        Conductor(app_db, redis, llm=None, media=media, origin="watch")
+                    ).run_forever(stop)
+                ]
+                if media is not None
+                else []
+            ),
             StreamConsumer(
                 redis,
                 partial(handle_gap, ProctorEngine(app_db, redis)),

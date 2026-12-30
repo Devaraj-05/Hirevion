@@ -48,8 +48,13 @@ export async function replay(recruiter: Person, said: readonly string[]): Promis
     if ((await player.locator("[data-track]").count()) < 3) await page.reload();
     await expect(player.locator("[data-track]")).toHaveCount(3, { timeout: 5_000 });
   }).toPass({ timeout: patience(180), intervals: [3_000] });
-  const transcript = page.getByRole("list", { name: "Transcript" });
-  for (const words of said) await expect(transcript).toContainText(words);
+  // Every word the candidate said, in order; the recogniser may have cut an answer in pieces.
+  const lines = page
+    .getByRole("list", { name: "Transcript" })
+    .getByRole("button", { name: /, Candidate$/ });
+  await expect(lines.first()).toBeVisible();
+  const words = (await lines.locator("span:last-child").allTextContents()).join(" ");
+  for (const answer of said) expect(words).toContain(answer);
   await player.getByRole("button", { name: "Play" }).click();
   // The pictures move and the sound runs, from the files the candidate's browser recorded.
   await expect

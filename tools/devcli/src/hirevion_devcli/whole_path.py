@@ -334,8 +334,7 @@ async def start_programs(
     part = "hirevion_devcli.whole_path_part"
     say("Starting the API, the interviewer and the code runner")
     processes.start("api", part, "api", str(places.ports.api))
-    vendors = (str(places.ports.vendors), str(SEED))
-    processes.start("vendors", "hirevion_voice_bench.load_vendors", *vendors)
+    processes.start("vendors", part, "vendors", str(places.ports.vendors), str(SEED))
     processes.start("runner", part, "runner")
     await processes.wait_for("api", lambda: _ready(places.api), 240)
     await processes.wait_for(

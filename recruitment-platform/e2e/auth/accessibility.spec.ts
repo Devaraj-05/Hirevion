@@ -177,9 +177,10 @@ test("a form sent empty names each field that is wrong", async ({ page }) => {
   await page.context().clearCookies();
   await signedIn(page, RECRUITER, seedPassword());
   await page.goto(`${APP}/jobs`);
-  await page.getByRole("button", { name: "New job" }).first().click();
+  await page.getByRole("button", { name: "Paste description" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button").last().click();
+  await dialog.getByRole("button", { name: "Create job" }).click();
+  await expect(dialog.getByText("Paste the job description first.")).toBeVisible();
   await clean(page, "new job, empty");
 });

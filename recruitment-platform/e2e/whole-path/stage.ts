@@ -63,14 +63,26 @@ export class Stage {
     await this.speak(`answer-${this.answers}`);
   }
 
-  /** Says it, and reads their own words on the screen as they were heard. */
+  /**
+   * Says it, reading their own words on the screen as they are heard. On a busy computer the
+   * sound can stand still for half a second; then the interviewer takes over early, as it does
+   * from a person who pauses, and the rest is heard while it speaks. So any of the words will do
+   * here: the transcript has to have all of them, and is read when the interview is over.
+   */
   async speak(name: string): Promise<void> {
     const words = sentence(name);
     this.said.push(words.text);
-    await say(this.page, words);
-    await expect(this.mine.locator(".voice-words")).toContainText(words.text, {
-      timeout: patience(30),
-    });
+    const caption = this.mine.locator(".voice-words");
+    const read = expect
+      .poll(
+        async () => {
+          const [text = ""] = await caption.allTextContents();
+          return text.trim() !== "" && words.text.includes(text.trim());
+        },
+        { message: `reads "${words.text}"`, timeout: patience(30), intervals: [100] },
+      )
+      .toBe(true);
+    await Promise.all([read, say(this.page, words)]);
     await this.taken();
   }
 
@@ -79,29 +91,5 @@ export class Stage {
     await expect
       .poll(() => this.look(), { timeout: patience(45), intervals: [100] })
       .not.toBe("my turn");
-  }
-
-  /** The connection is gone for `seconds`: no request, no message and no sound gets through. */
-  async loseConnection(seconds: number, meanwhile: () => Promise<void>): Promise<void> {
-    const browser = await this.page.context().newCDPSession(this.page);
-    const line = (away: boolean) =>
-      browser.send("Network.emulateNetworkConditions", {
-        offline: away,
-        latency: 0,
-        downloadThroughput: away ? 0 : -1,
-        uploadThroughput: away ? 0 : -1,
-        // Of WebRTC's packets, in percent: `offline` alone lets the voice through.
-        packetLoss: away ? 100 : 0,
-      });
-    await browser.send("Network.enable");
-    const back = Date.now() + 1_000 * seconds;
-    await line(true);
-    try {
-      await meanwhile();
-      await this.page.waitForTimeout(Math.max(0, back - Date.now()));
-    } finally {
-      await line(false);
-      await browser.detach();
-    }
   }
 }

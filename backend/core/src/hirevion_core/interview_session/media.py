@@ -232,6 +232,11 @@ class MediaControl(Protocol):
 
     async def dispatch_agent(self, interview_id: UUID, organization_id: UUID) -> str: ...
 
+    async def dispatch_again(self, interview_id: UUID, organization_id: UUID) -> str | None:
+        """Sends the interviewer again, in place of dispatches nobody took. None when one is on
+        its way."""
+        ...
+
     async def dispatch_vision(self, interview_id: UUID, organization_id: UUID) -> str:
         """Sends the third eye's vision agent to the interview's room (C7-1)."""
         ...
@@ -484,6 +489,33 @@ class LiveKitMedia:
     async def dispatch_agent(self, interview_id: UUID, organization_id: UUID) -> str:
         return await self._dispatch(interview_id, organization_id, self._settings.agent_name)
 
+    async def dispatch_again(self, interview_id: UUID, organization_id: UUID) -> str | None:
+        from livekit import api
+        from livekit.protocol.agent import JobStatus
+
+        room = room_name(interview_id)
+        try:
+            async with api.LiveKitAPI(
+                self._settings.http_url, self._settings.livekit_api_key, self._secret()
+            ) as client:
+                sent = [
+                    dispatch
+                    for dispatch in await client.agent_dispatch.list_dispatch(room)
+                    if dispatch.agent_name == self._settings.agent_name
+                ]
+                # A dispatch has a job once an agent accepted it, and none when all were full.
+                if any(
+                    job.state.status in (JobStatus.JS_PENDING, JobStatus.JS_RUNNING)
+                    for dispatch in sent
+                    for job in dispatch.state.jobs
+                ):
+                    return None
+                for dispatch in sent:
+                    await client.agent_dispatch.delete_dispatch(dispatch.id, room)
+        except Exception as error:
+            raise MediaError(f"couldn't look at the dispatches of {room}") from error
+        return await self.dispatch_agent(interview_id, organization_id)
+
     async def dispatch_vision(self, interview_id: UUID, organization_id: UUID) -> str:
         return await self._dispatch(interview_id, organization_id, self._settings.vision_agent_name)
 
@@ -712,6 +744,8 @@ class FakeMedia:
     present: set[str] = field(default_factory=set)
     """Identities the fake room holds now."""
     fail: bool = False
+    agent_coming: bool = False
+    """Whether an agent has accepted the last dispatch and is starting."""
     removed: list[str] = field(default_factory=list)
     """Identities `remove_participant` disconnected."""
     egresses: list[tuple[str, str, EgressTarget]] = field(default_factory=list)
@@ -814,6 +848,11 @@ class FakeMedia:
             raise MediaError("the fake media server is down")
         self.dispatches.append(room_name(interview_id))
         return f"AD_{len(self.dispatches)}"
+
+    async def dispatch_again(self, interview_id: UUID, organization_id: UUID) -> str | None:
+        if self.agent_coming:
+            return None
+        return await self.dispatch_agent(interview_id, organization_id)
 
     async def dispatch_vision(self, interview_id: UUID, organization_id: UUID) -> str:
         if self.fail:

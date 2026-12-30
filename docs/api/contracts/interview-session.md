@@ -200,6 +200,7 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
 - **Requests** ("can you hear me?", "can I have a hint?", "I'd like to stop", a question about the job) are answered aloud. `question` stays the same, so the same question can be spoken about several times.
 
 - **`waiting_until`** (ADR-0116): the interview waits for a person's help until then at most; `null` when it doesn't. The state's clock stands still, so the desktop stops its own countdown while it is set. `GET /session`'s state has it too.
+- **`interviewer_away`** (ADR-0166): no interviewer has come yet, or the one before crashed. The state's clock stands still until one comes, and `voice` is `paused`. With nobody in the room no `hv.state` is sent, so a desktop that has heard nothing for 10 s asks `GET /session`.
 
 **`hv.control`** goes from the desktop to the agent: `{ "action": "done_answering" | "repeat" | "need_a_moment" | "help" }` (`help`: the candidate asked for a person or is ready to go on, so look at the state now), or:
 
@@ -258,6 +259,7 @@ Only when the interview asks for it (`briefing.identity_check.mode`), after the 
 
 ## Changes
 
+- 2026-12-30 (audit Q154; ADR-0166): added `interviewer_away` to the state and to `hv.state`.
 - 2026-12-23 (audit Q132; ADR-0164): **an interview in a browser.** The system check's rules for one (above) and `start`'s `browser-not-allowed`. The app check isn't asked of a browser: there is no released program to compare. For the hiring team: `PUT /interviews/{id}/browser` `{ "allowed": true }` (`interviews.manage`), until the interview starts; `422 browser-not-offered`, `409 interview-started`.
 - 2026-12-23 (audit Q59; ADR-0161): **the interview's language.** The briefing gains `language` (`{code, name, own_name}`; `en` or `hi`) and `language_choices`, the languages the candidate may still choose (empty when the recruiter set it, or the interview has started). New: `PUT /interviews/{id}/briefing/language` `{language}` (session token) answers the briefing in that language; `409 language-fixed` or `interview-started`, `422 unknown-interview-language`. For the hiring team: `PUT /interviews/{id}/language` (`interviews.manage`). A quote in an evaluation may carry `translation`, an English reading that is not evidence.
 - 2026-12-24 (audit Q124; ADR-0162): added the photos of who takes the interview: `identity_check` in the briefing, `identity_stills` in the state, two calls, two consent purposes, and `start`'s `identity-check-missing`.

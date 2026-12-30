@@ -22,7 +22,7 @@ from hirevion_core.governance.retention import get_policy
 from hirevion_core.locales import resolve_locale
 from hirevion_core.models import CandidateAccount, FutureJobConsent, PastCandidateContact
 
-PURPOSE = "future_jobs"
+CONSENT_KIND = "future_jobs"
 NOTICE_VERSION = "future-jobs-2026-12-23"
 _WORDS = (
     "{company} may keep my details and my resume until {day} and look at them for other jobs. "
@@ -36,7 +36,7 @@ async def wording(
     session: AsyncSession, organization_id: UUID, locale: str | None, now: datetime
 ) -> tuple[str, datetime]:
     """What a candidate is asked now, and the day it would hold until."""
-    days = (await get_policy(session, organization_id))[PURPOSE]
+    days = (await get_policy(session, organization_id))[CONSENT_KIND]
     until = now + timedelta(days=days)
     company = (await brand(session, organization_id)).name
     text = WORDING[resolve_locale(locale)].format(company=company, day=f"{until.day} {until:%B %Y}")
@@ -56,7 +56,7 @@ def eligible(now: datetime, days: int) -> ColumnElement[bool]:
 async def standing(
     session: AsyncSession, organization_id: UUID, candidate_id: UUID, now: datetime
 ) -> FutureJobConsent | None:
-    days = (await get_policy(session, organization_id))[PURPOSE]
+    days = (await get_policy(session, organization_id))[CONSENT_KIND]
     found: FutureJobConsent | None = await session.scalar(
         select(FutureJobConsent).where(
             FutureJobConsent.candidate_id == candidate_id, eligible(now, days)
@@ -85,7 +85,7 @@ async def _note(
             ip=ip,
             user_agent=user_agent,
             details={
-                "purpose": PURPOSE,
+                "purpose": CONSENT_KIND,
                 "consent_id": str(row.id),
                 "notice_version": row.notice_version,
             },
@@ -171,8 +171,8 @@ async def take_back(
 
 
 __all__ = [
+    "CONSENT_KIND",
     "NOTICE_VERSION",
-    "PURPOSE",
     "agree",
     "eligible",
     "standing",

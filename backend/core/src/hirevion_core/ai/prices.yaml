@@ -11,7 +11,7 @@
 # per_thousand_characters (speech). A key may end in "*" to price a family of models, and
 # "periods" lists prices that change on a date (each period applies up to its "until" date).
 
-version: "2026-12-23"
+version: "2026-12-30"
 
 models:
   gemini-3.1-flash-lite:
@@ -77,6 +77,20 @@ models:
     source: https://openrouter.ai/api/v1/embeddings/models
     retrieved: 2026-11-14
     input_per_million_tokens: "0.02"
+
+  # OpenAI, the production profile's models (settings.py, OPENAI_MODELS): Standard tier, prompts up
+  # to 272,000 tokens.
+  gpt-6-luna:
+    source: https://developers.openai.com/api/docs/pricing
+    retrieved: 2026-12-30
+    input_per_million_tokens: "0.10"
+    output_per_million_tokens: "0.50"
+
+  gpt-6.1-terra:
+    source: https://developers.openai.com/api/docs/pricing
+    retrieved: 2026-12-30
+    input_per_million_tokens: "1.00"
+    output_per_million_tokens: "5.00"
 
   text-embedding-3-large:
     source: https://developers.openai.com/api/docs/pricing

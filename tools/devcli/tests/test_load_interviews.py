@@ -42,6 +42,7 @@ from hirevion_devcli.load_figures import (
 )
 from hirevion_devcli.load_interviews import (
     Alive,
+    Full,
     Options,
     Ports,
     Processes,
@@ -227,6 +228,19 @@ async def test_a_process_that_fails_is_shown_by_its_last_words(tmp_path: Path) -
         await processes.stop()
 
 
+async def test_a_full_pc_also_ends_the_waiting_for_a_process_to_start(tmp_path: Path) -> None:
+    (tmp_path / "waits.py").write_text("import time\ntime.sleep(3)\n", encoding="utf-8")
+    full = asyncio.Event()
+    full.set()
+    with Alive() as alive:
+        env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+        processes = Processes(tmp_path, tmp_path / "level", env, alive)
+        processes.start("waits", "waits")
+        with pytest.raises(Full):
+            await processes.wait_for("waits", lambda: False, 60, full)
+        await processes.stop()
+
+
 async def test_the_run_stops_before_the_memory_is_used_up(monkeypatch: pytest.MonkeyPatch) -> None:
     free = iter([4 * 2**30, 3 * 2**30, 2**30])
     monkeypatch.setattr(pc, "memory", lambda: (16 * 2**30, next(free, 2**30)))
@@ -244,6 +258,7 @@ async def test_the_run_stops_before_the_memory_is_used_up(monkeypatch: pytest.Mo
     async with watch():
         await asyncio.wait_for(watch.full.wait(), 10)
         assert watch.free[:3] == [4 * 2**30, 3 * 2**30, 2**30]
+    assert watch.why().startswith("only 1.0 GB of memory were free")
     level = Level(2, True, 1, 2)
     watch.fill(level, None)
     assert level.memory_free_mb == 1024

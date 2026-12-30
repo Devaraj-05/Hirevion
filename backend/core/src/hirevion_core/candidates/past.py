@@ -52,7 +52,7 @@ from hirevion_core.access.scope import ResourceScope, job_scope_clause
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.branding import brand
 from hirevion_core.candidates import search
-from hirevion_core.candidates.future_jobs import PURPOSE, eligible, standing
+from hirevion_core.candidates.future_jobs import CONSENT_KIND, eligible, standing
 from hirevion_core.candidates.profiles import one_at_a_time
 from hirevion_core.candidates.resumes import resume_intelligences, resume_profile
 from hirevion_core.governance.retention import get_policy
@@ -158,7 +158,7 @@ class Matches:
 
 
 async def _pool(session: AsyncSession, organization_id: UUID, job: Job, now: datetime) -> Any:
-    days = (await get_policy(session, organization_id))[PURPOSE]
+    days = (await get_policy(session, organization_id))[CONSENT_KIND]
     applied = exists(
         select(Application.id).where(
             Application.candidate_id == Candidate.id, Application.job_id == job.id

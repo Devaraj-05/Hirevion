@@ -372,6 +372,7 @@ def test_the_state_message_has_the_contracts_shape() -> None:
         "remaining_seconds": 1830,
         "notice": {"kind": "camera_covered"},
         "waiting_until": None,
+        "interviewer_away": False,
     }
     until = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
     waits = replace(view, waiting_until=until)

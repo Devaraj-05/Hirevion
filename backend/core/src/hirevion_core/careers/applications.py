@@ -443,7 +443,9 @@ async def _future_jobs(
         .values(withdrawn_at=now)
     )
     wording = next(
-        str(item["text"]) for item in row.consent["items"] if item["purpose"] == future_jobs.PURPOSE
+        str(item["text"])
+        for item in row.consent["items"]
+        if item["purpose"] == future_jobs.CONSENT_KIND
     )
     session.add(
         FutureJobConsent(

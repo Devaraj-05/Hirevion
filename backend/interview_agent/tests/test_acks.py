@@ -39,11 +39,15 @@ class Stream:
 
 
 class Voice:
-    """Stands in for the session's TTS: two frames per phrase, or a failure."""
+    """Stands in for the voice the phrases are made with: two frames each, or a failure."""
 
     def __init__(self, failing: frozenset[str] = frozenset()) -> None:
         self.asked: list[str] = []
+        self.closed = False
         self._failing = failing
+
+    async def aclose(self) -> None:
+        self.closed = True
 
     def synthesize(self, text: str) -> Stream:
         self.asked.append(text)
@@ -69,6 +73,7 @@ def test_prepared_acknowledgements_play_from_memory() -> None:
         # Made once per phrase, then replayed: no synthesis on the turn itself. The first
         # answer's phrase (turn 1) is made first.
         assert voice.asked == ["Right.", "Okay."]
+        assert voice.closed
 
     asyncio.run(scenario())
 
@@ -80,6 +85,17 @@ def test_a_phrase_without_audio_is_synthesised_live() -> None:
         await acks.prepare(Voice(failing=frozenset({"Right."})))  # type: ignore[arg-type]
         assert acks.audio("Right.") is None
         assert acks.audio("Okay.") is not None
+
+    asyncio.run(scenario())
+
+
+def test_a_voice_that_fails_at_every_phrase_is_still_let_go() -> None:
+    async def scenario() -> None:
+        phrases = PACKS["en"].phrases.acknowledgements
+        voice = Voice(failing=frozenset(phrases))
+        await Acknowledgements(phrases).prepare(voice)  # type: ignore[arg-type]
+        assert len(voice.asked) == len(phrases)
+        assert voice.closed
 
     asyncio.run(scenario())
 

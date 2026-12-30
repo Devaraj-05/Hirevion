@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page } from "@playwright/test";
+import { Line } from "./line";
 import { letter, linkIn } from "./mailbox";
 import { giveMicrophone, say } from "./microphone";
 import { Person } from "./person";
@@ -10,6 +11,7 @@ import { best, heading, JOB, zone } from "./story";
 // The candidate's side: from the invitation to the interview's end.
 
 const PASSPHRASE = `candidate passphrase ${made.mark}`;
+let line: Line;
 
 export async function opensLink(browser: Browser): Promise<Person> {
   const candidate = await Person.at(browser, "candidate", {
@@ -19,6 +21,7 @@ export async function opensLink(browser: Browser): Promise<Person> {
   });
   const { page } = candidate;
   await giveMicrophone(page.context());
+  line = await Line.of(page);
   const invitation = await letter(best.email, /^Your interview with /);
   expect(invitation.text).toContain("you choose the time");
   const link = linkIn(invitation, /\/invitation\//);
@@ -47,7 +50,9 @@ export async function book(candidate: Person): Promise<void> {
   await card(page).getByRole("link", { name: "Choose your time" }).click();
   const times = page.getByRole("radio");
   await expect(times.first()).toBeVisible();
-  await times.first().check();
+  // The soonest one that doesn't begin while they still look at the page.
+  const untilNextMinute = 60 - new Date().getSeconds();
+  await times.nth(untilNextMinute > 25 ? 0 : 1).check();
   await candidate.picture("choosing a time");
   await page.getByRole("button", { name: "Book this time" }).click();
   await expect(page.getByRole("status")).toContainText("Your time is booked");
@@ -92,7 +97,6 @@ export async function check(candidate: Person): Promise<void> {
   await say(page, sentence("answer-30"));
   await candidate.picture("camera and microphone");
   await press("Continue");
-  await press("Choose screen", 60);
   // The test listens for three seconds, so they talk until it says what it heard.
   const microphone = page
     .getByRole("list", { name: "System check" })
@@ -103,6 +107,7 @@ export async function check(candidate: Person): Promise<void> {
     await say(page, sentence("answer-29"));
   }
   await expect(microphone).toContainText("Passed");
+  await press("Choose screen", 60);
   const heard = page.getByRole("button", { name: "Yes, I heard it" });
   await expect(heard).toBeVisible({ timeout: patience(60) });
   await candidate.picture("checks");
@@ -117,6 +122,10 @@ export async function check(candidate: Person): Promise<void> {
 
 export async function begin(candidate: Person): Promise<Stage> {
   const { page } = candidate;
+  candidate.expects(
+    /^console: INFO: Created TensorFlow Lite XNNPACK delegate for CPU/,
+    "the face tracker writes even its good news as an error",
+  );
   await page.getByRole("button", { name: "Start interview", exact: true }).click();
   const stage = new Stage(page);
   await expect(stage.theirs).toBeVisible({ timeout: patience(60) });
@@ -134,8 +143,17 @@ export async function begin(candidate: Person): Promise<Stage> {
 export async function drop(candidate: Person, stage: Stage): Promise<void> {
   const { page } = candidate;
   const dropped = page.getByText("Your connection dropped. We're reconnecting you");
+  const t0 = Date.now(); const out = (x: string) => console.log(`DEV ${((Date.now() - t0) / 1000).toFixed(1)} ${x}`);
+  page.on("console", (m) => out(`console ${m.type()} ${m.text().slice(0, 300)}`));
+  let last = "";
+  const timer = setInterval(async () => {
+    const now = await page.evaluate(() => [navigator.onLine, document.querySelector(".notices")?.textContent, document.querySelector(".stage-side section")?.textContent, [...document.querySelectorAll(".voice-state")].map((e) => e.textContent).join("/")].join(" | ")).catch((e) => String(e).slice(0, 100));
+    if (now !== last) out(now);
+    last = now;
+  }, 200);
+  setTimeout(() => clearInterval(timer), 100_000);
   await candidate.whileAway(async () => {
-    await stage.loseConnection(8, async () => {
+    await line.lose(8, async () => {
       await expect(dropped).toBeVisible({ timeout: patience(30) });
       await candidate.picture("connection dropped");
     });

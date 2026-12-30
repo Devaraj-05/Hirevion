@@ -65,6 +65,8 @@ const CAPTION_TOPIC = "lk.transcription";
 const PHONE_POLL_MS = 5_000;
 /** A reminder from the proctoring engine stays this long. */
 const NOTICE_MS = 12_000;
+/** After how long without a word from the interviewer's side the server is asked for the state. */
+const UNHEARD_MS = 10_000;
 /** How long after the clock reaches zero the app submits an interview the server hasn't. */
 const TIME_UP_GRACE_MS = 30_000;
 
@@ -222,9 +224,11 @@ export function InterviewScreen({
     () => setRemaining((local) => reconcile(local, state.remaining_seconds)),
     [state.remaining_seconds, clockSync],
   );
-  // Not while the interview waits for a person's help: the server's clock stands still too.
+  // Not while the interview waits for a person's help or for its interviewer: the server's clock
+  // stands still too.
   const waitingUntil = state.waiting_until ?? null;
-  const waits = waitingUntil !== null;
+  const away = state.interviewer_away === true;
+  const waits = waitingUntil !== null || away;
   useEffect(() => {
     if (waits) return;
     const timer = window.setInterval(
@@ -233,6 +237,21 @@ export function InterviewScreen({
     );
     return () => window.clearInterval(timer);
   }, [waits]);
+
+  // The interviewer sends the state every few seconds. When nothing comes, there may be none yet
+  // (all are in other interviews), or it crashed: the server knows, and is asked.
+  const [asked, setAsked] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each message and each answer starts the wait again.
+  useEffect(() => {
+    if (connection !== "connected") return;
+    const timer = window.setTimeout(() => {
+      commands
+        .session(interviewId)
+        .then((now) => adopt(now.state))
+        .catch(() => setAsked((count) => count + 1));
+    }, UNHEARD_MS);
+    return () => window.clearTimeout(timer);
+  }, [connection, clockSync, asked, interviewId, adopt]);
 
   // Live help (ADR-0116): the server's answer about the wait may come by the Help window or by
   // the interviewer's own messages, whichever is first. After the candidate asks for help or is
@@ -593,6 +612,12 @@ export function InterviewScreen({
         time: format.dateTime(new Date(waitingUntil), { timeStyle: "short" }),
       }),
       action: { label: helpText("continue"), run: () => void goOn() },
+    });
+  }
+  if (away) {
+    notices.push({
+      kind: "interviewer",
+      text: t(state.stage === "start" ? "interviewerComing" : "interviewerAway"),
     });
   }
   if (help?.unread) {

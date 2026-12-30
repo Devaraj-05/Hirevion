@@ -309,6 +309,8 @@
       "ending": "Ending…"
     },
     "gap": "The sound dropped for a moment and is back. If you missed something, the interviewer will say it again.",
+    "interviewerComing": "Your interviewer will be with you shortly. They may be finishing another interview. Your time starts when they join.",
+    "interviewerAway": "The interviewer's line dropped. We're bringing them back, and the clock is stopped until then.",
     "reconnectingNotice": "Your connection dropped. We're reconnecting you, and the interview carries on once it's back.",
     "faceProblem": "Face tracking stopped. Please keep this window open; the app is restarting it.",
     "question": {

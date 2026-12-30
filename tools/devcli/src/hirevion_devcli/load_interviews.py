@@ -272,6 +272,10 @@ def groups(parts: Sequence[Part], size: int) -> list[list[Part]]:
     return [list(parts[number::count]) for number in range(count)]
 
 
+class Full(Exception):
+    """Less memory is free than the run leaves to the PC."""
+
+
 class Alive:
     """Keeps the files fresh that the run's processes watch: when one is gone, they end."""
 
@@ -340,9 +344,18 @@ class Processes:
     def ended(self, name: str) -> bool:
         return self._running[name].poll() is not None
 
-    async def wait_for(self, name: str, ready: Callable[[], bool], seconds: float) -> None:
+    async def wait_for(
+        self,
+        name: str,
+        ready: Callable[[], bool],
+        seconds: float,
+        full: asyncio.Event | None = None,
+    ) -> None:
+        """Until `ready`. Starting is when the memory goes, so `full` ends the waiting too."""
         until = time.monotonic() + seconds
         while not await asyncio.to_thread(ready):
+            if full is not None and full.is_set():
+                raise Full
             if self.ended(name) or time.monotonic() > until:
                 raise StackError(f"The {name} didn't start: {self.log(name)[-800:]}")
             await asyncio.sleep(0.5)
@@ -424,6 +437,10 @@ class Watch:
                 self.commits.append((time.time(), int(row[1])))
             await asyncio.sleep(2.0)
 
+    def why(self) -> str:
+        free = min(self.free) / 2**30
+        return f"only {free:.1f} GB of memory were free (it leaves the PC 1.2 GB)"
+
     def fill(self, level: Level, window: tuple[float, float] | None) -> None:
         since, until = window or (0.0, math.inf)
         level.memory_free_mb = min(self.free, default=0.0) / MB
@@ -482,7 +499,9 @@ def _count(notes: Sequence[Mapping[str, Any]], what: str, among: set[str]) -> in
     return len({one["interview"] for one in notes if one["what"] == what} & among)
 
 
-async def _start_agents(processes: Processes, stack: Stack, workers: int) -> None:
+async def _start_agents(
+    processes: Processes, stack: Stack, workers: int, full: asyncio.Event
+) -> None:
     port = str(stack.ports.vendors)
     bench = "hirevion_voice_bench"
     processes.start("vendors", f"{bench}.load_vendors", port, str(stack.options.seed))
@@ -490,7 +509,7 @@ async def _start_agents(processes: Processes, stack: Stack, workers: int) -> Non
     def ready() -> bool:
         return any(one["what"] == "ready" for one in read_notes(processes.folder))
 
-    await processes.wait_for("vendors", ready, 180)
+    await processes.wait_for("vendors", ready, 180, full)
     names = [f"worker-{number + 1}" for number in range(workers)]
     for name in names:
         processes.start(
@@ -505,7 +524,7 @@ async def _start_agents(processes: Processes, stack: Stack, workers: int) -> Non
         return "registered worker" in processes.log(name)
 
     for name in names:
-        await processes.wait_for(name, partial(registered, name), 240)
+        await processes.wait_for(name, partial(registered, name), 240, full)
 
 
 async def run_level(stack: Stack, count: int) -> Level:
@@ -541,7 +560,7 @@ async def run_level(stack: Stack, count: int) -> Level:
         async with watch():
             if options.sound:
                 stack.say(f"{level.name}: starting {workers} interview agent(s)")
-                await _start_agents(processes, stack, workers)
+                await _start_agents(processes, stack, workers, watch.full)
             module = "load_candidates" if options.sound else "load_talk"
             size = CANDIDATES_EACH if options.sound else options.sessions
             for number, group in enumerate(groups(parts, size)):
@@ -553,6 +572,8 @@ async def run_level(stack: Stack, count: int) -> Level:
             stack.say(f"{level.name}: the candidates are starting")
             level.stopped = await _interviews(stack, processes, watch, planned, extra, api)
             await asyncio.sleep(2.0)  # the last goodbye is written down
+    except Full:
+        level.stopped = watch.why()
     finally:
         await processes.stop()
     notes = [*read_notes(folder), *read_notes(stack.folder / "api")]
@@ -581,8 +602,7 @@ async def _interviews(
     asked_next, said, over_at = False, -1, None
     while True:
         if watch.full.is_set():
-            free = min(watch.free) / 2**30
-            return f"only {free:.1f} GB of memory were free (it leaves the PC 1.2 GB)"
+            return watch.why()
         passed = time.monotonic() - began
         notes = await asyncio.to_thread(lambda: list(read_notes(processes.folder)))
         greeted, over = _count(notes, "greeted", planned), _count(notes, "over", planned)

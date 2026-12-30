@@ -33,7 +33,16 @@ class Acknowledgements:
         self._audio: dict[str, list[rtc.AudioFrame]] = {}
 
     async def prepare(self, voice: tts.TTS[Any]) -> None:
-        """Synthesise every phrase once with the interview's voice, the first one needed first."""
+        """Synthesise every phrase once, the first one needed first, and let `voice` go. It is a
+        second voice like the interview's, never that one: LiveKit closes a session when its
+        voice fails four times in a row, there are four phrases, and none of them is worth an
+        interview (Q45)."""
+        try:
+            await self._make(voice)
+        finally:
+            await voice.aclose()
+
+    async def _make(self, voice: tts.TTS[Any]) -> None:
         for turn in range(1, len(self.phrases) + 1):
             phrase = self.pick(turn)
             try:

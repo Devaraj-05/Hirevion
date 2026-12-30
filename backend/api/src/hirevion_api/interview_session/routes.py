@@ -132,6 +132,7 @@ def state_body(view: SessionView) -> SessionState:
         message=view.message,
         notice=view.notice,
         waiting_until=view.waiting_until,
+        interviewer_away=view.interviewer_away,
     )
 
 

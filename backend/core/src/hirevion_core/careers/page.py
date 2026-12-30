@@ -185,5 +185,5 @@ async def public_page(session: AsyncSession, organization_id: UUID) -> PublicPag
         intro=row.intro,
         privacy_url=row.privacy_url,
         support_email=organization.support_email,
-        future_days=(await get_policy(session, organization_id))[future_jobs.PURPOSE],
+        future_days=(await get_policy(session, organization_id))[future_jobs.CONSENT_KIND],
     )

@@ -221,6 +221,11 @@ class SessionState(BaseModel):
         description="The interview waits for a person's help, its clock stopped, until then at "
         "most (ADR-0116).",
     )
+    interviewer_away: bool = Field(
+        False,
+        description="No interviewer has come yet, or the one before crashed. The clock stands "
+        "still until one does (ADR-0166).",
+    )
 
 
 class StartResponse(BaseModel):

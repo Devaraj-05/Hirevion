@@ -575,8 +575,11 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     acks = Acknowledgements(pack.phrases.acknowledgements)
     speaker = Speaker(ctx, session, bridge, acks, watch)
-    # Made while the greeting plays, so the first answer's acknowledgement is ready.
-    speaker.background(acks.prepare(voice))
+    # Made while the greeting plays, so the first answer's acknowledgement is ready, and with a
+    # voice of its own, whose failures can't close the session.
+    spare = build_voice(settings, pack=pack)
+    spare.on("metrics_collected", meter.spoke)
+    speaker.background(acks.prepare(spare))
     collector = LatencyCollector()
     written: set[str] = set()
     metrics_file = Path(settings.hv_metrics_file) if settings.hv_metrics_file else None

@@ -42,6 +42,11 @@ data:
   HV_EGRESS_CONTAINER_DIR: /out
 
   HV_AI_PROFILE: production
+  # OpenAI's models. Named here so that a change is a reviewed one.
+  HV_LLM_MODEL_FAST: gpt-6-luna
+  HV_LLM_MODEL_STRONG: gpt-6.1-terra
+  HV_VISION_MODEL: gpt-6.1-terra
+  HV_EMBEDDING_MODEL: text-embedding-3-large
   HV_CLAMAV_HOST: clamav
   HV_CLAMAV_PORT: "3310"
   HV_SMTP_HOST: ${SMTP_HOST}

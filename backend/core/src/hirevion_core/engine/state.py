@@ -318,6 +318,9 @@ class InterviewState(_Model):
     """How long this interview has waited for help so far (`engine.waiting`)."""
     help_over: Literal["ready", "limit"] | None = None
     """A wait just ended, and the interviewer hasn't said so yet."""
+    agent_away: bool = False
+    """No interviewer has come, or the one before crashed: the clock stands still until one does
+    (`interview_session.agent_watch`)."""
     abuse: int = 0
     since_deeper: int = 0
     """Strong answers since the last deeper follow-up, so that not every one gets one."""

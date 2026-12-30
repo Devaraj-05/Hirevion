@@ -20,9 +20,7 @@ test.afterEach(async () => {
   if (info.status !== info.expectedStatus) await whereEverybodyWas();
 });
 
-test("the whole path, from adding a recruiter to deleting the candidate's data", async ({
-  browser,
-}) => {
+test("the whole path", async ({ browser }) => {
   const admin = await Person.at(browser, "admin", { baseURL: APP, ...zone });
   await test.step("an admin allows browser interviews and adds a recruiter", () =>
     before.addRecruiter(admin));

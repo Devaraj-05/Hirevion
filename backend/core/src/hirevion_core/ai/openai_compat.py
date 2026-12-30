@@ -242,6 +242,9 @@ def endpoint(settings: AiSettings, provider: Provider) -> Endpoint:
         settings.llm_model_strong,
         settings.embedding_model,
         settings.vision_model,
+        # gpt-6-luna thinks before every answer unless told not to (default `medium`): the
+        # interview's turns have a few seconds.
+        fast_body={"reasoning_effort": "none"},
         cap="max_completion_tokens",
     )
 

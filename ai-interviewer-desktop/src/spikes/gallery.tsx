@@ -211,6 +211,8 @@ interface Look {
   notices?: StageNotice[];
   lost?: Lost;
   dialog?: boolean;
+  /** No interviewer is in the room (ADR-0166). */
+  away?: "interviewerComing" | "interviewerAway";
   /** Live help (ADR-0116): the request as it stands, and whether its window is open. */
   help?: { request: Partial<HelpRequest> | null; open: boolean; waits?: boolean };
 }
@@ -222,6 +224,22 @@ const LOOKS: Record<string, Look> = {
     remaining: 1800,
     lines: [],
     question: null,
+  },
+  // Every interviewer is in another interview: nobody has come yet.
+  "interviewer-coming": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1800,
+    lines: [],
+    question: null,
+    away: "interviewerComing",
+  },
+  "interviewer-away": {
+    voice: "paused",
+    connection: "connected",
+    remaining: 1490,
+    lines: CONVERSATION,
+    away: "interviewerAway",
   },
   speaking: { voice: "speaking", connection: "connected", remaining: 1712, lines: CONVERSATION },
   listening: { voice: "listening", connection: "connected", remaining: 1650, lines: CONVERSATION },
@@ -500,9 +518,11 @@ function StageGallery({ name, params }: { name: string; params: URLSearchParams 
   const [dialog, setDialog] = useState(look?.dialog ?? false);
   const help = useGalleryHelp(look?.help);
   const helpText = useTranslations("help.person");
+  const interview = useTranslations("interview");
   standInForRust();
   if (!look) return null;
   const notices = [...(look.notices ?? [])];
+  if (look.away) notices.push({ kind: "interviewer", text: interview(look.away) });
   if (help.waitingUntil) {
     notices.push({
       kind: "waiting",
