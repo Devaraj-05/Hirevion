@@ -21,6 +21,7 @@ import { DecisionDialog } from "@/messages/decision-dialog";
 import { useEmailNote } from "@/messages/email-note";
 import { useMessageProblem } from "@/messages/problems";
 import { changeHiringStatus } from "@/review/api";
+import { useShortcut } from "@/shortcuts/use-shortcut";
 import type { InterviewSummary } from "./assigned-api";
 
 /** The results a candidate gets after an interview (C8-26), in the order they're offered. */
@@ -66,9 +67,12 @@ export function shownResult(interview: Pick<InterviewSummary, "hiring_status">):
 export function ResultControl({
   interview,
   onSaved,
+  shortcuts = false,
 }: {
   interview: InterviewSummary;
   onSaved: () => void;
+  /** S asks to select and R to reject, on the page that is about this one candidate. */
+  shortcuts?: boolean;
 }) {
   const t = useTranslations("interviews.table");
   const problems = useMessageProblem();
@@ -116,6 +120,9 @@ export function ResultControl({
     },
     onError: problems.show,
   });
+
+  useShortcut("s", () => choose("selected"), shortcuts && choices.includes("selected"));
+  useShortcut("r", () => choose("rejected"), shortcuts && choices.includes("rejected"));
 
   if (choices.length === 0) {
     return <Badge tone={TONES[shown]}>{label}</Badge>;

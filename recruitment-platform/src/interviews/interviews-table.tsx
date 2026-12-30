@@ -20,11 +20,11 @@ import { useEffect, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { LanguageBadge } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { evaluationHref } from "@/evaluation/api";
 import { OverallScore } from "@/evaluation/score";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import {
   type InterviewStatus,
   type InterviewSummary,
@@ -80,16 +80,21 @@ export function InterviewsTable({
   const assigned = useTranslations("interviews.assigned");
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const [asking, setAsking] = useState<Asking>(null);
   const filter = jobId ? { job_id: jobId } : {};
-  const page = useCursorPage(
-    [...interviewKeys.list, filter, pageSize],
-    (cursor) => listInterviews({ ...filter, cursor, limit: pageSize }),
-    (rows) => {
-      if (!active) return false;
-      if (rows.some((row) => MOVING.has(row.status))) return POLL_MS;
-      return rows.some((row) => row.status === "invited" && awaitsTime(row)) ? CHOOSING_MS : false;
+  const page = useListPage(
+    [...interviewKeys.list, filter],
+    (cursor, limit) => listInterviews({ ...filter, cursor, limit }),
+    {
+      address: useUrlPageAddress(),
+      active,
+      poll: (rows) => {
+        if (!active) return false;
+        if (rows.some((row) => MOVING.has(row.status))) return POLL_MS;
+        return rows.some((row) => row.status === "invited" && awaitsTime(row))
+          ? CHOOSING_MS
+          : false;
+      },
     },
   );
   // The tab stays in the page while another is shown: it is brought up to date when opened again.
@@ -212,18 +217,7 @@ export function InterviewsTable({
               description={t("empty")}
             />
           }
-          footer={
-            <PageControls
-              pageIndex={page.pageIndex}
-              pageSize={pageSize}
-              rowsOnPage={rows.length}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={page.previousPage}
-              onNext={page.nextPage}
-              onPageSize={setPageSize}
-            />
-          }
+          footer={<PageControls {...page.controls} />}
         />
       )}
       {asking?.kind === "reschedule" ? (

@@ -7,6 +7,7 @@ import * as defaultsApi from "@/interviews/api";
 import * as assignApi from "@/interviews/assigned-api";
 import { answerMessages } from "@/messages/test-data";
 import * as roundsApi from "@/rounds/api";
+import { Shortcuts } from "@/shortcuts/shortcuts";
 import { resetNavigation, router } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -504,6 +505,61 @@ describe("RankingTab", () => {
         reason: "Strong referral",
       }),
     );
+  });
+
+  it("moves, ticks and decides with the keyboard, asking before it decides", async () => {
+    const user = userEvent.setup();
+    renderAdmin(
+      <main id="main">
+        <RankingTab jobId="j-1" canRank canSchedule />
+        <Shortcuts help={false} onHelp={() => {}} />
+      </main>,
+    );
+    await screen.findByRole("button", { name: /Asha Rao.*Explain the ranking/ });
+    await user.keyboard("jj");
+    expect(screen.getByRole("button", { name: /Ravi Kumar.*Explain the ranking/ })).toHaveFocus();
+    // With nobody ticked it is about the row in focus.
+    await user.keyboard("s");
+    expect(await screen.findByRole("dialog", { name: "Shortlist Ravi Kumar?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.actOnApplications).not.toHaveBeenCalled();
+    // With some ticked it is about them.
+    await user.keyboard("xkx");
+    expect(screen.getByRole("checkbox", { name: "Select Asha Rao" })).toBeChecked();
+    await user.keyboard("r");
+    expect(await screen.findByRole("dialog", { name: "Reject 2 candidates?" })).toBeVisible();
+  });
+
+  it("walks through the candidates of the page from the open sheet", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/jobs/j-1", "tab=ranking&candidate=a-1");
+    vi.mocked(api.getApplicationScreening).mockImplementation(async (id) => ({
+      application_id: id,
+      job_id: "j-1",
+      stage: "ranked",
+      rank: id === "a-1" ? 1 : 2,
+      candidate: id === "a-1" ? ranked({}).candidate : RAVI.candidate,
+      result: null,
+      history: [],
+    }));
+    renderAdmin(
+      <main id="main">
+        <RankingTab jobId="j-1" canRank canSchedule />
+        <Shortcuts help={false} onHelp={() => {}} />
+      </main>,
+    );
+    const first = await screen.findByRole("dialog", { name: "Why Asha Rao ranks #1" });
+    expect(await within(first).findByText("1 of 2 on this page")).toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: "Previous" })).toBeDisabled();
+    await user.keyboard("j");
+    const second = await screen.findByRole("dialog", { name: "Why Ravi Kumar ranks #2" });
+    expect(within(second).getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(router.replace).toHaveBeenLastCalledWith("/jobs/j-1?tab=ranking&candidate=a-2", {
+      scroll: false,
+    });
+    await user.click(within(second).getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("dialog", { name: "Why Asha Rao ranks #1" })).toBeVisible();
   });
 
   it("compares two to four of them side by side", async () => {

@@ -5,13 +5,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { type InterviewSummary, interviewKeys, listInterviews } from "@/interviews/assigned-api";
 import { ResultControl } from "@/interviews/result-control";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { evaluationHref } from "./api";
 import { OverallScore } from "./score";
 
@@ -42,16 +41,19 @@ export function FinishedInterviews({
   const t = useTranslations("evaluation.finished");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const filter = {
     ...(jobId ? { job_id: jobId } : {}),
     status_group: awaiting ? ("awaiting" as const) : ("finished" as const),
   };
-  const page = useCursorPage(
-    [...interviewKeys.list, filter, pageSize],
-    (cursor) => listInterviews({ ...filter, cursor, limit: pageSize }),
-    // An interview being evaluated gets its score within moments.
-    (rows) => (active && rows.some((row) => row.status === "evaluating") ? 10_000 : false),
+  const page = useListPage(
+    [...interviewKeys.list, filter],
+    (cursor, limit) => listInterviews({ ...filter, cursor, limit }),
+    {
+      address: useUrlPageAddress(),
+      active,
+      // An interview being evaluated gets its score within moments.
+      poll: (rows) => (active && rows.some((row) => row.status === "evaluating") ? 10_000 : false),
+    },
   );
 
   function refresh() {
@@ -125,18 +127,7 @@ export function FinishedInterviews({
           description={awaiting ? t("emptyAwaiting") : t("empty")}
         />
       }
-      footer={
-        <PageControls
-          pageIndex={page.pageIndex}
-          pageSize={pageSize}
-          rowsOnPage={rows.length}
-          hasPrevious={page.hasPrevious}
-          hasNext={page.hasNext}
-          onPrevious={page.previousPage}
-          onNext={page.nextPage}
-          onPageSize={setPageSize}
-        />
-      }
+      footer={<PageControls {...page.controls} />}
     />
   );
 }

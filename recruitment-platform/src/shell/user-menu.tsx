@@ -13,7 +13,7 @@ import {
   type ThemePreference,
   useTheme,
 } from "@hirevion/ui";
-import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
+import { ChevronsUpDown, CircleUser, Keyboard, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -30,9 +30,11 @@ interface UserMenuProps {
   session: Session;
   /** Offer the development role switcher (HV_WEB_DEV_TOOLS). */
   devTools: boolean;
+  /** Shows the list of keyboard shortcuts. */
+  onShortcuts: () => void;
 }
 
-export function UserMenu({ session, devTools }: UserMenuProps) {
+export function UserMenu({ session, devTools, onShortcuts }: UserMenuProps) {
   const t = useTranslations("shell.account");
   const languages = useTranslations("shell.languages");
   const roles = useTranslations("roles");
@@ -132,6 +134,10 @@ export function UserMenu({ session, devTools }: UserMenuProps) {
             </Link>
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onSelect={onShortcuts}>
+          <Keyboard aria-hidden />
+          {t("shortcuts")}
+        </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() =>
             startTransition(async () => {

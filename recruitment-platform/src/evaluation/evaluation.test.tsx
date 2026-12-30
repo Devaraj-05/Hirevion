@@ -273,6 +273,24 @@ describe("EvaluationOverview: one interview", () => {
     expect(screen.queryByRole("link", { name: "Backend Engineer" })).not.toBeInTheDocument();
   });
 
+  it("asks for the decision with S and R", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2");
+    vi.mocked(interviews.getInterview).mockResolvedValue(detail());
+    renderAdmin(
+      <main id="main">
+        <EvaluationOverview access={ACCESS} />
+      </main>,
+    );
+    await screen.findByRole("heading", { name: "Ravi Kumar" });
+    await user.keyboard("r");
+    expect(await screen.findByRole("dialog", { name: /Reject Ravi Kumar/ })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.keyboard("s");
+    expect(await screen.findByRole("dialog", { name: /Select Ravi Kumar/ })).toBeVisible();
+  });
+
   it("says near the top why an interview ended early, and that there isn't enough to score", async () => {
     vi.mocked(interviews.getInterview).mockResolvedValue({
       ...detail(),
@@ -489,7 +507,8 @@ describe("EvaluationOverview: proctoring", () => {
     const table = await screen.findByRole("table", { name: "Apps with a window" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
-    const [excel, chatgpt] = rows;
+    // What the policy blocks comes first, whenever it opened.
+    const [chatgpt, excel] = rows;
     expect(excel).toHaveTextContent("excel.exe");
     expect(excel).toHaveTextContent("Microsoft Corporation");
     expect(excel).toHaveTextContent("Already running");
@@ -551,13 +570,56 @@ describe("EvaluationOverview: proctoring", () => {
     expect(items[0]).toHaveTextContent("Which programs were open");
     // Neither the app's check nor an empty list of programs, which would read as clean.
     expect(screen.queryByRole("region", { name: "Interview app" })).toBeNull();
-    expect(screen.queryByRole("table", { name: "Background apps" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /background app/ })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Apps with a window" })).toBeNull();
+    // The events come first, so they say at once that not everything could be looked at.
+    const events = screen.getByRole("region", { name: "Proctoring events" });
+    expect(events).toHaveTextContent("Taken in a browser, so some things couldn't be checked");
+  });
+
+  it("shows the events first, then the apps, then the app's own check", async () => {
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
+    show();
+    await screen.findByRole("table", { name: "Apps with a window" });
+    const names = ["Proctoring events", "Applications", "Interview app"];
+    const regions = await Promise.all(names.map((name) => screen.findByRole("region", { name })));
+    for (const [index, region] of regions.slice(1).entries()) {
+      expect(
+        (regions[index] as HTMLElement).compareDocumentPosition(region) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("opens the background apps by itself when one of them is blocked", async () => {
+    const first = await api.getApplications("iv-2");
+    vi.mocked(api.getApplications).mockResolvedValue({
+      ...first,
+      applications: first.applications.map((app) =>
+        app.name === "OneDrive.exe" ? { ...app, blocked: true } : app,
+      ),
+    });
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
+    show();
+    expect(
+      await screen.findByRole("button", { name: "2 background apps, 1 blocked" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    const table = screen.getByRole("table", { name: "Background apps" });
+    const [blocked] = within(table).getAllByRole("row").slice(1);
+    expect(blocked).toHaveTextContent("OneDrive.exe");
+    expect(blocked).toHaveTextContent("Blocked");
   });
 
   it("lists the apps that ran without a window apart: when each started and stopped (C8-29)", async () => {
     resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
     show();
-    const table = await screen.findByRole("table", { name: "Background apps" });
+    // One line until somebody wants the list.
+    const summary = await screen.findByRole("button", { name: "2 background apps, none blocked" });
+    expect(summary).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table", { name: "Background apps" })).toBeNull();
+    await userEvent.click(summary);
+    expect(summary).toHaveAttribute("aria-expanded", "true");
+    const table = screen.getByRole("table", { name: "Background apps" });
     const [docker, onedrive] = within(table).getAllByRole("row").slice(1);
     expect(docker).toHaveTextContent("Docker Desktop.exe");
     expect(docker).toHaveTextContent("Docker Inc");
@@ -572,120 +634,12 @@ describe("EvaluationOverview: proctoring", () => {
     ).toBeVisible();
   });
 
-  it("shows each look-away as one row: the screen, the main camera and the side camera", async () => {
-    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
-    show();
-    const footage = await screen.findByRole("list", { name: "Footage" });
-    const [row] = within(footage).getAllByRole("listitem");
-    expect(row).toHaveTextContent("Looked left");
-    expect(row).toHaveTextContent("8 s");
-    const tiles = within(row as HTMLElement).getAllByRole("figure");
-    expect(
-      tiles.map((tile) => within(tile).getByText(/Screen|Main camera|Side camera/).textContent),
-    ).toEqual(["Screen", "Main camera", "Side camera"]);
-    expect(within(tiles[0] as HTMLElement).getByRole("img")).toHaveAttribute(
-      "src",
-      "https://files.example.test/p-1.png",
-    );
-    expect(tiles[2]).toHaveTextContent("Not captured");
-
-    await userEvent.click(
-      within(row as HTMLElement).getByRole("button", {
-        name: "Enlarge the Main camera picture at 5:30",
-      }),
-    );
-    const lightbox = await screen.findByRole("dialog", { name: "Looked left" });
-    expect(within(lightbox).getByRole("img")).toHaveAttribute(
-      "src",
-      "https://files.example.test/p-2.png",
-    );
-    expect(lightbox).toHaveTextContent("Picture 2 of 2");
-  });
-
-  it("keeps a row for a look-away without pictures and folds one app's repeated alerts into one", async () => {
-    const blocked = (id: string, name: string) =>
-      ({
-        id,
-        seq: 1,
-        event: "BLOCKED_PROCESS_DETECTED",
-        source: "native",
-        origin: "client",
-        severity: "CRITICAL",
-        started_at: at(20),
-        duration_ms: null,
-        ongoing: false,
-        phase: null,
-        confidence: null,
-        details: { name },
-        review_status: "pending",
-        policy_version: 1,
-        evidence_count: 2,
-        review: null,
-      }) as proctoring.ProctorEvent;
-    const first = await review.getProctoringEvents("iv-2");
-    vi.mocked(review.getProctoringEvents).mockResolvedValue({
-      ...first,
-      events: [
-        ...first.events,
-        blocked("e-4", "ChatGPT.exe"),
-        blocked("e-5", "ChatGPT.exe"),
-        blocked("e-6", "claude.exe"),
-        {
-          ...(first.events[0] as proctoring.ProctorEvent),
-          id: "e-3",
-          started_at: at(400),
-          duration_ms: 12_000,
-          details: { direction: "down" },
-          evidence_count: 0,
-        },
-      ],
-    });
-    const { items } = await proctoring.getEvidence("iv-2");
-    const shot = (id: string, event: string, capture: string) => ({
-      ...(items[0] as proctoring.EvidenceItem),
-      id,
-      event_id: event,
-      url: `https://files.example.test/${id}.png`,
-      ref: { capture },
-    });
-    vi.mocked(proctoring.getEvidence).mockResolvedValue({
-      items: [
-        ...items,
-        shot("p-4s", "e-4", "screen"),
-        shot("p-4c", "e-4", "camera"),
-        shot("p-5s", "e-5", "screen"),
-        shot("p-5c", "e-5", "camera"),
-        shot("p-6c", "e-6", "camera"),
-      ],
-    });
-    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
-    show();
-    const footage = await screen.findByRole("list", { name: "Footage" });
-    const rows = within(footage).getAllByRole("listitem");
-    expect(rows).toHaveLength(4);
-    const [chatgpt, claude, left, down] = rows as HTMLElement[];
-    expect(chatgpt).toHaveTextContent("ChatGPT.exe");
-    expect(chatgpt).toHaveTextContent("2 alerts");
-    expect(within(chatgpt as HTMLElement).getAllByRole("figure")).toHaveLength(3);
-    expect(
-      within(chatgpt as HTMLElement)
-        .getAllByRole("img")
-        .map((img) => img.getAttribute("src")),
-    ).toEqual(["https://files.example.test/p-4s.png", "https://files.example.test/p-4c.png"]);
-    expect(claude).toHaveTextContent("claude.exe");
-    expect(claude).not.toHaveTextContent("alerts");
-    expect(left).toHaveTextContent("Looked left");
-    expect(down).toHaveTextContent("Looked down");
-    expect(down).toHaveTextContent("12 s");
-    expect(within(down as HTMLElement).getAllByText("Not captured")).toHaveLength(3);
-  });
-
   it("opens the conversation at a look-away's moment", async () => {
     resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
     show();
-    const footage = await screen.findByRole("list", { name: "Footage" });
+    const looks = await screen.findByRole("list", { name: "Looking away" });
     await userEvent.click(
-      within(footage).getByRole("button", { name: "Play from 5:30: Looked left" }),
+      within(looks).getByRole("button", { name: "Play from 5:30: Looked left" }),
     );
     expect(router.push).toHaveBeenCalledWith(
       "/evaluation?job=j-1&interview=iv-2&tab=conversation&t=330000",

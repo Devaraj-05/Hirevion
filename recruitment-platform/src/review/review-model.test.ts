@@ -4,8 +4,9 @@ import { groupByKind, kindOf, trackChoice } from "./review-model";
 const event = (id: string, name: string, severity: string) => ({ id, event: name, severity });
 
 describe("the review workspace's events, grouped by kind (C8-21)", () => {
-  it("keeps the order kinds first happened in, with the worst severity of each", () => {
+  it("puts the worst kinds first, and equals in the order they first happened", () => {
     const groups = groupByKind([
+      event("e", "FACE_ABSENT", "INFO"),
       event("a", "BLOCKED_PROCESS_DETECTED", "WARNING"),
       event("b", "GAZE_DEVIATION", "WARNING"),
       event("c", "BLOCKED_PROCESS_DETECTED", "CRITICAL"),
@@ -14,6 +15,7 @@ describe("the review workspace's events, grouped by kind (C8-21)", () => {
     expect(groups.map((group) => [group.kind, group.severity, group.events.length])).toEqual([
       ["BLOCKED_PROCESS_DETECTED", "CRITICAL", 2],
       ["GAZE_DEVIATION", "WARNING", 1],
+      ["FACE_ABSENT", "INFO", 1],
       ["VM_DETECTED", "INFO", 1],
     ]);
   });
@@ -30,8 +32,8 @@ describe("the review workspace's events, grouped by kind (C8-21)", () => {
       phone("d", "CRITICAL", {}),
     ]);
     expect(groups.map((group) => [group.kind, group.severity, group.events.length])).toEqual([
-      ["POSSIBLE_PHONE", "INFO", 2],
       ["PHONE_DETECTED", "CRITICAL", 2],
+      ["POSSIBLE_PHONE", "INFO", 2],
     ]);
     expect(kindOf({ event: "FACE_ABSENT", details: { sure: false } })).toBe("FACE_ABSENT");
   });

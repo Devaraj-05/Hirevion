@@ -1,5 +1,7 @@
 import { cn, Skeleton } from "@hirevion/ui";
-import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { shortcutKey } from "@/shortcuts/keys";
 
 export interface GroupedColumn<T> {
   id: string;
@@ -8,6 +10,37 @@ export interface GroupedColumn<T> {
   /** Numbers and row actions sit at the end. */
   align?: "start" | "end";
   className?: string;
+  /** The list can be sorted by this column, which runs this way when it is: the one way round
+   * that answers a question (most first, newest first, A to Z). */
+  sort?: "asc" | "desc";
+}
+
+const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
+
+/** A heading that sorts: its name and an arrow, filled in while the list is sorted by it. */
+function SortHeading({
+  column,
+  sorted,
+  onSort,
+}: {
+  column: Pick<GroupedColumn<never>, "id" | "header" | "align" | "sort">;
+  sorted: boolean;
+  onSort: (id: string) => void;
+}) {
+  const Arrow = sorted ? (column.sort === "asc" ? ArrowUp : ArrowDown) : ChevronsUpDown;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(column.id)}
+      className={cn(
+        "-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-muted hover:text-foreground",
+        sorted && "text-foreground",
+      )}
+    >
+      {column.header}
+      <Arrow className={cn("size-3.5 shrink-0", !sorted && "opacity-60")} aria-hidden />
+    </button>
+  );
 }
 
 /**
@@ -22,6 +55,9 @@ export function GroupedTable<T>({
   empty,
   footer,
   loading = false,
+  rowKeys,
+  sorted,
+  onSort,
 }: {
   caption: string;
   columns: readonly GroupedColumn<T>[];
@@ -30,7 +66,19 @@ export function GroupedTable<T>({
   empty?: ReactNode;
   footer?: ReactNode;
   loading?: boolean;
+  /** Single-key shortcuts for the row that has the focus (J and K move it), by key. */
+  rowKeys?: Readonly<Record<string, (row: T) => void>>;
+  /** The column the list is sorted by; none while it is in the order of the page. */
+  sorted?: string | undefined;
+  /** A sortable column's heading was chosen, the sorted one's too. */
+  onSort?: (id: string) => void;
 }) {
+  const pressed = (event: KeyboardEvent<HTMLTableRowElement>, row: T) => {
+    const run = rowKeys?.[shortcutKey(event) ?? ""];
+    if (!run || event.repeat) return;
+    event.preventDefault();
+    run(row);
+  };
   return (
     <div className="grid gap-3">
       <div className="surface-card overflow-hidden">
@@ -52,6 +100,13 @@ export function GroupedTable<T>({
                     <th
                       key={column.id}
                       scope="col"
+                      aria-sort={
+                        column.sort
+                          ? sorted === column.id
+                            ? ARIA_SORT[column.sort]
+                            : "none"
+                          : undefined
+                      }
                       className={cn(
                         "h-9 px-4 font-medium text-muted-foreground text-xs",
                         column.align === "end" ? "text-right" : "text-left",
@@ -60,7 +115,15 @@ export function GroupedTable<T>({
                         "align-middle",
                       )}
                     >
-                      {column.header}
+                      {column.sort && onSort ? (
+                        <SortHeading
+                          column={column}
+                          sorted={sorted === column.id}
+                          onSort={onSort}
+                        />
+                      ) : (
+                        column.header
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -69,7 +132,8 @@ export function GroupedTable<T>({
                 {rows.map((row) => (
                   <tr
                     key={getRowId(row)}
-                    className="border-separator border-b transition-colors last:border-b-0 hover:bg-surface-muted"
+                    onKeyDown={rowKeys ? (event) => pressed(event, row) : undefined}
+                    className="border-separator border-b transition-colors last:border-b-0 hover:bg-surface-muted has-[:focus-visible]:bg-surface-muted"
                   >
                     {columns.map((column) => (
                       <td

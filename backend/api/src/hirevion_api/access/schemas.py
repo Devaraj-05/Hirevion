@@ -311,6 +311,9 @@ class RecruiterResponse(BaseModel):
     ranked: int = Field(description="Applications ranked.")
     interviews: int = Field(description="Interviews not cancelled.")
     completed: int = Field(description="Interviews held.")
+    awaiting_decision: int = Field(
+        description="Interviews held whose candidate no one has decided yet."
+    )
     selected: int
     rejected: int
 
@@ -328,5 +331,21 @@ class RecruiterTotalsResponse(BaseModel):
     ranked: int
     interviews: int
     completed: int
+    awaiting_decision: int
     selected: int
     rejected: int
+
+
+class ReassignJobs(BaseModel):
+    """Who takes over a recruiter's jobs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recruiter_id: UUID = Field(
+        description="An active person of the organisation who can manage jobs: another "
+        "recruiter, or the admin."
+    )
+
+
+class JobsReassigned(BaseModel):
+    jobs: int = Field(description="How many jobs changed hands; 0 if they had none.")

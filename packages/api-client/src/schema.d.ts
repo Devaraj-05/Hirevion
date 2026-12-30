@@ -7436,7 +7436,7 @@ export interface paths {
         };
         /**
          * List Recruiters
-         * @description The organisation's recruiters by name, each with their figures, and everyone's totals.
+         * @description The organisation's recruiters, each with their figures, and everyone's totals.
          */
         get: operations["list_recruiters"];
         put?: never;
@@ -7461,6 +7461,27 @@ export interface paths {
         get: operations["get_recruiter"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiters/{user_id}/reassign-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reassign Jobs
+         * @description Gives all their jobs, with the interviews and candidates on them, to someone else. Meant
+         *     for before a recruiter is deactivated, and it works after, too.
+         */
+        post: operations["reassign_jobs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14798,6 +14819,14 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** JobsReassigned */
+        JobsReassigned: {
+            /**
+             * Jobs
+             * @description How many jobs changed hands; 0 if they had none.
+             */
+            jobs: number;
+        };
         /** JoinResponse */
         JoinResponse: {
             brand: components["schemas"]["CandidateBrand"];
@@ -18062,6 +18091,18 @@ export interface components {
             status: "ok";
         };
         /**
+         * ReassignJobs
+         * @description Who takes over a recruiter's jobs.
+         */
+        ReassignJobs: {
+            /**
+             * Recruiter Id
+             * Format: uuid
+             * @description An active person of the organisation who can manage jobs: another recruiter, or the admin.
+             */
+            recruiter_id: string;
+        };
+        /**
          * Record
          * @description A row or object the function works on, or a table a query reads.
          */
@@ -18149,6 +18190,11 @@ export interface components {
          */
         RecruiterResponse: {
             /**
+             * Awaiting Decision
+             * @description Interviews held whose candidate no one has decided yet.
+             */
+            awaiting_decision: number;
+            /**
              * Completed
              * @description Interviews held.
              */
@@ -18200,6 +18246,8 @@ export interface components {
         RecruiterTotalsResponse: {
             /** Active */
             active: number;
+            /** Awaiting Decision */
+            awaiting_decision: number;
             /** Completed */
             completed: number;
             /** Disabled */
@@ -39664,6 +39712,8 @@ export interface operations {
                 status?: ("invited" | "active" | "disabled") | null;
                 /** @description Part of a name or email. */
                 q?: string | null;
+                /** @description `attention` puts active recruiters first, most decisions waiting first; `awaiting_decision` is most waiting first and `last_active` most recent first. */
+                sort?: "name" | "attention" | "awaiting_decision" | "last_active";
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */
@@ -39722,6 +39772,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecruiterResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reassign_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignJobs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsReassigned"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */

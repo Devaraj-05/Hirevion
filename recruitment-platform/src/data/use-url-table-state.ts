@@ -12,11 +12,10 @@ export function useUrlTableState(filterKeys: readonly string[]) {
   const state = parseTableState(new URLSearchParams(search.toString()), filterKeys);
 
   function go(next: TableState) {
-    const query = writeTableState(
-      new URLSearchParams(search.toString()),
-      next,
-      filterKeys,
-    ).toString();
+    const params = writeTableState(new URLSearchParams(search.toString()), next, filterKeys);
+    // Another list starts at its first page.
+    params.delete("page");
+    const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 

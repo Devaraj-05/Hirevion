@@ -1,35 +1,25 @@
 "use client";
 
 import {
-  Badge,
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
   Label,
-  NativeSelect,
-  SeverityBadge,
   Skeleton,
   Textarea,
   toast,
 } from "@hirevion/ui";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CirclePlay } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
-import { type ProctorEvent, type ReviewOutcome, reviewEvent } from "@/interviews/proctoring-api";
 import { getTranscript, sessionKeys } from "@/interviews/session-api";
 import { getCodingReport, reportKeys } from "@/reports/api";
 import { ReportView } from "@/reports/report-view";
-import { addInterviewNote, getProctoringEvents, listInterviewNotes, reviewKeys } from "./api";
-import { groupByKind } from "./review-model";
-import { clock, eventOffset } from "./sync";
-
-const OUTCOMES: ReviewOutcome[] = ["confirmed", "false_positive", "not_relevant"];
-/** How many occurrences of one kind show before "Show more" (C8-21). */
-const OCCURRENCES_SHOWN = 3;
+import { addInterviewNote, listInterviewNotes, reviewKeys } from "./api";
+import { clock } from "./sync";
 
 /** The two-sided transcript (PRD §71 "view transcript"): each line is a button that moves the
  * player there, and the line being played is marked. */
@@ -88,227 +78,6 @@ export function TranscriptPanel({
             ))}
           </ol>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function EventReview({
-  interviewId,
-  event,
-  onDone,
-}: {
-  interviewId: string;
-  event: ProctorEvent;
-  onDone: () => void;
-}) {
-  const t = useTranslations("review.events");
-  const outcomes = useTranslations("interviews.proctoring.outcome");
-  const problems = useAdminProblem();
-  const id = useId();
-  const [outcome, setOutcome] = useState<ReviewOutcome>("confirmed");
-  const [reason, setReason] = useState("");
-  const save = useMutation({
-    mutationFn: () => reviewEvent(interviewId, event.id, outcome, reason.trim()),
-    onSuccess: () => {
-      toast.success(t("saved"), {});
-      onDone();
-    },
-    onError: problems.show,
-  });
-  return (
-    <div className="mt-2 grid gap-2 rounded-md border border-border p-3">
-      <Label htmlFor={`${id}-outcome`}>{t("outcome")}</Label>
-      <NativeSelect
-        id={`${id}-outcome`}
-        value={outcome}
-        onChange={(e) => setOutcome(e.target.value as ReviewOutcome)}
-        options={OUTCOMES.map((value) => ({ value, label: outcomes(value) }))}
-      />
-      <Label htmlFor={`${id}-reason`}>{t("reason")}</Label>
-      <Textarea
-        id={`${id}-reason`}
-        rows={2}
-        maxLength={1000}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
-      <div>
-        <Button
-          size="sm"
-          disabled={save.isPending || reason.trim() === ""}
-          onClick={() => save.mutate()}
-        >
-          {t("save")}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** The proctoring events (PRD §71 "review proctoring events") on the interview's timeline: each
- * can be jumped to and, for a reviewer, confirmed or dismissed with a reason. A dismissed event
- * stays here, marked. Kinds in `hidden` are shown elsewhere (the apps list's records, C8-27). */
-export function EventsPanel({
-  id,
-  anchor,
-  canReview,
-  onJump,
-  hidden,
-}: {
-  id: string;
-  anchor: string | null;
-  canReview: boolean;
-  onJump: (ms: number) => void;
-  hidden?: ReadonlySet<string>;
-}) {
-  const t = useTranslations("review.events");
-  const names = useTranslations("interviews.proctoring");
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const events = useInfiniteQuery({
-    queryKey: reviewKeys.events(id),
-    queryFn: ({ pageParam }) => getProctoringEvents(id, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  });
-  if (events.isPending) return <Skeleton className="h-32 w-full" />;
-  const rows = (events.data?.pages.flatMap((page) => page.events) ?? []).filter(
-    (event) => !hidden?.has(event.event),
-  );
-  const nameOf = (kind: string) =>
-    names.has(`events.${kind}` as "events.FACE_ABSENT")
-      ? names(`events.${kind}` as "events.FACE_ABSENT")
-      : kind;
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-3 text-muted-foreground text-xs">{t("signals")}</p>
-        {rows.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("empty")}</p>
-        ) : (
-          // One block per kind of event, its occurrences under it in time order (C8-21).
-          <ul className="grid gap-3">
-            {groupByKind(rows).map((group) => {
-              const name = nameOf(group.kind);
-              const hidden = expanded.has(group.kind)
-                ? 0
-                : Math.max(0, group.events.length - OCCURRENCES_SHOWN);
-              return (
-                <li
-                  key={group.kind}
-                  className="overflow-hidden rounded-xl border border-border/70 bg-surface"
-                >
-                  <div className="flex flex-wrap items-center gap-2 bg-surface-muted px-3 py-2 text-sm">
-                    <SeverityBadge
-                      severity={group.severity}
-                      label={names(`severity.${group.severity}`)}
-                    />
-                    <span className="font-medium">{name}</span>
-                    <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-                      {t("times", { count: group.events.length })}
-                    </span>
-                  </div>
-                  <ol className="divide-y divide-border/70">
-                    {group.events.slice(0, group.events.length - hidden).map((event) => {
-                      const at = eventOffset(anchor, event.started_at);
-                      const dismissed =
-                        event.review_status === "false_positive" ||
-                        event.review_status === "not_relevant";
-                      return (
-                        <li key={event.id} className="grid gap-1 px-3 py-2 text-sm">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {at !== null ? (
-                              <button
-                                type="button"
-                                className="inline-flex min-h-7 items-center gap-1 rounded-full bg-accent-subtle px-2.5 font-medium text-accent-subtle-foreground text-xs tabular-nums hover:bg-accent-subtle/70"
-                                aria-label={t("jump", { name, time: clock(at) })}
-                                onClick={() => onJump(Math.max(0, at))}
-                              >
-                                <CirclePlay aria-hidden className="size-3.5" />
-                                {clock(at)}
-                              </button>
-                            ) : null}
-                            {group.events.some((one) => one.severity !== event.severity) ? (
-                              <SeverityBadge
-                                severity={event.severity}
-                                label={names(`severity.${event.severity}`)}
-                              />
-                            ) : null}
-                            {event.review_status !== "pending" ? (
-                              <Badge tone={dismissed ? "neutral" : "info"}>
-                                {names(`outcome.${event.review_status}`)}
-                              </Badge>
-                            ) : null}
-                            {event.evidence_count > 0 ? (
-                              <span className="text-muted-foreground text-xs">
-                                {t("evidence", { count: event.evidence_count })}
-                              </span>
-                            ) : null}
-                            {canReview ? (
-                              <Button
-                                className="ml-auto"
-                                size="sm"
-                                variant="ghost"
-                                aria-expanded={open === event.id}
-                                onClick={() => setOpen(open === event.id ? null : event.id)}
-                              >
-                                {t("review")}
-                              </Button>
-                            ) : null}
-                          </div>
-                          {event.review ? (
-                            <p className="text-muted-foreground text-xs">
-                              {names("reviewedWith", { reason: event.review.reason })}
-                            </p>
-                          ) : null}
-                          {canReview && open === event.id ? (
-                            <EventReview
-                              interviewId={id}
-                              event={event}
-                              onDone={() => {
-                                setOpen(null);
-                                void queryClient.invalidateQueries({
-                                  queryKey: reviewKeys.events(id),
-                                });
-                              }}
-                            />
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  {hidden > 0 ? (
-                    <div className="border-border/70 border-t px-3 py-1.5">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setExpanded(new Set(expanded).add(group.kind))}
-                      >
-                        {t("moreOfKind", { count: hidden })}
-                      </Button>
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {events.hasNextPage ? (
-          <Button
-            className="mt-3"
-            size="sm"
-            variant="secondary"
-            disabled={events.isFetchingNextPage}
-            onClick={() => void events.fetchNextPage()}
-          >
-            {t("more")}
-          </Button>
-        ) : null}
       </CardContent>
     </Card>
   );

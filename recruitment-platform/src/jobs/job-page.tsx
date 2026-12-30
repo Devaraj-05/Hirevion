@@ -21,6 +21,7 @@ import { getMustHaves, type JobStatus, type MustHaves, setJobStatus } from "./ap
 import { DescriptionTab } from "./description-tab";
 import { EditSheet } from "./edit-sheet";
 import { MustHavesNotice, needsAttention } from "./must-haves";
+import { NextStep } from "./next-step";
 import { keys, useJob } from "./queries";
 import { ResumesTab } from "./resumes-tab";
 import { STATUS_TONES, statusActions } from "./status";
@@ -82,6 +83,7 @@ export function JobPage({
           : canViewCandidates,
   );
   const asked = search.get("tab");
+  const tabHref = (tab: Tab) => (tab === "description" ? `/jobs/${id}` : `/jobs/${id}?tab=${tab}`);
   const shown: Tab = tabs.find((tab) => tab === asked) ?? "description";
   // A tab is kept mounted once opened, so an upload running in one carries on during a look
   // at another; the hidden ones stop polling.
@@ -195,13 +197,33 @@ export function JobPage({
         </p>
       ) : null}
       <div className="surface-card px-5 py-4">
-        <PipelineStrip counts={current} />
+        <PipelineStrip
+          counts={current}
+          links={{
+            ...(canViewCandidates
+              ? { resumes: tabHref("resumes"), ranked: tabHref("ranking") }
+              : {}),
+            ...(canViewInterviews ? { interviews: tabHref("interviews") } : {}),
+            ...(canReviewInterviews
+              ? { completed: tabHref("evaluation"), selected: tabHref("evaluation") }
+              : {}),
+          }}
+        />
+        <NextStep
+          job={current}
+          may={{
+            rank: canManageCandidates,
+            schedule: canManageInterviews,
+            decide: canReviewInterviews && canViewInterviews,
+          }}
+          canSeeRanking={canViewCandidates}
+        />
       </div>
       <div>
         <SectionTabs
           label={current.title}
           tabs={tabs.map((tab) => ({
-            href: tab === "description" ? `/jobs/${id}` : `/jobs/${id}?tab=${tab}`,
+            href: tabHref(tab),
             label: t(`page.tabs.${tab}`),
             active: tab === shown,
           }))}

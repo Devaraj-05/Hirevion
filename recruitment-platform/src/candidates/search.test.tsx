@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as interviews from "@/interviews/assigned-api";
 import * as jobs from "@/jobs/api";
 import * as rounds from "@/rounds/api";
 import { CandidateSearch } from "@/shell/candidate-search";
@@ -19,6 +20,10 @@ vi.mock("./api", async (importOriginal) => ({
 vi.mock("@/jobs/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/jobs/api")>()),
   listJobs: vi.fn(),
+}));
+vi.mock("@/interviews/assigned-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/interviews/assigned-api")>()),
+  listInterviews: vi.fn(),
 }));
 vi.mock("@/rounds/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/rounds/api")>()),
@@ -158,6 +163,27 @@ describe("SearchPage", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("keeps the page of its results after the # too, until the search changes", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/candidates#q=asha&page=2");
+    vi.mocked(api.searchCandidates).mockImplementation(async ({ cursor }) => ({
+      ...found(person({ name: cursor ? "Zoya Khan" : "Asha Rao" })),
+      total: 40,
+      next_cursor: cursor ? null : "second",
+    }));
+    renderAdmin(<SearchPage />);
+    expect(await screen.findByRole("link", { name: "Zoya Khan" })).toBeInTheDocument();
+    expect(screen.getByText("26–26 of 40")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("link", { name: "Asha Rao" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#q=asha");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(window.location.hash).toBe("#q=asha&page=2"));
+    await user.selectOptions(screen.getByLabelText("Status"), "Selected");
+    expect(window.location.hash).toBe("#q=asha&status=selected");
+    expect(window.location.search).toBe("");
+  });
+
   it("says that there are more than it counts", async () => {
     vi.mocked(api.searchCandidates).mockResolvedValue({
       ...found(person()),
@@ -174,12 +200,12 @@ describe("CandidateSearch", () => {
   it("opens with Ctrl K, finds as you type, and opens a person with the keyboard alone", async () => {
     const user = userEvent.setup();
     renderAdmin(<CandidateSearch />);
-    expect(screen.getByRole("button", { name: /Search candidates/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^Search/ })).toHaveAttribute(
       "aria-keyshortcuts",
       "Control+K",
     );
     await user.keyboard("{Control>}k{/Control}");
-    const dialog = await screen.findByRole("dialog", { name: "Search candidates" });
+    const dialog = await screen.findByRole("dialog", { name: "Search" });
     expect(within(dialog).getByText(/Type a name/)).toBeInTheDocument();
     expect(api.searchCandidates).not.toHaveBeenCalled();
     await user.keyboard("asha");
@@ -197,7 +223,7 @@ describe("CandidateSearch", () => {
   it("goes on to all results, with the words behind the #", async () => {
     const user = userEvent.setup();
     renderAdmin(<CandidateSearch />);
-    await user.click(screen.getByRole("button", { name: /Search candidates/ }));
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
     await user.keyboard("asha");
     await screen.findByRole("option", { name: /Asha Rao/ });
     await user.keyboard("{ArrowDown}{Enter}");
@@ -208,8 +234,57 @@ describe("CandidateSearch", () => {
     const user = userEvent.setup();
     vi.mocked(api.searchCandidates).mockResolvedValue(found());
     renderAdmin(<CandidateSearch />);
-    await user.click(screen.getByRole("button", { name: /Search candidates/ }));
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
     await user.keyboard("zz");
-    expect(await screen.findByText("Nobody found")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing found")).toBeInTheDocument();
+  });
+
+  it("finds jobs and interviews beside candidates, for a reader who may open them", async () => {
+    const user = userEvent.setup();
+    vi.mocked(jobs.listJobs).mockResolvedValue({
+      items: [{ id: "j-9", title: "Data Engineer", reference: "JOB-0009" } as jobs.JobSummary],
+      next_cursor: null,
+    });
+    const interview = (id: string, status: string, name: string) =>
+      ({
+        id,
+        status,
+        reference: "IV-0004",
+        job_id: "j-9",
+        job_title: "Data Engineer",
+        candidate: { id: "c-9", name },
+      }) as interviews.InterviewSummary;
+    vi.mocked(interviews.listInterviews).mockResolvedValue({
+      items: [interview("iv-4", "evaluated", "Zoya Khan"), interview("iv-5", "invited", "Om Shah")],
+      next_cursor: null,
+    });
+    renderAdmin(<CandidateSearch jobs interviews />);
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
+    await user.keyboard("data");
+    const job = await screen.findByRole("option", { name: /JOB-0009/ });
+    expect(jobs.listJobs).toHaveBeenCalledWith({ q: "data", limit: 4 });
+    expect(interviews.listInterviews).toHaveBeenCalledWith({ q: "data", limit: 4 });
+    await user.click(job);
+    expect(router.push).toHaveBeenLastCalledWith("/jobs/j-9");
+
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
+    await user.keyboard("data");
+    await user.click(await screen.findByRole("option", { name: /Zoya Khan/ }));
+    expect(router.push).toHaveBeenLastCalledWith("/evaluation?job=j-9&interview=iv-4");
+
+    // One still to come has no evaluation yet: it opens among its job's interviews.
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
+    await user.keyboard("data");
+    await user.click(await screen.findByRole("option", { name: /Om Shah/ }));
+    expect(router.push).toHaveBeenLastCalledWith("/jobs/j-9?tab=interviews");
+  });
+
+  it("shows what one search found when another failed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(jobs.listJobs).mockRejectedValue(new Error("offline"));
+    renderAdmin(<CandidateSearch jobs />);
+    await user.click(screen.getByRole("button", { name: /^Search/ }));
+    await user.keyboard("asha");
+    expect(await screen.findByRole("option", { name: /Asha Rao/ })).toBeInTheDocument();
   });
 });

@@ -624,22 +624,49 @@
       "language": "Language",
       "switchRole": "Switch role (development)",
       "signOut": "Sign out",
-      "accountPage": "Account"
+      "accountPage": "Account",
+      "shortcuts": "Keyboard shortcuts"
     },
     "languages": {
       "en-IN": "English (India)",
       "en-US": "English (United States)"
     },
     "candidateSearch": {
-      "label": "Search candidates",
-      "placeholder": "Name, email, phone, skill or a word from a resume",
-      "start": "Type a name, an email, a phone number, a skill or a word from a resume.",
+      "label": "Search",
+      "placeholder": "A candidate, a job or an interview",
+      "start": "Type a name, an email, a skill, a word from a resume, a job's title or an interview's number.",
       "searching": "Searching…",
-      "nobody": "Nobody found",
+      "nobody": "Nothing found",
       "failed": "The search didn't work. Try again.",
       "candidates": "Candidates",
-      "more": "More",
-      "all": "All results for “{words}”"
+      "all": "All candidates for “{words}”",
+      "jobs": "Jobs",
+      "interviews": "Interviews"
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "lead": "A key does what a button on the screen does. Decisions still ask you first.",
+      "close": "Close",
+      "groups": {
+        "anywhere": "Anywhere",
+        "lists": "In a list",
+        "candidates": "With a candidate or an evaluation open"
+      },
+      "keys": {
+        "find": "Find a candidate, a job or an interview",
+        "help": "Show these shortcuts",
+        "down": "Next row",
+        "up": "Previous row",
+        "open": "Open the row",
+        "tick": "Tick the row, in a ranking",
+        "next": "Next candidate",
+        "previous": "Previous candidate",
+        "yes": "Shortlist or select",
+        "no": "Reject",
+        "close": "Close"
+      },
+      "single": "Single-key shortcuts",
+      "singleHint": "Turn them off if you use speech input or press keys by accident. Ctrl K keeps working."
     }
   },
   "data": {
@@ -1333,6 +1360,25 @@
         "date-passed": "Choose today or a later day.",
         "no-salary": "Give the job a pay range and its currency first."
       }
+    },
+    "nextStep": {
+      "label": "Next step",
+      "decide": {
+        "says": "{count, plural, one {# interview awaits a decision.} other {# interviews await a decision.}}",
+        "act": "Decide"
+      },
+      "schedule": {
+        "says": "{count} eligible, none invited to an interview yet.",
+        "act": "Schedule interviews"
+      },
+      "rank": {
+        "says": "{count, plural, one {# resume isn't ranked yet.} other {# resumes aren't ranked yet.}}",
+        "act": "Rank resumes"
+      },
+      "upload": {
+        "says": "No resumes yet.",
+        "act": "Upload resumes"
+      }
     }
   },
   "auth": {
@@ -1672,7 +1718,9 @@
       "webhook-off": "Turn this webhook on first.",
       "legal-advice-required": "Confirm that legal advice was taken before you switch this on.",
       "not-switched-on": "Candidates aren't asked for these details. Switch it on in the settings first.",
-      "protected-details-key-missing": "The server has no key for sealing the answers yet."
+      "protected-details-key-missing": "The server has no key for sealing the answers yet.",
+      "invalid-recruiter": "That person can't take these jobs any more. Choose someone else.",
+      "jobs-forbidden": "You don't have permission to change jobs."
     },
     "users": {
       "name": "Name",
@@ -3079,7 +3127,10 @@
       "gatePolicy": "Gate: {policy}",
       "openResume": "Open resume",
       "translated": "This resume is in {language}. The quotes are an AI translation into English, with the resume's own words under each.",
-      "untested": "Hirevion hasn't been tested with resumes in {language}. Read this one yourself before you decide."
+      "untested": "Hirevion hasn't been tested with resumes in {language}. Read this one yourself before you decide.",
+      "previous": "Previous",
+      "next": "Next",
+      "position": "{position} of {total} on this page"
     }
   },
   "questions": {
@@ -3993,7 +4044,9 @@
         "stillRunning": "Still running",
         "jumpStarted": "Play from {time}: {name} started",
         "jumpStopped": "Play from {time}: {name} stopped",
-        "empty": "No app ran in the background during the interview."
+        "empty": "No app ran in the background during the interview.",
+        "blocked": "Blocked",
+        "summary": "{count, plural, one {# background app} other {# background apps}}, {blocked, plural, =0 {none blocked} other {# blocked}}"
       }
     },
     "appCheck": {
@@ -4025,10 +4078,7 @@
       }
     },
     "footage": {
-      "title": "Footage",
-      "lead": "One row for each look-away, and for each other moment with pictures (an app's repeated alerts share a row): the screen, the main camera and the side camera, side by side.",
       "privacy": "For the hiring team only: candidates never see them. Each look is recorded, and the links expire after five minutes.",
-      "empty": "The candidate didn't look away, and no pictures were taken.",
       "loadFailed": "The pictures couldn't be loaded. Try again in a moment.",
       "sources": {
         "screen": "Screen",
@@ -4059,7 +4109,9 @@
       "next": "Next",
       "openNewTab": "Open in a new tab",
       "position": "Picture {index} of {total}",
-      "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}"
+      "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}",
+      "none": "No pictures",
+      "others": "Other pictures"
     },
     "queue": {
       "label": "Interviews awaiting a decision",
@@ -4416,6 +4468,23 @@
         "displays": "Whether there was a second screen",
         "whole_screen": "Whether the whole screen was shared, not one window"
       }
+    },
+    "events": {
+      "title": "Proctoring events",
+      "signals": "These are signals for a reviewer, not proof. A dismissed event stays in the report.",
+      "browser": "Taken in a browser, so some things couldn't be checked: they're listed below.",
+      "empty": "No proctoring events were recorded.",
+      "loadFailed": "The events couldn't be loaded, so nothing here says whether anything was noticed.",
+      "partFailed": "Some events couldn't be loaded, so this list isn't complete.",
+      "retry": "Try again",
+      "review": "Review",
+      "outcome": "What do you make of it?",
+      "reason": "Why?",
+      "forAll": "This goes for all {count} alerts.",
+      "save": "Save review",
+      "saved": "Review saved.",
+      "times": "{count, plural, one {once} other {# times}}",
+      "moreOfKind": "Show {count} more"
     }
   },
   "reports": {
@@ -4449,21 +4518,6 @@
       "title": "Transcript",
       "empty": "There is no transcript.",
       "jump": "Jump to {time}, {speaker}"
-    },
-    "events": {
-      "title": "Proctoring events",
-      "signals": "These are signals for a reviewer, not proof. A dismissed event stays in the report.",
-      "empty": "No proctoring events were recorded.",
-      "jump": "Jump to {name} at {time}",
-      "evidence": "{count, plural, one {# piece of evidence} other {# pieces of evidence}}",
-      "review": "Review",
-      "more": "Show more events",
-      "outcome": "What do you make of it?",
-      "reason": "Why?",
-      "save": "Save review",
-      "saved": "Review saved.",
-      "times": "{count, plural, one {once} other {# times}}",
-      "moreOfKind": "Show {count} more"
     },
     "notes": {
       "title": "Notes",
@@ -4713,9 +4767,10 @@
       "label": "Where this job stands",
       "resumes": "Resumes",
       "ranked": "Ranked",
-      "scheduled": "Scheduled",
       "completed": "Completed",
-      "selected": "Selected"
+      "selected": "Selected",
+      "interviews": "Interviews",
+      "open": "{stage}: {count}. Open"
     },
     "fileDrop": {
       "drop": "Drop files here",
@@ -4745,7 +4800,8 @@
       "openJobs": "Open jobs",
       "resumes": "Resumes",
       "held": "Interviews held",
-      "selected": "Selected"
+      "selected": "Selected",
+      "awaiting": "Awaiting decision"
     },
     "table": {
       "caption": "Recruiters",
@@ -4761,7 +4817,8 @@
       "resultsCell": "{selected} · {rejected}",
       "lastActive": "Last active",
       "actions": "Actions",
-      "actionsFor": "Actions for {name}"
+      "actionsFor": "Actions for {name}",
+      "awaiting": "Awaiting decision"
     },
     "emptyTitle": "No recruiters yet",
     "emptyHint": "Invite a recruiter: they upload jobs and resumes, rank them and schedule interviews, and see only their own jobs.",
@@ -4774,14 +4831,21 @@
       "done": {
         "resend": "A new invitation was sent to {email}.",
         "deactivate": "{name} is deactivated.",
-        "reactivate": "{name} can sign in again."
+        "reactivate": "{name} can sign in again.",
+        "reassign": "{to} now has {name}'s {jobs, plural, one {# job} other {# jobs}}.",
+        "deactivateMoved": "{name} is deactivated. {to} now has their {jobs, plural, one {# job} other {# jobs}}.",
+        "jobsStayed": "{name} is deactivated, but their jobs weren't reassigned. Choose Reassign jobs to try again."
       },
       "confirm": {
         "title": "Deactivate {name}?",
         "body": "They are signed out everywhere and can't sign in until you reactivate them. Their jobs, resumes and interviews stay with the organization.",
         "cancel": "Cancel",
-        "close": "Close"
-      }
+        "close": "Close",
+        "jobs": "{name} has {jobs, plural, one {# job} other {# jobs}}{waiting, plural, =0 {} one {, with # decision waiting} other {, with # decisions waiting}}.",
+        "giveTo": "Give their jobs to",
+        "keep": "Leave them with {name} for now"
+      },
+      "reassign": "Reassign jobs…"
     },
     "invite": {
       "action": "Invite recruiter",
@@ -4807,7 +4871,22 @@
       "notFound": "This recruiter doesn't exist",
       "notFoundHint": "They may have been removed, or they aren't a recruiter of this organization.",
       "loadFailed": "The recruiter couldn't be loaded",
-      "retry": "Try again"
+      "retry": "Try again",
+      "awaiting": "{count} awaiting a decision"
+    },
+    "order": "Active first, most decisions waiting first",
+    "reassign": {
+      "title": "Reassign {name}'s jobs",
+      "body": "All their jobs go to one person, with the candidates and interviews on them. To move a single job, change its recruiter on the job's page.",
+      "to": "Give them to",
+      "choose": "Choose a person",
+      "you": "You ({name})",
+      "person": "{name} ({open, plural, one {# open job} other {# open jobs}})",
+      "peopleFailed": "The other recruiters couldn't be loaded.",
+      "retry": "Try again",
+      "cancel": "Cancel",
+      "close": "Close",
+      "confirm": "Reassign {jobs, plural, one {# job} other {# jobs}}"
     }
   },
   "mfa": {

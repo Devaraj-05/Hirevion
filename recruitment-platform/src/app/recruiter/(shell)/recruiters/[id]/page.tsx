@@ -4,6 +4,7 @@ import { Forbidden } from "@/auth/forbidden";
 import { requireRoute } from "@/auth/server";
 import { routeMetadata } from "@/page/guarded-page";
 import { PageHeader } from "@/page/page-header";
+import { jobManager } from "@/recruiters/bodies";
 import { RecruiterPage } from "@/recruiters/recruiter-page";
 
 export const generateMetadata = routeMetadata("/recruiters/[id]");
@@ -22,5 +23,5 @@ export default async function RecruiterDetailPage({ params }: { params: Promise<
     );
   }
   const { id } = await params;
-  return <RecruiterPage id={id} />;
+  return <RecruiterPage id={id} me={jobManager(session)} />;
 }

@@ -92,7 +92,7 @@ function Preferences({ value }: { value: NotificationSettings }) {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-6" noValidate>
+    <form method="post" onSubmit={submit} className="grid gap-6" noValidate>
       <SettingsSection title={t("whatTitle")} hint={t("whatHint")}>
         <table className="w-full text-sm">
           <caption className="sr-only">{t("caption")}</caption>

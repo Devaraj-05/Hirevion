@@ -17,7 +17,9 @@ beforeEach(() => {
 
 async function openMenu(devTools = false) {
   const user = userEvent.setup();
-  renderWithIntl(<UserMenu session={DEV_SESSIONS.recruiter} devTools={devTools} />);
+  renderWithIntl(
+    <UserMenu session={DEV_SESSIONS.recruiter} devTools={devTools} onShortcuts={() => {}} />,
+  );
   await user.click(screen.getByRole("button", { name: /Your account/ }));
   return user;
 }

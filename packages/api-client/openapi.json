@@ -19217,6 +19217,20 @@
         "title": "JobVersionResponse",
         "type": "object"
       },
+      "JobsReassigned": {
+        "properties": {
+          "jobs": {
+            "description": "How many jobs changed hands; 0 if they had none.",
+            "title": "Jobs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "title": "JobsReassigned",
+        "type": "object"
+      },
       "JoinResponse": {
         "properties": {
           "brand": {
@@ -27914,6 +27928,23 @@
         "title": "Readiness",
         "type": "object"
       },
+      "ReassignJobs": {
+        "additionalProperties": false,
+        "description": "Who takes over a recruiter's jobs.",
+        "properties": {
+          "recruiter_id": {
+            "description": "An active person of the organisation who can manage jobs: another recruiter, or the admin.",
+            "format": "uuid",
+            "title": "Recruiter Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recruiter_id"
+        ],
+        "title": "ReassignJobs",
+        "type": "object"
+      },
       "Record": {
         "description": "A row or object the function works on, or a table a query reads.",
         "properties": {
@@ -28093,6 +28124,11 @@
       "RecruiterResponse": {
         "description": "A recruiter and the work on the jobs they own (C8-28).",
         "properties": {
+          "awaiting_decision": {
+            "description": "Interviews held whose candidate no one has decided yet.",
+            "title": "Awaiting Decision",
+            "type": "integer"
+          },
           "completed": {
             "description": "Interviews held.",
             "title": "Completed",
@@ -28176,6 +28212,7 @@
           "ranked",
           "interviews",
           "completed",
+          "awaiting_decision",
           "selected",
           "rejected"
         ],
@@ -28187,6 +28224,10 @@
         "properties": {
           "active": {
             "title": "Active",
+            "type": "integer"
+          },
+          "awaiting_decision": {
+            "title": "Awaiting Decision",
             "type": "integer"
           },
           "completed": {
@@ -28245,6 +28286,7 @@
           "ranked",
           "interviews",
           "completed",
+          "awaiting_decision",
           "selected",
           "rejected"
         ],
@@ -64199,7 +64241,7 @@
     },
     "/api/v1/recruiters": {
       "get": {
-        "description": "The organisation's recruiters by name, each with their figures, and everyone's totals.",
+        "description": "The organisation's recruiters, each with their figures, and everyone's totals.",
         "operationId": "list_recruiters",
         "parameters": [
           {
@@ -64240,6 +64282,24 @@
               ],
               "description": "Part of a name or email.",
               "title": "Q"
+            }
+          },
+          {
+            "description": "`attention` puts active recruiters first, most decisions waiting first; `awaiting_decision` is most waiting first and `last_active` most recent first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "description": "`attention` puts active recruiters first, most decisions waiting first; `awaiting_decision` is most waiting first and `last_active` most recent first.",
+              "enum": [
+                "name",
+                "attention",
+                "awaiting_decision",
+                "last_active"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {
@@ -64363,6 +64423,70 @@
           }
         },
         "summary": "Get Recruiter",
+        "tags": [
+          "recruiters"
+        ]
+      }
+    },
+    "/api/v1/recruiters/{user_id}/reassign-jobs": {
+      "post": {
+        "description": "Gives all their jobs, with the interviews and candidates on them, to someone else. Meant\nfor before a recruiter is deactivated, and it works after, too.",
+        "operationId": "reassign_jobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignJobs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsReassigned"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Reassign Jobs",
         "tags": [
           "recruiters"
         ]

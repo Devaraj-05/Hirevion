@@ -2,8 +2,11 @@
 
 A recruiter is a user holding the `recruiter` system role. Their figures count the work on the
 jobs they own (`jobs.recruiter_id`): the jobs, the resumes uploaded to them, the applications
-ranked, the interviews (not cancelled) and those held, and the people selected and rejected. A
-job owned by anyone else (the admin's own) is in no recruiter's figures.
+ranked, the interviews (not cancelled), those held and those of them still waiting for a
+decision, and the people selected and rejected. A job owned by anyone else (the admin's own) is
+in no recruiter's figures.
+
+`reassign_jobs` hands everything a recruiter looks after to someone else, for when they leave.
 """
 
 from __future__ import annotations
@@ -14,12 +17,16 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hirevion_core.access.errors import NotFound
+from hirevion_core.access.actor import Actor
+from hirevion_core.access.audit import record
+from hirevion_core.access.errors import Invalid, NotFound, Refused
 from hirevion_core.db.search import like_escape
-from hirevion_core.jobs.jobs import HELD_INTERVIEWS
+from hirevion_core.identity.grants import load_grants
+from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS
+from hirevion_core.jobs.jobs import HELD_INTERVIEWS, bump
 from hirevion_core.models import (
     Application,
     Document,
@@ -32,6 +39,8 @@ from hirevion_core.models import (
 )
 
 RECRUITER_ROLE = "recruiter"
+MANAGE_JOBS = "jobs.create"
+"""What changing a job takes: its recruiter included."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +53,8 @@ class RecruiterFigures:
     """Interviews not cancelled."""
     completed: int = 0
     """Interviews held, whether or not their evaluation is ready."""
+    awaiting_decision: int = 0
+    """Those held whose candidate no one has decided yet, as the interviews page lists them."""
     selected: int = 0
     rejected: int = 0
 
@@ -81,6 +92,37 @@ def is_recruiter() -> ColumnElement[bool]:
         select(UserRole.user_id)
         .join(Role, Role.id == UserRole.role_id)
         .where(UserRole.user_id == User.id, Role.key == RECRUITER_ROLE)
+    )
+
+
+def _undecided() -> ColumnElement[bool]:
+    """An interview, joined with its application, that waits for somebody's decision: the
+    interviews page's "awaiting" group."""
+    return and_(
+        Interview.status.in_(STATUS_GROUPS["awaiting"]), Application.hiring_status.in_(AWAITING)
+    )
+
+
+def awaiting_decision() -> ColumnElement[int]:
+    """How many decisions wait on the recruiter's jobs, to order the recruiters by."""
+    return (
+        select(func.count())
+        .select_from(Interview)
+        .join(Job, Job.id == Interview.job_id)
+        .join(Application, Application.id == Interview.application_id)
+        .where(Job.recruiter_id == User.id, _undecided())
+        .correlate(User)
+        .scalar_subquery()
+    )
+
+
+def last_seen() -> ColumnElement[datetime]:
+    """When the recruiter last used the web app (NULL if never), to order the recruiters by."""
+    return (
+        select(func.max(WebSession.last_seen_at))
+        .where(WebSession.user_id == User.id)
+        .correlate(User)
+        .scalar_subquery()
     )
 
 
@@ -140,13 +182,15 @@ async def figures(session: AsyncSession, user_ids: Sequence[UUID]) -> dict[UUID,
             owner,
             func.count().filter(Interview.status != "cancelled"),
             func.count().filter(Interview.status.in_(HELD_INTERVIEWS)),
+            func.count().filter(_undecided()),
         )
         .select_from(Interview)
         .join(Job, Job.id == Interview.job_id)
+        .join(Application, Application.id == Interview.application_id)
         .where(owner.in_(user_ids))
         .group_by(owner)
     )
-    keep(interviews.tuples().all(), ("interviews", "completed"))
+    keep(interviews.tuples().all(), ("interviews", "completed", "awaiting_decision"))
     return {user_id: RecruiterFigures(**counts) for user_id, counts in found.items()}
 
 
@@ -187,3 +231,68 @@ async def get_recruiter(session: AsyncSession, user_id: UUID) -> Recruiter:
     if user is None:
         raise NotFound("recruiter-not-found", "No such recruiter")
     return (await describe(session, [user]))[0]
+
+
+async def _new_owner(session: AsyncSession, user_id: UUID, current: UUID) -> UUID:
+    """Who takes the jobs: somebody else here who has signed up and may run a job, since the
+    work would otherwise wait for a person who can't see it or act on it."""
+    user = await session.get(User, user_id)
+    if (
+        user is None
+        or user.id == current
+        or user.status != "active"
+        or MANAGE_JOBS not in (await load_grants(session, user.id)).permissions
+    ):
+        raise Invalid(
+            "invalid-recruiter",
+            "Choose an active person who can manage jobs",
+            field="recruiter_id",
+        )
+    return user.id
+
+
+async def reassign_jobs(session: AsyncSession, actor: Actor, user_id: UUID, to: UUID) -> int:
+    """Gives every job of a recruiter to someone else, whatever the job's status, and returns
+    how many. The interviews on them and the candidates that name the recruiter go along, so
+    the new owner is told about them and finds them under their own name. Each job writes a
+    version and an audit entry, as when its recruiter is changed on its own page."""
+    if MANAGE_JOBS not in actor.permissions:
+        raise Refused("jobs-forbidden", "You need permission to manage jobs to reassign them")
+    recruiter = (await get_recruiter(session, user_id)).user
+    owner = await _new_owner(session, to, recruiter.id)
+    # Locked in one order, so two reassignments at once take turns instead of deadlocking.
+    jobs = (
+        await session.scalars(
+            select(Job).where(Job.recruiter_id == recruiter.id).order_by(Job.id).with_for_update()
+        )
+    ).all()
+    if not jobs:
+        return 0
+    for job in jobs:
+        job.recruiter_id = owner
+        await bump(session, actor, job, "edited")
+        await record(
+            session,
+            actor,
+            "job.updated",
+            "job",
+            job.id,
+            details={"fields": ["recruiter_id"], "reassigned_from": str(recruiter.id)},
+        )
+    moved = [job.id for job in jobs]
+    for model in (Interview, Application):
+        await session.execute(
+            update(model)
+            .where(model.job_id.in_(moved), model.recruiter_id == recruiter.id)
+            .values(recruiter_id=owner)
+            .execution_options(synchronize_session=False)
+        )
+    await record(
+        session,
+        actor,
+        "recruiter.jobs_reassigned",
+        "user",
+        recruiter.id,
+        details={"to": str(owner), "jobs": len(moved)},
+    )
+    return len(moved)

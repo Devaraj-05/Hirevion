@@ -249,6 +249,7 @@ function Header({ interview, canOpenJob }: { interview: Interview; canOpenJob: b
             </dt>
             <dd>
               <ResultControl
+                shortcuts
                 interview={interview}
                 onSaved={() => {
                   void queryClient.invalidateQueries({

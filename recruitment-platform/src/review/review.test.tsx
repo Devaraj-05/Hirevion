@@ -3,11 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as evaluationApi from "@/interviews/evaluation-api";
-import * as proctoring from "@/interviews/proctoring-api";
 import * as session from "@/interviews/session-api";
 import { renderAdmin, renderWithIntl } from "@/test/render";
 import * as api from "./api";
-import { EventsPanel, NotesPanel, TranscriptPanel } from "./panels";
+import { NotesPanel, TranscriptPanel } from "./panels";
 import { MediaPlayer } from "./player";
 import { ScoresPanel } from "./scores-panel";
 
@@ -19,7 +18,6 @@ vi.mock("./api", async (importOriginal) => ({
   changeScore: vi.fn(),
   listInterviewNotes: vi.fn(),
   addInterviewNote: vi.fn(),
-  getProctoringEvents: vi.fn(),
 }));
 vi.mock("@/interviews/evaluation-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/evaluation-api")>()),
@@ -29,10 +27,6 @@ vi.mock("@/interviews/evaluation-api", async (importOriginal) => ({
 vi.mock("@/interviews/session-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/session-api")>()),
   getTranscript: vi.fn(),
-}));
-vi.mock("@/interviews/proctoring-api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/interviews/proctoring-api")>()),
-  reviewEvent: vi.fn(),
 }));
 
 const SCORE = (ai: number | null, value: number | null, reason?: string): api.ScoreValue => ({
@@ -171,142 +165,6 @@ describe("TranscriptPanel", () => {
 });
 
 const ANCHOR = "2026-10-17T10:00:00.000Z";
-const EVENT = (over: Partial<proctoring.ProctorEvent>): proctoring.ProctorEvent =>
-  ({
-    id: "e-1",
-    seq: 1,
-    event: "PHONE_DETECTED",
-    source: "camera",
-    origin: "client",
-    severity: "CRITICAL",
-    started_at: "2026-10-17T10:02:30.000Z",
-    duration_ms: 2000,
-    ongoing: false,
-    phase: null,
-    confidence: 0.9,
-    details: {},
-    review_status: "pending",
-    policy_version: 1,
-    evidence_count: 1,
-    review: null,
-    ...over,
-  }) as proctoring.ProctorEvent;
-
-describe("EventsPanel", () => {
-  it("jumps to an event's moment and reviews it with a reason", async () => {
-    const user = userEvent.setup();
-    const jump = vi.fn();
-    vi.mocked(api.getProctoringEvents).mockResolvedValue({
-      events: [
-        EVENT({}),
-        EVENT({
-          id: "e-2",
-          event: "GAZE_DEVIATION",
-          severity: "WARNING",
-          started_at: "2026-10-17T10:00:40.000Z",
-          review_status: "false_positive",
-          review: {
-            outcome: "false_positive",
-            reason: "A second monitor.",
-            reviewer_id: "u",
-            reviewed_at: ANCHOR,
-          },
-        }),
-      ],
-      next_cursor: null,
-    } as unknown as api.ProctoringEvents);
-    vi.mocked(proctoring.reviewEvent).mockResolvedValue(EVENT({ review_status: "confirmed" }));
-    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview onJump={jump} />);
-    await user.click(await screen.findByRole("button", { name: "Jump to Phone detected at 2:30" }));
-    expect(jump).toHaveBeenCalledWith(150_000);
-    // A dismissed event stays, marked, with its reason.
-    expect(screen.getByText("False positive")).toBeInTheDocument();
-    const [reviewPhone] = screen.getAllByRole("button", { name: "Review" });
-    await user.click(reviewPhone as HTMLElement);
-    await user.type(screen.getByLabelText("Why?"), "Clearly a phone.");
-    await user.click(screen.getByRole("button", { name: "Save review" }));
-    await waitFor(() =>
-      expect(proctoring.reviewEvent).toHaveBeenCalledWith(
-        "iv-1",
-        "e-1",
-        "confirmed",
-        "Clearly a phone.",
-      ),
-    );
-  });
-
-  it("loads the events past the first page, so none is out of a reviewer's reach", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getProctoringEvents).mockImplementation(async (_id, cursor) =>
-      cursor
-        ? ({
-            events: [EVENT({ id: "e-late", event: "PHONE_DETECTED" })],
-            next_cursor: null,
-          } as unknown as api.ProctoringEvents)
-        : ({
-            events: [EVENT({ id: "e-first", event: "FACE_ABSENT", severity: "WARNING" })],
-            next_cursor: "page-2",
-          } as unknown as api.ProctoringEvents),
-    );
-    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
-    expect(await screen.findByText("Face not visible")).toBeInTheDocument();
-    expect(screen.queryByText("Phone detected")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show more events" }));
-    expect(await screen.findByText("Phone detected")).toBeInTheDocument();
-    expect(api.getProctoringEvents).toHaveBeenLastCalledWith("iv-1", "page-2");
-    expect(screen.queryByRole("button", { name: "Show more events" })).not.toBeInTheDocument();
-  });
-
-  it("puts events of one kind together, each occurrence with its own moment (C8-21)", async () => {
-    vi.mocked(api.getProctoringEvents).mockResolvedValue({
-      events: [
-        EVENT({ id: "e-1", event: "GAZE_DEVIATION", severity: "WARNING" }),
-        EVENT({ id: "e-2" }),
-        EVENT({
-          id: "e-3",
-          event: "GAZE_DEVIATION",
-          severity: "WARNING",
-          started_at: "2026-10-17T10:04:00.000Z",
-        }),
-      ],
-      next_cursor: null,
-    } as unknown as api.ProctoringEvents);
-    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
-    expect(await screen.findByText("2 times")).toBeInTheDocument();
-    expect(screen.getByText("once")).toBeInTheDocument();
-    expect(screen.getAllByText("Looking away")).toHaveLength(1);
-    expect(
-      screen.getByRole("button", { name: "Jump to Looking away at 4:00" }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows the first three of a kind and the rest on request", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getProctoringEvents).mockResolvedValue({
-      events: [1, 2, 3, 4, 5].map((n) =>
-        EVENT({ id: `e-${n}`, started_at: `2026-10-17T10:0${n}:00.000Z` }),
-      ),
-      next_cursor: null,
-    } as unknown as api.ProctoringEvents);
-    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
-    expect(await screen.findByText("5 times")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Jump to Phone detected/ })).toHaveLength(3);
-    await user.click(screen.getByRole("button", { name: "Show 2 more" }));
-    expect(screen.getAllByRole("button", { name: /^Jump to Phone detected/ })).toHaveLength(5);
-    expect(screen.queryByRole("button", { name: /^Show \d more/ })).not.toBeInTheDocument();
-  });
-
-  it("shows events without a review button to someone who can't review", async () => {
-    vi.mocked(api.getProctoringEvents).mockResolvedValue({
-      events: [EVENT({})],
-      next_cursor: null,
-    } as unknown as api.ProctoringEvents);
-    renderAdmin(<EventsPanel id="iv-1" anchor={ANCHOR} canReview={false} onJump={vi.fn()} />);
-    await screen.findByText("Phone detected");
-    expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
-  });
-});
-
 describe("NotesPanel", () => {
   it("adds a note at the moment being watched, or without one", async () => {
     const user = userEvent.setup();
