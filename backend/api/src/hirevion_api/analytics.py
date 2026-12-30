@@ -4,6 +4,7 @@ figures under the dashboard's seven filters, and each table as CSV. Definitions:
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -11,16 +12,19 @@ from uuid import UUID
 from fastapi import Query, Request
 from fastapi.responses import Response
 from pydantic import AwareDatetime, BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.authz import Principal, requires
 from hirevion_api.csv_export import csv_response
+from hirevion_api.deps import get_redis
 from hirevion_api.interviews.assigned_schemas import InterviewStatus
 from hirevion_api.problems import ProblemError
 from hirevion_api.review.schemas import HiringStatus
 from hirevion_api.routing import api_router
 from hirevion_core.access.audit import record
-from hirevion_core.access.scope import resource_scope
+from hirevion_core.access.scope import ResourceScope, resource_scope
+from hirevion_core.analytics import cache
 from hirevion_core.analytics.catalogue import (
     ADVERSE_IMPACT,
     ANALYTICS,
@@ -120,6 +124,8 @@ class ImpactGroup(BaseModel):
 class AnalyticsSummary(BaseModel):
     window_from: datetime
     window_to: datetime
+    counted_at: datetime
+    """When the figures were counted: up to a minute ago (ADR-0137)."""
     funnel: list[Stage]
     outcomes: dict[str, int]
     rates: dict[str, float | None]
@@ -265,10 +271,39 @@ def _limits(principal: Principal) -> dict[str, Any]:
     }
 
 
+async def _kept_or_counted(
+    request: Request,
+    principal: Principal,
+    name: str,
+    filters: DashboardFilters,
+    limits: dict[str, Any],
+    count: Callable[[AsyncSession, ResourceScope], Awaitable[BaseModel]],
+) -> Response:
+    """The figures as JSON: a copy no older than a minute, made for a reader who sees exactly
+    what this one sees, or counted now (ADR-0137)."""
+    redis = get_redis(request)
+    async with own_tenant(request, principal) as session:
+        scope = await resource_scope(session, principal.user_id)
+        key = cache.key_of(
+            name,
+            principal.organization_id,
+            await cache.last_change(session, principal.organization_id),
+            reader=cache.reader_of(scope, limits.get("reviewer_only")),
+            filters=filters,
+            limits=limits,
+        )
+        figures = await cache.kept(redis, key)
+        if figures is None:
+            figures = (await count(session, scope)).model_dump_json().encode()
+            await cache.keep(redis, key, figures)
+    return Response(figures, media_type="application/json")
+
+
 def _summary(result: Analytics) -> AnalyticsSummary:
     return AnalyticsSummary(
         window_from=result.window.start,
         window_to=result.window.end,
+        counted_at=datetime.now(UTC),
         funnel=[Stage(**s) for s in result.funnel],
         outcomes=result.outcomes,
         rates=result.rates,
@@ -293,7 +328,7 @@ def _summary(result: Analytics) -> AnalyticsSummary:
     )
 
 
-@router.get("/analytics")
+@router.get("/analytics", response_model=AnalyticsSummary)
 async def get_analytics(
     request: Request,
     principal: ViewsAnalytics,
@@ -306,27 +341,31 @@ async def get_analytics(
     interview_status: Annotated[InterviewStatus | None, Query(alias="interviewStatus")] = None,
     candidate_status: Annotated[HiringStatus | None, Query(alias="candidateStatus")] = None,
     baseline_minutes: Annotated[int, Query(alias="baselineMinutes", ge=1, le=60)] = 6,
-) -> AnalyticsSummary:
+) -> Response:
     """PRD §73's analytics, §74's funnel and §106's KPIs, within the reader's scope and under the
     dashboard's seven filters. `baselineMinutes` is the minutes a person would spend screening
     one resume (recruiter time saved)."""
     filters = _filters(
         date_from, date_to, recruiter, team, job, department, interview_status, candidate_status
     )
-    async with own_tenant(request, principal) as session:
-        scope = await resource_scope(session, principal.user_id)
+    limits = _limits(principal)
+
+    async def count(session: AsyncSession, scope: ResourceScope) -> AnalyticsSummary:
         result = await analytics(
             session,
             scope,
             filters,
             now=datetime.now(UTC),
             baseline_minutes=baseline_minutes,
-            **_limits(principal),
+            **limits,
         )
-    return _summary(result)
+        return _summary(result)
+
+    asked = {**limits, "baseline_minutes": baseline_minutes}
+    return await _kept_or_counted(request, principal, "summary", filters, asked, count)
 
 
-@router.get("/analytics/score-validity")
+@router.get("/analytics/score-validity", response_model=ScoreValidity)
 async def get_score_validity(
     request: Request,
     principal: ViewsAnalytics,
@@ -338,17 +377,20 @@ async def get_score_validity(
     department: UUID | None = None,
     interview_status: Annotated[InterviewStatus | None, Query(alias="interviewStatus")] = None,
     candidate_status: Annotated[HiringStatus | None, Query(alias="candidateStatus")] = None,
-) -> ScoreValidity:
+) -> Response:
     """Whether the resume scores match what happened later: the interview, what people
     recommended, the decision and how the job went (ADR-0133). It never changes a weight."""
     filters = _filters(
         date_from, date_to, recruiter, team, job, department, interview_status, candidate_status
     )
-    async with own_tenant(request, principal) as session:
-        scope = await resource_scope(session, principal.user_id)
-        # Somebody who only reviews interviews sees no figures about all candidates.
-        sees = "candidates.view" in principal.permissions and not principal.reviewer_only
+    # Somebody who only reviews interviews sees no figures about all candidates.
+    sees = "candidates.view" in principal.permissions and not principal.reviewer_only
+
+    async def count(session: AsyncSession, scope: ResourceScope) -> ScoreValidity:
         return _validity(await score_validity(session, scope, filters, candidates=sees))
+
+    limits = {"reviewer_only": principal.reviewer_only, "candidates": sees}
+    return await _kept_or_counted(request, principal, "score-validity", filters, limits, count)
 
 
 def _rows(table: str, result: Analytics) -> tuple[list[str], list[list[Any]]]:

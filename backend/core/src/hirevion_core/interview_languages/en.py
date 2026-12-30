@@ -246,7 +246,7 @@ PHRASES = Phrases(
     coding_intro_text=(
         "Next is a coding question. It's on your screen: write your answer in the code area, and "
         "talk me through your thinking as you go. Press Submit code when you're done. You have "
-        "{minutes} minutes. Your code won't be run; it's reviewed after the interview."
+        "{minutes} minutes. After the interview your code is reviewed, and it may be run on tests."
     ),
     coding_received="Thanks, I have your code.",
     more_time="We have some time left, so I have a few more questions.",

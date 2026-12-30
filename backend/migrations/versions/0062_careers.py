@@ -84,6 +84,7 @@ def _switch(name: str) -> sa.Column[object]:
 
 
 def _json(name: str, empty: str) -> sa.Column[object]:
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     return sa.Column(name, JSONB(), server_default=sa.text(f"'{empty}'::jsonb"), nullable=False)
 
 

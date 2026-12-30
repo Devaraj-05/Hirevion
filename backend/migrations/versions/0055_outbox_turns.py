@@ -28,7 +28,7 @@ STILL = f"""SELECT coalesce(max(extract(epoch FROM now() - waiting.since)), 0) F
                   WHERE moved.topic = queued.topic AND moved.topic IN {TURNS}
               )) FROM outbox_events AS queued
               WHERE published_at IS NULL AND topic IN {TURNS} GROUP BY topic
-          ) AS waiting"""  # noqa: S608 - fixed words
+          ) AS waiting"""  # noqa: S608  # nosec B608 - fixed words
 
 
 def _function(oldest: str) -> str:
@@ -55,7 +55,7 @@ AS $$
         (SELECT count(*) FROM organizations WHERE status = 'active'),
         (SELECT count(*) FROM organizations WHERE status <> 'active')
 $$
-"""  # noqa: S608 - fixed words
+"""  # noqa: S608  # nosec B608 - fixed words
 
 
 def upgrade() -> None:
@@ -63,6 +63,7 @@ def upgrade() -> None:
         "ix_outbox_events_turns",
         "outbox_events",
         ["topic", "published_at"],
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         postgresql_where=sa.text(f"topic IN {TURNS}"),
     )
     op.execute(_function(STILL))

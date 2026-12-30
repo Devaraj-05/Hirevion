@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from hirevion_voice_bench.bench import AgentEar
+from hirevion_voice_bench.room import AgentEar
 
 
 def test_wait_until_quiet_gives_up_when_the_agent_never_speaks() -> None:

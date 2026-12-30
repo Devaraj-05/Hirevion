@@ -592,7 +592,7 @@ By product-owner decision (2026-11-14) the `dev` profile sends screening work (j
 - One NVIDIA key serves live interviews, every embedding and screening fallbacks: a bulk import while OpenRouter has no credit can rate-limit interview turns. Separate keys or OpenRouter credit before heavy screening.
 - Embeddings depend on NVIDIA alone (no fallback, so vectors stay comparable): an NVIDIA outage stops document processing at the embedding step.
 - NVIDIA publishes no per-token price for its hosted Nemotron, so those calls record no cost and the monthly budget doesn't stop them; NVIDIA's own key limits are the only cap.
-- Stored vectors don't record their embedding model, so vectors from different providers can be compared after a switch; re-process documents after switching.
+- Vectors keep the name of their model and are never compared with another model's (ADR-0134). After a change of model all of them are made again by themselves, which sends every resume to the new provider: change it only when that provider may have them.
 
 ## Live help (ADR-0116)
 
@@ -652,3 +652,64 @@ ElevenLabs speaks and Deepgram listens; each is the other's backup.
 | A changed or fake installer | Signed files, checked for the publisher, a timestamp and Windows' trust before a release leaves the build; the updater's own signature on top. |
 
 **Accepted for now:** a changed app can send any picture as the camera's; the app check (ADR-0115) and the stills beside the recording make that visible, not impossible. A good fake ID passes a person's eye. The app isn't signed with a public certificate until the owner has bought one.
+
+## Outgoing webhooks and connections to other systems (ADR-0127, ADR-0129)
+
+**Assets:** our own network, which a client's administrator can make the server knock at; the clients' credentials for their tracking systems; which candidate went where; `HV_INTEGRATIONS_KEY`.
+
+| Threat | Mitigation |
+|---|---|
+| An administrator enters an address inside our network, to read from it or to find out what is there | Only HTTPS to public addresses, checked when it is saved and again at each connection, on the address that is really connected to. No redirects and no proxy settings. The answer's body is never read or shown. |
+| A made-up or repeated event is taken for ours by the receiver | Every event is signed over its id, time and body (Standard Webhooks). The guide tells the receiver to refuse old times and repeated ids. |
+| A webhook tells a system more than it may know | Ids, states and times only. Everything else needs an API key with its own scopes. |
+| A credential leaks from the database, a page or an error | Sealed under `HV_INTEGRATIONS_KEY` and never returned. A changed address needs the credentials again, so they can't be sent somewhere else. The log and the connection test show the call and its status, never a body or a credential. |
+| Somebody who took over a session sends the events to themselves | Adding or changing an address and a new secret need a recent password, and all of it is in the audit log. |
+| A slow or dead system holds up the others | No transaction is open while waiting, at most ten events of an address in a round, eight tries, then it is switched off and the administrators are told. |
+| A tracking system's answer injects an id or a page address | Only plain ids go into a query. The next page must lie on the configured address. |
+
+**Accepted for now:** `HV_INTEGRATIONS_ALLOW_PRIVATE` opens local addresses for development. It must never be set in production. The outgoing address isn't fixed until the deployment gives it one.
+
+## Careers pages (ADR-0151)
+
+The only part of the product where a stranger can upload a file and make us send an email.
+
+**Assets:** resumes; who applied where; our sending reputation; other candidates' records.
+
+| Threat | Mitigation |
+|---|---|
+| Somebody applies in another person's name, or writes into their record | Nothing is an application before the mailbox's owner presses the button on the page we email them. What the resume prints can only mark a possible duplicate for a person to look at. |
+| A stranger learns who has applied | The form answers the same for a known and an unknown address. Only the mailbox's owner is told more. |
+| Programs fill the job with made-up applications, or use the form to flood a mailbox | A signed ticket that works once, a sum the browser has to work out, a hidden field, and limits for each address, network and mailbox (five emails a day). Without the store that counts, the form refuses. |
+| A file attacks the reader | It goes through the same steps as an uploaded resume: size, type by content, virus scan, and reading with limits on what may unpack. |
+| A resume carries instructions for the AI | It is data for the model, masked and checked as every resume is, and a person sees the warning. |
+| The page is used to reach an organisation that hasn't switched it on | One database function finds an organisation by its address, and gives back its id only while the page is on. |
+
+**Accepted for now:** a flood from very many addresses has to be stopped by the deployment's own firewall.
+
+## Emails to candidates (ADR-0121, ADR-0123)
+
+**Assets:** what a candidate is told, first of all a rejection; the links that sign them in; addresses.
+
+| Threat | Mitigation |
+|---|---|
+| A recruiter's text runs code or leads somewhere in our name | Seven fields and no conditions, everything escaped, plain text only. |
+| One candidate sees another's address, or gets another's words | Every email is its own, to one address. It is built from that candidate's own data and stored as sent. |
+| Somebody forges a report that an address is dead, to cut a candidate off | Amazon's and SendGrid's signatures are checked, and a posted bounce needs our own. The routes of providers that aren't in use don't exist. |
+| An account is taken over by changing its address | A new address starts the account over with a link to that address. The password and all sessions end. |
+| A link in an email is opened by a scanner or forwarded | Opening a link changes nothing; only the button does. The invitation holds a link that works once instead of a password. |
+
+**Accepted for now:** email isn't secret. Whoever reads a candidate's mailbox can take their link.
+
+## Backups and alerts (ADR-0139)
+
+**Assets:** a complete copy of everything; `HV_BACKUP_KEY`; knowing that something is wrong.
+
+| Threat | Mitigation |
+|---|---|
+| A stolen backup is read | Every file is locked with AES-256-GCM and a key of its own derived from `HV_BACKUP_KEY`. The names in the store say nothing. |
+| A backup is changed, cut short or put in another's place | The parts are bound to their order and their file, and the summary holds the hash of each. |
+| The backup container is a way to the administrator's database password | It is an image of its own that offers no service. The API's image never holds the tools or the password. |
+| Backups fail unnoticed for months | Each day's backup is restored and compared. The absence of a good result raises the alert, not only a failure. |
+| Somebody silences the alerts before an attack | Each side watches the other: when the alerts' heartbeat stops, the workers write to the same people. |
+
+**Accepted for now:** what a person had erased is still in the backups for up to three months, and has to be erased again after a restore. If the platform and the alerting stop together, only an outside service notices.

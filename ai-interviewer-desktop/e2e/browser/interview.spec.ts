@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { EMAIL, InterviewService, type Segment } from "./service";
 
 /**
@@ -10,17 +11,29 @@ import { EMAIL, InterviewService, type Segment } from "./service";
 const TRACKS = ["screen-1", "camera", "mic"] as const;
 
 let service: InterviewService;
+/** What the page complained of. */
+let warned: string[] = [];
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  warned = [];
+  page.on("console", (line) => {
+    if (line.type() !== "log" && line.type() !== "info") warned.push(line.text());
+  });
+  page.on("pageerror", (error) => warned.push(String(error)));
   service = new InterviewService();
   await service.open();
 });
 
 test.afterEach(async ({ page }, info) => {
+  const failed = info.status !== "passed";
+  const shown = failed && !page.isClosed() ? await page.locator("body").innerText() : "";
   await page.close();
   await service.close();
-  if (info.status === "passed") expect(service.problems).toEqual([]);
-  else console.log("the server's side:", service.problems, service.calls.slice(-15), pieces());
+  if (!failed) expect(service.problems).toEqual([]);
+  else {
+    console.log("the page:", shown);
+    console.log("the server's side:", service.problems, service.calls.slice(-5), pieces(), warned);
+  }
 });
 
 /** Every piece the server knows of, in the order they were recorded: to read when a test fails. */
@@ -98,6 +111,32 @@ const kept = (page: Page) =>
 const held = (track: string) => service.track(track).length;
 const until = (one: Segment) => Date.parse(one.started_at) + one.duration_ms;
 
+/** What is really in a file: whether it plays by itself, and how much of its time it covers. */
+async function inside(one: Segment): Promise<{ key: boolean; packets: number; ms: number }> {
+  const bytes = service.files.get(one.id);
+  if (!bytes) throw new Error(`${one.track} ${one.seq} has no file`);
+  const input = new Input({
+    source: new BufferSource(new Uint8Array(bytes)),
+    formats: ALL_FORMATS,
+  });
+  const track =
+    one.track === "mic" ? await input.getPrimaryAudioTrack() : await input.getPrimaryVideoTrack();
+  if (!track) throw new Error(`${one.track} ${one.seq} has nothing in it`);
+  const found = { key: false, packets: 0, ms: 0 };
+  let from = 0;
+  for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, {
+    metadataOnly: true,
+  })) {
+    if (found.packets === 0) {
+      found.key = packet.type === "key";
+      from = packet.timestamp;
+    }
+    found.packets += 1;
+    found.ms = Math.round((packet.timestamp + packet.duration - from) * 1000);
+  }
+  return found;
+}
+
 async function offline(context: BrowserContext, away: boolean): Promise<void> {
   await context.setOffline(away);
 }
@@ -114,6 +153,7 @@ test("an interview, with a reload and a lost connection in the middle", async ({
 
   // What was agreed to and what was checked, as the server got it.
   expect(service.consents).not.toBeNull();
+  await expect.poll(() => service.checks).not.toBeNull();
   const checks = new Map(service.checks?.results.map((one) => [one.check, one]));
   expect(checks.get("screen_capture")).toMatchObject({
     status: "pass",
@@ -182,11 +222,16 @@ test("an interview, with a reload and a lost connection in the middle", async ({
       .map((one, at) => Date.parse(one.started_at) - until(segments[at] as Segment))
       .filter((ms) => ms > 1_500);
     expect(holes.length, `${track}: ${holes}`).toBeLessThanOrEqual(1);
+    const files = await Promise.all(segments.map(inside));
+    const sum = (all: number[]) => Math.round(all.reduce((one, two) => one + two, 0) / 1000);
     console.log(
       `${browserName} ${track}: ${segments.length} pieces, ${first.container}/${first.codec}, ` +
-        `${Math.round(segments.reduce((sum, one) => sum + one.duration_ms, 0) / 1000)} s of ` +
-        `${Math.round((endedAt - startedAt) / 1000)} s, the longest hole ${Math.max(0, ...holes)} ms`,
+        `${sum(segments.map((one) => one.duration_ms))} s of ` +
+        `${Math.round((endedAt - startedAt) / 1000)} s, the longest hole ${Math.max(0, ...holes)} ms; ` +
+        `in the files ${sum(files.map((one) => one.ms))} s, ` +
+        `${files.map((one) => one.packets).join("+")} packets`,
     );
+    expect(files.every((one) => one.key && one.packets > 0)).toBe(true);
   }
   // The monitoring said it saw through a browser, and never spoke of other programs.
   const names = new Set(service.events.map((one) => one.event));
@@ -236,6 +281,5 @@ test("a second tab doesn't take the interview away from the first", async ({ pag
     second.getByRole("heading", { name: "Your interview is open in another tab" }),
   ).toBeVisible();
   await page.close();
-  await press(second, "Look again");
   await expect(second.getByLabel("Email")).toBeVisible();
 });

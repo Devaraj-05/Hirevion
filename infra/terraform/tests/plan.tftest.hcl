@@ -52,13 +52,12 @@ mock_provider "azurerm" {
   }
   mock_resource "azurerm_kubernetes_cluster" {
     defaults = {
-      id = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up/providers/Microsoft.ContainerService/managedClusters/x"
-      kubelet_identity = {
-        client_id                 = "77777777-7777-7777-7777-777777777777"
-        object_id                 = "88888888-8888-8888-8888-888888888888"
-        user_assigned_identity_id = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up/providers/Microsoft.ManagedIdentity/userAssignedIdentities/x"
-      }
+      id                     = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up/providers/Microsoft.ContainerService/managedClusters/x"
+      node_resource_group_id = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up-nodes"
     }
+  }
+  mock_resource "azurerm_application_insights_standard_web_test" {
+    defaults = { id = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up/providers/Microsoft.Insights/webTests/x" }
   }
   mock_resource "azurerm_log_analytics_workspace" {
     defaults = { id = "/subscriptions/33333333-3333-3333-3333-333333333333/resourceGroups/made-up/providers/Microsoft.OperationalInsights/workspaces/x" }
@@ -219,8 +218,8 @@ run "after_the_first_release" {
 run "every_alert_of_the_developers_is_there" {
   command = plan
   assert {
-    condition     = length(azurerm_monitor_alert_prometheus_rule_group.signals.rule) == 15
-    error_message = "hirevion-alerts.json has another number of rules now; look whether Azure takes them all (20 a group at most)."
+    condition     = length(azurerm_monitor_alert_prometheus_rule_group.signals.rule) == 17
+    error_message = "The developers' alerts have another number of rules now; look whether Azure takes them all (20 a group at most)."
   }
   assert {
     condition     = alltrue([for rule in azurerm_monitor_alert_prometheus_rule_group.signals.rule : can(regex(" [<>] [0-9.]+$", rule.expression))])

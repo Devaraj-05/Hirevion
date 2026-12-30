@@ -238,6 +238,7 @@ async def test_a_browsers_key_never_passes_for_the_apps(
     await place.allow()
     await browser.sign_in(place.email)
     # The app's own routes, with the browser's key and with its refresh token.
+    browser.app_version = "1.4.0"
     with pytest.raises(SimulatorError) as error:
         await browser.login(place.email, PASSWORD)
     assert (error.value.status, error.value.code) == (401, "dpop-invalid")

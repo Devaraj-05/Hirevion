@@ -4,8 +4,12 @@ import type { Presence } from "./focus-watch";
  * The page itself: full screen, keeping the computer awake, leaving. A browser gives the first
  * two only for a press, or takes them back by itself, so each is asked for again when it can be.
  */
+const FULLSCREEN_MS = 3_000;
+
 export class Page {
   private wantsFullscreen = false;
+  /** Settled once the last change to full screen is done, or was refused. */
+  private filling: Promise<void> = Promise.resolve();
   private awake: WakeLockSentinel | null = null;
   private wantsAwake = false;
   private live = false;
@@ -13,13 +17,12 @@ export class Page {
   busy: () => boolean = () => false;
   /** What to do before the page may be left; resolves when it may. */
   settled: () => Promise<void> = async () => undefined;
+  /** Whether the page needs the next press for something else: one press lets it do one thing. */
+  pressTaken: () => boolean = () => false;
 
   constructor() {
-    const again = () => {
-      if (this.wantsFullscreen && !document.fullscreenElement) void this.enter();
-    };
-    document.addEventListener("pointerup", again);
-    document.addEventListener("keyup", again);
+    document.addEventListener("pointerup", this.fill);
+    document.addEventListener("keyup", this.fill);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && this.wantsAwake) void this.lockAwake();
     });
@@ -48,11 +51,27 @@ export class Page {
     else if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
   }
 
+  /** Full screen again, when it was wanted and is gone. */
+  fill = (): void => {
+    if (this.wantsFullscreen && !document.fullscreenElement && !this.pressTaken()) {
+      void this.enter();
+    }
+  };
+
   /** Not given without a press: the next one gets it. */
   private async enter(): Promise<void> {
-    await document.documentElement
+    const filled = document.documentElement
       .requestFullscreen?.({ navigationUI: "hide" })
       .catch(() => undefined);
+    const late = new Promise<void>((resolve) => setTimeout(resolve, FULLSCREEN_MS));
+    this.filling = Promise.race([filled, late]);
+    await this.filling;
+  }
+
+  /** Before the browser is asked for the camera, the microphone or the screen: Firefox takes back
+   * every such question that is open when a page fills the screen. */
+  still(): Promise<void> {
+    return this.filling;
   }
 
   async keepAwake(on: boolean): Promise<void> {

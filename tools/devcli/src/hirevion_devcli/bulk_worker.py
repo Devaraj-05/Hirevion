@@ -44,6 +44,7 @@ from hirevion_core.mail.runner import run_workers
 from hirevion_core.models import Document
 from hirevion_core.screening import evidence
 from hirevion_core.settings import load_core_settings
+from hirevion_interview_simulator.child import resident_bytes
 
 from .screening_eval import LexicalReader, bag
 
@@ -58,30 +59,6 @@ TIMES = {
 FAILS = 0.005
 QUICK_RETRIES = (1.0, 2.0)
 """The vendor's library asks again twice before it gives up."""
-
-
-def resident_bytes() -> int:
-    """This process's memory in use."""
-    if sys.platform == "win32":
-        import ctypes
-        from ctypes import wintypes
-
-        class Counters(ctypes.Structure):
-            _fields_ = [
-                ("cb", wintypes.DWORD),
-                ("PageFaultCount", wintypes.DWORD),
-                *((f"size_{number}", ctypes.c_size_t) for number in range(8)),
-            ]
-
-        counters = Counters(cb=ctypes.sizeof(Counters))
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.GetCurrentProcess.restype = wintypes.HANDLE
-        read = kernel.K32GetProcessMemoryInfo
-        read.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
-        read(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
-        return int(counters.size_1)  # WorkingSetSize
-    found = re.search(r"VmRSS:\s+(\d+) kB", Path("/proc/self/status").read_text(encoding="ascii"))
-    return int(found.group(1)) * 1024 if found else 0
 
 
 async def report_memory(redis: Redis, role: str, every: float = 2.0) -> None:

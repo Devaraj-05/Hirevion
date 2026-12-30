@@ -57,7 +57,7 @@ It needs OpenTofu (or Terraform 1.11 and later), tflint, Trivy, kubectl and kube
 | Check | What it proves |
 |---|---|
 | `tofu fmt`, `validate`, tflint | It is well formed, and every name and value exists in the provider |
-| `tofu test` ([plan.tftest.hcl](terraform/tests/plan.tftest.hcl)) | Production plans as a whole; stores are private, backups and standby are on, only media machines are public; both LiveKit modes work; all 15 alerts are there |
+| `tofu test` ([plan.tftest.hcl](terraform/tests/plan.tftest.hcl)) | Production plans as a whole; stores are private, backups and standby are on, only media machines are public; both LiveKit modes work; all 17 of the product's alerts are there |
 | kustomize, kubeconform | Every manifest is valid for Kubernetes 1.34, and so are cert-manager's and the vault driver's kinds |
 | [tests/](tests/test_policies.py) | No root, no secret, images pinned, limits set; a release waits for running interviews; each service reads exactly its secrets; the edge has the local Caddy's routes |
 | Trivy | No known misconfiguration, except the accepted ones in [.trivyignore.yaml](.trivyignore.yaml), each with its reason |

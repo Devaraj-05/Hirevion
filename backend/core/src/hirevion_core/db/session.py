@@ -63,8 +63,14 @@ async def switch_tenant(session: AsyncSession, organization_id: UUID) -> None:
 def create_database(
     settings: CoreSettings, role: Role, database: str | None = None, **engine_options: Any
 ) -> Database:
-    """A `Database` connected as `role` (`"app"` for services, `"relay"` for the outbox relay)."""
+    """A `Database` connected as `role` (`"app"` for services, `"relay"` for the outbox relay).
+
+    PostgreSQL's just-in-time compiler is off: it took 0.2 to 0.3 s of a report's query, more than
+    the counting, because it compiles again for every request (measured for ADR-0137)."""
     engine = create_async_engine(
-        settings.database_url(role, database), pool_pre_ping=True, **engine_options
+        settings.database_url(role, database),
+        pool_pre_ping=True,
+        connect_args={"server_settings": {"jit": "off"}},
+        **engine_options,
     )
     return Database(engine)

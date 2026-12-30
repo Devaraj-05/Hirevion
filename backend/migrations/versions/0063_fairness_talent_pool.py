@@ -286,7 +286,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(f"UPDATE applications SET source = 'upload' WHERE source = '{SOURCE}'")  # noqa: S608
+    op.execute(f"UPDATE applications SET source = 'upload' WHERE source = '{SOURCE}'")  # noqa: S608  # nosec B608
     _sources("remove")
     op.drop_table(CONTACTS)
     op.drop_table(CONSENTS)

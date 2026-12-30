@@ -199,6 +199,7 @@ async def verify_sns(
     version = str(message.get("SignatureVersion"))
     if version not in ("1", "2"):
         raise Unverified("an unknown signature version")
+    # nosemgrep: python.cryptography.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
     digest = hashes.SHA256() if version == "2" else hashes.SHA1()  # noqa: S303  # nosec B303
     try:
         key.verify(

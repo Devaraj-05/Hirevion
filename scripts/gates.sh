@@ -43,20 +43,19 @@ gate_bandit() {
 }
 
 gate_semgrep() {
-  # Each source directory is mounted by itself, not the whole repository: with the repository's
-  # .git inside, Semgrep asks git about the files, and a git worktree's .git points outside the
-  # container, where git fails. Without a .git it walks the files, skipping what .semgrepignore
-  # lists.
-  local host mounts=() dir
-  host=$(host_dir)
-  for dir in backend tools packages recruitment-platform/src ai-interviewer-desktop/src; do
-    mounts+=(-v "$host/$dir:/src/$dir:ro")
-  done
-  docker_run "${mounts[@]}" -v "$host/.semgrepignore:/src/.semgrepignore:ro" -w /src \
-    "$SEMGREP_IMAGE" semgrep scan \
-    --config p/python --config p/typescript --config p/react --config p/secrets \
-    --config p/owasp-top-ten --metrics=off --error --quiet \
-    backend tools recruitment-platform/src packages ai-interviewer-desktop/src
+  # The files git knows of (and new ones it doesn't ignore) are sent into the container, not
+  # mounted: through Docker Desktop's mount, listing them alone takes many minutes on Windows. No
+  # .git goes with them, so Semgrep walks what it got, skipping what .semgrepignore lists.
+  local dirs="backend tools packages recruitment-platform/src ai-interviewer-desktop/src" file
+  # shellcheck disable=SC2086 - the directories are separate words
+  git ls-files -z --cached --others --exclude-standard -- .semgrepignore $dirs |
+    while IFS= read -r -d '' file; do
+      if [ -f "$file" ]; then printf '%s\0' "$file"; fi # deleted, and not yet committed so
+    done |
+    tar --null --files-from=- -cf - |
+    docker_run -i -w /src "$SEMGREP_IMAGE" sh -c "tar -xf - && exec semgrep scan \
+      --config p/python --config p/typescript --config p/react --config p/secrets \
+      --config p/owasp-top-ten --metrics=off --error --quiet $dirs"
 }
 
 gate_osv() {

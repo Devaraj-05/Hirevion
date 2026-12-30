@@ -499,9 +499,7 @@ async def _tell(
     job = await session.get_one(Job, interview.job_id)
     people = await helpers(session, interview)
     emailed = await help_requested(session, interview, [user.id for user in people], request.id)
-    to = {
-        user.email.casefold(): (user.email, user.locale) for user in people if user.id in emailed
-    }
+    to = {user.email.casefold(): (user.email, user.locale) for user in people if user.id in emailed}
     if organization.support_email:
         address = organization.support_email
         to.setdefault(address.casefold(), (address, organization.default_locale))

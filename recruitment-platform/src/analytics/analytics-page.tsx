@@ -50,6 +50,7 @@ export function AnalyticsView({
   query: Record<string, string | undefined> | null;
 }) {
   const t = useTranslations("analytics");
+  const format = useFormatter();
   const candidates = !data.withheld.includes("candidates");
   const proctoring = !data.withheld.includes("proctoring");
   return (
@@ -59,7 +60,14 @@ export function AnalyticsView({
           {t("withheld")}
         </p>
       ) : null}
-      <Headline data={data} />
+      <div className="flex flex-col gap-2">
+        <Headline data={data} />
+        <p className="text-muted-foreground text-xs">
+          {t("countedAt", {
+            time: format.dateTime(new Date(data.counted_at), { timeStyle: "short" }),
+          })}
+        </p>
+      </div>
       {candidates ? (
         <div className="grid gap-6 xl:grid-cols-2">
           <Funnel data={data} query={query} />

@@ -27,12 +27,9 @@ import asyncio
 import hashlib
 import json
 import secrets
-import time
-from collections import deque
 from pathlib import Path
 
 import httpx
-import numpy as np
 from livekit import rtc
 
 from hirevion_interview_agent.agent import load_settings
@@ -41,13 +38,9 @@ from hirevion_interview_simulator.client import DesktopClient
 from hirevion_interview_simulator.seed import seed_development_interview
 
 from . import simulate
-from .audio import Samples, frame_rms, read_wav, split_frames
+from .audio import Samples, read_wav
+from .room import RATE, AgentEar, Microphone
 
-RATE = 48_000
-FRAME_MS = 10
-VOICED_RMS = 0.02
-QUIET_SECONDS = 1.5
-FIRST_AUDIO_TIMEOUT = 30.0
 CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache"
 DEEPGRAM_SPEAK_URL = "https://api.deepgram.com/v1/speak"
 ANSWERS = (
@@ -83,76 +76,6 @@ def render_answer(text: str, voice: str, key: str, client: httpx.Client) -> Path
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(response.content)
     return path
-
-
-class Microphone:
-    """Feeds real-time audio: queued speech, otherwise silence."""
-
-    def __init__(self, source: rtc.AudioSource) -> None:
-        self._source = source
-        self._pending: deque[Samples] = deque()
-        self._silence = np.zeros(RATE * FRAME_MS // 1000, dtype=np.int16)
-        self.speech_done = asyncio.Event()
-        self.speech_ended_at = 0.0
-
-    def say(self, samples: Samples) -> None:
-        self.speech_done.clear()
-        self._pending.extend(split_frames(samples, RATE, FRAME_MS))
-
-    async def run(self) -> None:
-        while True:
-            frame = self._pending.popleft() if self._pending else self._silence
-            finished_speech = frame is not self._silence and not self._pending
-            await self._source.capture_frame(rtc.AudioFrame(frame.tobytes(), RATE, 1, len(frame)))
-            if finished_speech:
-                self.speech_ended_at = time.perf_counter()
-                self.speech_done.set()
-
-
-class AgentEar:
-    """Listens to the agent's audio and timestamps voiced frames."""
-
-    def __init__(self) -> None:
-        self.last_voiced = 0.0
-        self.heard_anything = asyncio.Event()
-        self._watch_from: float | None = None
-        self.first_voiced: float | None = None
-        # Set when the agent leaves the room: the interview has ended.
-        self.left = asyncio.Event()
-
-    def watch_after(self, moment: float) -> None:
-        self._watch_from = moment
-        self.first_voiced = None
-
-    async def consume(self, track: rtc.Track) -> None:
-        async for event in rtc.AudioStream(track, sample_rate=RATE, num_channels=1):
-            now = time.perf_counter()
-            if frame_rms(np.frombuffer(event.frame.data, dtype=np.int16)) < VOICED_RMS:
-                continue
-            self.last_voiced = now
-            self.heard_anything.set()
-            watching = self._watch_from is not None and now > self._watch_from
-            if watching and self.first_voiced is None:
-                self.first_voiced = now
-
-    async def wait_until_quiet(self, first_audio_timeout: float = FIRST_AUDIO_TIMEOUT) -> None:
-        try:
-            await asyncio.wait_for(self.heard_anything.wait(), first_audio_timeout)
-        except TimeoutError:
-            raise TimeoutError(
-                "the agent never spoke: is a worker running, and available? "
-                "(`agent start` stops taking sessions above 70% CPU; use `agent dev` locally)"
-            ) from None
-        while time.perf_counter() - self.last_voiced < QUIET_SECONDS:
-            await asyncio.sleep(0.05)
-
-    async def wait_for_reply(self, timeout: float) -> float | None:
-        deadline = time.perf_counter() + timeout
-        while (
-            self.first_voiced is None and not self.left.is_set() and time.perf_counter() < deadline
-        ):
-            await asyncio.sleep(0.005)
-        return self.first_voiced
 
 
 async def start_interview(api_url: str) -> tuple[str, str]:

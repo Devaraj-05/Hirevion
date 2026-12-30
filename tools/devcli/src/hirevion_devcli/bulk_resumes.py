@@ -213,7 +213,7 @@ def _start_files(root: Path, values: Mapping[str, str], docker: Docker) -> None:
             *("--publish", f"127.0.0.1:{AZURITE_PORT}:10000"),
             *("--env", f"AZURITE_ACCOUNTS=devstoreaccount1:{values['AZURE_STORAGE_KEY']}"),
             compose_image(compose, "azurite"),
-            *("azurite-blob", "--blobHost", "0.0.0.0", "--location", "/data"),  # noqa: S104
+            *("azurite-blob", "--blobHost", "0.0.0.0", "--location", "/data"),  # noqa: S104  # nosec B104
             *("--skipApiVersionCheck", "--loose", "--disableProductStyleUrl"),
         ],
         "The file store didn't start",

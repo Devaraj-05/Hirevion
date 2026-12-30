@@ -159,13 +159,19 @@ resource "azurerm_monitor_action_group" "main" {
 }
 
 locals {
-  # The rules a developer sees in Grafana (ADR-0069, docs/runbooks/observability.md), read from
-  # the same file, so the cloud can't fall behind it. Each has a query, a reduction to the last
-  # value, and a limit.
-  signal_rules = one([
-    for group in jsondecode(file("${path.module}/../../infrastructure/local/grafana/provisioning/alerting/hirevion-alerts.json")).groups :
-    group.rules if group.name == "hirevion-signals"
-  ])
+  # The rules a developer sees in Grafana (ADR-0069, ADR-0139, docs/runbooks/observability.md), read
+  # from the same files, so the cloud can't fall behind them. Each has a query, a reduction to the
+  # last value, and a limit. Left out: the rules about the product's own backups, whose worker
+  # doesn't run here, and the heartbeat, whose place the questions from outside take (below).
+  alert_files = "${path.module}/../../infrastructure/local/grafana/provisioning/alerting"
+  alert_groups = { for group in concat(
+    jsondecode(file("${local.alert_files}/hirevion-alerts.json")).groups,
+    jsondecode(file("${local.alert_files}/hirevion-operations.json")).groups,
+  ) : group.name => group.rules }
+  signal_rules = concat(
+    local.alert_groups["hirevion-signals"],
+    [for rule in local.alert_groups["hirevion-operations"] : rule if contains(["hv-workers-silent", "hv-ai-unpriced"], rule.uid)],
+  )
   comparison = { gt = ">", lt = "<" }
   alerts = {
     for rule in local.signal_rules : rule.title => {
@@ -185,7 +191,7 @@ resource "azurerm_monitor_alert_prometheus_rule_group" "signals" {
   resource_group_name = azurerm_resource_group.main.name
   scopes              = [azurerm_monitor_workspace.main.id]
   interval            = "PT1M"
-  description         = "Generated from infrastructure/local/grafana/provisioning/alerting/hirevion-alerts.json."
+  description         = "Generated from infrastructure/local/grafana/provisioning/alerting."
   tags                = local.tags
 
   dynamic "rule" {

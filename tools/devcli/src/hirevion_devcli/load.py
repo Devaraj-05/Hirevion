@@ -20,7 +20,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -42,6 +42,9 @@ class Route:
     weight: int = 1
     method: str = "GET"
     p95_ms: float | None = None  # a report's own budget; UI reads use the run's
+    paths: tuple[str, ...] = ()
+    """One of these each time instead of `path`: the records found after signing in."""
+    json: Mapping[str, Any] | None = None
 
 
 # What a recruiter's screens read most (the dashboard, lists and the session check).
@@ -56,6 +59,52 @@ RECRUITER_READS: tuple[Route, ...] = (
     # A report: the §106 KPIs in about 20 aggregate queries, so it has a report's budget.
     Route("analytics", "/api/v1/analytics", weight=1, p95_ms=500.0),
 )
+
+
+Mix = Literal["reads", "mixed"]
+SEARCHES = ("python pune", "postgresql 8 years", "meera", "docker chennai")
+
+
+def mixed(jobs: Sequence[str], candidates: Sequence[str]) -> tuple[Route, ...]:
+    """A working day rather than only the lists: also the ranking, a candidate's page, searches,
+    the bell in the corner, and one change in about thirty requests."""
+    if not jobs or not candidates:
+        raise LoadError("There are no jobs or candidates to open; run `hv load-data` first")
+    return (
+        *RECRUITER_READS,
+        Route("job", "", weight=2, paths=tuple(f"/api/v1/jobs/{one}" for one in jobs)),
+        Route(
+            "ranking",
+            "",
+            weight=3,
+            paths=tuple(f"/api/v1/jobs/{one}/screening-results?limit=25" for one in jobs),
+        ),
+        Route(
+            "candidate",
+            "",
+            weight=3,
+            paths=tuple(f"/api/v1/candidates/{one}/360" for one in candidates),
+        ),
+        *(
+            Route("search", "/api/v1/candidates/search", method="POST", json={"words": words})
+            for words in SEARCHES
+        ),
+        Route("bell", "/api/v1/notifications/unread-count", weight=3),
+        Route(
+            "note",
+            "",
+            method="POST",
+            paths=tuple(f"/api/v1/candidates/{one}/notes" for one in candidates),
+            json={"body": "Written by the load test."},
+        ),
+    )
+
+
+async def _ids(client: httpx.AsyncClient, path: str, headers: Mapping[str, str]) -> list[str]:
+    response = await client.get(path, headers=dict(headers))
+    if response.status_code != 200:
+        raise LoadError(f"{path} was refused ({response.status_code})")
+    return [str(item["id"]) for item in response.json()["items"]]
 
 
 def route_budgets(routes: Sequence[Route]) -> dict[str, float]:
@@ -231,7 +280,12 @@ async def run_load(
             route = rng.choices(routes, weights)[0]
             started = time.perf_counter()
             try:
-                response = await client.request(route.method, route.path, headers=dict(headers))
+                response = await client.request(
+                    route.method,
+                    rng.choice(route.paths) if route.paths else route.path,
+                    headers=dict(headers),
+                    json=route.json,
+                )
                 status = response.status_code
             except httpx.HTTPError:
                 status = 0
@@ -251,6 +305,7 @@ async def load_test(
     duration: float,
     seed: int,
     verify: bool | ssl.SSLContext = True,
+    mix: Mix = "reads",
 ) -> Report:
     """Signs in, warms up for a second, then runs the mix and summarises it."""
     limits = httpx.Limits(max_connections=users + 1, max_keepalive_connections=users + 1)
@@ -263,13 +318,15 @@ async def load_test(
             raise LoadError(
                 f"The API at {base_url} didn't answer ({type(error).__name__})"
             ) from error
+        routes = RECRUITER_READS
+        if mix == "mixed":
+            jobs = await _ids(client, "/api/v1/jobs?limit=25", headers)
+            routes = mixed(jobs, await _ids(client, "/api/v1/candidates?limit=100", headers))
         # The warm-up has its own sequences, so the measured run's order depends on the seed alone.
-        await run_load(
-            client, RECRUITER_READS, users=users, duration=1.0, headers=headers, seed=-seed - 1
-        )
+        await run_load(client, routes, users=users, duration=1.0, headers=headers, seed=-seed - 1)
         started = time.perf_counter()
         samples = await run_load(
-            client, RECRUITER_READS, users=users, duration=duration, headers=headers, seed=seed
+            client, routes, users=users, duration=duration, headers=headers, seed=seed
         )
         return summarise(samples, time.perf_counter() - started)
 

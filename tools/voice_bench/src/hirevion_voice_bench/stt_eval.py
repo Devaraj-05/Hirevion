@@ -214,7 +214,10 @@ def sound(path: Path) -> bytes:
         raise RuntimeError("ffmpeg is needed for these recordings: run `uv run hv ffmpeg`")
     command = [ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE)]
     done = subprocess.run(  # noqa: S603 - our own ffmpeg, on the owner's recordings
-        [*command, "-f", "s16le", "-"], capture_output=True, check=False
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args  # noqa: E501
+        [*command, "-f", "s16le", "-"],
+        capture_output=True,
+        check=False,
     )
     if done.returncode:
         raise RuntimeError(f"{path.name} can't be read as sound")

@@ -31,8 +31,7 @@
     },
     "other": {
       "title": "Your interview is open in another tab",
-      "body": "Go on in that tab, or close it and open this page again here.",
-      "retry": "Look again"
+      "body": "Go on in that tab. If you close it, the interview goes on here."
     },
     "broken": {
       "title": "The page couldn't start",

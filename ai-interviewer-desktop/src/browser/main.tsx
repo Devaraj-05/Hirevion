@@ -6,7 +6,7 @@ import { ErrorBoundary } from "../ui/error-boundary";
 import { startBrowser } from "./runtime";
 import { supportOf, surroundings } from "./support";
 import { say } from "./texts";
-import { Refused, TryAgain, Waiting } from "./ui/refusal";
+import { Broken, OtherTab, Refused, Waiting } from "./ui/refusal";
 import { SharePanel } from "./ui/share-panel";
 import { UploadBar } from "./ui/upload-bar";
 import "../styles.css";
@@ -17,7 +17,7 @@ import "../styles.css";
  * interview, and no other tab may be holding it.
  */
 
-/** A reloaded page may still be letting go of the lock. */
+/** A reloaded page may still be letting go of the lock: only then is there another tab. */
 const LOCK_WAIT_MS = 3_000;
 
 const container = document.getElementById("root");
@@ -26,16 +26,16 @@ const root = createRoot(container);
 const show = (page: ReactNode) => root.render(<StrictMode>{page}</StrictMode>);
 
 /** Held until the page goes away: two tabs would spend each other's refresh tokens and number the
- * same recording twice. */
-function onlyTab(): Promise<boolean> {
-  return new Promise((resolve) => {
-    navigator.locks
-      .request("hirevion-interview", { signal: AbortSignal.timeout(LOCK_WAIT_MS) }, () => {
-        resolve(true);
-        return new Promise<never>(() => undefined);
-      })
-      .catch(() => resolve(false));
+ * same recording twice. Waits for as long as another page has it, and goes on by itself then. */
+async function onlyTab(held: () => void): Promise<void> {
+  const late = window.setTimeout(held, LOCK_WAIT_MS);
+  await new Promise<void>((resolve) => {
+    void navigator.locks.request("hirevion-interview", () => {
+      resolve();
+      return new Promise<never>(() => undefined);
+    });
   });
+  window.clearTimeout(late);
 }
 
 async function begin(): Promise<void> {
@@ -49,15 +49,12 @@ async function begin(): Promise<void> {
     return;
   }
   show(<Waiting />);
-  if (!(await onlyTab())) {
-    show(<TryAgain why="other" />);
-    return;
-  }
+  await onlyTab(() => show(<OtherTab />));
   try {
     await startBrowser();
   } catch (error) {
     console.warn("the page couldn't start", error);
-    show(<TryAgain why="broken" />);
+    show(<Broken />);
     return;
   }
   show(

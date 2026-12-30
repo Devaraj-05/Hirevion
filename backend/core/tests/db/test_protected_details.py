@@ -187,7 +187,7 @@ class NoFiles:
     async def delete(self, path: str) -> None:
         raise AssertionError(f"nothing to delete at {path}")
 
-    async def delete_prefix(self, prefix: str) -> int:
+    async def delete_prefix(self, organization_id: UUID, prefix: str) -> int:
         return 0
 
 

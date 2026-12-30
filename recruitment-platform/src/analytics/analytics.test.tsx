@@ -18,6 +18,11 @@ describe("the analytics page", () => {
     expect(screen.getByText(/1 selected, 0 rejected, 0 on hold/)).toBeInTheDocument();
   });
 
+  it("says when the figures were counted", () => {
+    view();
+    expect(screen.getByText(/^Counted at \d{1,2}:\d{2}/)).toBeInTheDocument();
+  });
+
   it("puts every KPI beside its definition, and says where an unmeasured one is measured", () => {
     view();
     expect(screen.getByText("Screening quality")).toBeInTheDocument();

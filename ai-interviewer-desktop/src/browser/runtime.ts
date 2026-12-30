@@ -101,6 +101,9 @@ export async function startBrowser(): Promise<Browser> {
     page,
     bus,
   );
+  // The press on "Choose screen" is for the browser's picker; full screen comes after it.
+  page.pressTaken = () => share.asking.get() !== null;
+  share.asking.subscribe(page.fill);
   const sending = () => ["sending", "checking"].includes(recordings.progress.get().phase);
   page.busy = sending;
   page.settled = () =>

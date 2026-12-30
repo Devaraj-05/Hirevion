@@ -68,7 +68,8 @@ class Service:
         engine = Server(self.core).engine()
         try:
             async with engine.connect() as conn:
-                if not await conn.scalar(text(f"SELECT pg_try_advisory_lock({LOCK})")):
+                free = text("SELECT pg_try_advisory_lock(CAST(:lock AS bigint))")
+                if not await conn.scalar(free, {"lock": LOCK}):
                     raise BackupError("another backup or restore test is running")
                 backup, problems, details = await work()
         except Exception as error:

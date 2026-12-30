@@ -51,10 +51,14 @@ export class Services {
     if (this.recording && this.wantsScreen && !this.recordings.recordsScreen) {
       // A reloaded page has lost the share: the candidate is asked for it, and the interview
       // doesn't wait for that. The server sees that no screen is recorded meanwhile.
-      if (this.share.current) await this.recordings.startScreen();
-      else void this.askAgain();
+      if (this.share.current) {
+        const begun = await this.recordings.startScreen();
+        if (!begun) problems.push({ part: "recording", code: "screen-not-recorded" });
+      } else void this.askAgain();
     }
     if (!this.wantsScreen) this.share.release();
+    // The screens open the camera and the microphone next.
+    await this.page.still();
     return {
       proctoring: this.monitor !== null,
       monitoring: this.monitor !== null,

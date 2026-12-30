@@ -302,6 +302,12 @@ def test_test_interview_gives_the_same_login_with_a_new_interview(
         assert cli.TEST_CANDIDATE_PASSWORD in result.output
     assert "00000000001" in first.output and "00000000002" in second.output
     assert [options["coding"] for options in seeded] == [True, False]
+    # The page for a browser (ADR-0164) only when it was asked for.
+    assert "/interview/" not in first.output
+    in_browser = runner.invoke(app, ["test-interview", "--browser"])
+    assert in_browser.exit_code == 0
+    assert "https://candidate.hirevion.localhost/interview/" in in_browser.output
+    assert [options["browser"] for options in seeded] == [False, False, True]
 
 
 def test_test_interview_refuses_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -97,6 +97,7 @@ def scratch_server(settings: BackupSettings, core: CoreSettings) -> Server:
 async def _roles(conn: AsyncConnection) -> None:
     """A server that never had this database has none of the roles its grants name."""
     for role in (APP_ROLE, RELAY_ROLE, AUTH_ROLE, SCHEDULER_ROLE):
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         await conn.execute(text(_ROLE.format(role=role)))
 
 
@@ -105,8 +106,10 @@ async def _security(engine: AsyncEngine, found: Contents) -> list[str]:
     async with engine.connect() as conn:
         problems = await find_isolation_problems(conn)
     async with engine.connect() as conn, conn.begin():
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         await conn.execute(text(f"SET LOCAL ROLE {APP_ROLE}"))
         for table in ("candidates", "interviews", "documents"):
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text  # noqa: E501
             seen = await conn.scalar(text(f"SELECT count(*) FROM {table}"))  # noqa: S608  # nosec B608
             if seen:
                 problems.append(f"{table}: {seen} of {found.tables.get(table)} rows seen by anyone")

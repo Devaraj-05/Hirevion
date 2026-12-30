@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import {
-  type CandidateAccess,
+  type CandidateAccessChanges,
   getCandidateAccess,
   getOrganization,
   type OrganizationProfile,
@@ -191,7 +191,7 @@ function CandidateSignIn() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: keys.candidateAccess, queryFn: getCandidateAccess });
   const save = useMutation({
-    mutationFn: (changes: Partial<CandidateAccess>) => saveCandidateAccess(changes),
+    mutationFn: (changes: CandidateAccessChanges) => saveCandidateAccess(changes),
     onSuccess: (next) => {
       queryClient.setQueryData(keys.candidateAccess, next);
       toast.success(t("saved"), {});
@@ -205,14 +205,14 @@ function CandidateSignIn() {
           <SwitchField
             label={t("newDeviceOtp")}
             hint={t("newDeviceOtpHint")}
-            checked={settings.data.new_device_otp ?? true}
+            checked={settings.data.new_device_otp}
             disabled={save.isPending}
             onChange={(checked) => save.mutate({ new_device_otp: checked })}
           />
           <SwitchField
             label={t("browserInterviews")}
             hint={t("browserInterviewsHint")}
-            checked={settings.data.browser_interviews ?? false}
+            checked={settings.data.browser_interviews}
             disabled={save.isPending}
             onChange={(checked) => save.mutate({ browser_interviews: checked })}
           />

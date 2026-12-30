@@ -418,7 +418,8 @@ def test_the_ai_asks_for_code_and_a_spoken_explanation() -> None:
     assert state.coding.status == "active" and state.coding.question_id == question.id
     intro = phrasing.of("en").coding_intro(10)
     assert "code area" in intro and "talk me through" in intro and "Submit code" in intro
-    assert "run" not in intro.replace("won't be run", "")
+    # What is true whether or not the runner is there (ADR-0141).
+    assert "may be run on tests" in intro
 
 
 def test_a_submission_closes_the_coding_question_and_the_interview_moves_on() -> None:
@@ -581,7 +582,7 @@ def test_the_coding_question_follows_the_recruiters_level_and_says_where_it_is()
     assert chosen is not None and chosen.text == "Design an LRU cache."
     intro = phrasing.of("en").coding_intro(12)
     assert "on your screen" in intro and "12 minutes" in intro
-    assert "won't be run" in intro
+    assert "After the interview your code is reviewed" in intro
 
 
 def test_the_coding_question_only_in_the_recruiters_languages_comes_first() -> None:

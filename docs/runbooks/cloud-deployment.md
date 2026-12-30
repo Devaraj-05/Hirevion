@@ -148,6 +148,21 @@ Node machines get their updates on Sundays between 00:30 and 06:30 (India). A ma
 | A vendor's key | Make the new one at the vendor, `az keyvault secret set`, `kubectl -n hirevion rollout restart deploy`, then delete the old one there. |
 | The sealing keys (`mfa-key`, `sso-key`, `mail-key`, `protected-details-key`, `integrations-key`, `identity-photos-key`) | **Don't.** What they sealed can't be read with another key. There is no program yet that seals everything anew. |
 
+## Open ports, and customers in the EU
+
+What a customer's network has to let out, when their IT asks:
+
+| To | Port | For |
+|---|---|---|
+| `app.`, `candidate.`, `api.`, `eye.`, `livekit.`, `storage.<domain>` | 443, TCP | Everything but voice and pictures |
+| The media machines | 7882 to 7885 and 3478, UDP | Voice and pictures, the best way |
+| The media machines | 7881, TCP | The same, where UDP is blocked |
+| `turn.<domain>` | 443, TCP (TLS) | The same, where only web pages are let out |
+
+The media machines' addresses change when they grow or are renewed, so a customer who lists addresses should list `turn.<domain>`.
+
+For customers in the EU set `log_retention_days = 183` or more, and the retention of proctoring events in the product to at least 183 days. The first adds a little to *Logs* below. Why: [logs.md](../legal/eu-ai-act/logs.md).
+
 ## Sizes
 
 What each number is based on. Measured: one API process answers 30 requests a second ([load-testing.md](load-testing.md)). Set, not measured on these machines: 10 interviews to an interview agent, 4 to a vision agent. Do a load test in staging before a large customer.

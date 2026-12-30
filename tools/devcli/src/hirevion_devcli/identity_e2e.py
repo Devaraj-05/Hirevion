@@ -246,7 +246,7 @@ def _start_authentik(values: Mapping[str, str], docker: Docker) -> None:
 
 def _start_api(root: Path, values: Mapping[str, str], log: IO[bytes]) -> subprocess.Popen[bytes]:
     # On Linux a container reaches this PC through Docker's bridge, not through loopback.
-    host = "0.0.0.0" if sys.platform == "linux" else "127.0.0.1"  # noqa: S104
+    host = "0.0.0.0" if sys.platform == "linux" else "127.0.0.1"  # noqa: S104  # nosec B104
     command = [sys.executable, "-m", "uvicorn", "hirevion_api.main:app", "--host", host]
     process = subprocess.Popen(  # noqa: S603
         [*command, "--port", str(API_PORT), "--no-access-log"],

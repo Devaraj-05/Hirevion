@@ -8,7 +8,8 @@ import pytest
 
 from hirevion_core.engine import pace
 from hirevion_voice_bench import simulate
-from hirevion_voice_bench.simulate import BEFORE, NOW, Delays, draw, reply, show, table
+from hirevion_voice_bench.delays import Delays, draw
+from hirevion_voice_bench.simulate import BEFORE, NOW, reply, show, table
 
 SLOW = Delays(transcript=2.5, connection=0.4, analysis=6.0, follow_up=6.0)
 QUICK = Delays(transcript=0.3, connection=0.2, analysis=0.1, follow_up=0.1)

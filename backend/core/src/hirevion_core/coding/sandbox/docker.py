@@ -180,7 +180,7 @@ class _Outcome:
 def _clean(text: str, limit: int) -> str:
     """Text out of the sandbox, fit to store and show: no control characters, no end of it."""
     kept = "".join(ch for ch in text if ch in "\n\t" or (ch.isprintable() and ch != "\ufffe"))
-    return kept.replace("/tmp/", "")[:limit]  # noqa: S108 (a path inside the sandbox)
+    return kept.replace("/tmp/", "")[:limit]  # noqa: S108  # nosec B108 - inside the sandbox
 
 
 def _case(word: str, body: str, job: Job) -> CaseResult:
@@ -278,11 +278,15 @@ def _once(
             outcome.ended = "memory"
     finally:
         stop.set()
-        _remove(settings, name)
+        removed = _remove(settings, name)
         with suppress(subprocess.TimeoutExpired):
             process.wait(timeout=10)
         if process.poll() is None:
             process.kill()
+            process.wait()
+        if not removed:
+            # A busy Docker may only make the container after we gave up on it.
+            _remove(settings, name)
         for thread in threads:
             thread.join(timeout=2)
     outcome.printed = _clean(bytes(seen.printed).decode("utf-8", "replace"), PRINTED_MAX)
@@ -310,11 +314,13 @@ def _ran_out_of_memory(settings: SandboxSettings, name: str) -> bool:
     return False
 
 
-def _remove(settings: SandboxSettings, name: str) -> None:
+def _remove(settings: SandboxSettings, name: str) -> bool:
+    """Whether there was a container to remove: Docker answers with the names it removed."""
     try:
-        _docker(settings, "rm", "--force", name)
+        return name.encode() in _docker(settings, "rm", "--force", name).stdout
     except subprocess.TimeoutExpired:
         log.warning("The container %s wasn't removed in time", name)
+        return False
 
 
 def sweep(settings: SandboxSettings) -> int:

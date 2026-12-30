@@ -9,6 +9,7 @@ from fastapi import Request
 from hirevion_api.access.deps import own_tenant
 from hirevion_api.access.schemas import (
     CandidateAccessSettings,
+    CandidateAccessUpdate,
     OrganizationProfileResponse,
     OrganizationProfileUpdate,
     patched,
@@ -62,11 +63,10 @@ async def get_candidate_access(
 
 @router.put("/organization/candidate-access")
 async def update_candidate_access(
-    body: CandidateAccessSettings, request: Request, principal: ManagesOrganization
+    body: CandidateAccessUpdate, request: Request, principal: ManagesOrganization
 ) -> CandidateAccessSettings:
     async with own_tenant(request, principal) as session:
-        # What isn't sent stays as it is.
         saved = await save_candidate_access(
-            session, principal.actor(request), body.model_dump(exclude_unset=True)
+            session, principal.actor(request), body.model_dump(exclude_none=True)
         )
         return CandidateAccessSettings(**saved)

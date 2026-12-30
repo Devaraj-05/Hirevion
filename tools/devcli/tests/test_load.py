@@ -12,6 +12,7 @@ from hirevion_devcli import cli, load
 from hirevion_devcli.cli import app
 from hirevion_devcli.load import (
     Budget,
+    LoadError,
     Route,
     Sample,
     breaches,
@@ -20,6 +21,7 @@ from hirevion_devcli.load import (
     sign_in,
     summarise,
 )
+from hirevion_devcli.load_data import Amounts, LoadDataError, load_data, shares
 
 ORIGIN = "https://app.hirevion.localhost"
 
@@ -237,3 +239,48 @@ def test_a_report_path_without_a_folder_is_refused_before_the_run(
 def test_an_error_rate_above_one_is_refused() -> None:
     result = CliRunner().invoke(app, ["load", "--max-error-rate", "5"])
     assert result.exit_code == 2
+
+
+async def test_the_mixed_day_opens_what_it_found_and_changes_something() -> None:
+    seen: set[tuple[str, str]] = set()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/auth/login"):
+            cookies = [("set-cookie", f"{name}=x; Path=/") for name in load.SESSION_COOKIES]
+            return httpx.Response(204, headers=cookies)
+        seen.add((request.method, path))
+        if path == "/api/v1/candidates/search":
+            assert json.loads(request.content)["words"] in load.SEARCHES
+        return httpx.Response(200, json={"items": [{"id": path.rsplit("/", 1)[-1] + "-1"}]})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(answer), base_url="http://127.0.0.1:8010"
+    ) as client:
+        headers = await sign_in(client, "a@example.test", "p", ORIGIN)
+        jobs = await load._ids(client, "/api/v1/jobs", headers)
+        people = await load._ids(client, "/api/v1/candidates", headers)
+        routes = load.mixed(jobs, people)
+        assert {
+            s.route
+            for s in await run_load(client, routes, users=2, duration=0.4, headers=headers, seed=3)
+        } == {route.name for route in routes}
+    assert ("GET", "/api/v1/jobs/jobs-1/screening-results") in seen
+    assert ("POST", "/api/v1/candidates/candidates-1/notes") in seen
+    with pytest.raises(LoadError, match="load-data"):
+        load.mixed([], people)
+
+
+def test_the_load_data_is_shared_out_unevenly_and_completely() -> None:
+    for total, organizations in ((50_000, 20), (5_003, 20), (100, 1), (100, 2), (101, 7)):
+        parts = shares(total, organizations)
+        assert sum(parts) == total and len(parts) == organizations
+        assert parts == sorted(parts, reverse=True)
+    assert shares(50_000, 20)[:3] == [15_000, 7_500, 1_528]
+
+
+async def test_made_up_data_never_goes_into_production() -> None:
+    with pytest.raises(LoadDataError, match="production"):
+        await load_data(Amounts(), "production")
+    with pytest.raises(LoadDataError, match="more interviews"):
+        await load_data(Amounts(candidates=10, interviews=11), "development")

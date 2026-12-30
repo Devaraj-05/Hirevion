@@ -1455,7 +1455,8 @@ class Conductor:
         by: By,
     ) -> tuple[TurnResult, CodingSubmission]:
         """The candidate's Submit in the coding console (SP-16): the code is stored as the
-        question's final code, never run, and the interview moves on in the same turn."""
+        question's final code and the interview moves on in the same turn. Tests run it afterwards,
+        with the evaluation (ADR-0141)."""
         if len(code.encode("utf-8")) > console.CODE_MAX_BYTES:
             raise TooLarge("code-too-large", "The code is over 256 KB")
         async with self._turn(interview_id):

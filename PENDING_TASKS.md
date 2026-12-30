@@ -150,7 +150,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - Exit: a replayed proof, a stolen token without the key, and an outdated version are each refused.
 - [x] **A3 SP-07b Candidate portal.** Depends on: A1, D1 policy drafts. See MASTER §14 SP-07 (§6.3).
   - Exit (Playwright): invitation email → set password → the interview is listed; a reschedule request reaches the recruiter.
-- [-] **A4 SP-18 Notifications and webhooks — skipped by product-owner decision, 2026-10-25.** Not built; A1's emails and scheduler loop stay as they are. See MASTER §6.14.
+- [-] **A4 SP-18 Notifications and webhooks — skipped by product-owner decision, 2026-10-25, and taken up again on 2026-12-22 as C9-4 (webhooks) and C9-8 (notifications).** Until then not built; A1's emails and scheduler loop stay as they are. See MASTER §6.14.
 - [x] **A5 SP-17 Reports, review and Candidate 360.** Depends on: C4, C5, D2. See MASTER §14 SP-17.
   - Exit: the CP3 golden path passes; every report section is populated from a simulator run; views, downloads and score changes are audited.
 - [x] **A6 SP-21 Analytics and KPIs.** Depends on: A5. See MASTER §14 SP-21. Done 2026-12-01 (ADR-0055): `/reports/analytics` with PRD §73's twelve analytics, §74's nine-stage funnel and §106's twenty KPIs under the dashboard's filters and scope, adverse impact (four-fifths rule by source and location), daily roll-ups, captioned tables and a CSV export per table (audited); every definition in one catalogue and `docs/analytics/metrics.md`, tested against a hand-worked seed; axe clean on the charts. Open: the baseline minutes as an organisation setting (D5); API availability and crash rate come from SP-23's dashboards and GlitchTip.
@@ -273,6 +273,19 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] C7-2 (owner, 2026-11-26: "improve proctoring"; ADR-0054): the third eye's secondary screen, the candidate out of view, hands out of view (MediaPipe Pose), unusual movement and a moved phone; both cameras correlated (`both-cameras`); a second voice from Deepgram's diarisation; repeated phrases in the analytics. Precision and recall per signal and false positives per 45 minutes on a seeded labelled set with modelled detector error, all ≥ 0.99 and within budget (`python -m hirevion_vision_agent.evaluation`).
   - [ ] C7-3: the exit on real data: the detectors scored on the owner's labelled recordings of real rooms and phones (the C7-2 numbers measure the rules on modelled detector error, not the detectors); then prosody (§59), typing posture (§58) and the server re-checking the device's critical events (`CLIENT_INTEGRITY_WARNING`). Needs the owner's recordings.
   - Exit: each detector's precision and recall is reported on the labelled set; no signal is shown as proof.
+- [ ] **C9 The product audit's open items (owner, 2026-12-22: "complete all the 68 partially implemented and then fully implement the remaining 23").** The list with each item's "done" sentence is `docs/reviews/2026-12-22-audit-checklist.md`; an item is ticked there only when it is proven. It takes back three earlier decisions: code is run (C6, 2026-10-23), notifications and webhooks are built (A4, 2026-10-25), and the invitation has no password in it (2026-12-10).
+  - [x] C9-1 Fair interviews and scores: Q1, 3–5, 8, 9, 11, 12, 16, 24, 46–48, 50, 52–54, 57, 60, 62, 64, 66, 68, 70, 73, 75–77, 83 (ADR-0107 to 0109).
+  - [x] C9-2 The voice, the network and live help: Q17–23, 69, 160 (ADR-0110, 0113, 0114, 0116).
+  - [x] C9-3 The desktop app's checks and its release: Q117, 121–123, 127, 129, 131, 135, 136 (ADR-0111, 0112, 0115, 0163).
+  - [x] C9-4 Recruiters, admins and candidates: Q36, 39, 40, 42, 44, 103, 109, 111, 112, 140, 149, 164, 165 (ADR-0121 to 0129, 0135).
+  - [ ] C9-5 Screening: Q30 done; Q31 and Q99 (a thousand resumes at once, to be repeated on a quiet PC), Q32, Q100, Q105 (ADR-0131 to 0134, 0136).
+  - [ ] C9-6 Coding answers run in a sandbox, accepted approaches, a verdict: Q13, 14, 79 (ADR-0141, 0142).
+  - [ ] C9-7 Comparing candidates, fairness, past candidates: Q84, 95, 102 (ADR-0143, 0144).
+  - [ ] C9-8 Notifications, calendar, text messages, the sending domain: Q108, 113–115 (ADR-0152 to 0154).
+  - [ ] C9-9 New ways in: careers pages Q104, Hindi Q59, the photo check Q124, interviews in a browser Q132 (ADR-0151, 0161, 0162, 0164).
+  - [ ] C9-10 Operations: backups Q156 and alerts Q158 done; costs Q159 and Q161, load Q153 and Q154, the internal security test Q151, the EU AI Act file Q150, the cloud as code Q157 (ADR-0137 to 0139, 0145, 0171).
+  - [ ] C9-11 The whole path in one automated run Q45, and accessibility on every page Q163.
+  - Exit: every item is ticked, or waits only for something the owner alone can give (a certificate, a live key, real people); the full local gate passes.
 
 ### Lane D — quality, media services, identity and governance
 
@@ -382,7 +395,7 @@ pnpm --filter @hirevion/ai-interviewer-desktop tauri dev       # the candidate a
 - **C5 (SP-14):** `Conductor.note_proctor_event` fills §34's proctor summary and the CRITICAL-event reminder; `/ws/proctoring` and `/ws/recruiter`.
 - **C5 (SP-14) and D5 (SP-22):** proctoring presets become editable policies.
 - **A5 (SP-17):** done (ADR-0023): pipeline-board moves, all thirteen Candidate 360 tabs, the five reports, the review workspace and the hiring workflow. C6 (SP-16) filled the coding report and the Candidate 360 Coding tab; for SP-18: the `report.ready` notification; for SP-22: retention of `report_exports` and an audit-log viewer.
-- **A4 (SP-18):** skipped by product-owner decision, 2026-10-25; the notification centre isn't built and A1's scheduler loop stays.
+- **A4 (SP-18):** skipped by product-owner decision, 2026-10-25; built after all in C9 (webhooks C9-4, the notification centre C9-8). A1's scheduler loop stays.
 - **D4 (SP-19):** MFA, moved from SP-02; done as D4-1 (ADR-0086). Open from it: an admin resetting another user's two-step sign-in, rotating `HV_MFA_KEY`, step-up by code. OIDC SSO done as D4-2 (ADR-0087). Open from it: a live Entra ID test (owner), a configuration page (none by the owner's choice, ADR-0079), single logout at the provider, rotating `HV_SSO_KEY`. SAML SSO done as D4-3 (ADR-0100). Open from it: live checks against Entra ID, Okta or ADFS (owner). Not built, by decision: signed AuthnRequests, encrypted assertions, IdP-initiated sign-in and SAML single logout. SCIM done as D4-4 (ADR-0101). Open from it: a live provider run (owner). Not built, by decision: bulk, sorting, ETags, `/Me`, a root `.search`, nested groups, the enterprise extension, and teams or access scope from SCIM. Passkeys and the SSO-only mode done as D4-5 (ADR-0102). Open from it: real authenticators (owner). Not built: attestation vetting, conditional mediation (passkey autofill), an admin removing another user's passkeys, and a web page for the SSO-only switch (ADR-0079).
 - **D5 (SP-22):**
   - server-backed saved views;

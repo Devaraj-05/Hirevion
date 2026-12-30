@@ -19,6 +19,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const browser = path.join(root, "src", "browser");
 const out = path.resolve(root, "..", "recruitment-platform", "public", "interview");
 
+/** The app's modules that a browser has its own for. */
+const OTHERS = new Map([
+  [path.join(root, "src", "checks", "advice"), path.join(browser, "advice.ts")],
+  [path.join(root, "src", "recording", "recorder"), path.join(browser, "media-recording.ts")],
+]);
+
 type Texts = { [key: string]: string | Texts };
 
 /** `over` laid on `base`. A key the screens don't have would never be read, so it is an error. */
@@ -42,11 +48,8 @@ function browserSide(): Plugin {
     name: "hirevion-browser-side",
     enforce: "pre",
     resolveId(source, importer) {
-      if (!importer || !/^\.\.?\/(checks\/)?advice$/.test(source)) return null;
-      const wanted = path.resolve(path.dirname(importer), source);
-      return wanted === path.join(root, "src", "checks", "advice")
-        ? path.join(browser, "advice.ts")
-        : null;
+      if (!importer || !source.startsWith(".")) return null;
+      return OTHERS.get(path.resolve(path.dirname(importer), source)) ?? null;
     },
     load(id) {
       const file = path.normalize(id.split("?")[0] ?? id);

@@ -118,7 +118,7 @@ def upgrade() -> None:
     op.execute("DROP TABLE vector_made")
     for table in TABLES:
         op.execute(
-            f"UPDATE {table} SET embedding_model = COALESCE(embedding_model, 'unknown'), "  # noqa: S608
+            f"UPDATE {table} SET embedding_model = COALESCE(embedding_model, 'unknown'), "  # noqa: S608  # nosec B608 - fixed table names
             "embedding_dimensions = vector_dims(embedding) WHERE embedding IS NOT NULL"
         )
         op.create_check_constraint(op.f(f"ck_{table}_embedding_model"), table, NAMED)

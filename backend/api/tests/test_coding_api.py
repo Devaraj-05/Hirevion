@@ -336,7 +336,9 @@ async def test_the_time_limit_keeps_the_last_saved_text_as_the_final_code(
     from hirevion_core.interview_session.conductor import Conductor
     from hirevion_core.interviews.lifecycle import By
 
-    later = paced.now() + timedelta(seconds=question["time_limit_seconds"] + 120)
+    # Past the limit and its grace, but inside the time kept for the closing question: on a slow
+    # machine the limit is all the time that is left before it.
+    later = paced.now() + timedelta(seconds=question["time_limit_seconds"] + 30)
     conductor = Conductor(app_db, valkey, llm=None, media=FakeMedia(), clock=lambda: later)
     turn = await conductor.tick(seed.organization_id, seed.interview_id, by=By.system())
     assert turn is not None and turn.view.question is not None

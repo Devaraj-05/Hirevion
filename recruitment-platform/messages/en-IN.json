@@ -4673,7 +4673,8 @@
       },
       "of": "{hits} of {known}",
       "range": "{low} to {high}"
-    }
+    },
+    "countedAt": "Counted at {time}. Changes made by your team show at once, finished screenings and interviews within a minute."
   },
   "routeHints": {
     "platformOrganizations": "Every organisation: create, suspend, set quotas",

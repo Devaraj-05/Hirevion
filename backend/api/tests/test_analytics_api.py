@@ -21,6 +21,7 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
+from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -487,7 +488,7 @@ async def test_a_role_without_candidates_or_proctoring_sees_neither(
 
 
 async def test_what_may_be_a_phone_is_counted_apart_from_a_phone(
-    admin: AsyncClient, world: World, admin_engine: AsyncEngine
+    admin: AsyncClient, world: World, admin_engine: AsyncEngine, valkey: Redis
 ) -> None:
     """C9, ADR-0112: neither camera's possible phone reads as a phone in the figures."""
 
@@ -507,5 +508,79 @@ async def test_what_may_be_a_phone_is_counted_apart_from_a_phone(
             iv=world.interview,
             details=json.dumps(details),
         )
+    await valkey.flushdb()  # a minute later, so to say (ADR-0137)
     after = await kinds()
     assert after["POSSIBLE_PHONE"] == 2 and after["PHONE_DETECTED"] == phones + 2
+
+
+# Kept for a minute (audit Q153; ADR-0137)
+
+
+def applications(data: dict[str, Any]) -> int:
+    return int(data["funnel"][0]["count"])
+
+
+async def test_a_second_look_gets_a_copy_until_somebody_changes_something(
+    admin: AsyncClient, admin_engine: AsyncEngine, world: World
+) -> None:
+    async def one_more() -> None:
+        await candidate(
+            admin_engine,
+            world.org,
+            world.job_j,
+            world.recruiter,
+            location="Pune",
+            screened=True,
+            shortlisted=False,
+        )
+
+    first = await read(admin)
+    await one_more()  # what a worker does by itself: seen within a minute
+    second = await read(admin)
+    assert second == first
+    # Another question is counted for itself.
+    assert applications(await read(admin, job=str(world.job_j))) == applications(first)
+
+    renamed = await admin.patch(f"/api/v1/jobs/{world.job_j}", json={"title": "Renamed"})
+    assert renamed.status_code == 200, renamed.text
+    third = await read(admin)
+    assert applications(third) == applications(first) + 1
+    assert third["counted_at"] > first["counted_at"]
+    assert "Renamed" in {job["title"] for job in third["jobs"]}
+    # Looking at something isn't a change: the copy stays.
+    await admin.get("/api/v1/analytics/export", params={"table": "funnel"})
+    assert (await read(admin))["counted_at"] == third["counted_at"]
+
+
+async def test_a_copy_is_shared_only_by_people_who_see_the_same(
+    admin: AsyncClient,
+    signed_in,
+    make_user,
+    make_organization: MakeOrganization,
+    admin_engine: AsyncEngine,
+    world: World,
+) -> None:
+    everything = await read(admin)
+    assert applications(everything) == 14
+    colleague = await signed_in(world.org, await make_user(world.org, roles=["org_admin"]))
+    assert (await read(colleague))["counted_at"] == everything["counted_at"]
+
+    # Someone limited to their own jobs, before and after the limit is set.
+    limited = await make_user(world.org, roles=["recruiter"])
+    theirs = await signed_in(world.org, limited)
+    assert applications(await read(theirs)) == 14
+    await run(admin_engine, "UPDATE users SET access_scope = 'own' WHERE id = :u", u=limited)
+    assert applications(await read(theirs)) == 0
+
+    other = await make_organization("Other")
+    stranger = await signed_in(other, await make_user(other, roles=["org_admin"]))
+    assert applications(await read(stranger)) == 0
+
+
+async def test_the_score_results_are_kept_the_same_way(admin: AsyncClient, valkey: Redis) -> None:
+    first = await admin.get("/api/v1/analytics/score-validity")
+    assert first.status_code == 200, first.text
+    assert (await admin.get("/api/v1/analytics/score-validity")).json() == first.json()
+    names = {str(key).split(":")[3] for key in await valkey.keys("analytics:*")}
+    assert names == {"score-validity"}
+    assert all([0 < await valkey.ttl(key) <= 60 for key in await valkey.keys("analytics:*")])

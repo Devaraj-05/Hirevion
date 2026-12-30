@@ -606,10 +606,11 @@ How it works is in [ADR-0164](../architecture/adr/0164-interviews-in-a-browser.m
 1. `pnpm --filter @hirevion/ai-interviewer-desktop build:browser` builds the page into `recruitment-platform/public/interview/` (git-ignored; the web image builds its own). Build it again after a change; without it `/interview/` is a 404.
 2. `uv run hv storage-init` once more: the page uploads in blocks, which needs one more header in the storage's CORS rule. Reload Caddy after a pull that changed the Caddyfile: `docker compose restart caddy` in `infrastructure/local`.
 3. Set `HV_LIVEKIT_PUBLIC_URL` for the web app too (the address the API gives to candidates): the page's CSP allows only that media server.
-4. Settings → Organisation: allow interviews in a browser. Then choose it when scheduling, or on the job's Interviews tab for one that hasn't started.
-5. Open `https://candidate.hirevion.localhost/interview/` and sign in as the candidate. Over `http://` it won't work: the cookies are `__Host-` cookies.
+4. Settings → Organisation: allow interviews in a browser. Then choose it when scheduling, or on the job's Interviews tab for one that hasn't started. Quicker: `uv run hv test-interview --browser` does both for the test candidate.
+5. Open `https://candidate.hirevion.localhost/interview/` and sign in as the candidate. It has to be this address, through Caddy: every request is signed for the address in the browser's bar, and `next dev`'s own `/api` changes the host on the way, so the API refuses it.
 
-- **While changing the page:** `pnpm --filter @hirevion/ai-interviewer-desktop dev:browser` serves it on `http://127.0.0.1:1421/interview/` with the API behind `/api`.
+- **While changing the page:** `pnpm --filter @hirevion/ai-interviewer-desktop dev:browser` serves it on `http://127.0.0.1:1421/interview/`, for looking at the screens. Signing in there needs `http://127.0.0.1:1421` in `HV_API_PORTAL_ORIGINS`, and the recording's uploads are refused: `hv storage-init` allows only the candidates' addresses.
+- **Without Caddy:** `node recruitment-platform/e2e/auth/gateway.mjs` stands in for it on port 3100, in front of the web app on 3101 (`next start -p 3101` or `next dev -p 3101`) and the API on 8000 (`HV_API_INTERNAL_URL` for another). Give the web app `HV_STORAGE_PUBLIC_ORIGIN` and `HV_LIVEKIT_PUBLIC_URL`, the origins of the storage and media addresses that the API hands out, then open `http://candidate.hirevion.localhost:3100/interview/` in Chrome or Edge.
 - **Tests:** `pnpm --filter @hirevion/ai-interviewer-desktop exec playwright test -c playwright.browser.config.ts` runs an interview with a made-up camera and a made-up server in Chromium and Firefox.
 
 ### Candidate portal

@@ -8402,6 +8402,11 @@ export interface components {
             coding: {
                 [key: string]: number | null;
             };
+            /**
+             * Counted At
+             * Format: date-time
+             */
+            counted_at: string;
             /** Daily */
             daily: components["schemas"]["Day"][];
             /** Definitions */
@@ -9554,6 +9559,16 @@ export interface components {
              * @default true
              */
             new_device_otp: boolean;
+        };
+        /**
+         * CandidateAccessUpdate
+         * @description The settings to change; what isn't sent stays.
+         */
+        CandidateAccessUpdate: {
+            /** Browser Interviews */
+            browser_interviews?: boolean | null;
+            /** New Device Otp */
+            new_device_otp?: boolean | null;
         };
         /** CandidateApplication */
         CandidateApplication: {
@@ -34072,7 +34087,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CandidateAccessSettings"];
+                "application/json": components["schemas"]["CandidateAccessUpdate"];
             };
         };
         responses: {

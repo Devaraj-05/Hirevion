@@ -322,17 +322,17 @@ async def test_notices_and_downloads_are_public(portal) -> None:
     notices = await client.get("/api/v1/portal/notices")
     assert notices.status_code == 200
     body = notices.json()
-    # PRD §83's ten, and the AI's scoring (ADR-0128).
-    assert len(body["disclosures"]) == 11
-    assert "ai_evaluation" in body["disclosures"]
-    assert {policy["version"] for policy in body["policies"]} == {"2026-12-23"}
-    assert [policy["key"] for policy in body["policies"]] == [
-        "privacy",
-        "recording",
-        "proctoring",
-        "data-retention",
-        "deletion",
-        "support",
+    # PRD §83's ten, the AI's scoring (ADR-0128) and the photo check's two (ADR-0162).
+    assert len(body["disclosures"]) == 13
+    assert {"ai_evaluation", "identity_photo", "identity_document"} <= set(body["disclosures"])
+    # In this order; the photo check gave two of them a new version (ADR-0162).
+    assert [(policy["key"], policy["version"]) for policy in body["policies"]] == [
+        ("privacy", "2026-12-24"),
+        ("recording", "2026-12-23"),
+        ("proctoring", "2026-12-23"),
+        ("data-retention", "2026-12-24"),
+        ("deletion", "2026-12-23"),
+        ("support", "2026-12-23"),
     ]
     downloads = await client.get("/api/v1/portal/downloads")
     assert downloads.status_code == 200

@@ -31,7 +31,7 @@ ACTIVE_QUESTION_PROMPT = "evaluation-question-v2"
 # the ideas.
 ACTIVE_SYNTHESIS_PROMPT = "evaluation-synthesis-v2"
 ACTIVE_RUBRIC = "dimensions-v2"
-# The coding question (SP-16, ADR-0033): the code is read, never run, and scored on its own
+# The coding question (SP-16, ADR-0033): the code is read by the reviewer and scored on its own
 # criteria with fixed weights (`evaluation.coding.WEIGHTS`). v3 (ADR-0107): the reviewer traces
 # inputs and lists defects before it scores. v4 (ADR-0141, ADR-0142): it is told how the code did
 # on the tests and which approaches are accepted, and the verdict and its score follow the tests.

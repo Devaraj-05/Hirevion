@@ -1,7 +1,7 @@
 """CodingController (PRD §34, §45; SP-16, ADR-0033): when the coding question comes, which one,
 and how it ends. The question is asked after the skill ladder with the code workspace and the
 template's languages; the candidate types the answer in a text console and submits it. The code is
-never run: it is stored and reviewed by the evaluator after the interview."""
+stored; it is run on the question's tests and reviewed after the interview (ADR-0141)."""
 
 from __future__ import annotations
 

@@ -23,6 +23,22 @@ resource "azurerm_role_assignment" "cluster_network" {
   principal_type       = "ServicePrincipal"
 }
 
+# The machines' own identity. It may fetch images and nothing else (registry.tf); made here, so that
+# it may do so before the first machine starts. The cluster has to be allowed to hand it out.
+resource "azurerm_user_assigned_identity" "machines" {
+  name                = "${local.name}-machines"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  tags                = local.tags
+}
+
+resource "azurerm_role_assignment" "cluster_hands_out" {
+  scope                = azurerm_user_assigned_identity.machines.id
+  role_definition_name = "Managed Identity Operator"
+  principal_id         = azurerm_user_assigned_identity.cluster.principal_id
+  principal_type       = "ServicePrincipal"
+}
+
 resource "azurerm_kubernetes_cluster" "main" {
   name                = local.name
   location            = azurerm_resource_group.main.location
@@ -59,6 +75,12 @@ resource "azurerm_kubernetes_cluster" "main" {
   identity {
     type         = "UserAssigned"
     identity_ids = [azurerm_user_assigned_identity.cluster.id]
+  }
+
+  kubelet_identity {
+    client_id                 = azurerm_user_assigned_identity.machines.client_id
+    object_id                 = azurerm_user_assigned_identity.machines.principal_id
+    user_assigned_identity_id = azurerm_user_assigned_identity.machines.id
   }
 
   network_profile {
@@ -136,6 +158,8 @@ resource "azurerm_kubernetes_cluster" "main" {
   tags = local.tags
 
   depends_on = [
+    azurerm_role_assignment.cluster_hands_out,
+    azurerm_role_assignment.cluster_pulls,
     azurerm_role_assignment.cluster_network,
     azurerm_subnet_nat_gateway_association.main,
     azurerm_nat_gateway_public_ip_association.main,

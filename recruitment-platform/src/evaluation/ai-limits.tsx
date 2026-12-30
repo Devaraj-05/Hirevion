@@ -3,9 +3,21 @@
 import { Button, Dialog, DialogClose, DialogContent, DialogTrigger } from "@hirevion/ui";
 import { useTranslations } from "next-intl";
 
+// Each point's heading and text.
 const POINTS = {
-  screening: ["does", "misses", "accuracy", "you"],
-  interview: ["does", "mishears", "signals", "accuracy", "you"],
+  screening: [
+    ["points.does", "screening.does"],
+    ["points.misses", "screening.misses"],
+    ["points.accuracy", "screening.accuracy"],
+    ["points.you", "screening.you"],
+  ],
+  interview: [
+    ["points.does", "interview.does"],
+    ["points.mishears", "interview.mishears"],
+    ["points.signals", "interview.signals"],
+    ["points.accuracy", "interview.accuracy"],
+    ["points.you", "interview.you"],
+  ],
 } as const;
 
 /**
@@ -30,10 +42,10 @@ export function AiLimits({ about }: { about: keyof typeof POINTS }) {
         }
       >
         <dl className="grid gap-4 text-sm">
-          {POINTS[about].map((point) => (
-            <div key={point} className="grid gap-1">
-              <dt className="font-semibold">{t(`points.${point}`)}</dt>
-              <dd className="text-muted-foreground">{t(`${about}.${point}`)}</dd>
+          {POINTS[about].map(([heading, text]) => (
+            <div key={text} className="grid gap-1">
+              <dt className="font-semibold">{t(heading)}</dt>
+              <dd className="text-muted-foreground">{t(text)}</dd>
             </div>
           ))}
         </dl>

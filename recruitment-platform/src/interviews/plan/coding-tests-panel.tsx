@@ -42,7 +42,7 @@ export function CodingTestsPanel({ id, canEdit }: { id: string; canEdit: boolean
       </summary>
       <div className="grid gap-4 pt-2">
         {tests.isError ? (
-          <QueryFailed error={tests.error} onRetry={() => void tests.refetch()} />
+          <QueryFailed onRetry={() => void tests.refetch()} />
         ) : !found ? (
           <Skeleton className="h-24 w-full" />
         ) : (

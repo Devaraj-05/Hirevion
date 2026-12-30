@@ -477,6 +477,18 @@ def make_world(
                     created_by=user,
                 ),
             )
+            session.add(
+                m.CandidateMessage(
+                    organization_id=org,
+                    batch_id=ids["batch"],
+                    candidate_id=ids["candidate"],
+                    application_id=ids["application"],
+                    status="scheduled",
+                    send_at=now + timedelta(days=1),
+                    subject=f"{word}",
+                    body=f"{word} says hello",
+                )
+            )
             await add(
                 "question",
                 m.Question(

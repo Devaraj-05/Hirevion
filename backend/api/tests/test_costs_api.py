@@ -38,7 +38,7 @@ async def interview(app_db: Database, make_completed_interview: Any, org: UUID) 
     scene = await make_completed_interview(org)
     recorder = Recorder(app_db, PriceBook.load(), AiSettings(profile="mock"))  # type: ignore[call-arg]
     said = AiContext(org, "interview.voice", input_refs={"interview_id": str(scene.interview_id)})
-    await recorder.note(said, "tts", "deepgram", "aura-2", Usage(characters=2_000))
+    await recorder.note(said, "tts", "deepgram", "aura-2-thalia-en", Usage(characters=2_000))
     async with app_db.tenant(org) as session:
         await keep(session, scene.interview_id, PriceBook.load(), datetime.now(UTC))
     return UUID(str(scene.interview_id))
@@ -75,7 +75,7 @@ async def test_the_averages_and_the_file_follow_the_saved_currency(
     exported = await admin.get("/api/v1/organization/costs/export")
     assert exported.headers["content-type"].startswith("text/csv")
     [row] = csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff")))
-    assert row["interview"] == str(interview)
+    assert row["interview"] == "1"  # its number, as people see it: the first one there
     assert (row["currency"], row["rate_date"]) == ("INR", "2026-12-01")
     assert float(row["usd_voice"]) > 0
     async with admin_engine.connect() as conn:

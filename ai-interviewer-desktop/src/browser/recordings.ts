@@ -6,7 +6,7 @@ import { type Bus, Watched } from "./bus";
 import { hex, sha256 } from "./crypto";
 import type { Notes } from "./database";
 import { failure } from "./failure";
-import { ScreenRecorder } from "./screen-recorder";
+import { FileRecorder } from "./file-recorder";
 import type { ScreenShare } from "./screen-share";
 import {
   type LastUsed,
@@ -58,7 +58,7 @@ export class Recordings {
   private limit: number | null = null;
   private wanted: number | null = DEFAULT_KBPS;
   private running: { interviewId: string; listing: Listing; screen: boolean } | null = null;
-  private screen: ScreenRecorder | null = null;
+  private screen: FileRecorder | null = null;
   /** Notes are written one after another. */
   private noting: Promise<unknown> = Promise.resolve();
 
@@ -110,14 +110,19 @@ export class Recordings {
     if (!run?.screen || !shared) return false;
     await this.stopScreen();
     const time = ServerTime.fromPerformance(this.deps.session.api.serverOffsetMs);
-    this.screen = ScreenRecorder.start(shared.track, {
-      time,
-      planner: new SegmentPlanner(time.nowMs(), undefined, this.next(["screen-1"])),
-      sink: async (segment, bytes) => {
-        await this.keep({ ...segment, track: "screen-1" }, bytes);
-      },
-      onError: (message) => console.warn("recording: the screen", message),
-    });
+    try {
+      this.screen = FileRecorder.start("screen-1", shared.track, {
+        time,
+        planner: new SegmentPlanner(time.nowMs(), undefined, this.next(["screen-1"])),
+        sink: async (segment, bytes) => {
+          await this.keep({ ...segment, track: "screen-1" }, bytes);
+        },
+        onError: (message) => console.warn("recording: the screen", message),
+      });
+    } catch (error) {
+      console.warn("recording: the screen", error);
+      return false;
+    }
     return true;
   }
 

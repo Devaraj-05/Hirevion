@@ -98,6 +98,7 @@ from .load import (
     RECRUITER_READS,
     Budget,
     LoadError,
+    Mix,
     Report,
     breaches,
     limited,
@@ -338,6 +339,8 @@ STORAGE_ORIGINS = [
     "https://app.hirevion.localhost",
     "https://candidate.hirevion.localhost",
     "https://eye.hirevion.localhost",
+    # The end-to-end gateway, which stands in for Caddy (recruitment-platform/e2e/auth).
+    "http://candidate.hirevion.localhost:3100",
 ]
 
 
@@ -683,7 +686,7 @@ TEST_CANDIDATE_EMAIL = "test.candidate@example.test"
 TEST_CANDIDATE_PASSWORD = "hirevion test interview 2026"  # noqa: S105 - a synthetic local login
 
 
-async def seed_test_interview(*, coding: bool) -> str:
+async def seed_test_interview(*, coding: bool, browser: bool) -> str:
     """A new interview for the fixed test candidate (made the first time); its id."""
     from hirevion_interview_simulator.seed import seed_development_interview
 
@@ -692,7 +695,30 @@ async def seed_test_interview(*, coding: bool) -> str:
         coding=coding,
         email=TEST_CANDIDATE_EMAIL,
     )
+    if browser:
+        await _allow_browser(seeded.organization_id, seeded.interview_id)
     return str(seeded.interview_id)
+
+
+async def _allow_browser(organization_id: UUID, interview_id: UUID) -> None:
+    """What an administrator and a recruiter do in the web app (ADR-0164)."""
+    from hirevion_core.db.session import create_database
+    from hirevion_core.interviews import browser
+    from hirevion_core.interviews.lifecycle import By
+    from hirevion_core.models import Interview, OrganizationSettings
+
+    database = create_database(load_core_settings(), "app")
+    try:
+        async with database.tenant(organization_id) as session:
+            settings = await session.get(OrganizationSettings, organization_id)
+            if settings is None:
+                settings = OrganizationSettings(organization_id=organization_id)
+                session.add(settings)
+            settings.candidate_access = {**(settings.candidate_access or {}), browser.SETTING: True}
+            interview = await session.get_one(Interview, interview_id)
+            await browser.set_browser(session, interview, True, By.system(), organisation=True)
+    finally:
+        await database.dispose()
 
 
 @app.command("test-interview")
@@ -700,9 +726,13 @@ def test_interview_command(
     coding: Annotated[
         bool, typer.Option("--coding/--no-coding", help="Include a coding question.")
     ] = True,
+    browser: Annotated[
+        bool, typer.Option("--browser", help="It may be taken in a browser, too (ADR-0164).")
+    ] = False,
 ) -> None:
     """A fresh interview for the test candidate: sign in to the desktop app with the same login
     every time (an interview can be taken once, so each run makes a new one)."""
+    from hirevion_core.interviews.browser import browser_page
     from hirevion_interview_simulator.seed import NotSeeded
 
     values = _require_env(repo_root())
@@ -710,13 +740,15 @@ def test_interview_command(
         console.print("Refusing to seed a test interview with HV_ENVIRONMENT=production.")
         raise typer.Exit(code=1)
     try:
-        interview_id = asyncio.run(seed_test_interview(coding=coding))
+        interview_id = asyncio.run(seed_test_interview(coding=coding, browser=browser))
     except NotSeeded:
         console.print("The development organisation isn't seeded: run `uv run hv seed-identity`.")
         raise typer.Exit(code=1) from None
     console.print(f"Email:     {TEST_CANDIDATE_EMAIL}")
     console.print(f"Password:  {TEST_CANDIDATE_PASSWORD}")
     console.print(f"Interview: {interview_id}")
+    if browser:
+        console.print(f"In a browser: {browser_page(load_identity_settings())}")
 
 
 async def _wait_for_enter(interview_id: UUID) -> None:
@@ -1797,6 +1829,26 @@ def run_load_test(**options: Any) -> Report:
     return asyncio.run(load_test(**options))
 
 
+@app.command("load-data")
+def load_data_command(
+    organizations: Annotated[int, typer.Option(min=1, max=200, help="How many companies.")] = 20,
+    candidates: Annotated[int, typer.Option(min=100, help="Candidates in all of them.")] = 50_000,
+    interviews: Annotated[int, typer.Option(min=0, help="Finished interviews.")] = 5_000,
+) -> None:
+    """Fill the development database with made-up companies, candidates and interviews, so that a
+    load test measures something real. The development company gets the largest share."""
+    from .load_data import Amounts, LoadDataError, load_data
+
+    environment = _require_env(repo_root()).get("HV_ENVIRONMENT", "development")
+    amounts = Amounts(organizations, candidates, interviews)
+    try:
+        there = asyncio.run(load_data(amounts, environment, typer.echo))
+    except LoadDataError as error:
+        typer.echo(str(error))
+        raise typer.Exit(code=1) from None
+    typer.echo(", ".join(f"{count} {table}" for table, count in there.items()))
+
+
 @app.command("load")
 def load_command(
     users: Annotated[int, typer.Option(min=1, max=500, help="Concurrent virtual users.")] = 3,
@@ -1823,6 +1875,10 @@ def load_command(
         ),
     ] = 0.01,
     seed_value: Annotated[int, typer.Option("--seed", help="The request order's seed.")] = 1,
+    mix: Annotated[
+        Mix,
+        typer.Option(help="`reads`: the lists. `mixed`: a working day, on `hv load-data`'s data."),
+    ] = "reads",
     json_out: Annotated[Path | None, typer.Option("--json", help="Write the report here.")] = None,
 ) -> None:
     """Load-test one API instance on the mock profile: recruiter reads, p95 per route (ADR-0067)."""
@@ -1849,6 +1905,7 @@ def load_command(
             duration=duration,
             seed=seed_value,
             verify=verify,
+            mix=mix,
         )
     except LoadError as error:
         console.print(escape(str(error)))

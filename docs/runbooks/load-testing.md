@@ -11,7 +11,9 @@
 | `GET /interviews?limit=25` | 3 | 200 ms |
 | `GET /questions?limit=25` | 1 | 200 ms |
 | `GET /interview-templates` | 1 | 200 ms |
-| `GET /analytics` (a report: the §106 KPIs in about 20 aggregate queries) | 1 | 500 ms |
+| `GET /analytics` (a report: the §106 figures, counted at most once a minute) | 1 | 500 ms |
+
+These are the lists, `--mix reads`. **`--mix mixed` is a working day**: the same reads, and also a job, its ranking, a candidate's whole page, four searches, the unread count that every open page asks for, and one written note in about thirty requests. It opens the jobs and candidates it finds after signing in, so it needs data (below).
 
 The budgets come from PRD §100 ("normal UI interaction: <100–200 ms") and master plan §13 ("p95 UI interactions under 200 ms"). The command also fails when more than 1% of requests fail. It prints each route's p50, p95, p99, maximum and status codes, and `--json` writes the report.
 
@@ -26,7 +28,8 @@ The budgets come from PRD §100 ("normal UI interaction: <100–200 ms") and mas
    ```
 
    On this PC, Postgres and Valkey listen on 15432 and 16379, so also set `POSTGRES_PORT=15432 VALKEY_PORT=16379`. Add `--workers 4` to measure several processes.
-3. `uv run hv reset-limits`, then:
+3. For numbers that mean something, fill the database first: `uv run hv load-data` writes 20 made-up companies with 50,000 candidates, their screening, their history, 5,000 finished interviews with evaluations and events, and 150,000 AI calls. The development company, where the load test signs in, gets 30% of them. It takes a minute or two, refuses in production, and refuses to run twice (`hv reset` starts from nothing). `--organizations`, `--candidates` and `--interviews` change the amounts. No address in it can be delivered.
+4. `uv run hv reset-limits`, then:
 
    ```bash
    uv run hv load --json load.json
@@ -56,7 +59,7 @@ What the numbers say:
 
 - **One process is bound by its own CPU.** Under cProfile at 10 users, the process was busy rather than waiting for the database: about 30–40 ms of Python work per request (SQLAlchemy, Pydantic, FastAPI) on its one core. It levels off near 35–40 requests/s. Beyond that, extra users only queue: up to 50 users there were no errors, just longer waits.
 - **More processes help, up to this PC's limit.** Four workers reach about 65 requests/s. That is close to what this PC's Docker Desktop Postgres serves: about 1,500 simple queries/s over 10 connections, with a round trip of about 1 ms, and a request makes several queries. The load generator shares the same processors. A production host with Postgres on its own server will scale further; the Cloud Migration Plan measures that (§100's 1,000 → 10,000+ interviews).
-- **Analytics is the slowest route.** It computes the KPIs fresh on every request. Within its report budget at up to 3 users per process, it is the first route to break at 5. Caching the figures for a minute is the next step if dashboards are opened often.
+- **Analytics was the slowest route.** It counted everything on every request, and was the first route to break at 5 users. Since 2026-12-30 the figures are counted once and kept for a minute, or until something changes in the organisation (ADR-0137).
 - **Capacity rule of thumb** for sizing: one API process per 30 requests/s of recruiter reads at p95 ≤ 200 ms. Scale the API horizontally (PRD §100: "scale independently"); the API keeps no state of its own.
 
 ## Measuring further

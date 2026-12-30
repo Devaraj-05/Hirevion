@@ -160,6 +160,7 @@ export async function updateOrganization(
 }
 
 export type CandidateAccess = Schemas["CandidateAccessSettings"];
+export type CandidateAccessChanges = Schemas["CandidateAccessUpdate"];
 
 /** How candidates take their interviews: the new-device code (SP-07c), and whether recruiters
  * may offer a browser instead of the Windows app (ADR-0164). */
@@ -168,7 +169,7 @@ export async function getCandidateAccess() {
 }
 
 /** Saves what is sent; the rest stays. */
-export async function saveCandidateAccess(changes: Partial<CandidateAccess>) {
+export async function saveCandidateAccess(changes: CandidateAccessChanges) {
   return required(
     (
       await apiClient().PUT("/api/v1/organization/candidate-access", {

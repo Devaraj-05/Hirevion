@@ -37,12 +37,17 @@ export function Refused({ support }: { support: Support }) {
   );
 }
 
-/** Another tab holds the interview, or the page couldn't store anything. */
-export function TryAgain({ why }: { why: "other" | "broken" }) {
+/** Another tab holds the interview; this one goes on when that one is closed. */
+export function OtherTab() {
+  return <Instead title={say("other.title")} lead={say("other.body")} />;
+}
+
+/** The page couldn't store anything. */
+export function Broken() {
   return (
-    <Instead title={say(`${why}.title`)} lead={say(`${why}.body`)}>
+    <Instead title={say("broken.title")} lead={say("broken.body")}>
       <Button className="w-fit" onClick={() => window.location.reload()}>
-        {say(`${why}.retry`)}
+        {say("broken.retry")}
       </Button>
     </Instead>
   );

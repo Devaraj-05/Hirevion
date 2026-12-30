@@ -80,6 +80,15 @@ class CandidateAccessSettings(BaseModel):
     )
 
 
+class CandidateAccessUpdate(BaseModel):
+    """The settings to change; what isn't sent stays."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    new_device_otp: bool | None = None
+    browser_interviews: bool | None = None
+
+
 # Departments and teams
 
 

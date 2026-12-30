@@ -67,6 +67,7 @@ export default async function CareersJobDetailPage(props: CareersJobPageProps) {
           nonce={nonce}
           // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON for search engines; scriptJson leaves no "<" that could end the element
           dangerouslySetInnerHTML={{
+            // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml
             __html: scriptJson(jobPosting(page, await careersOrigin(), titles)),
           }}
         />

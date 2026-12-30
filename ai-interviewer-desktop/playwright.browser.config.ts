@@ -16,7 +16,8 @@ export default defineConfig({
   // One browser at a time: these run on the developer's own PC, beside everything else.
   workers: 1,
   use: {
-    trace: "retain-on-failure",
+    // A trace takes a picture of every change, which slows the recording that is being tested.
+    screenshot: "only-on-failure",
     viewport: { width: 1280, height: 800 },
     actionTimeout: 60_000,
   },
@@ -25,12 +26,17 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
+        // The whole browser, which uses the computer's graphics as a candidate's does. The small
+        // headless one draws on the processor, and face tracking leaves the recording no time.
+        channel: "chromium",
         permissions: ["camera", "microphone"],
         launchOptions: {
           args: [
             "--use-fake-device-for-media-stream",
             "--use-fake-ui-for-media-stream",
             "--autoplay-policy=no-user-gesture-required",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
           ],
         },
       },

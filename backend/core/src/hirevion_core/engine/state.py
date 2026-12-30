@@ -178,7 +178,7 @@ class QualityMark(_Model):
 
 class CodingState(_Model):
     """§34 Coding State: the coding question, its submissions and how it ended (SP-16; the code is
-    typed in a text console and reviewed after the interview, never run)."""
+    typed in a text console, and tested and reviewed after the interview)."""
 
     enabled: bool = False
     status: Literal["none", "pending", "active", "done", "skipped"] = "none"

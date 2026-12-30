@@ -112,6 +112,8 @@ export interface CodingChoice {
   difficulty: "easy" | "medium" | "hard";
   /** How much of the overall score coding is, 0 to 50 percent; null: the organisation's. */
   weight: number | null;
+  /** Whether the candidate may run their code on the question's examples (ADR-0141). */
+  run_examples: boolean;
 }
 
 /** Assigns the same interview to every chosen application; the answer lists what it skipped. */

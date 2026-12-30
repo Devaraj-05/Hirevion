@@ -19,7 +19,6 @@ from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
-    Select,
     and_,
     case,
     cast,
@@ -29,9 +28,9 @@ from sqlalchemy import (
     literal_column,
     or_,
     select,
+    tuple_,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 from sqlalchemy.types import Date
 
 from hirevion_core.access.errors import Invalid
@@ -102,6 +101,10 @@ def _round(value: Any, places: int = 1) -> float | None:
     return None if value is None else round(float(value), places)
 
 
+def _hours(seconds: Any) -> float | None:
+    return None if seconds is None else _round(seconds / 3600)
+
+
 def _seconds(later: Any, earlier: Any) -> Any:
     return func.extract("epoch", later - earlier)
 
@@ -149,61 +152,154 @@ class Analytics:
     """Sections the reader may not see (`candidates`, `proctoring`): left empty."""
 
 
-def _reached_shortlist(apps: Any) -> Any:
-    # Aliases: a query that also joins these tables mustn't swallow the subqueries' FROM.
-    history_row = aliased(ApplicationStatusHistory)
-    interview = aliased(Interview)
-    history = exists(
-        select(history_row.id).where(
-            history_row.application_id == apps.c.id,
-            history_row.to_status.in_(SHORTLIST_OR_LATER),
+def _with_history(apps: Any) -> Any:
+    """The applications with what happened to each: gathered once for all of them and joined,
+    instead of looked up for one application after the other (ADR-0137)."""
+    ids = select(apps.c.id)
+    moved = (
+        select(
+            ApplicationStatusHistory.application_id,
+            func.min(ApplicationStatusHistory.created_at).label("first"),
         )
+        .where(
+            ApplicationStatusHistory.to_status.in_(SHORTLIST_OR_LATER),
+            ApplicationStatusHistory.application_id.in_(ids),
+        )
+        .group_by(ApplicationStatusHistory.application_id)
+        .subquery()
     )
-    interviewed = exists(select(interview.id).where(interview.application_id == apps.c.id))
-    return or_(apps.c.hiring_status.in_(SHORTLIST_OR_LATER), history, interviewed)
-
-
-def _has_interview(apps: Any, *conditions: Any) -> Any:
-    return exists(select(Interview.id).where(Interview.application_id == apps.c.id, *conditions))
-
-
-async def _funnel(session: AsyncSession, apps: Any, result: Analytics) -> None:
-    parsed = exists(
-        select(Document.id).where(Document.id == apps.c.document_id, Document.status == "parsed")
+    held = (
+        select(
+            Interview.application_id,
+            func.min(Interview.started_at).label("started"),
+            func.bool_or(Interview.invited_at.is_not(None)).label("invited"),
+            func.bool_or(Interview.status.in_(FINISHED)).label("finished"),
+        )
+        .where(Interview.application_id.in_(ids))
+        .group_by(Interview.application_id)
+        .subquery()
     )
-    screened = apps.c.screening_result_id.is_not(None)
-    shortlisted = _reached_shortlist(apps)
-    invited = _has_interview(apps, Interview.invited_at.is_not(None))
-    started = _has_interview(apps, Interview.started_at.is_not(None))
-    finished = _has_interview(apps, Interview.status.in_(FINISHED))
-    reviewed = and_(finished, apps.c.hiring_status.in_(REVIEW_OR_DECIDED))
-    decided = and_(finished, apps.c.hiring_status.in_(OUTCOMES))
-    columns = [
+    screened = (
+        select(ScreeningResult.application_id, func.min(ScreeningResult.created_at).label("first"))
+        .where(ScreeningResult.application_id.in_(ids))
+        .group_by(ScreeningResult.application_id)
+        .subquery()
+    )
+    return (
+        select(
+            apps.c.created_at,
+            apps.c.hiring_status,
+            apps.c.source,
+            func.coalesce(func.nullif(func.trim(Candidate.location), ""), "Not stated").label(
+                "location"
+            ),
+            apps.c.screening_result_id.is_not(None).label("screened"),
+            (Document.status == "parsed").label("resume_read"),
+            or_(
+                apps.c.hiring_status.in_(SHORTLIST_OR_LATER),
+                moved.c.first.is_not(None),
+                held.c.application_id.is_not(None),
+            ).label("shortlisted"),
+            moved.c.first.label("shortlisted_at"),
+            held.c.started.label("started_at"),
+            held.c.invited.label("invited"),
+            held.c.finished.label("finished"),
+            screened.c.first.label("screened_at"),
+        )
+        .select_from(apps)
+        .join(Candidate, Candidate.id == apps.c.candidate_id)
+        .outerjoin(Document, Document.id == apps.c.document_id)
+        .outerjoin(moved, moved.c.application_id == apps.c.id)
+        .outerjoin(held, held.c.application_id == apps.c.id)
+        .outerjoin(screened, screened.c.application_id == apps.c.id)
+        .subquery()
+    )
+
+
+TOTAL, BY_SOURCE, BY_LOCATION = 3, 1, 2
+"""What `grouping(source, location)` gives: a bit for each that the row isn't grouped by."""
+
+
+async def _applications(session: AsyncSession, apps: Any, result: Analytics) -> None:
+    """The funnel, the times and the four-fifths comparison, from one reading of the data: the
+    totals, and the same by source and by place."""
+    told = _with_history(apps)
+    finished = told.c.finished
+    reviewed = and_(finished, told.c.hiring_status.in_(REVIEW_OR_DECIDED))
+    decided = and_(finished, told.c.hiring_status.in_(OUTCOMES))
+    counted = [
         func.count(),
-        func.count().filter(parsed),
-        func.count().filter(screened),
-        func.count().filter(shortlisted),
-        func.count().filter(invited),
-        func.count().filter(started),
+        func.count().filter(told.c.resume_read),
+        func.count().filter(told.c.screened),
+        func.count().filter(told.c.shortlisted),
+        func.count().filter(told.c.invited),
+        func.count().filter(told.c.started_at.is_not(None)),
         func.count().filter(finished),
         func.count().filter(reviewed),
         func.count().filter(decided),
-        *(func.count().filter(and_(finished, apps.c.hiring_status == o)) for o in OUTCOMES),
+        *(func.count().filter(and_(finished, told.c.hiring_status == o)) for o in OUTCOMES),
     ]
-    row = (await session.execute(select(*columns).select_from(apps))).one()
-    counts = [int(value) for value in row]
+    grouped = func.grouping(told.c.source, told.c.location)
+    rows = (
+        await session.execute(
+            select(
+                grouped,
+                told.c.source,
+                told.c.location,
+                # Of the screened only: a candidate sent straight to an interview isn't one of
+                # them (review).
+                func.count().filter(and_(told.c.screened, told.c.shortlisted)),
+                _median(_seconds(told.c.shortlisted_at, told.c.created_at)),
+                _median(_seconds(told.c.started_at, told.c.created_at)),
+                _median(_seconds(told.c.screened_at, told.c.created_at)),
+                *counted,
+            )
+            .select_from(told)
+            .group_by(func.grouping_sets(tuple_(), tuple_(told.c.source), tuple_(told.c.location)))
+        )
+    ).all()
+    total = next(row for row in rows if row[0] == TOTAL)  # there is one also without applications
+    _, _, _, screened_shortlisted, to_shortlist, to_interview, to_screening, *counts = total
+    counts = [int(value) for value in counts]
     result.funnel = [
         {"stage": key, "count": count} for (key, _), count in zip(FUNNEL, counts, strict=False)
     ]
     result.outcomes = dict(zip(OUTCOMES, counts[len(FUNNEL) :], strict=True))
-    total, _, screened_n, shortlisted_n = counts[0], counts[1], counts[2], counts[3]
-    result.rates["screening_conversion"] = _rate(screened_n, total)
-    # Of the screened only: a candidate sent straight to an interview isn't one of them (review).
-    screened_shortlisted = await session.scalar(
-        select(func.count().filter(screened, shortlisted)).select_from(apps)
-    )
-    result.rates["shortlist_rate"] = _rate(int(screened_shortlisted or 0), screened_n)
-    result.rates["shortlist_conversion"] = _rate(shortlisted_n, total)
+    everyone, _, screened, shortlisted = counts[:4]
+    result.rates["screening_conversion"] = _rate(screened, everyone)
+    result.rates["shortlist_rate"] = _rate(int(screened_shortlisted), screened)
+    result.rates["shortlist_conversion"] = _rate(shortlisted, everyone)
+    result.times["time_to_shortlist"] = _hours(to_shortlist)
+    result.times["time_to_interview"] = _hours(to_interview)
+    result.times["resume_screening_time"] = _round(to_screening)
+    result.adverse_impact = [
+        *_adverse_impact("source", [(r[1], r[9], r[3]) for r in rows if r[0] == BY_SOURCE]),
+        *_adverse_impact("location", [(r[2], r[9], r[3]) for r in rows if r[0] == BY_LOCATION]),
+    ]
+
+
+def _adverse_impact(
+    dimension: str, counted: Sequence[tuple[Any, Any, Any]]
+) -> list[dict[str, Any]]:
+    """The four-fifths comparison of (group, screened, shortlisted of them)."""
+    rows = [(str(group), int(n), int(advanced)) for group, n, advanced in counted if n > 0]
+    best = max((a / n for _, n, a in rows if n >= MIN_GROUP), default=0.0)
+    groups = []
+    for group, n, advanced in sorted(rows, key=lambda item: (-item[1], item[0])):
+        rate = advanced / n
+        ratio = round(rate / best, 4) if best and n >= MIN_GROUP else None
+        groups.append(
+            {
+                "dimension": dimension,
+                "group": group,
+                "screened": n,
+                "shortlisted": advanced,
+                "selection_rate": round(rate, 4),
+                "impact_ratio": ratio,
+                "flagged": ratio is not None and ratio < FOUR_FIFTHS,
+            }
+        )
+    return groups
 
 
 async def _jobs(session: AsyncSession, apps: Any, result: Analytics) -> None:
@@ -219,39 +315,6 @@ async def _jobs(session: AsyncSession, apps: Any, result: Analytics) -> None:
         {"job_id": str(job_id), "number": number, "title": title, "applications": int(count)}
         for job_id, number, title, count in rows
     ]
-
-
-async def _times(session: AsyncSession, apps: Any, result: Analytics) -> None:
-    first_shortlist = (
-        select(func.min(ApplicationStatusHistory.created_at))
-        .where(
-            ApplicationStatusHistory.application_id == apps.c.id,
-            ApplicationStatusHistory.to_status.in_(SHORTLIST_OR_LATER),
-        )
-        .scalar_subquery()
-    )
-    first_start = (
-        select(func.min(Interview.started_at))
-        .where(Interview.application_id == apps.c.id)
-        .scalar_subquery()
-    )
-    screened_at = (
-        select(func.min(ScreeningResult.created_at))
-        .where(ScreeningResult.application_id == apps.c.id)
-        .scalar_subquery()
-    )
-    row = (
-        await session.execute(
-            select(
-                _median(_seconds(first_shortlist, apps.c.created_at)),
-                _median(_seconds(first_start, apps.c.created_at)),
-                _median(_seconds(screened_at, apps.c.created_at)),
-            ).select_from(apps)
-        )
-    ).one()
-    result.times["time_to_shortlist"] = _round(row[0] / 3600 if row[0] is not None else None)
-    result.times["time_to_interview"] = _round(row[1] / 3600 if row[1] is not None else None)
-    result.times["resume_screening_time"] = _round(row[2])
 
 
 async def _jd_to_shortlist(session: AsyncSession, apps: Any) -> float | None:
@@ -306,7 +369,6 @@ async def _screening_quality(session: AsyncSession, apps: Any) -> dict[str, floa
             .select_from(apps)
             .join(Interview, Interview.application_id == apps.c.id)
             .join(latest, latest.c.interview_id == Interview.id)
-            .where(_reached_shortlist(apps))
         )
     ).one()
     return {
@@ -711,48 +773,6 @@ async def _platform_kpis(
     }
 
 
-async def _adverse_impact(session: AsyncSession, apps: Any) -> list[dict[str, Any]]:
-    screened = apps.c.screening_result_id.is_not(None)
-    shortlisted = _reached_shortlist(apps)
-    groups: list[dict[str, Any]] = []
-    dimensions: Sequence[tuple[str, Any, Any]] = (
-        ("source", apps.c.source, None),
-        (
-            "location",
-            func.coalesce(func.nullif(func.trim(Candidate.location), ""), "Not stated"),
-            Candidate,
-        ),
-    )
-    for dimension, column, joined in dimensions:
-        statement: Select[Any] = select(
-            column, func.count().filter(screened), func.count().filter(screened, shortlisted)
-        ).select_from(apps)
-        if joined is not None:
-            statement = statement.join(Candidate, Candidate.id == apps.c.candidate_id)
-        rows = [
-            (str(group), int(n), int(advanced))
-            for group, n, advanced in await session.execute(statement.group_by(column))
-            if n > 0
-        ]
-        compared = [(g, n, a) for g, n, a in rows if n >= MIN_GROUP]
-        best = max((a / n for _, n, a in compared), default=0.0)
-        for group, n, advanced in sorted(rows, key=lambda item: (-item[1], item[0])):
-            rate = advanced / n
-            ratio = round(rate / best, 4) if best and n >= MIN_GROUP else None
-            groups.append(
-                {
-                    "dimension": dimension,
-                    "group": group,
-                    "screened": n,
-                    "shortlisted": advanced,
-                    "selection_rate": round(rate, 4),
-                    "impact_ratio": ratio,
-                    "flagged": ratio is not None and ratio < FOUR_FIFTHS,
-                }
-            )
-    return groups
-
-
 async def analytics(
     session: AsyncSession,
     scope: ResourceScope,
@@ -786,9 +806,8 @@ async def analytics(
         result.withheld.append("proctoring")
     apps = applications.subquery()
     ivs = interviews_in(scope, filters, reviewer_only).subquery()
-    await _funnel(session, apps, result)
+    await _applications(session, apps, result)
     await _jobs(session, apps, result)
-    await _times(session, apps, result)
     await _interviews(session, ivs, result)
     if proctoring:
         await _proctoring(session, ivs, result)
@@ -833,7 +852,6 @@ async def analytics(
         }
         for metric in KPIS
     ]
-    result.adverse_impact = await _adverse_impact(session, apps)
     return result
 
 

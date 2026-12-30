@@ -1160,6 +1160,11 @@
             "title": "Coding",
             "type": "object"
           },
+          "counted_at": {
+            "format": "date-time",
+            "title": "Counted At",
+            "type": "string"
+          },
           "daily": {
             "items": {
               "$ref": "#/components/schemas/Day"
@@ -1303,6 +1308,7 @@
         "required": [
           "window_from",
           "window_to",
+          "counted_at",
           "funnel",
           "outcomes",
           "rates",
@@ -4008,6 +4014,36 @@
           }
         },
         "title": "CandidateAccessSettings",
+        "type": "object"
+      },
+      "CandidateAccessUpdate": {
+        "additionalProperties": false,
+        "description": "The settings to change; what isn't sent stays.",
+        "properties": {
+          "browser_interviews": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browser Interviews"
+          },
+          "new_device_otp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Device Otp"
+          }
+        },
+        "title": "CandidateAccessUpdate",
         "type": "object"
       },
       "CandidateApplication": {
@@ -56328,7 +56364,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CandidateAccessSettings"
+                "$ref": "#/components/schemas/CandidateAccessUpdate"
               }
             }
           },
