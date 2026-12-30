@@ -29,6 +29,6 @@
 
 - The list is empty until people have agreed. Nobody who applied before today was asked, so nobody is assumed to have agreed.
 - Someone whose resume was never read, or was read by an old version without evidence, isn't in the list.
-- Measured on 2026-12-30 with 50,000 people who agreed: about 1.5 seconds for one search, on a development PC that was busy with other tests. It was 12 to 17 seconds before the skills were counted in one step and the stored vectors were left out of what is read.
+- Measured on 2026-12-30 with 50,000 people who agreed: 1.9 to 4.0 seconds for one search, on a development PC busy with other tests, where none of the resumes had its skills kept from before. It was 12 to 17 seconds. The skills are now counted in one step, the stored vectors aren't read, and the taxonomy is asked once for all people instead of once for each (`resume_intelligences`).
 - Taking somebody into a job copies the entry of their resume, not the file. An erasure deletes both entries and the file.
 - **Rejected:** asking everybody by email whether they agree (that is contact nobody asked for); an AI that writes and sends the invitations; a lower score for those rejected before.

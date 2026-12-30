@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton } from "@hirevion/ui";
+import { Skeleton, TableScroll } from "@hirevion/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { QueryFailed } from "@/data/query-failed";
@@ -190,7 +190,7 @@ function FiguresTable({
 }) {
   const t = useTranslations("settings.scoring.columns");
   return (
-    <div className="overflow-x-auto">
+    <TableScroll label={caption}>
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -218,6 +218,6 @@ function FiguresTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }

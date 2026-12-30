@@ -39,7 +39,7 @@
   - both migration runs, the isolation check and the owners of the functions, with an administrator that isn't a superuser, on a new server and on a used one (`backend/core/tests/db/test_managed_server.py`);
   - the images of the API, the web, the edge and the vision agent, built and started without root, without rights and with a read-only disk. The API's printed a PDF and the vision agent's loaded its models. The code runner's image was built and not started.
 - **What starting them found:** the edge let another customer's Front Door in, because Caddy asked who was there only after it had answered. It asks first now, and `infra/tests/test_edge_running.py` tries every host.
-- **Not built yet:** the interview agent's image. Its build failed after the models were loaded, because LiveKit's library aborts while Python shuts down. The step now leaves without that; the PC had no room to build it again.
+- The interview agent's image leaves its download step with `os._exit`, because LiveKit's library aborts while Python shuts down. Built on 2026-12-30 (2.3 GB) and started as user 10001 without a network, a writable disk or capabilities: the voice detection and the turn detector load from the image.
 - **Not proved:** anything that only Azure can answer. [infra/README.md](../../../infra/README.md) lists what to look at first.
 
 ## Alternatives

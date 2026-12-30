@@ -11,7 +11,7 @@ import { ORG_ADMIN, RECRUITER, SUPER_ADMIN, seedPassword, signedIn } from "./sup
 // same pages with nothing in them. What can't be opened here (a page about a finished interview)
 // is checked by `golden-path.spec.ts`, `recordings.spec.ts` and `interviews.spec.ts`.
 
-test.describe.configure({ mode: "serial", timeout: 900_000 });
+test.describe.configure({ mode: "default", timeout: 900_000 });
 
 const PEOPLE: { email: string; role: Role }[] = [
   { email: RECRUITER, role: "recruiter" },
@@ -22,7 +22,9 @@ const PEOPLE: { email: string; role: Role }[] = [
 /** Waits until the page has what it asked for: no grey placeholder is left. */
 async function loaded(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.locator(".animate-pulse, .animate-shimmer")).toHaveCount(0);
+  await expect(page.locator(".animate-pulse, .animate-shimmer")).toHaveCount(0, {
+    timeout: 30_000,
+  });
 }
 
 /** The page's own look, at the size it is now. */

@@ -16,7 +16,7 @@ export function Expectations({ className }: { className?: string }) {
   return (
     <dl className={`grid gap-3.5 ${className ?? ""}`}>
       {FACTS.map((fact) => (
-        <div key={fact} className="grid gap-0.5">
+        <div key={fact} className="grid content-start gap-0.5">
           <dt className="font-semibold text-[0.95rem]">{t(`${fact}.title`)}</dt>
           <dd className="max-w-[62ch] text-[0.95rem] text-muted-foreground">{t(`${fact}.body`)}</dd>
         </div>

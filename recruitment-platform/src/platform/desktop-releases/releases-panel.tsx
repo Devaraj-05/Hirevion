@@ -14,6 +14,7 @@ import {
   Label,
   NativeSelect,
   Skeleton,
+  TableScroll,
   Textarea,
   toast,
 } from "@hirevion/ui";
@@ -84,7 +85,7 @@ export function ReleasesPanel() {
       {registry.data.releases.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("empty")}</p>
       ) : (
-        <div className="overflow-x-auto surface-card">
+        <TableScroll label={t("caption")} className="surface-card">
           <table className="w-full text-sm">
             <caption className="sr-only">{t("caption")}</caption>
             <thead className="bg-surface-muted">
@@ -170,7 +171,7 @@ export function ReleasesPanel() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {adding ? <AddReleaseDialog onClose={() => setAdding(false)} /> : null}
       {fingerprintOf ? (

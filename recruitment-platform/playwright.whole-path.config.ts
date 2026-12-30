@@ -29,7 +29,7 @@ export default defineConfig({
   forbidOnly: true,
   // It passes or it doesn't: a second try would hide what happens now and then.
   retries: 0,
-  reporter: [["list"]],
+  reporter: [["list", { printSteps: true }]],
   outputDir: `${process.env.HV_WHOLE_PATH_FOLDER}/failed`,
   timeout: 40 * 60_000,
   expect: { timeout: 20 * second },

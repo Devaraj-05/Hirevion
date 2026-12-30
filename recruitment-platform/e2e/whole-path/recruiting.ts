@@ -147,11 +147,11 @@ export async function offerTimes(recruiter: Person): Promise<void> {
   }
   await dialog.getByLabel("People per time").fill("1");
   const now = Date.now();
-  for (const minutes of [2, 4, 6, 8, 10]) {
+  for (const minutes of [1, 2, 3, 4, 5, 6, 7, 8]) {
     await dialog.getByLabel("Add a time").fill(onTheWall(new Date(now + minutes * 60_000)));
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
   }
-  await expect(dialog.getByText("5 times, 5 places.")).toBeVisible();
+  await expect(dialog.getByText("8 times, 8 places.")).toBeVisible();
   await dialog.getByLabel("Length").selectOption({ label: "15 minutes" });
   await dialog.getByRole("checkbox", { name: "Include a coding question" }).check();
   await dialog.getByLabel("Coding minutes").fill("5");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InterviewSummary } from "../native/commands";
-import { formatRejoin, listed, offerFor, rejoinable, rejoinSecondsLeft } from "./attempt";
+import { due, formatRejoin, listed, offerFor, rejoinable, rejoinSecondsLeft } from "./attempt";
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
 
@@ -42,6 +42,19 @@ describe("one attempt (C8-9)", () => {
     expect(offerFor(interview({ status: "in_progress", attempt: "elsewhere" }), NOW)).toBe(
       "elsewhere",
     );
+  });
+
+  it("asks the server again once a time has come that wasn't open yet", () => {
+    const later = interview({ attempt: "not_open", starts_at: "2026-11-22T10:00:30Z" });
+    expect(due(later, NOW)).toBe(false);
+    expect(due(later, NOW + 30_000)).toBe(true);
+    // Open already, or without a time of its own: there is nothing to wait for.
+    expect(due(interview(), NOW)).toBe(false);
+    const unchosen = interview({
+      attempt: "not_open",
+      choose_time_at: "https://candidate.example.test/interviews/iv-1/times",
+    });
+    expect(due(unchosen, NOW)).toBe(false);
   });
 
   it("finds the interview to rejoin after a crash", () => {

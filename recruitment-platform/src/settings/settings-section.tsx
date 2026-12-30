@@ -13,7 +13,7 @@ export function SettingsSection({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="surface-card grid gap-5 p-5">
+    <section aria-labelledby={id} className="surface-card grid grid-cols-1 gap-5 p-5">
       <div className="grid gap-1">
         <h2 id={id} className="font-semibold text-[1.0625rem]">
           {title}

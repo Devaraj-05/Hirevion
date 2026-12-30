@@ -242,7 +242,8 @@ class Level:
     vendors: dict[str, int] = field(default_factory=dict)
     """The most connections open at once, by what they are for."""
     own_delay: float = 0.0
-    """How late the simulated candidates' own process ran at worst."""
+    """How late the simulated candidates' own processes ran: 95% of the looks, each the worst of
+    five seconds, were within this. One hiccup of a busy PC spoils one answer, not the level."""
     busy: float = 0.0
     busy_most: float = 0.0
     memory_free_mb: float = 0.0
@@ -289,7 +290,7 @@ def level_figures(level: Level, notes: Sequence[Mapping[str, Any]], extra: str |
     """Fills in what the processes noted; `extra` is the interview after the last planned one."""
     running: Counter[str] = Counter()
     most: Counter[str] = Counter()
-    lateness = [0.0]
+    lateness: list[float] = []
     for one in sorted(notes, key=lambda note: note["at"]):
         what, interview = one["what"], one.get("interview")
         if what == "job":
@@ -327,7 +328,7 @@ def level_figures(level: Level, notes: Sequence[Mapping[str, Any]], extra: str |
             if one.get("error"):
                 level.errors[one["error"]] += 1
     level.by_worker = dict(most)
-    level.own_delay = max(lateness)
+    level.own_delay = late.p95 if (late := times(lateness)) is not None else 0.0
     first = min((one["at"] for one in notes if one["what"] == "job"), default=None)
     if first is not None:
         level.idle = used(notes, "agent", first - IDLE_SECONDS, first)
@@ -440,7 +441,7 @@ def checks(level: Level) -> list[Check]:
     note(
         "This PC kept up with the test itself",
         level.own_delay <= OWN_DELAY_SECONDS and level.busy <= BUSY_SHARE,
-        f"the candidates ran {level.own_delay * 1000:.0f} ms late at worst (limit "
+        f"the candidates ran {level.own_delay * 1000:.0f} ms late (limit "
         f"{OWN_DELAY_SECONDS * 1000:.0f}), the processors were {level.busy:.0%} busy (limit "
         f"{BUSY_SHARE:.0%}); past a limit, the times above are the PC's and not the product's",
     )

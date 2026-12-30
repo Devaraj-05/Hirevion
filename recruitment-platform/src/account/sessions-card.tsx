@@ -1,6 +1,15 @@
 "use client";
 
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Skeleton } from "@hirevion/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+  TableScroll,
+} from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { listSessions, revokeOtherSessions, revokeSession, type SessionItem } from "@/auth/api";
@@ -50,7 +59,7 @@ export function SessionsCard() {
             {t("loadFailed")}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll label={t("caption")}>
             <table className="w-full text-left text-sm">
               <caption className="sr-only">{t("caption")}</caption>
               <thead className="text-muted-foreground">
@@ -96,7 +105,7 @@ export function SessionsCard() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <div>
           <Button

@@ -2,7 +2,7 @@ import { Dialog, DialogContent } from "@hirevion/ui";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { type SupportContact, supportContact } from "../checks/app-list";
-import { formatRejoin, listed, offerFor, rejoinSecondsLeft } from "../interview/attempt";
+import { due, formatRejoin, listed, offerFor, rejoinSecondsLeft } from "../interview/attempt";
 import { organizationLabel } from "../native/brand";
 import { commands, type InterviewSummary, type Profile } from "../native/commands";
 import { Expectations, SupportLine } from "../ui/help";
@@ -29,6 +29,7 @@ export function formatCountdown(ms: number): string {
 }
 
 const CHOOSING_MS = 15_000;
+const OPENING_MS = 2_000;
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -80,6 +81,16 @@ export function InterviewsScreen({
     }, CHOOSING_MS);
     return () => window.clearInterval(timer);
   }, [choosing, onProfile]);
+  // When its time comes, the server says whether it is open. It is asked until it does: this
+  // computer's clock may be a little ahead of it.
+  const opening = open.some((interview) => due(interview, now));
+  useEffect(() => {
+    if (!opening) return;
+    const ask = () => void commands.profile().then(onProfile, () => undefined);
+    ask();
+    const timer = window.setInterval(ask, OPENING_MS);
+    return () => window.clearInterval(timer);
+  }, [opening, onProfile]);
 
   const company = organizationLabel(profile.organization);
   const support = supportContact(profile.organization);

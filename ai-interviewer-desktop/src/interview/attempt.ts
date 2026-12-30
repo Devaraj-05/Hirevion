@@ -45,6 +45,16 @@ export function offerFor(interview: InterviewSummary, nowMs: number): Offer {
   }
 }
 
+/** Whether its time has come since the server last said it isn't open: the list has to ask again,
+ * or the candidate would wait at "0 s" for a button that never comes. */
+export function due(interview: InterviewSummary, nowMs: number): boolean {
+  return (
+    interview.attempt === "not_open" &&
+    offerFor(interview, nowMs) === "wait" &&
+    Date.parse(interview.starts_at) <= nowMs
+  );
+}
+
 /** Whether the list shows the interview: a running one stays listed past its window's end (it
  * may finish), the others until their window closes. */
 export function listed(interview: InterviewSummary, nowMs: number): boolean {

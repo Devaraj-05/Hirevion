@@ -73,5 +73,4 @@ A plan against made-up providers doesn't know what Azure refuses. Look at these 
 3. **TURN on port 443**, for candidates whose network blocks everything else. Try it from such a network (runbook, step 9).
 4. **Redis.** The product was tested with Valkey; Azure's Redis has the commands it uses, but nobody has run the tests against it.
 5. **Metrics and alerts.** The names of the metrics must arrive as Grafana sees them locally. Compare one before trusting silence.
-6. **The interview agent's image** hasn't been built since its last correction ([ADR-0171](../docs/architecture/adr/0171-the-cloud-as-code.md)). `validate.sh images` builds them all.
-7. **The firewall's rules** may refuse an odd resume or answer. Watch its log in staging for a week.
+6. **The firewall's rules** may refuse an odd resume or answer. Watch its log in staging for a week.

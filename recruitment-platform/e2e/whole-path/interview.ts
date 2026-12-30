@@ -93,15 +93,18 @@ export async function check(candidate: Person): Promise<void> {
   await candidate.picture("camera and microphone");
   await press("Continue");
   await press("Choose screen", 60);
-  // The microphone is tested while they speak.
-  const heard = page.getByRole("button", { name: "Yes, I heard it" });
-  const until = Date.now() + patience(120);
-  while (!(await heard.isVisible()) && Date.now() < until) {
-    if (await page.getByText("Now say a few words").isVisible()) {
-      await say(page, sentence("answer-29"));
-    }
-    await page.waitForTimeout(250);
+  // The test listens for three seconds, so they talk until it says what it heard.
+  const microphone = page
+    .getByRole("list", { name: "System check" })
+    .getByRole("listitem")
+    .filter({ hasText: /^Microphone/ });
+  const until = Date.now() + patience(60);
+  while (!(await microphone.isVisible()) && Date.now() < until) {
+    await say(page, sentence("answer-29"));
   }
+  await expect(microphone).toContainText("Passed");
+  const heard = page.getByRole("button", { name: "Yes, I heard it" });
+  await expect(heard).toBeVisible({ timeout: patience(60) });
   await candidate.picture("checks");
   await heard.click();
   await press("Continue without a phone", 60);

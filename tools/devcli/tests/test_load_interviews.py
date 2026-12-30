@@ -391,7 +391,8 @@ def level_notes() -> list[dict[str, Any]]:
         {"what": "greeted", "at": 54.0, "interview": "next", "seconds": 39.0},
         {"what": "over", "at": 80.0, "interview": "next", "how": "goodbye"},
         {"what": "vendor", "at": 20.0, "service": "hearing", "most": 2},
-        {"what": "late", "at": 20.0, "seconds": 0.05},
+        *({"what": "late", "at": 20.0 + n, "seconds": 0.05} for n in range(39)),
+        {"what": "late", "at": 60.0, "seconds": 0.9},  # one hiccup
         *use_notes("agent", 1, 0.2, 400),
         *use_notes("api", 2, 0.1, 250),
         *use_notes("candidates", 3, 0.3, 150),
@@ -411,6 +412,7 @@ def test_a_levels_figures_come_from_its_notes() -> None:
     assert level.vendors == {"hearing": 2}
     assert level.interviewers_most == 1
     assert level.plateau == 37.0
+    assert level.own_delay == 0.05
     assert level.agents.cores == pytest.approx(0.2)
     assert level.cores_each == pytest.approx(0.1)
     assert level.idle.memory_mb == level.agents.memory_mb == 400
@@ -510,8 +512,7 @@ def test_the_two_kinds_of_run_cannot_be_mixed_up(tmp_path: Path) -> None:
 def test_what_was_not_measured_is_not_a_zero() -> None:
     text = markdown(Outcome("a PC", 3, True, [good_level()]))
     assert "0.000 cores" not in text
-    assert "| 0 MB" not in text
-    assert "not measured" in text
+    assert "| Agents, before the first interview | not measured |" in text
 
 
 def test_a_run_that_stopped_says_at_which_level_and_never_passes() -> None:

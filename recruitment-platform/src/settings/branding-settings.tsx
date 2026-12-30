@@ -106,7 +106,7 @@ function Form({ branding }: { branding: Branding }) {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <form
         method="post"
         noValidate
