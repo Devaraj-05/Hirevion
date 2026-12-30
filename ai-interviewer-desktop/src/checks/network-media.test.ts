@@ -26,6 +26,16 @@ describe("the sound test", () => {
     });
   });
 
+  it("times the round trip itself, whatever the media server's clock makes of it", () => {
+    // Seen: a second by the server's report, on a path of a few milliseconds.
+    const speaker = report(
+      ...answered(1.062).values(),
+      { type: "candidate-pair", nominated: false, currentRoundTripTime: 0.4 },
+      { type: "candidate-pair", nominated: true, currentRoundTripTime: 0.004 },
+    );
+    expect(voicePath(speaker, heard(200, 0))).toMatchObject({ rttMs: 4 });
+  });
+
   it("takes the worse of the two ends' losses", () => {
     expect(voicePath(answered(0.05, 0.12), heard(200, 0))).toMatchObject({ lossPercent: 12 });
   });

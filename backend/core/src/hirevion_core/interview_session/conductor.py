@@ -1434,10 +1434,10 @@ class Conductor:
         now = self._clock().timestamp()
         names = await self._redis.zrangebyscore(WANTED_KEY, "-inf", now, start=0, num=limit)
         taken: list[tuple[UUID, UUID]] = []
-        for name in names:
+        for found in names:
+            name = found.decode() if isinstance(found, bytes) else str(found)
             if await self._redis.zrem(WANTED_KEY, name):
-                text_ = name.decode() if isinstance(name, bytes) else str(name)
-                organization, _, interview = text_.partition(":")
+                organization, _, interview = name.partition(":")
                 taken.append((UUID(organization), UUID(interview)))
         return taken
 

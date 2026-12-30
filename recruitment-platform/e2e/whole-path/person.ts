@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test";
 import { FOLDER } from "./run";
@@ -7,6 +7,12 @@ import { FOLDER } from "./run";
 interface Expected {
   what: RegExp;
   because: string;
+}
+
+function picturesFolder(): string {
+  const folder = join(FOLDER, "pictures");
+  mkdirSync(folder, { recursive: true });
+  return folder;
 }
 
 let pictures = 0;
@@ -72,6 +78,12 @@ export class Person {
     }
   }
 
+  /** Everything their browser's console said, with the time, beside the pictures. */
+  private writeDown(line: string): void {
+    const file = join(picturesFolder(), `console-${this.name.replace(/\s+/g, "-")}.txt`);
+    appendFileSync(file, `${new Date().toISOString().slice(11, 23)} ${line.slice(0, 1_000)}\n`);
+  }
+
   private complain(text: string): void {
     if (this.away || this.expected.some(({ what }) => what.test(text))) return;
     this.complaints.push(text.slice(0, 500));
@@ -79,6 +91,7 @@ export class Person {
 
   private listen(page: Page): void {
     page.on("console", (line) => {
+      this.writeDown(`${line.type()} ${line.text()}`);
       // The browser's own line about a refused request; the request itself is looked at below.
       if (line.type() !== "error" || line.text().startsWith("Failed to load resource")) return;
       this.complain(`console: ${line.text()}`);
@@ -100,10 +113,8 @@ export class Person {
   /** What they see now, kept for whoever wants to look: `07-admin-the-recruiter-is-invited.png`. */
   async picture(of: string): Promise<string> {
     pictures += 1;
-    const folder = join(FOLDER, "pictures");
-    mkdirSync(folder, { recursive: true });
     const name = `${String(pictures).padStart(2, "0")}-${this.name}-${of}`.replace(/\s+/g, "-");
-    const path = join(folder, `${name}.png`);
+    const path = join(picturesFolder(), `${name}.png`);
     await this.page.screenshot({ path, animations: "disabled" });
     return path;
   }

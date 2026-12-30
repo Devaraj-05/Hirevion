@@ -39,8 +39,21 @@ function find(report: Report | undefined, type: string): Stat | undefined {
   return undefined;
 }
 
+/** The round trip the browser times itself, to the media server and back. */
+function roundTrip(report: Report | undefined): number | null {
+  for (const value of report?.values() ?? []) {
+    const stat = value as Stat | null;
+    if (stat?.type === "candidate-pair" && stat.nominated === true) {
+      return number(stat.currentRoundTripTime);
+    }
+  }
+  return null;
+}
+
 /** What both ends counted, as one path. The server passes gaps on, so the listener's loss covers
- * the way up and the way down; the speaker's own report is used when it says worse. */
+ * the way up and the way down; the speaker's own report is used when it says worse. Its round trip
+ * is partly the server's clock, which made a second of a few milliseconds on a computer whose
+ * clocks drift (Q45), so it only stands in when the browser has none of its own. */
 export function voicePath(speaker: Report | undefined, listener: Report | undefined): VoicePath {
   const heard = find(listener, "inbound-rtp");
   const answered = find(speaker, "remote-inbound-rtp");
@@ -48,7 +61,7 @@ export function voicePath(speaker: Report | undefined, listener: Report | undefi
   if (received < PACKETS_MIN) return { state: "blocked" };
   const lost = Math.max(0, number(heard?.packetsLost) ?? 0);
   const up = (number(answered?.fractionLost) ?? 0) * 100;
-  const rtt = number(answered?.roundTripTime);
+  const rtt = roundTrip(speaker) ?? number(answered?.roundTripTime);
   const jitter = Math.max(number(heard?.jitter) ?? 0, number(answered?.jitter) ?? 0);
   return {
     state: "ok",

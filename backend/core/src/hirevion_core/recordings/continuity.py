@@ -44,7 +44,7 @@ def gap_payload(
     *,
     kind: str,
     state: str,
-    from_seq: int,
+    from_seq: int | None,
     to_seq: int | None,
     from_time: datetime | None,
     to_time: datetime | None,
@@ -55,7 +55,8 @@ def gap_payload(
 
     - `kind` is `stalled` (a track went silent for longer than its policy allows), or, once the
       track is assembled, `missing` (numbers never acknowledged) or `corrupt` (numbers whose
-      blob no longer matched its acknowledged hash, or was gone).
+      blob no longer matched its acknowledged hash, or was gone), or `not_recorded` (no number is
+      missing, but nothing was recorded for ten seconds or more; `from_seq` and `to_seq` are null).
     - `state` is `open` while a stall lasts, and `closed` once it ended; `to_seq` and `to_time`
       are null until then. A closed stall's `to_seq` is the last number that didn't arrive in
       time, so `to_seq < from_seq` means the segments came, but late.

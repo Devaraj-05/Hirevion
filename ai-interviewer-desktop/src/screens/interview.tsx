@@ -25,6 +25,7 @@ import {
   openLocalTracks,
 } from "../interview/native-services";
 import type { StageNotice } from "../interview/notices";
+import { followReconnects } from "../interview/reconnects";
 import { InterviewServices, type LocalTracks } from "../interview/services";
 import {
   audioGapMessage,
@@ -441,6 +442,7 @@ export function InterviewScreen({
     const lose = (failure: unknown) => {
       if (over || ended.current) return;
       over = true;
+      quiet();
       loseVoice(failure);
     };
     const stopAudio = speaker.current
@@ -470,13 +472,13 @@ export function InterviewScreen({
       setState((current) => mergeState(current, patch));
       if (patch.remaining_seconds !== undefined) setClockSync((count) => count + 1);
     });
-    next.on(RoomEvent.Reconnecting, () => {
-      setConnection("reconnecting");
-      watch.reconnecting();
-    });
-    next.on(RoomEvent.Reconnected, () => {
-      setConnection("connected");
-      watch.reconnected();
+    const quiet = followReconnects(next, {
+      away: () => setConnection("reconnecting"),
+      voiceAway: () => watch.reconnecting(),
+      back: () => {
+        setConnection("connected");
+        watch.reconnected();
+      },
     });
     // LiveKit stopped trying (the screen used to say "reconnecting" for ever here).
     next.on(RoomEvent.Disconnected, (reason) => lose({ code: "network", reason }));
@@ -530,6 +532,7 @@ export function InterviewScreen({
       .catch(lose);
     return () => {
       over = true;
+      quiet();
       watch.stop();
       stopAudio();
       next.off(RoomEvent.TrackSubscribed, heard);

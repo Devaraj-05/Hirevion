@@ -12968,19 +12968,23 @@ export interface components {
             /** Wording */
             wording: string;
         };
-        /** GapItem */
+        /**
+         * GapItem
+         * @description Pieces that never arrived or can't be read, or a time in which nothing was recorded
+         *     (`not_recorded`, without numbers).
+         */
         GapItem: {
             /** From Seq */
-            from_seq: number;
+            from_seq: number | null;
             /** From Time */
             from_time: string | null;
             /**
              * Reason
              * @enum {string}
              */
-            reason: "missing" | "corrupt";
+            reason: "missing" | "corrupt" | "not_recorded";
             /** To Seq */
-            to_seq: number;
+            to_seq: number | null;
             /** To Time */
             to_time: string | null;
         };
@@ -19822,6 +19826,12 @@ export interface components {
              * @default false
              */
             identity_stills: boolean;
+            /**
+             * Interviewer Away
+             * @description No interviewer has come yet, or the one before crashed. The clock stands still until one does (ADR-0166).
+             * @default false
+             */
+            interviewer_away: boolean;
             /**
              * Message
              * @description What the AI said last (its acknowledgement and the question).

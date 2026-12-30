@@ -7,8 +7,8 @@ track has a hole in it (`hirevion_core.recordings.continuity.gap_payload`).
   late segments arrived). These are votes on the track's channel, so the watcher raises the
   event when the stall lasts and grows its severity: `SCREEN_CAPTURE_STOPPED` for a screen,
   `TELEMETRY_GAP` for the camera and microphone (§64).
-- `kind` `missing` or `corrupt` (always closed): a hole found when the track was assembled,
-  stored as an event of the hole's length.
+- `kind` `missing`, `corrupt` or `not_recorded` (always closed): a hole found when the track
+  was assembled, stored as an event of the hole's length.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ async def handle_gap(engine: ProctorEngine, organization_id: UUID, payload: dict
         at = (end if closed else start) or _time(payload.get("detected_at")) or datetime.now(UTC)
         await engine.observe_stall(organization_id, interview_id, track, not closed, at)
         return
-    if kind in ("missing", "corrupt") and start is not None:
+    if kind in ("missing", "corrupt", "not_recorded") and start is not None:
         length = int(((end or start) - start).total_seconds() * 1000)
         await engine.record_gap(
             organization_id,

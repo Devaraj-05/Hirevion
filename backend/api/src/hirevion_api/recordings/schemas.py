@@ -56,11 +56,14 @@ class RecoveryResponse(BaseModel):
 
 
 class GapItem(BaseModel):
-    from_seq: int
-    to_seq: int
+    """Pieces that never arrived or can't be read, or a time in which nothing was recorded
+    (`not_recorded`, without numbers)."""
+
+    from_seq: int | None
+    to_seq: int | None
     from_time: datetime | None
     to_time: datetime | None
-    reason: Literal["missing", "corrupt"]
+    reason: Literal["missing", "corrupt", "not_recorded"]
 
 
 class PlaybackFile(BaseModel):

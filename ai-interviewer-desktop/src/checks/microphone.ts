@@ -1,4 +1,5 @@
 import { mediaFailure } from "./errors";
+import { running } from "./sound";
 import { MICROPHONE_SAMPLE_MS, microphoneResult, peakDbfs } from "./thresholds";
 import type { CheckResult } from "./types";
 
@@ -32,9 +33,7 @@ export async function checkMicrophone(options: MicrophoneCheckOptions = {}): Pro
   let context: AudioContext | undefined;
   try {
     context = new AudioContext();
-    if (context.state === "suspended") {
-      await context.resume();
-    }
+    await running(context);
     const analyser = new AnalyserNode(context, { fftSize: FFT_SIZE });
     context.createMediaStreamSource(stream).connect(analyser);
     const peak = await listen(

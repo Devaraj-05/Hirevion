@@ -248,7 +248,7 @@ export function ChecksStep({
         <div ref={question} className="grid gap-3">
           <h3 className="font-semibold">{p("speakerQuestion")}</h3>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => void playTestTone()}>
+            <Button variant="secondary" onClick={() => void playTestTone().catch(onError)}>
               <Icon name="Speaker" />
               {t("playTone")}
             </Button>

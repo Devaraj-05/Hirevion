@@ -172,7 +172,8 @@ function answered(report: Report | undefined): {
     (stat) => stat.type === "candidate-pair" && number(stat.availableOutgoingBitrate) !== null,
   );
   const loss = number(remote?.fractionLost);
-  const rtt = number(remote?.roundTripTime) ?? number(pair?.currentRoundTripTime);
+  // The browser's own first: the other is partly the media server's clock, which can be off.
+  const rtt = number(pair?.currentRoundTripTime) ?? number(remote?.roundTripTime);
   const available = number(pair?.availableOutgoingBitrate);
   return {
     lossPercent: loss === null ? null : loss * 100,

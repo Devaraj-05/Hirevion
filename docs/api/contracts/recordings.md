@@ -47,7 +47,7 @@ Body:
 - **`409 segment-acknowledged`:** the server already has a segment with this number, named by `segment_id` in the problem. It says nothing about the bytes, so the desktop asks before it deletes: it acknowledges that `segment_id` again with its own `sha256`.
   - `200`: the server holds the same bytes. The segment is done, and the desktop deletes its local copy.
   - `422 hash-mismatch`: the server holds other footage under this number. The desktop keeps its segment, gives it a number above every one used (its own and the listing's `acknowledged_through`), and uploads it under that.
-- **Numbering when a recording starts again** in the same interview (the app was restarted, or the voice was lost and the app joined again): it continues after the highest number the desktop used, one further for each ten-second window that passed in between (720 at most). A number is never used for two segments, and the skipped ones are the gap.
+- **Numbering when a recording starts again** in the same interview (the app was restarted, or the voice was lost and the app joined again): each track continues after its own highest number, on the PC or at the server. A number is never used for two segments, and none is skipped: a skipped number means a segment that got lost. The time in between shows from the segments' own times (`not_recorded`, see Gaps).
 - **The blob's path** follows §85: `/{org}/interviews/{id}/{screen|camera|audio}/…`.
 
 ## Acknowledge — `POST /recordings/segments/{segment_id}/ack`
@@ -73,7 +73,7 @@ Body:
 ## Status
 
 - **Events:** the server publishes `RECORDING_STATUS` (§91) from upload continuity.
-- **Gaps:** a gap longer than the policy allows raises `SCREEN_CAPTURE_STOPPED` or `TELEMETRY_GAP`, with no action from the desktop.
+- **Gaps:** a gap longer than the policy allows raises `SCREEN_CAPTURE_STOPPED` or `TELEMETRY_GAP`, with no action from the desktop. When the track is assembled, a gap is `missing` or `corrupt` (numbers), or `not_recorded`: ten seconds and more between two segments whose numbers follow each other, with `from_seq` and `to_seq` null.
 
 ## Changes
 
@@ -89,3 +89,4 @@ Body:
   - the camera and the mic take `webm` with `vp8` or `opus` and `mp4` with `h264` or `aac`, as the draft words it (the server does not tie a codec to a track beyond that); screens take `mp4` with `h264`.
 - 2026-10-11, after review (D2): `recording.gap` is `stalled` while an interview runs, and `missing` or `corrupt` once its track is assembled; it is never raised for numbers that a backlog can still bring.
 - 2026-12-22 (audit Q129; ADR-0110): no change to the calls. The desktop's side of `409 segment-acknowledged`, of the recovery listing and of the numbering when a recording starts again is written down as above; until now it numbered from 0 again, and the new footage was refused by the desktop's own store or deleted as already sent.
+- 2026-12-30: when a recording starts again, each track goes on after its own numbers and none is skipped; with one number for all, a track that was a segment behind skipped one, and the server reported it missing. A gap in time is now found from the times (`reason: not_recorded`).

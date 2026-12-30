@@ -9,13 +9,7 @@ import { failure } from "./failure";
 import { fileLengthMs } from "./file-length";
 import { FileRecorder } from "./file-recorder";
 import type { ScreenShare } from "./screen-share";
-import {
-  type LastUsed,
-  nextSeq,
-  type SegmentRecord,
-  type SegmentStore,
-  type SegmentTrack,
-} from "./segments";
+import { nextSeq, type SegmentRecord, type SegmentStore, type SegmentTrack } from "./segments";
 import type { BrowserSession } from "./session";
 import {
   type Listing,
@@ -47,10 +41,10 @@ const FLOOR_KBPS = 32;
 const LOOK_AGAIN_MS = 1_000;
 
 /** Every number an interview's tracks used on this computer: a reload must not forget them. */
-type Used = Partial<Record<SegmentTrack, { seqs: number[]; atMs: number }>>;
+type Used = Partial<Record<SegmentTrack, { seqs: number[] }>>;
 
-const lastOf = (used: Used[SegmentTrack]): LastUsed | null =>
-  used && used.seqs.length > 0 ? { seq: Math.max(...used.seqs), atMs: used.atMs } : null;
+const lastOf = (used: Used[SegmentTrack]): number | null =>
+  used && used.seqs.length > 0 ? Math.max(...used.seqs) : null;
 
 export class Recordings {
   readonly progress = new Watched<UploadProgress>({ phase: "idle", left: 0 });
@@ -84,24 +78,19 @@ export class Recordings {
     if (this.running) this.limit = this.wanted;
   }
 
-  /** The number the camera and the microphone begin with, and the server's clock. */
+  /** The numbers the camera and the microphone begin with, and the server's clock. */
   async clock(): Promise<RecordingClock> {
     return {
       server_offset_ms: this.deps.session.api.serverOffsetMs,
-      first_seq: this.running ? this.next(["camera", "mic"]) : 0,
+      first_seq: { camera: this.next("camera"), mic: this.next("mic") },
     };
   }
 
-  private next(tracks: SegmentTrack[]): number {
+  private next(track: SegmentTrack): number {
     const run = this.running;
     if (!run) return 0;
     const used = this.used.get(run.interviewId) ?? {};
-    const now = this.deps.session.api.nowMs();
-    return Math.max(
-      ...tracks.map((track) =>
-        nextSeq(lastOf(used[track]), run.listing.tracks[track]?.acknowledged_through ?? null, now),
-      ),
-    );
+    return nextSeq(lastOf(used[track]), run.listing.tracks[track]?.acknowledged_through ?? null);
   }
 
   /** Begins with the shared screen; again after the sharing had stopped. */
@@ -114,7 +103,7 @@ export class Recordings {
     try {
       this.screen = FileRecorder.start("screen-1", shared.track, {
         time,
-        planner: new SegmentPlanner(time.nowMs(), undefined, this.next(["screen-1"])),
+        planner: new SegmentPlanner(time.nowMs(), undefined, this.next("screen-1")),
         lengthMs: fileLengthMs,
         sink: async (segment, bytes) => {
           await this.keep({ ...segment, track: "screen-1" }, bytes);
@@ -154,9 +143,8 @@ export class Recordings {
       throw failure("storage-failed", error instanceof Error ? error.message : null);
     }
     await this.note(record.interviewId, (used) => {
-      const track = used[record.track] ?? { seqs: [], atMs: 0 };
+      const track = used[record.track] ?? { seqs: [] };
       track.seqs.push(record.seq);
-      track.atMs = Math.max(track.atMs, record.startedAtMs);
       used[record.track] = track;
     });
     this.uploader(record.interviewId).poke();

@@ -660,10 +660,10 @@ class ProctorEngine:
         duration_ms: int,
         details: dict[str, Any] | None = None,
     ) -> bool:
-        """A finished gap in a recorded `track` (`recording.gap` of kind `missing` or
-        `corrupt`): `SCREEN_CAPTURE_STOPPED` for a screen, `TELEMETRY_GAP` for the rest. A gap
-        the server already saw as it happened (a stall) is the same event, lengthened. True if
-        it became or changed an event."""
+        """A finished gap in a recorded `track` (`recording.gap` of kind `missing`,
+        `corrupt` or `not_recorded`): `SCREEN_CAPTURE_STOPPED` for a screen, `TELEMETRY_GAP` for
+        the rest. A gap the server already saw as it happened (a stall) is the same event,
+        lengthened. True if it became or changed an event."""
         kind = track
         event = gap_event(track)
         now = self._clock()

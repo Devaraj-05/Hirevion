@@ -87,6 +87,8 @@ class Places:
     web: int
     front: int
     """The one address people use: the web app, with /api/* going to the API."""
+    line: int
+    """The candidate's way to the media server, which the browser's side holds and can cut."""
 
     @property
     def app(self) -> str:
@@ -106,7 +108,7 @@ class Places:
 
     @property
     def media(self) -> str:
-        return f"ws://127.0.0.1:{self.ports.signal}"
+        return f"ws://127.0.0.1:{self.line}"
 
 
 def find_places(lan: str) -> Places:
@@ -116,7 +118,7 @@ def find_places(lan: str) -> Places:
     held: list[socket.socket] = []
     found: list[int] = []
     try:
-        while len(found) < 5:
+        while len(found) < 6:
             one = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             held.append(one)
             one.bind(("127.0.0.1", 0))
@@ -144,6 +146,7 @@ def program_environment(
         "AZURE_STORAGE_ACCOUNT": ACCOUNT,
         "AZURE_STORAGE_ENDPOINT": storage,
         "STORAGE_PUBLIC_ENDPOINT": storage,
+        "HV_LIVEKIT_PUBLIC_URL": places.media,
         "HV_WEB_ORIGIN": places.app,
         "HV_API_ALLOWED_ORIGINS": places.app,
         "HV_CANDIDATE_ORIGIN": places.portal,
@@ -177,6 +180,7 @@ def suite_environment(
         **base,
         "HV_API_INTERNAL_URL": places.api,
         "HV_LIVEKIT_PUBLIC_URL": places.media,
+        "HV_WHOLE_PATH_LINE": f"{places.line}:{places.ports.signal}",
         "HV_STORAGE_PUBLIC_ORIGIN": places.storage,
         "HV_MAILPIT_URL": f"http://127.0.0.1:{places.mailbox}",
         "HV_SEED_PASSWORD": values["HV_SEED_PASSWORD"],

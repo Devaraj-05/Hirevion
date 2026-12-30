@@ -143,17 +143,16 @@ export async function begin(candidate: Person): Promise<Stage> {
 export async function drop(candidate: Person, stage: Stage): Promise<void> {
   const { page } = candidate;
   const dropped = page.getByText("Your connection dropped. We're reconnecting you");
-  const t0 = Date.now(); const out = (x: string) => console.log(`DEV ${((Date.now() - t0) / 1000).toFixed(1)} ${x}`);
-  page.on("console", (m) => out(`console ${m.type()} ${m.text().slice(0, 300)}`));
-  let last = "";
-  const timer = setInterval(async () => {
-    const now = await page.evaluate(() => [navigator.onLine, document.querySelector(".notices")?.textContent, document.querySelector(".stage-side section")?.textContent, [...document.querySelectorAll(".voice-state")].map((e) => e.textContent).join("/")].join(" | ")).catch((e) => String(e).slice(0, 100));
-    if (now !== last) out(now);
-    last = now;
-  }, 200);
-  setTimeout(() => clearInterval(timer), 100_000);
+  await page.evaluate(() => {
+    let last = "";
+    setInterval(() => {
+      const now = [navigator.onLine, document.querySelector(".notices")?.textContent, document.querySelector(".stage-side section")?.textContent, [...document.querySelectorAll(".voice")].map((e) => e.textContent).join(" / ")].join(" | ");
+      if (now !== last) console.info(`DEV ${now}`);
+      last = now;
+    }, 200);
+  });
   await candidate.whileAway(async () => {
-    await line.lose(8, async () => {
+    await line.lose(8, page, async () => {
       await expect(dropped).toBeVisible({ timeout: patience(30) });
       await candidate.picture("connection dropped");
     });

@@ -68,6 +68,18 @@ def test_the_stored_timeline_reports_the_missing_end() -> None:
     assert [(g["from_seq"], g["to_seq"], g["to_time"]) for g in timeline["gaps"]] == [(1, 2, None)]
 
 
+def test_a_time_nothing_was_recorded_is_a_gap_though_no_number_is_missing() -> None:
+    # The app was closed after number 1, and went on with number 2 when it was back.
+    away = [seg(0, 0), seg(1, 10, 4_000), seg(2, 60), seg(3, 70)]
+    (gap,) = find_gaps(away)
+    assert (gap.from_seq, gap.to_seq, gap.reason) == (None, None, "not_recorded")
+    assert gap.from_time == T0 + timedelta(seconds=14)
+    assert gap.to_time == T0 + timedelta(seconds=60)
+    # A reload of a few seconds isn't one, and a gap with numbers isn't told twice.
+    assert find_gaps([seg(0, 0, 4_000), seg(1, 13)]) == []
+    assert [g.reason for g in find_gaps([seg(0, 0), seg(3, 60)])] == ["missing"]
+
+
 def test_segments_are_ordered_by_seq_whatever_the_input_order() -> None:
     assert find_gaps([seg(2, 20), seg(0, 0), seg(1, 10)]) == []
 

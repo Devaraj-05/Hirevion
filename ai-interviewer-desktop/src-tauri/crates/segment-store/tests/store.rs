@@ -378,34 +378,20 @@ fn the_key_is_forgotten_only_when_every_segment_is_done() {
     assert!(vault.get(&key_name).expect("vault").is_none());
 }
 
-/// The server time `screen(0)` starts at.
-const START: i64 = 1_760_245_400_000;
-const WINDOW: u32 = 10_000;
-
 #[test]
 fn a_recording_that_starts_again_continues_after_the_numbers_already_used() {
     let dir = TempDir::new();
     let (store, _) = open(dir.path());
-    let next = |now| {
-        store
-            .next_seq(INTERVIEW, Track::Screen(1), now, WINDOW)
-            .expect("next")
-    };
-    assert_eq!(next(START), 0, "the first recording of a track");
+    let next = || store.next_seq(INTERVIEW, Track::Screen(1)).expect("next");
+    assert_eq!(next(), 0, "the first recording of a track");
     for seq in 0..3 {
         store.put(screen(seq), &payload(seq, 100)).expect("put");
     }
-    // Number 2 began at 20 s. Straight back: the next number.
-    assert_eq!(next(START + 24_000), 3);
-    // After 45 s away: 3, 4 and 5 are left out, as nothing was recorded then.
-    assert_eq!(next(START + 65_000), 6);
-    // A clock that jumped doesn't run away with the numbers, or turn back.
-    assert_eq!(next(START + 400_000_000_000), 722);
-    assert_eq!(next(START - 1_000_000), 3);
+    assert_eq!(next(), 3);
     // Another track and another interview have their own.
     let other = "0192f3a4-5b6c-7d8e-9fa0-b1c2d3e4f5a7";
     for (interview, track) in [(INTERVIEW, Track::Camera), (other, Track::Screen(1))] {
-        let first = store.next_seq(interview, track, START, WINDOW);
+        let first = store.next_seq(interview, track);
         assert_eq!(first.expect("next"), 0);
     }
 }
@@ -420,7 +406,7 @@ fn the_numbers_of_uploaded_and_deleted_segments_stay_used_after_a_restart() {
         store.purge(sent.id).expect("purge");
     }
     let (store, _) = open(dir.path());
-    let next = store.next_seq(INTERVIEW, Track::Screen(1), START + 1_000, WINDOW);
+    let next = store.next_seq(INTERVIEW, Track::Screen(1));
     assert_eq!(next.expect("next"), 1);
     // Even a recorder that didn't ask keeps its footage.
     let kept = store.put_as_new(screen(0), b"second run").expect("kept");

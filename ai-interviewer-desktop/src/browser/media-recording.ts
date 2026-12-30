@@ -5,6 +5,7 @@ import type { MediaRecording, startMediaRecording as startInApp } from "../recor
 import { SEGMENT_MS, SegmentPlanner, ServerTime } from "../recording/timing";
 import { fileLengthMs } from "./file-length";
 import { FileRecorder } from "./file-recorder";
+import { holdSoundClock } from "./sound-clock";
 
 /**
  * The camera's and the microphone's recording in a browser. The build puts this in the place of
@@ -12,12 +13,20 @@ import { FileRecorder } from "./file-recorder";
  * stop it as they do the app's; why it is another one is in `file-recorder.ts`.
  */
 export const startMediaRecording: typeof startInApp = async (stream, options = {}) => {
+  const [camera] = stream.getVideoTracks();
+  const [mic] = stream.getAudioTracks();
+  // Asked for at once: it takes a moment, and the microphone waits for it.
+  const sound = mic ? holdSoundClock() : null;
+  const letSoundGo = () => void sound?.then((letGo) => letGo());
   const clock =
     options.serverOffsetMs === undefined
-      ? await recordingCommands.clock()
-      : { server_offset_ms: options.serverOffsetMs, first_seq: 0 };
-  const time = ServerTime.fromPerformance(clock.server_offset_ms);
-  const planner = new SegmentPlanner(time.nowMs(), SEGMENT_MS, options.firstSeq ?? clock.first_seq);
+      ? await recordingCommands.clock().catch((error: unknown) => {
+          letSoundGo();
+          throw error;
+        })
+      : null;
+  const time = ServerTime.fromPerformance(options.serverOffsetMs ?? clock?.server_offset_ms ?? 0);
+  const startedMs = time.nowMs();
   const sink = options.sink ?? storeInRust;
   const running = new Map<WebviewTrack, { recorder: FileRecorder; report: TrackReport }>();
 
@@ -25,7 +34,7 @@ export const startMediaRecording: typeof startInApp = async (stream, options = {
     if (!media) return;
     const recorder = FileRecorder.start(track, media, {
       time,
-      planner,
+      planner: new SegmentPlanner(startedMs, SEGMENT_MS, clock?.first_seq[track] ?? 0),
       bitsPerSecond: track === "mic" ? options.audioBitrate : options.videoBitrate,
       lengthMs: fileLengthMs,
       sink: async (file, bytes) => {
@@ -54,13 +63,16 @@ export const startMediaRecording: typeof startInApp = async (stream, options = {
     const found = running.get(track);
     running.delete(track);
     await found?.recorder.stop();
+    if (track === "mic") letSoundGo();
     return found?.report ?? null;
   };
 
   try {
-    start("camera", stream.getVideoTracks()[0]);
-    start("mic", stream.getAudioTracks()[0]);
+    start("camera", camera);
+    await sound;
+    start("mic", mic);
   } catch (error) {
+    letSoundGo();
     await Promise.allSettled([...running.keys()].map(end));
     throw error;
   }

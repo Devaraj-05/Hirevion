@@ -31,7 +31,15 @@ http
     }
     const target = request.url?.startsWith("/api/") ? api : web;
     const upstream = http.request(
-      { ...target, method: request.method, path: request.url, headers: request.headers },
+      {
+        ...target,
+        method: request.method,
+        path: request.url,
+        headers: request.headers,
+        // A new connection each time: one kept open may be closed by the server at the very
+        // moment it is used again, and the page got a 502 now and then.
+        agent: false,
+      },
       (reply) => {
         response.writeHead(reply.statusCode ?? 502, reply.headers);
         reply.pipe(response);

@@ -48,9 +48,6 @@ CREATE INDEX IF NOT EXISTS segments_by_state ON segments (interview_id, state);
 const COLUMNS: &str = "id, interview_id, track, seq, started_at_ms, duration_ms, bytes, sha256, \
                        container, codec, state, attempts, segment_id, last_error";
 
-/// The most numbers a break skips: two hours of ten-second windows.
-const MAX_SKIP: u64 = 720;
-
 /// A segment to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSegment {
@@ -262,7 +259,7 @@ impl SegmentStore {
             match self.put(new.clone(), plain) {
                 Err(StoreError::Conflict(_)) => {
                     let highest = self.highest(&new.interview_id, new.track)?;
-                    new.seq = highest.map_or(0, |(seq, _)| seq + 1);
+                    new.seq = highest.map_or(0, |seq| seq + 1);
                 }
                 stored => return stored,
             }
@@ -270,26 +267,13 @@ impl SegmentStore {
         self.put(new, plain)
     }
 
-    /// The number a recording that starts at `now_ms` (server time) begins with: 0 for a track
-    /// that has none yet. After a break it continues from the last number, one further for each
-    /// window that passed, so the numbers in between say how long nothing was recorded
-    /// (recordings.md: numbers only rise, and may skip).
+    /// The number a track's next recording begins with: 0 for one that has none yet, and after a
+    /// break the one after its last. None is skipped for the time nothing was recorded, which the
+    /// segments' own times show: a skipped number means a segment that got lost (recordings.md).
     ///
     /// Numbers of segments already uploaded and deleted count: the server keeps those.
-    pub fn next_seq(
-        &self,
-        interview_id: &str,
-        track: Track,
-        now_ms: i64,
-        window_ms: u32,
-    ) -> Result<u64, StoreError> {
-        let Some((seq, started_at_ms)) = self.highest(interview_id, track)? else {
-            return Ok(0);
-        };
-        let passed = now_ms.saturating_sub(started_at_ms) / i64::from(window_ms.max(1));
-        // The server takes numbers up to 10,000: a clock that jumped must not use them up.
-        let passed = u64::try_from(passed).unwrap_or(0).clamp(1, MAX_SKIP);
-        Ok(seq + passed)
+    pub fn next_seq(&self, interview_id: &str, track: Track) -> Result<u64, StoreError> {
+        Ok(self.highest(interview_id, track)?.map_or(0, |seq| seq + 1))
     }
 
     /// Gives a pending segment another number, because the server holds other bytes under the
@@ -311,7 +295,7 @@ impl SegmentStore {
             None => {
                 let plain = self.read(id)?;
                 let here = self.highest(&row.interview_id, row.track)?;
-                let used = here.map(|(seq, _)| seq).max(server_through);
+                let used = here.max(server_through);
                 let new = NewSegment {
                     interview_id: row.interview_id.clone(),
                     track: row.track,
@@ -342,20 +326,20 @@ impl SegmentStore {
     }
 
     /// The highest number a track has used on this computer, and when that segment started.
-    fn highest(&self, interview_id: &str, track: Track) -> Result<Option<(u64, i64)>, StoreError> {
+    fn highest(&self, interview_id: &str, track: Track) -> Result<Option<u64>, StoreError> {
         let Some(interview_id) = canonical_interview_id(interview_id) else {
             return Ok(None);
         };
         let db = self.db();
         let found = db
             .query_row(
-                "SELECT seq, started_at_ms FROM segments WHERE interview_id = ?1 AND track = ?2 \
+                "SELECT seq FROM segments WHERE interview_id = ?1 AND track = ?2 \
                  ORDER BY seq DESC LIMIT 1",
                 params![interview_id, track.to_string()],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+                |row| row.get::<_, i64>(0),
             )
             .optional()?;
-        Ok(found.and_then(|(seq, at)| u64::try_from(seq).ok().map(|seq| (seq, at))))
+        Ok(found.and_then(|seq| u64::try_from(seq).ok()))
     }
 
     /// Decrypts a segment and checks it against its manifest row.

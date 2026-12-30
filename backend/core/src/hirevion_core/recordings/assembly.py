@@ -18,8 +18,9 @@ Each claim gets a token (`assembly_claim`); only the worker holding it records i
 segment acknowledged during a build clears the token, so that build queues the track again
 instead of recording a file without the segment, and a second build never starts alongside it.
 Each build uploads under its own file names, so a worker whose claim was taken over can never
-overwrite a newer file. Numbers the file doesn't hold are published as `recording.gap` events of
-kind `missing` or `corrupt`, once, when the track is assembled.
+overwrite a newer file. Numbers the file doesn't hold, and times nothing was
+recorded, are published as `recording.gap` events of kind `missing`, `corrupt` or `not_recorded`,
+once, when the track is assembled.
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use super::error::{CommandError, CommandResult};
 use super::proctoring::{FaceEvent, startup_integrity};
-use super::services::{Notify, ServicesStarted, StopMode, StoredSegmentView};
+use super::services::{FirstSeqView, Notify, ServicesStarted, StopMode, StoredSegmentView};
 use super::state::AppState;
 
 /// Starts the proctor session, the native monitor and recording for an interview. The
@@ -86,16 +86,15 @@ pub async fn proctoring_enqueue(state: State<'_, AppState>, event: FaceEvent) ->
 pub struct RecordingClockView {
     /// Server time minus this PC's time, in milliseconds.
     pub server_offset_ms: i64,
-    /// The number the camera's and the microphone's first segment gets: after the ones an
-    /// earlier run of this interview used, when the app was closed and opened again.
-    pub first_seq: u64,
+    /// The number of the next recording's first segment on each of the webview's tracks.
+    pub first_seq: FirstSeqView,
 }
 
 #[tauri::command]
 pub async fn recording_clock(state: State<'_, AppState>) -> CommandResult<RecordingClockView> {
     Ok(RecordingClockView {
         server_offset_ms: state.services.clock_offset_ms().await,
-        first_seq: state.services.first_media_seq()?,
+        first_seq: state.services.first_media_seqs()?,
     })
 }
 

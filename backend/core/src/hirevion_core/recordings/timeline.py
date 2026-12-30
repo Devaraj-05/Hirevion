@@ -19,6 +19,10 @@ from typing import Any
 
 TIMELINE_VERSION = 1
 
+# The recorders end one segment and begin the next within a moment. From here on nothing was
+# recorded in between, though no number is missing: the app was closed, or the page reloaded.
+NOT_RECORDED = timedelta(seconds=10)
+
 
 @dataclass(frozen=True, slots=True)
 class SegmentInfo:
@@ -34,13 +38,15 @@ class SegmentInfo:
 @dataclass(frozen=True, slots=True)
 class Gap:
     """Segment numbers `from_seq..to_seq` (inclusive) that are not in the file; the times are
-    where the segment before ended and the one after started (None at the start of a track)."""
+    where the segment before ended and the one after started (None at the start of a track).
+    A time in which nothing was recorded has no numbers."""
 
-    from_seq: int
-    to_seq: int
+    from_seq: int | None
+    to_seq: int | None
     from_time: datetime | None
     to_time: datetime | None
-    reason: str  # "missing" or "corrupt" (it no longer matched its acknowledged hash)
+    # "missing", "corrupt" (it no longer matched its acknowledged hash) or "not_recorded"
+    reason: str
 
 
 def _ordered(segments: Sequence[SegmentInfo]) -> list[SegmentInfo]:
@@ -56,7 +62,8 @@ def find_gaps(
     """Every run of segment numbers the file doesn't hold, up to the track's last number: the
     highest of `last_seq` (what the desktop asked to upload), the corrupt ones and the included
     ones. Numbers skipped by the desktop and numbers never acknowledged are both `missing`; a gap
-    after the last included segment has no `to_time`."""
+    after the last included segment has no `to_time`. Between two segments whose numbers follow
+    each other, ten seconds and more without a recording are a gap too (`not_recorded`)."""
     gaps: list[Gap] = []
     expected = 0
     previous_end: datetime | None = None
@@ -71,6 +78,8 @@ def find_gaps(
     for segment in _ordered(segments):
         if segment.seq > expected:
             add(segment.seq, segment.started_at)
+        elif previous_end and segment.started_at - previous_end >= NOT_RECORDED:
+            gaps.append(Gap(None, None, previous_end, segment.started_at, "not_recorded"))
         previous_end = segment.ended_at
         expected = segment.seq + 1
     end = max([expected - 1, *corrupt, *([] if last_seq is None else [last_seq])])

@@ -191,20 +191,15 @@ describe("sending the recording", () => {
 });
 
 describe("the number a recording starts with", () => {
-  it("starts at zero, and goes on after a reload with the gap counted", () => {
-    expect(nextSeq(null, null, 0)).toBe(0);
-    expect(nextSeq({ seq: 11, atMs: 100_000 }, null, 104_000)).toBe(12);
-    expect(nextSeq({ seq: 11, atMs: 100_000 }, null, 135_000)).toBe(15);
+  it("starts at zero, and goes on after a reload without skipping one", () => {
+    expect(nextSeq(null, null)).toBe(0);
+    expect(nextSeq(11, null)).toBe(12);
   });
 
   it("never takes a number the server has", () => {
-    expect(nextSeq(null, 16, 0)).toBe(17);
-    expect(nextSeq({ seq: 3, atMs: 0 }, 16, 1_000)).toBe(17);
-  });
-
-  it("isn't led astray by a clock", () => {
-    expect(nextSeq({ seq: 5, atMs: 0 }, null, 9e12)).toBe(5 + 1 + 720);
-    expect(nextSeq({ seq: 5, atMs: 9e12 }, null, 0)).toBe(6);
+    expect(nextSeq(null, 16)).toBe(17);
+    expect(nextSeq(3, 16)).toBe(17);
+    expect(nextSeq(20, 16)).toBe(21);
   });
 });
 

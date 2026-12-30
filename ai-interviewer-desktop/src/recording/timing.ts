@@ -88,13 +88,8 @@ export class TrackClock {
   }
 }
 
-/**
- * Numbers fixed windows from the recording's start, shared by every track.
- *
- * An interview that is started again (the app was closed, or the page reloaded) continues after
- * the numbers it used before: the server keeps one file per number, and would take the new
- * footage for the old. Rust knows them and gives the first free one (`recording_clock`).
- */
+/** Numbers fixed windows from the recording's start. The windows are the same for every track; the
+ * numbers aren't after a rejoin, when each track goes on after its own. */
 export class SegmentPlanner {
   constructor(
     readonly originServerMs: number,

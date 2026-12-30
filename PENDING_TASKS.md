@@ -275,16 +275,16 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - Exit: each detector's precision and recall is reported on the labelled set; no signal is shown as proof.
 - [ ] **C9 The product audit's open items (owner, 2026-12-22: "complete all the 68 partially implemented and then fully implement the remaining 23").** The list with each item's "done" sentence is `docs/reviews/2026-12-22-audit-checklist.md`; an item is ticked there only when it is proven. It takes back three earlier decisions: code is run (C6, 2026-10-23), notifications and webhooks are built (A4, 2026-10-25), and the invitation has no password in it (2026-12-10).
   - [x] C9-1 Fair interviews and scores: Q1, 3–5, 8, 9, 11, 12, 16, 24, 46–48, 50, 52–54, 57, 60, 62, 64, 66, 68, 70, 73, 75–77, 83 (ADR-0107 to 0109).
-  - [x] C9-2 The voice, the network and live help: Q17–23, 69, 160 (ADR-0110, 0113, 0114, 0116).
+  - [x] C9-2 The voice, the network and live help: Q17–23, 69, 160 (ADR-0110, 0113, 0114, 0116, 0166).
   - [x] C9-3 The desktop app's checks and its release: Q117, 121–123, 127, 129, 131, 135, 136 (ADR-0111, 0112, 0115, 0163).
   - [x] C9-4 Recruiters, admins and candidates: Q36, 39, 40, 42, 44, 103, 109, 111, 112, 140, 149, 164, 165 (ADR-0121 to 0129, 0135).
   - [ ] C9-5 Screening: Q30 done; Q31 and Q99 (a thousand resumes at once, to be repeated on a quiet PC), Q32, Q100, Q105 (ADR-0131 to 0134, 0136).
   - [x] C9-6 Coding answers run in a sandbox, accepted approaches, a verdict: Q13, 14, 79 (ADR-0141, 0142).
   - [x] C9-7 Comparing candidates, fairness, past candidates: Q84, 95, 102 (ADR-0143, 0144).
   - [x] C9-8 Notifications, calendar, text messages, the sending domain: Q108, 113–115 (ADR-0152 to 0154).
-  - [ ] C9-9 New ways in: careers pages Q104, Hindi Q59, the photo check Q124, interviews in a browser Q132 (ADR-0151, 0161, 0162, 0164).
+  - [ ] C9-9 New ways in: careers pages Q104, Hindi Q59, the photo check Q124, interviews in a browser Q132 (waits for a real Mac) (ADR-0151, 0161, 0162, 0164).
   - [ ] C9-10 Operations: backups Q156 and alerts Q158 done; costs Q159 and Q161, load Q153 and Q154, the internal security test Q151, the EU AI Act file Q150, the cloud as code Q157 (ADR-0137 to 0139, 0145, 0171).
-  - [ ] C9-11 The whole path in one automated run Q45, and accessibility on every page Q163.
+  - [ ] C9-11 Accessibility on every page Q163 done; the whole path in one automated run Q45 (ADR-0165).
   - Exit: every item is ticked, or waits only for something the owner alone can give (a certificate, a live key, real people); the full local gate passes.
 
 ### Lane D — quality, media services, identity and governance

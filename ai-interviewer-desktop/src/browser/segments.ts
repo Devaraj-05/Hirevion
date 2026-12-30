@@ -29,29 +29,13 @@ export interface SegmentStore {
   remove(record: SegmentRecord): Promise<void>;
 }
 
-/** The highest number a track used on this computer, and when. */
-export interface LastUsed {
-  seq: number;
-  atMs: number;
-}
-
-const WINDOW_MS = 10_000;
-/** Two hours of windows: a wrong clock never uses up the server's 10,000 numbers. */
-const MOST_SKIPPED = 720;
-
 /**
- * The number a recording starts with (contract recordings.md, "Numbering when a recording starts
- * again"): after every number used before, one further for each ten-second window that passed, so
- * the gap can be seen; never a number the server already has.
+ * The number a track's recording starts with (contract recordings.md, "Numbering when a recording
+ * starts again"): the one after every number used before, on this computer or at the server. None
+ * is skipped: a skipped number means a piece that got lost.
  */
-export function nextSeq(
-  used: LastUsed | null,
-  acknowledgedThrough: number | null,
-  nowMs: number,
-): number {
-  const passed = used ? Math.floor(Math.max(0, nowMs - used.atMs) / WINDOW_MS) : 0;
-  const local = used ? used.seq + 1 + Math.min(passed, MOST_SKIPPED) : 0;
-  return Math.max(local, (acknowledgedThrough ?? -1) + 1);
+export function nextSeq(used: number | null, acknowledgedThrough: number | null): number {
+  return Math.max(used ?? -1, acknowledgedThrough ?? -1) + 1;
 }
 
 /** For tests, and nothing else: the page's own store is `databaseSegments`. */

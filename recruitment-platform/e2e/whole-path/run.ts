@@ -15,6 +15,9 @@ export const PORTAL = `http://candidate.hirevion.localhost:${front}`;
 export const INTERVIEW = `${PORTAL}/interview`;
 export const MAILPIT = need("HV_MAILPIT_URL");
 export const FOLDER = need("HV_WHOLE_PATH_FOLDER");
+const [from, to] = need("HV_WHOLE_PATH_LINE").split(":").map(Number);
+/** The candidate's way to the media server: the port their browser is told, and the real one. */
+export const LINE = { from: from ?? 0, to: to ?? 0 };
 /** The interview lasts its full time, instead of ending when the candidate asks to stop. */
 export const WHOLE_CLOCK = process.env.HV_WHOLE_PATH_FULL === "true";
 

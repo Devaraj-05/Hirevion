@@ -13394,10 +13394,18 @@
         "type": "object"
       },
       "GapItem": {
+        "description": "Pieces that never arrived or can't be read, or a time in which nothing was recorded\n(`not_recorded`, without numbers).",
         "properties": {
           "from_seq": {
-            "title": "From Seq",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Seq"
           },
           "from_time": {
             "anyOf": [
@@ -13414,14 +13422,22 @@
           "reason": {
             "enum": [
               "missing",
-              "corrupt"
+              "corrupt",
+              "not_recorded"
             ],
             "title": "Reason",
             "type": "string"
           },
           "to_seq": {
-            "title": "To Seq",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Seq"
           },
           "to_time": {
             "anyOf": [
@@ -32522,6 +32538,12 @@
             "default": false,
             "description": "The desktop sends three stills of the candidate, for the person who compares them with the photo (ADR-0162).",
             "title": "Identity Stills",
+            "type": "boolean"
+          },
+          "interviewer_away": {
+            "default": false,
+            "description": "No interviewer has come yet, or the one before crashed. The clock stands still until one does (ADR-0166).",
+            "title": "Interviewer Away",
             "type": "boolean"
           },
           "message": {

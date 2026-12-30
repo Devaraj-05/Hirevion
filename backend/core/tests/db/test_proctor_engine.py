@@ -683,6 +683,19 @@ async def test_recording_gap_events_of_the_upload_service_are_read(
     events = await rows(app_db, world)
     gap = next(r for r in events if r.event == "TELEMETRY_GAP" and r.details.get("reason"))
     assert gap.duration_ms == 40_000 and gap.details["recording_gap"]["kind"] == "missing"
+    # A time nothing was recorded, though no number is missing (the app was closed).
+    away = payload(
+        kind="not_recorded",
+        state="closed",
+        from_seq=None,
+        to_seq=None,
+        from_time=(start + timedelta(seconds=300)).isoformat(),
+        to_time=(start + timedelta(seconds=325)).isoformat(),
+    )
+    await handle_gap(world.engine, world.org, away)
+    holes = [r.details.get("recording_gap") or {} for r in await rows(app_db, world)]
+    assert [h["duration_ms"] for h in holes if h.get("kind") == "not_recorded"] == [25_000]
+    events = await rows(app_db, world)
     # Kinds this engine doesn't know are left alone.
     await handle_gap(world.engine, world.org, payload(kind="skipped"))
     assert len(await rows(app_db, world)) == len(events)

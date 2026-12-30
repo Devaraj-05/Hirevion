@@ -83,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -154,11 +155,10 @@ describe("the camera's and the microphone's recording", () => {
       getAudioTracks: () => [media],
     }) as unknown as MediaStream;
 
-  it("starts and stops as the app's does, with the same numbers for both", async () => {
+  it("starts and stops as the app's does", async () => {
     const sent: [string, number, string][] = [];
     const recording = await startMediaRecording(stream(true), {
       serverOffsetMs: 0,
-      firstSeq: 4,
       sink: async (meta) => {
         sent.push([meta.track, meta.seq, `${meta.container}/${meta.codec}`]);
       },
@@ -171,11 +171,61 @@ describe("the camera's and the microphone's recording", () => {
       ["camera", 2],
     ]);
     expect(sent.sort()).toEqual([
-      ["camera", 4, "mp4/h264"],
-      ["camera", 5, "mp4/h264"],
-      ["mic", 4, "webm/opus"],
-      ["mic", 5, "webm/opus"],
+      ["camera", 0, "mp4/h264"],
+      ["camera", 1, "mp4/h264"],
+      ["mic", 0, "webm/opus"],
+      ["mic", 1, "webm/opus"],
     ]);
+  });
+
+  /** A sound output that starts after `startsMs`, and what happened to it. */
+  function soundOutput(startsMs: number, story: string[]): void {
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        state = "suspended";
+        resume = () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              story.push("sound on");
+              resolve();
+            }, startsMs);
+          });
+        close = async () => void story.push("sound off");
+      },
+    );
+    const { start } = FakeRecorder.prototype;
+    vi.spyOn(FakeRecorder.prototype, "start").mockImplementation(function (this: FakeRecorder) {
+      story.push("recording");
+      start.call(this);
+    });
+  }
+
+  it("keeps the sound output running from before the microphone's first file to its last", async () => {
+    const story: string[] = [];
+    soundOutput(300, story);
+    const began = startMediaRecording(stream(true), { serverOffsetMs: 0, sink: async () => {} });
+    await vi.advanceTimersByTimeAsync(300);
+    const recording = await began;
+    // The camera doesn't wait for the sound.
+    expect(story).toEqual(["recording", "sound on", "recording"]);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await recording.stopTrack("camera");
+    expect(story).not.toContain("sound off");
+    await recording.stop();
+    expect(story.at(-1)).toBe("sound off");
+  });
+
+  it("records the microphone on a computer whose sound output never starts", async () => {
+    const story: string[] = [];
+    soundOutput(60_000, story);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const began = startMediaRecording(stream(false), { serverOffsetMs: 0, sink: async () => {} });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const recording = await began;
+    expect(story).toEqual(["recording"]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await recording.stop()).toMatchObject([{ track: "mic", segments: 1 }]);
   });
 
   it("doesn't pretend to have begun, and says what went wrong later", async () => {

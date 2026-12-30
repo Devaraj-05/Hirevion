@@ -6,15 +6,28 @@ const report = (...stats: object[]): Report => new Map(stats.map((stat, index) =
 
 /** A watched call: the test sets what the statistics say, then looks. */
 function call() {
-  const world = { now: 0, received: 0, lost: 0, up: 0, rtt: 0.04, speaking: true, poor: false };
+  const world = {
+    now: 0,
+    received: 0,
+    lost: 0,
+    up: 0,
+    rtt: 0.04,
+    serverRtt: 0.04,
+    speaking: true,
+    poor: false,
+  };
   const plans: UploadPlan[] = [];
   const gaps: number[] = [];
   let run: (() => void) | null = null;
   const deps: LinkDeps = {
     microphone: async () =>
       report(
-        { type: "candidate-pair", availableOutgoingBitrate: 2_500_000 },
-        { type: "remote-inbound-rtp", fractionLost: world.up, roundTripTime: world.rtt },
+        {
+          type: "candidate-pair",
+          availableOutgoingBitrate: 2_500_000,
+          currentRoundTripTime: world.rtt,
+        },
+        { type: "remote-inbound-rtp", fractionLost: world.up, roundTripTime: world.serverRtt },
       ),
     interviewer: async () =>
       report({ type: "inbound-rtp", packetsReceived: world.received, packetsLost: world.lost }),
@@ -63,6 +76,19 @@ describe("LinkWatch", () => {
     world.up = 0.1;
     await pass(4);
     expect(plans.at(-1)).toEqual({ uploadKbps: Math.round(ceiling / 2), video: "low" });
+  });
+
+  it("goes by the browser's own round trip, not by the media server's clock", async () => {
+    const { world, watch, plans, pass } = call();
+    watch.start();
+    world.rtt = 0.02;
+    await pass(4);
+    world.serverRtt = 1.062;
+    await pass(4);
+    expect(plans).toHaveLength(1);
+    world.rtt = 0.9;
+    await pass(4);
+    expect(plans.at(-1)?.uploadKbps).toBeLessThan(ceiling);
   });
 
   it("cuts them when the interviewer's voice arrives with holes", async () => {

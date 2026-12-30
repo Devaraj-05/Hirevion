@@ -29,7 +29,9 @@ from hirevion_devcli.whole_path import (
     troubles,
 )
 
-PLACES = Places(Ports(5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008), 5010, 5011, 5012, 5013, 5014)
+PLACES = Places(
+    Ports(5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008), 5010, 5011, 5012, 5013, 5014, 5015
+)
 STORES = Stores("hv-audit-test", 5001, 5002)
 VALUES = generate_local_secrets()
 LIVEKIT = ("key", "a made-up secret")
@@ -45,7 +47,7 @@ def _programs(base: dict[str, str] | None = None) -> dict[str, str]:
 def test_every_part_gets_a_port_of_its_own() -> None:
     places = find_places("127.0.0.1")
     ports = [getattr(places.ports, name) for name in Ports.__slots__]
-    ports += [places.files, places.smtp, places.mailbox, places.web, places.front]
+    ports += [places.files, places.smtp, places.mailbox, places.web, places.front, places.line]
     assert len(set(ports)) == len(ports)
 
 
@@ -58,7 +60,10 @@ def test_people_use_one_address_and_the_product_is_told_the_same_one() -> None:
     assert suite["HV_API_INTERNAL_URL"] == PLACES.api
     # The page's own policy lets it reach these two, and nothing else.
     assert suite["HV_STORAGE_PUBLIC_ORIGIN"] in env["STORAGE_PUBLIC_ENDPOINT"]
-    assert suite["HV_LIVEKIT_PUBLIC_URL"] == env["HV_LIVEKIT_PUBLIC_URL"]
+    # The candidate's way to the media server leads through the browser's side, which can cut it.
+    assert suite["HV_LIVEKIT_PUBLIC_URL"] == env["HV_LIVEKIT_PUBLIC_URL"] == "ws://127.0.0.1:5015"
+    assert suite["HV_WHOLE_PATH_LINE"] == f"5015:{PLACES.ports.signal}"
+    assert env["LIVEKIT_URL"].endswith(f":{PLACES.ports.signal}")
 
 
 def test_nothing_is_spent_and_nothing_leaves_this_pc() -> None:

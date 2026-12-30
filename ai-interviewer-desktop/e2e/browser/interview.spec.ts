@@ -226,6 +226,8 @@ test("an interview, with a reload and a lost connection in the middle", async ({
     // Every piece asked for arrived, and each number is a different piece.
     expect([...service.segments.values()].filter((one) => !one.acknowledged)).toEqual([]);
     expect(new Set(segments.map((one) => one.seq)).size).toBe(segments.length);
+    // The reload skipped no number: the server would report it as a piece that got lost.
+    expect(segments.map((one) => one.seq)).toEqual(segments.map((_, at) => at));
     // The start and the end are there, and the only hole is the reload's.
     const [first, last] = [segments[0], segments.at(-1)] as [Segment, Segment];
     expect(Date.parse(first.started_at) - startedAt, track).toBeLessThan(12_000);

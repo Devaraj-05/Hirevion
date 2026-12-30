@@ -273,7 +273,7 @@ def interview_entries(
                     "recording",
                     "gap",
                     f"{label} recording has a gap",
-                    str(gap.get("kind") or gap.get("reason") or ""),
+                    str(gap.get("kind") or gap.get("reason") or "").replace("_", " "),
                     ref={"track": recording.track},
                 )
     if data.evaluation is not None:

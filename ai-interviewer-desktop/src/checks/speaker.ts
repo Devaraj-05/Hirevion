@@ -1,4 +1,5 @@
 import { speakerAdvice } from "./advice";
+import { running } from "./sound";
 import type { CheckResult } from "./types";
 
 export const TEST_TONE_HZ = 1_000;
@@ -24,9 +25,7 @@ export async function playTestTone(options: TestToneOptions = {}): Promise<void>
   const volume = options.volume ?? 0.25;
   const context = new AudioContext();
   try {
-    if (context.state === "suspended") {
-      await context.resume();
-    }
+    await running(context);
     const oscillator = new OscillatorNode(context, { type: "sine", frequency });
     const gain = new GainNode(context, { gain: 0 });
     const start = context.currentTime;

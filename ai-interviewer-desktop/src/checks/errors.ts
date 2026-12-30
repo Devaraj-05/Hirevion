@@ -15,6 +15,8 @@ export function describeMediaError(error: unknown, device: MediaDevice): string 
     case "NotReadableError":
     case "AbortError":
       return `The ${device} is in use by another app or not responding. Close other apps that use it, then check again.`;
+    case "NoSoundError":
+      return "This computer's sound isn't working, so the microphone can't be tested. Connect speakers or headphones, or restart the computer, then check again.";
     default:
       return `The ${device} could not be started: ${property(error, "message") ?? String(error)}`;
   }
