@@ -6,7 +6,7 @@ track has a hole in it (`hirevion_core.recordings.continuity.gap_payload`).
 - `kind` `stalled`, `state` `open`: the track went silent; `closed`: it flows again (or its
   late segments arrived). These are votes on the track's channel, so the watcher raises the
   event when the stall lasts and grows its severity: `SCREEN_CAPTURE_STOPPED` for a screen,
-  `TELEMETRY_GAP` for the camera and microphone (§64).
+  `TELEMETRY_GAP` for the camera and microphone (§64), and for a screen LiveKit still has live.
 - `kind` `missing`, `corrupt` or `not_recorded` (always closed): a hole found when the track
   was assembled, stored as an event of the hole's length.
 """

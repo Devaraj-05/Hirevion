@@ -284,7 +284,7 @@ async def record_identity_decision(
     """Records what a person saw. It changes nothing else: what follows from "different person"
     is for people to decide."""
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         await service.compare(
             session,
             principal.actor(request),

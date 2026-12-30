@@ -624,6 +624,19 @@ class ProctorEngine:
         """A view of a channel from `source` (LiveKit's webhooks); the watcher acts on it."""
         if channel not in observed.CHANNELS:
             raise ValueError(f"unknown channel {channel!r}")
+        await self._vote(organization_id, interview_id, lambda _: [channel], source, state, at)
+
+    async def _vote(
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        channels: Callable[[dict[str, Any]], list[str]],
+        source: str,
+        state: observed.State,
+        at: datetime,
+    ) -> None:
+        """Records a view on the channels that `channels` picks from what was seen so far. While
+        the candidate is away nothing acts on it; `_resume` decides what still holds."""
         now = self._clock()
         async with self._db.tenant(organization_id) as session:
             proctor = await session.scalar(
@@ -631,14 +644,16 @@ class ProctorEngine:
                 .where(ProctorSession.interview_id == interview_id)
                 .with_for_update()
             )
-            if proctor is None or proctor.status != "open" or proctor.observed.get("paused"):
+            if proctor is None or proctor.status != "open":
                 return
             if proctor.policy.get("level") == "off":
                 return
             views = copy.deepcopy(proctor.observed)
-            observed.vote(views, channel, source, state, at)
+            for channel in channels(views):
+                observed.vote(views, channel, source, state, at)
             proctor.observed = views
-            proctor.watch_at = now
+            if not views.get("paused"):
+                proctor.watch_at = now
 
     async def wake(self, organization_id: UUID, interview_id: UUID) -> None:
         """Asks the watcher to look at the interview's session now (its state just changed)."""
@@ -948,12 +963,11 @@ class ProctorEngine:
     ) -> None:
         """A track the upload pipeline reports silent (`stalled`, state open) or flowing again
         (state closed): a vote from `upload:{track}`, so the watcher grows the event as the
-        stall lasts. Screens vote on the screen channel, other tracks on the heartbeat's."""
-        channel = "screen" if track.startswith("screen") else "heartbeat"
-        await self.observe(
+        stall lasts. `observed.upload_channels` says what the silence means."""
+        await self._vote(
             organization_id,
             interview_id,
-            channel,
+            lambda views: observed.upload_channels(views, track, stalled=stalled),
             f"upload:{track}",
             "down" if stalled else "up",
             at,
@@ -1183,7 +1197,7 @@ class ProctorEngine:
         rows: list[History],
         now: datetime,
     ) -> None:
-        observed.reset(state)
+        observed.reset(state, keep_up=True)
         state["paused"] = False
         proctor.last_heartbeat_at = now
         await add_server_event(

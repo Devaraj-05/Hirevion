@@ -231,8 +231,8 @@ async def test_another_organisation_and_another_candidate_find_nothing(
     other = await make_organization("Bolt")
     stranger = await signed_in(other, await make_user(other, roles=["recruiter"]))
     page_id = interview["booking"]["page_id"]
-    assert (await stranger.get(f"/api/v1/jobs/{interview['job_id']}/booking-pages")).json() == []
     for answer in (
+        await stranger.get(f"/api/v1/jobs/{interview['job_id']}/booking-pages"),
         await stranger.patch(f"/api/v1/booking-pages/{page_id}", json={"is_open": False}),
         await stranger.post(
             f"/api/v1/booking-pages/{page_id}/times", json={"times": [FIRST.isoformat()]}

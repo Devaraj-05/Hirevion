@@ -17,7 +17,7 @@ from fastapi import Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hirevion_api.access.deps import own_tenant
+from hirevion_api.access.deps import own_tenant, scoped_interview
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import get_redis
 from hirevion_api.interview_session.routes import media
@@ -44,12 +44,9 @@ from hirevion_api.proctoring.schemas import (
 )
 from hirevion_api.routing import api_router
 from hirevion_core.access import audit
-from hirevion_core.access.scope import resource_scope
 from hirevion_core.desktop import app_check
-from hirevion_core.interviews import assignment
 from hirevion_core.interviews.browser import is_browser
 from hirevion_core.models import (
-    Interview,
     InterviewSession,
     ProctorEvent,
     ProctorEventReview,
@@ -71,20 +68,9 @@ AUDIT_QUIET = 300
 OBSERVER_TTL = timedelta(hours=2)
 
 
-def _reviewer_only(principal: Principal) -> UUID | None:
-    return None if "candidates.view" in principal.permissions else principal.user_id
-
-
 def _needs(principal: Principal, *permissions: str) -> None:
     if not all(p in principal.permissions for p in permissions):
         raise ProblemError(403, "forbidden", "You don't have permission to do this")
-
-
-async def _interview(session: AsyncSession, principal: Principal, interview_id: UUID) -> Interview:
-    scope = await resource_scope(session, principal.user_id)
-    return await assignment.get_interview(
-        session, interview_id, scope, reviewer_only=_reviewer_only(principal)
-    )
 
 
 async def _record(
@@ -162,7 +148,7 @@ async def get_proctoring_report(
     """Every proctoring event of the interview in order, dismissed ones included and marked,
     with the session's summary and the counts PRD §68's report is built from."""
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id)
         proctor = await session.scalar(
             select(ProctorSession).where(ProctorSession.interview_id == interview.id)
         )
@@ -222,7 +208,7 @@ async def get_proctoring_live(
     audited."""
     _needs(principal, "interviews.view")
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id)
         body = await live.snapshot(session, get_redis(request), interview)
         ids = [UUID(event["id"]) for event in body["events"]]
         reviews, evidence = await _reviews(session, ids)
@@ -267,7 +253,7 @@ async def list_proctoring_evidence(
     segments and transcript or process references carry their window or details. Viewing is
     audited."""
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id)
         statement = (
             select(ProctorEvidence)
             .where(ProctorEvidence.interview_id == interview.id)
@@ -320,7 +306,7 @@ async def list_proctoring_applications(
     and closed, whether it was blocked, and how often the candidate switched to it. Viewing is
     audited, once per five minutes like the report."""
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id)
         found = await interview_applications(session, interview)
         await _record(request, session, principal, "proctoring.applications_viewed", interview.id)
     return ApplicationsResponse(
@@ -357,7 +343,7 @@ async def review_proctor_event(
     event stays in the report; the decision is audited and shown to everyone watching."""
     _needs(principal, "reports.proctoring.view")
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         done = await review_event(
             session, principal.actor(request), interview.id, event_id, body.outcome, body.reason
         )
@@ -385,7 +371,7 @@ async def observe_interview(
     if control is None:
         raise ProblemError(503, "media-unavailable", "The interview service isn't available")
     async with own_tenant(request, principal) as session:
-        interview = await _interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id)
         if interview.status not in ("in_progress", "interrupted"):
             raise ProblemError(409, "interview-not-live", "The interview isn't running")
         await _record(request, session, principal, "proctoring.observed", interview.id, quiet=False)

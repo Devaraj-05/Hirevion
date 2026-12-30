@@ -15,7 +15,7 @@ from fastapi import Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hirevion_api.access.deps import own_tenant, scoped_interview
+from hirevion_api.access.deps import may_change_interview, own_tenant, scoped_interview
 from hirevion_api.authz import Principal, requires
 from hirevion_api.evaluation.schemas import HumanScoreResponse
 from hirevion_api.problems import ProblemError
@@ -192,7 +192,7 @@ async def open_score_sheet(
     if other and MANAGES not in principal.permissions:
         raise ProblemError(403, "forbidden", "You don't have permission to do this")
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=other)
         row = await sheets.start_sheet(
             session, principal.actor(request), interview, body.reviewer_id
         )
@@ -206,9 +206,8 @@ async def list_score_sheets(interview_id: UUID, request: Request, principal: Rea
         interview = await scoped_interview(session, principal, interview_id)
         rows = await sheets.list_sheets(session, interview.id)
         people = await _names(session, rows)
-    return SheetList(
-        items=[_status(row, people) for row in rows], can_ask=MANAGES in principal.permissions
-    )
+        can_ask = await may_change_interview(session, principal, interview_id)
+    return SheetList(items=[_status(row, people) for row in rows], can_ask=can_ask)
 
 
 @router.get("/interviews/{interview_id}/score-sheets/mine")
@@ -246,7 +245,7 @@ async def cancel_score_sheet(
             principal.actor(request),
             interview,
             sheet_id,
-            may_manage=MANAGES in principal.permissions,
+            may_manage=await may_change_interview(session, principal, interview_id),
         )
 
 

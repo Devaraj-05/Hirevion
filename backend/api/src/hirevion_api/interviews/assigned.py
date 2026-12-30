@@ -255,11 +255,15 @@ def _summary(
 
 
 def _response(
-    detail: InterviewDetail, standing: _Standing, settings: IdentitySettings
+    detail: InterviewDetail, standing: _Standing, settings: IdentitySettings, reviewing_only: bool
 ) -> InterviewResponse:
     interview = detail.interview
+    summary = _summary(interview, detail.candidate, detail.job, standing, settings)
+    if reviewing_only:
+        summary.result_choices = []
     return InterviewResponse(
-        **_summary(interview, detail.candidate, detail.job, standing, settings).model_dump(),
+        **summary.model_dump(),
+        reviewing_only=reviewing_only,
         template_name=detail.template_name,
         policy=interview.policy,
         questions=interview.questions,
@@ -338,7 +342,10 @@ async def _reloaded(
     )
     standings = await _standings(session, principal, [interview])
     return _response(
-        await assignment.describe(session, interview), standings[interview.id], settings
+        await assignment.describe(session, interview),
+        standings[interview.id],
+        settings,
+        reviewing_only=not await assignment.in_scope(session, interview_id, scope),
     )
 
 

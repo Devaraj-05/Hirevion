@@ -27,6 +27,7 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import assignment, booking
 from hirevion_core.interviews.calendar import CalendarEvent, calendar_file, for_recruiter
 from hirevion_core.interviews.lifecycle import reference
+from hirevion_core.jobs import jobs
 from hirevion_core.models import BookingPage, Candidate, Job
 
 router = api_router(tags=["interviews"])
@@ -57,6 +58,7 @@ async def list_booking_pages(
     now = datetime.now(UTC)
     async with own_tenant(request, principal) as session:
         scope = await resource_scope(session, principal.user_id)
+        await jobs.get_job(session, job_id, scope)  # another recruiter's job isn't there: 404
         views = await booking.job_pages(session, job_id, scope)
         return [BookingPageResponse.of(view, now) for view in views]
 

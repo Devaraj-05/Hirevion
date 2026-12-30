@@ -261,6 +261,9 @@ class InterviewResponse(InterviewSummary):
     completed_at: datetime | None
     cancel_reason: str | None
     reschedule_count: int
+    reviewing_only: bool
+    """The reader was asked to review it, and its job isn't theirs: they read it and give their
+    own scores and notes, and every other change is refused as `interview-not-found`."""
 
 
 class SkippedApplication(BaseModel):

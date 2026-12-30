@@ -107,12 +107,40 @@ def set_event(observed: dict[str, Any], name: str, value: str | None) -> None:
         channel["recovered_at"] = None
 
 
-def reset(observed: dict[str, Any]) -> None:
-    """Forgets every vote (the candidate left or came back: old views no longer hold)."""
+def reset(observed: dict[str, Any], *, keep_up: bool = False) -> None:
+    """Forgets every vote (the candidate left or came back: old views no longer hold). With
+    `keep_up`, what was seen working stays: on coming back, LiveKit has the new tracks before the
+    interview runs again, and says so only once."""
     for channel in observed.values():
         if isinstance(channel, dict) and "votes" in channel:
-            channel["votes"] = {}
+            channel["votes"] = {
+                source: vote
+                for source, vote in channel["votes"].items()
+                if keep_up and vote["state"] == "up"
+            }
             channel["down_since"] = None
+
+
+def _view(observed: dict[str, Any], name: str, source: str) -> State | None:
+    vote = ((observed.get(name) or {}).get("votes") or {}).get(source)
+    return vote["state"] if vote else None
+
+
+def upload_channels(observed: dict[str, Any], track: str, *, stalled: bool) -> list[str]:
+    """The channels on which a recorded track that stopped arriving counts, or arrives again.
+
+    A camera's or microphone's is missing data. So is a screen's while LiveKit still has the
+    screen live: the picture goes on and its recording is only late, as on a slow line. What was
+    never recorded is found when the track is put together, and is a stopped screen then. Without
+    LiveKit's view a silent screen has stopped, whatever the app says of itself (D11)."""
+    source = f"upload:{track}"
+    if not stalled:
+        held = [name for name in ("screen", "heartbeat") if _view(observed, name, source)]
+        if held:
+            return held
+    if track.startswith("screen") and _view(observed, "screen", "livekit") != "up":
+        return ["screen"]
+    return ["heartbeat"]
 
 
 @dataclass(frozen=True, slots=True)

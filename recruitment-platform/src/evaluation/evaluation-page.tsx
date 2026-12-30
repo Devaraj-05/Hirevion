@@ -40,6 +40,23 @@ export interface EvaluationAccess {
   costs: boolean;
 }
 
+/** What stays of `access` for somebody who was asked to review an interview of a job that isn't
+ * theirs: they read it and give their own scores and notes. The job, the candidate and every
+ * decision stay with the job's own people (ADR-0165). */
+function reviewing(access: EvaluationAccess): EvaluationAccess {
+  return {
+    ...access,
+    pickJob: false,
+    reviewEvents: false,
+    modifyScores: false,
+    rerun: false,
+    manage: false,
+    candidates: false,
+    manageCandidates: false,
+    release: false,
+  };
+}
+
 /**
  * The Evaluation page (C8-27, owner 2026-12-05): the interviews that were held, for every job or
  * the chosen one; open one and study it: the summary, the conversation, the proctoring
@@ -79,7 +96,7 @@ export function EvaluationOverview({ access }: { access: EvaluationAccess }) {
           key={interview.data.id}
           interview={interview.data}
           jobId={jobId}
-          access={access}
+          access={interview.data.reviewing_only ? reviewing(access) : access}
         />
       );
     }

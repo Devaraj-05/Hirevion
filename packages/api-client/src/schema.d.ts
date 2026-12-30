@@ -14098,6 +14098,8 @@ export interface components {
             result_choices?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold")[];
             /** Reviewers */
             reviewers: components["schemas"]["PersonRef"][];
+            /** Reviewing Only */
+            reviewing_only: boolean;
             /**
              * Score Hidden
              * @default false

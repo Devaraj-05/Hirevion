@@ -16710,6 +16710,10 @@
             "title": "Reviewers",
             "type": "array"
           },
+          "reviewing_only": {
+            "title": "Reviewing Only",
+            "type": "boolean"
+          },
           "score_hidden": {
             "default": false,
             "title": "Score Hidden",
@@ -16822,7 +16826,8 @@
           "invited_at",
           "completed_at",
           "cancel_reason",
-          "reschedule_count"
+          "reschedule_count",
+          "reviewing_only"
         ],
         "title": "InterviewResponse",
         "type": "object"

@@ -264,7 +264,7 @@ async def change_score(
     """Changes one score, with the reason. The AI's score stays on record; the change is
     audited as `score.modified`."""
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         await may_see_scores(session, principal, interview.id)
         await scores.change_score(
             session,

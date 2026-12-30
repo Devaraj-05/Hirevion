@@ -774,6 +774,14 @@ def interviews_statement(
     return statement
 
 
+async def in_scope(session: AsyncSession, interview_id: UUID, scope: ResourceScope) -> bool:
+    """Whether `scope` itself reaches the interview: not only as one of its reviewers."""
+    found = await session.scalar(
+        select(Interview.id).where(interview_scope_clause(scope), Interview.id == interview_id)
+    )
+    return found is not None
+
+
 async def get_interview(
     session: AsyncSession,
     interview_id: UUID,

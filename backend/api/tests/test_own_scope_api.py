@@ -177,9 +177,10 @@ async def test_whoever_is_asked_to_score_an_interview_can_open_it_and_nothing_el
     async with admin_engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT INTO notifications (id, organization_id, user_id, kind, group_key, interview_id)"
-                " SELECT gen_random_uuid(), organization_id, id, 'evaluation_ready', '1', :interview"
-                " FROM users WHERE id = :user"
+                "INSERT INTO notifications"
+                " (id, organization_id, user_id, kind, group_key, interview_id)"
+                " SELECT gen_random_uuid(), organization_id, id, 'evaluation_ready', '1',"
+                " :interview FROM users WHERE id = :user"
             ),
             {"interview": scene.ids["interview_id"], "user": UUID(me)},
         )
@@ -207,3 +208,71 @@ async def test_whoever_is_asked_to_score_an_interview_can_open_it_and_nothing_el
         ),
     }
     assert {name: answer.status_code for name, answer in kept.items()} == dict.fromkeys(kept, 404)
+
+
+async def test_a_reviewer_from_another_job_changes_nothing_about_the_interview(
+    scene: Scene, admin_engine: AsyncEngine
+) -> None:
+    """Being asked to score opens the interview for reading and for one's own scores. What
+    settles something about the candidate, or lets in more people, stays with whoever reaches
+    the job, though the reviewer's role has the permission for it on their own jobs."""
+    interview = f"/api/v1/interviews/{scene.ids['interview_id']}"
+    me = (await scene.other.get("/api/v1/auth/session")).json()["user"]["id"]
+    manager = (await scene.manager.get("/api/v1/auth/session")).json()["user"]["id"]
+    for reviewer in (me, manager):
+        asked = await scene.owner.post(f"{interview}/score-sheets", json={"reviewer_id": reviewer})
+        assert asked.status_code == 201, asked.text
+    # Their own scoring is over, so nothing is refused for being blind.
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE human_score_sheets SET submitted_at = now() WHERE reviewer_id = :user"),
+            {"user": UUID(me)},
+        )
+        event = await conn.scalar(
+            text("SELECT id FROM proctor_events WHERE interview_id = :interview LIMIT 1"),
+            {"interview": scene.ids["interview_id"]},
+        )
+    read = (await scene.other.get(interview)).json()
+    assert (read["reviewing_only"], read["result_choices"]) == (True, [])
+    assert (await scene.owner.get(interview)).json()["reviewing_only"] is False
+    sheets = (await scene.other.get(f"{interview}/score-sheets")).json()
+    theirs = next(sheet["id"] for sheet in sheets["items"] if sheet["reviewer_id"] == manager)
+
+    changes = {
+        "a score": await scene.other.post(
+            f"{interview}/score-changes",
+            json={"scope": "overall", "new_score": 9, "reason": "Not mine to change"},
+        ),
+        "the feedback's draft": await scene.other.put(
+            f"{interview}/candidate-report", json={"items": {}}
+        ),
+        "releasing the feedback": await scene.other.post(f"{interview}/candidate-report/approve"),
+        "withdrawing the feedback": await scene.other.post(
+            f"{interview}/candidate-report/withdraw", json={"reason": "Not mine to withdraw"}
+        ),
+        "who the candidate is": await scene.other.post(
+            f"{interview}/identity-check/decision",
+            json={"outcome": "different_person", "method": "photos", "note": "Not mine"},
+        ),
+        "an event": await scene.other.post(
+            f"/api/v1/proctoring/{scene.ids['interview_id']}/events/{event or scene.ids['job_id']}"
+            "/review",
+            json={"outcome": "confirmed", "reason": "Not mine to judge"},
+        ),
+        "asking someone else": await scene.other.post(
+            f"{interview}/score-sheets", json={"reviewer_id": manager}
+        ),
+        "someone else's scoring": await scene.other.delete(f"{interview}/score-sheets/{theirs}"),
+    }
+    assert {name: answer.status_code for name, answer in changes.items()} == dict.fromkeys(
+        changes, 404
+    )
+    assert all(
+        answer.json()["code"] == "interview-not-found"
+        for name, answer in changes.items()
+        if name != "someone else's scoring"
+    ), {name: answer.json()["code"] for name, answer in changes.items()}
+    assert sheets["can_ask"] is False
+    assert (await scene.owner.get(f"{interview}/score-sheets")).json()["can_ask"] is True
+    # The owner still can.
+    assert (await scene.owner.delete(f"{interview}/score-sheets/{theirs}")).status_code == 204

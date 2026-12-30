@@ -42,11 +42,19 @@ vi.mock("@/interviews/interview-summary", () => ({
 vi.mock("@/interviews/evaluation-card", () => ({
   EvaluationCard: () => <p>Evaluation card</p>,
 }));
-vi.mock("@/review/scores-panel", () => ({ ScoresPanel: () => <p>Scores panel</p> }));
+vi.mock("@/review/scores-panel", () => ({
+  ScoresPanel: ({ canModify }: { canModify: boolean }) => (
+    <p>{`Scores panel${canModify ? "" : ", read only"}`}</p>
+  ),
+}));
 vi.mock("@/review/player", () => ({
   MediaPlayer: ({ offset }: { offset: number }) => <p>{`Player at ${offset}`}</p>,
 }));
-vi.mock("./attention", () => ({ WorthChecking: () => <p>Worth checking</p> }));
+vi.mock("./attention", () => ({
+  WorthChecking: ({ canManage }: { canManage: boolean }) => (
+    <p>{`Worth checking${canManage ? "" : ", read only"}`}</p>
+  ),
+}));
 vi.mock("./consent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./consent")>()),
   ConsentGiven: () => <p>What they agreed to</p>,
@@ -54,7 +62,11 @@ vi.mock("./consent", async (importOriginal) => ({
 vi.mock("./coding-review", () => ({ CodingReview: () => <p>Coding marks</p> }));
 vi.mock("./candidate-feedback", () => ({ CandidateFeedback: () => <p>Feedback editor</p> }));
 vi.mock("@/scoring/blind-form", () => ({ BlindForm: () => <p>Blind scoring form</p> }));
-vi.mock("@/scoring/score-sheets", () => ({ ScoreSheets: () => <p>Scored by people</p> }));
+vi.mock("@/scoring/score-sheets", () => ({
+  ScoreSheets: ({ canChoose }: { canChoose: boolean }) => (
+    <p>{`Scored by people${canChoose ? "" : ", can't choose"}`}</p>
+  ),
+}));
 vi.mock("@/scoring/waiting", () => ({ WaitingForMyScores: () => <p>Waiting for you</p> }));
 vi.mock("@/review/panels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/review/panels")>()),
@@ -136,6 +148,7 @@ function detail(policy: Record<string, unknown> = {}): interviews.Interview {
     completed_at: at(32 * 60),
     cancel_reason: null,
     reschedule_count: 0,
+    reviewing_only: false,
   };
 }
 
@@ -248,6 +261,16 @@ describe("EvaluationOverview: one interview", () => {
     expect(screen.getByText("Scores panel")).toBeVisible();
     expect(screen.getByText("Worth checking")).toBeVisible();
     expect(screen.getByText("Scored by people")).toBeVisible();
+  });
+
+  it("leaves every change to the job's own people when the reader only reviews it", async () => {
+    vi.mocked(interviews.getInterview).mockResolvedValue({ ...detail(), reviewing_only: true });
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2");
+    show();
+    expect(await screen.findByText("Scored by people, can't choose")).toBeVisible();
+    expect(screen.getByText("Scores panel, read only")).toBeVisible();
+    expect(screen.getByText("Worth checking, read only")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Backend Engineer" })).not.toBeInTheDocument();
   });
 
   it("says near the top why an interview ended early, and that there isn't enough to score", async () => {

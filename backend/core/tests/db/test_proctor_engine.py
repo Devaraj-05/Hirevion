@@ -723,6 +723,116 @@ async def test_livekit_sightings_are_votes_the_watcher_acts_on(
     assert not event.ongoing
 
 
+def screen_stall(world: World, start: datetime, **fields: Any) -> dict[str, Any]:
+    return {
+        "interview_id": str(world.interview),
+        "track": "screen-1",
+        "kind": "stalled",
+        "state": "open",
+        "from_seq": 4,
+        "to_seq": None,
+        "from_time": start.isoformat(),
+        "to_time": None,
+        **fields,
+    }
+
+
+async def test_a_screen_livekit_still_has_is_not_stopped_when_its_recording_comes_late(
+    world: World, app_db: Database
+) -> None:
+    """A slow line holds the recording's pieces back while the picture goes on. That is missing
+    data, not a candidate who stopped sharing: no critical event, and nothing to tell them."""
+    from hirevion_core.proctoring.watcher import handle_gap
+
+    await world.open()
+    await world.beat()
+    start = world.clock.now
+    live = ("screen", "livekit")
+    await world.engine.observe(world.org, world.interview, *live, "up", start)
+    await handle_gap(world.engine, world.org, screen_stall(world, start))
+    world.clock.advance(98)
+    await world.beat()
+    await world.tick()
+    (late,) = await rows(app_db, world)
+    assert (late.event, late.severity, late.ongoing) == ("TELEMETRY_GAP", "WARNING", True)
+    assert late.details["sources"] == ["upload:screen-1"]
+
+    # The pieces arrive: over, whatever LiveKit says by then.
+    came = world.clock.now
+    await handle_gap(
+        world.engine,
+        world.org,
+        screen_stall(world, start, state="closed", to_seq=3, to_time=came.isoformat()),
+    )
+    world.clock.advance(1)
+    await world.beat()
+    await world.tick()
+    (late,) = await rows(app_db, world)
+    assert not late.ongoing
+
+    # LiveKit losing the picture is a stopped screen, as before.
+    await world.engine.observe(world.org, world.interview, *live, "down", world.clock.now)
+    world.clock.advance(6)
+    await world.beat()
+    await world.tick()
+    assert [r.event for r in await rows(app_db, world)] == [
+        "TELEMETRY_GAP",
+        "SCREEN_CAPTURE_STOPPED",
+    ]
+
+
+async def test_what_was_never_recorded_is_a_stopped_screen_whatever_livekit_showed(
+    world: World, app_db: Database
+) -> None:
+    from hirevion_core.proctoring.watcher import handle_gap
+
+    await world.open()
+    await world.beat()
+    start = world.clock.now
+    await world.engine.observe(world.org, world.interview, "screen", "livekit", "up", start)
+    await handle_gap(world.engine, world.org, screen_stall(world, start))
+    world.clock.advance(40)
+    await world.beat()
+    await world.tick()
+    until = (start + timedelta(seconds=40)).isoformat()
+    hole = screen_stall(world, start, kind="missing", state="closed", to_seq=7, to_time=until)
+    await handle_gap(world.engine, world.org, hole)
+    found = {r.event: r for r in await rows(app_db, world)}
+    assert found["SCREEN_CAPTURE_STOPPED"].severity == "CRITICAL"
+    assert found["SCREEN_CAPTURE_STOPPED"].duration_ms == 40_000
+
+
+async def test_livekits_view_from_the_moment_of_coming_back_counts(
+    world: World, app_db: Database, admin_engine: AsyncEngine
+) -> None:
+    """The candidate's app shares the screen again before the interview is running again, and the
+    uploads are at their slowest just then."""
+    from hirevion_core.proctoring.watcher import handle_gap
+
+    await world.open()
+    await world.beat()
+    await set_interview(admin_engine, world, status="interrupted")
+    await world.tick()
+    for channel, state in (("screen", "up"), ("camera", "down")):
+        world.clock.advance(1)
+        await world.engine.observe(
+            world.org, world.interview, channel, "livekit", state, world.clock.now
+        )
+    await set_interview(admin_engine, world, status="in_progress")
+    world.clock.advance(1)
+    await world.tick()
+    await handle_gap(world.engine, world.org, screen_stall(world, world.clock.now))
+    world.clock.advance(40)
+    await world.beat()
+    await world.tick()
+    # The camera's "down" was the leaving itself: it isn't held against them afterwards.
+    assert [r.event for r in await rows(app_db, world)] == [
+        "SESSION_INTERRUPTED",
+        "SESSION_RESUMED",
+        "TELEMETRY_GAP",
+    ]
+
+
 # C7-1: what the third eye's vision agent sees.
 
 

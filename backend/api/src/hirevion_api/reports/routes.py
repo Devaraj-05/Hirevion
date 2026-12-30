@@ -427,7 +427,7 @@ async def save_candidate_visible_report(
 ) -> CandidateReportResponse:
     """Saves the recruiter's edits to the draft. A released report must be withdrawn first."""
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.save_draft(
@@ -446,7 +446,7 @@ async def approve_candidate_visible_report(
     """Releases the report to the candidate's portal: what the organisation allows and the
     recruiter included, frozen as it reads now. Audited."""
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.approve(session, principal.actor(request), data)
@@ -459,7 +459,7 @@ async def withdraw_candidate_visible_report(
 ) -> CandidateReportResponse:
     """Takes a released report off the candidate's portal, with the reason. Audited."""
     async with own_tenant(request, principal) as session:
-        interview = await scoped_interview(session, principal, interview_id)
+        interview = await scoped_interview(session, principal, interview_id, changes=True)
         await may_see_scores(session, principal, interview.id)
         data = await load_interview_data(session, interview, with_transcript=False)
         await visible.withdraw(session, principal.actor(request), interview, body.reason)
