@@ -32,8 +32,8 @@ use hv_security::Vault;
 use hv_segment_store::webview::segment_from_headers;
 use hv_segment_store::{Codec, Container, NewSegment, SegmentStore, StoreError, Track};
 use hv_uploader::{
-    BlobClient, RecordingSession, TokenFuture, UploadEvent, Uploader as RecordingUploader,
-    UploaderConfig as RecordingUploaderConfig,
+    BlobClient, NextSeqs, RecordingSession, TokenFuture, UploadEvent,
+    Uploader as RecordingUploader, UploaderConfig as RecordingUploaderConfig,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -354,8 +354,8 @@ impl RecordingSession for InterviewSession {
 pub(super) struct RecordingIntake {
     interview_id: String,
     store: Arc<SegmentStore>,
-    /// The number of this run's first segment, for every track.
-    first_seq: u64,
+    /// The number of this run's first segment on each track.
+    first_seqs: NextSeqs,
     /// Wakes the uploader after a segment is stored.
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -468,8 +468,8 @@ fn spawn_upload_watcher(
 struct ScreenSink {
     interview_id: String,
     store: Arc<SegmentStore>,
-    /// Added to the recorder's own numbers, which start at 0.
-    first_seq: u64,
+    /// Added to the recorder's own numbers, which start at 0 on each display.
+    first_seqs: NextSeqs,
     wake: Arc<dyn Fn() + Send + Sync>,
     proctoring: Weak<ProctoringShared>,
     clock: Clock,
@@ -480,10 +480,11 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
     fn segment(&self, segment: hv_recorder::recorder::RecordedSegment) {
         // This runs on the recorder's finalizer thread, which `Recorder::stop` joins, so the
         // last segment is durable by the time the screen recorder has stopped.
+        let seq = self.first_seqs.of(&segment.track) + segment.seq;
         let new = match screen_segment(
             &self.interview_id,
             &segment.track,
-            self.first_seq + segment.seq,
+            seq,
             segment.started_at_ms,
             segment.duration_ms,
         ) {
@@ -496,9 +497,8 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
         match self.store.put(new, &segment.bytes) {
             Ok(_) => (self.wake)(),
             Err(error) => eprintln!(
-                "recording: {} segment {} couldn't be stored: {error}",
+                "recording: {} segment {seq} couldn't be stored: {error}",
                 segment.track,
-                self.first_seq + segment.seq
             ),
         }
     }
@@ -1014,8 +1014,8 @@ impl Services {
             Arc::new(move || uploader.wake())
         };
         // Before the recorders start: a rejoined interview goes on after its used numbers.
-        let first_seq = uploader
-            .next_seq(interview_id)
+        let first_seqs = uploader
+            .next_seqs(interview_id)
             .await
             .map_err(|error| CommandError::new("recording-unavailable", error.to_string()))?;
 
@@ -1046,7 +1046,7 @@ impl Services {
                 live,
                 interview_id,
                 &store,
-                (first_seq, wake.clone()),
+                (first_seqs.clone(), wake.clone()),
                 proctoring.as_ref(),
             )
             .await;
@@ -1056,7 +1056,7 @@ impl Services {
         *lock(&self.inner.recording) = Some(Arc::new(RecordingIntake {
             interview_id: interview_id.to_owned(),
             store,
-            first_seq,
+            first_seqs,
             wake,
         }));
         Ok(RecordingRun {
@@ -1077,7 +1077,7 @@ impl Services {
         live: &Live,
         interview_id: &str,
         store: &Arc<SegmentStore>,
-        (first_seq, wake): (u64, Arc<dyn Fn() + Send + Sync>),
+        (first_seqs, wake): (NextSeqs, Arc<dyn Fn() + Send + Sync>),
         proctoring: Option<&Arc<ProctoringShared>>,
     ) -> Option<hv_recorder::recorder::Recorder> {
         let clock: Clock = {
@@ -1087,7 +1087,7 @@ impl Services {
         let sink = Arc::new(ScreenSink {
             interview_id: interview_id.to_owned(),
             store: store.clone(),
-            first_seq,
+            first_seqs,
             wake,
             proctoring: proctoring.map_or_else(Weak::new, Arc::downgrade),
             clock: clock.clone(),
@@ -1320,11 +1320,13 @@ impl Services {
         api.clock().map_or(0, |sample| sample.offset_ms)
     }
 
-    /// The number of the running recording's first segment.
-    pub fn first_seq(&self) -> u64 {
+    /// The number of the running recording's first segment on each track (0 when nothing
+    /// records).
+    pub fn first_seqs(&self) -> NextSeqs {
         lock(&self.inner.recording)
             .as_ref()
-            .map_or(0, |intake| intake.first_seq)
+            .map(|intake| intake.first_seqs.clone())
+            .unwrap_or_default()
     }
 
     /// Stores a camera or microphone segment from the webview.
@@ -1586,7 +1588,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: store.clone(),
-            first_seq: 0,
+            first_seqs: NextSeqs::default(),
             wake: {
                 let woken = woken.clone();
                 Arc::new(move || {
@@ -1613,7 +1615,7 @@ mod tests {
         let intake = RecordingIntake {
             interview_id: INTERVIEW.to_owned(),
             store: open_store(&dir),
-            first_seq: 0,
+            first_seqs: NextSeqs::default(),
             wake: Arc::new(|| {}),
         };
         let wrong_track = |name: &str| {

@@ -24,6 +24,6 @@ pub use evidence::{
 };
 pub use put::{PutError, check_upload_url};
 pub use uploader::{
-    RecordingSession, RecoverySummary, TokenFuture, UploadError, UploadEvent, Uploader,
+    NextSeqs, RecordingSession, RecoverySummary, TokenFuture, UploadError, UploadEvent, Uploader,
     UploaderConfig,
 };

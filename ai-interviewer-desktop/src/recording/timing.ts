@@ -88,7 +88,8 @@ export class TrackClock {
   }
 }
 
-/** Numbers fixed windows from the recording's start, shared by every track. */
+/** Numbers fixed windows from the recording's start. The windows are the same for every track; the
+ * numbers aren't after a rejoin, when each track goes on after its own. */
 export class SegmentPlanner {
   constructor(
     readonly originServerMs: number,

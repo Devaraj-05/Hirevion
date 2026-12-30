@@ -85,6 +85,15 @@ describe("SegmentPlanner", () => {
     expect(rejoined.windowStartMs(5)).toBe(TIME_ORIGIN_MS);
   });
 
+  it("keeps one set of windows for tracks that go on from different numbers", () => {
+    // Killed between the camera's last segment and the microphone's: neither skips a number.
+    const camera = SegmentPlanner.from(TIME_ORIGIN_MS, 8);
+    const mic = SegmentPlanner.from(TIME_ORIGIN_MS, 7);
+    expect(camera.windowStartMs(9)).toBe(mic.windowStartMs(8));
+    expect(camera.seqFor(TIME_ORIGIN_MS + 10_000)).toBe(9);
+    expect(mic.seqFor(TIME_ORIGIN_MS + 10_000)).toBe(8);
+  });
+
   it("puts samples from before the origin in the first window", () => {
     expect(planner.seqFor(TIME_ORIGIN_MS - 50)).toBe(0);
   });

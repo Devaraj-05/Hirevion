@@ -29,7 +29,7 @@ The uploader, the event queue and the conductor each had outage tests of their o
 |---|---|
 | A device or screen that took seconds to start was "disconnected" | The heartbeat says `starting` for up to 20 s |
 | Each heartbeat put off the server's watcher, so a disconnection that recovered stayed open to the end, as CRITICAL | A heartbeat never delays a look an open event waits for; a recovered event ends when it recovered |
-| After a rejoin the app numbered segments from 0 again, and what it recorded was refused | Numbering goes on after what the PC and the server hold |
+| After a rejoin the app numbered segments from 0 again, and what it recorded was refused | Numbering goes on after what the PC and the server hold, each track after its own numbers: with one number for all, a screen a segment behind the camera skipped one, and the server reported it missing |
 | After a restart two uploaders worked on one interview and both stopped | One per interview; the leftover one ends first |
 | Recording and monitoring gave up after five tries to start | They are retried for the whole interview |
 | The screen was recorded for up to a minute after the end | The screen recorder stops first |

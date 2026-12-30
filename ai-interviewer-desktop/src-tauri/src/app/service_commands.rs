@@ -61,15 +61,25 @@ pub async fn proctoring_enqueue(state: State<'_, AppState>, event: FaceEvent) ->
 pub struct RecordingClockView {
     /// Server time minus this PC's time, in milliseconds.
     pub server_offset_ms: i64,
-    /// The number of the running recording's first segment (0 when nothing records).
-    pub first_seq: u64,
+    /// The number of the running recording's first segment on each of the webview's tracks.
+    pub first_seq: FirstSeqView,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct FirstSeqView {
+    pub camera: u64,
+    pub mic: u64,
 }
 
 #[tauri::command]
 pub async fn recording_clock(state: State<'_, AppState>) -> CommandResult<RecordingClockView> {
+    let first = state.services.first_seqs();
     Ok(RecordingClockView {
         server_offset_ms: state.services.clock_offset_ms().await,
-        first_seq: state.services.first_seq(),
+        first_seq: FirstSeqView {
+            camera: first.of("camera"),
+            mic: first.of("mic"),
+        },
     })
 }
 

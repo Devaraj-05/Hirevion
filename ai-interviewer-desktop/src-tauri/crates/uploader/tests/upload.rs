@@ -346,20 +346,32 @@ async fn numbering_goes_on_after_what_this_pc_and_the_server_hold() {
     let dir = TempDir::new();
     let store = open_store(dir.path());
     let uploader = uploader(&fake.uri(), &store);
-    assert_eq!(uploader.next_seq(INTERVIEW).await.expect("fresh"), 0);
+    let screen = "screen-1";
+    let fresh = uploader.next_seqs(INTERVIEW).await.expect("fresh");
+    assert_eq!((fresh.of("camera"), fresh.of(screen)), (0, 0));
 
-    // Left by the app before it was killed, on one track only: every track moves on together.
+    // Left by the app before it was killed. Each track goes on after its own numbers: one that
+    // was a segment behind the others must not skip a number, which the server would report as
+    // a missing segment. A display that hasn't recorded yet starts at 0.
+    store
+        .put(segment(Track::Camera, 3), &payload(3, 100))
+        .expect("put");
     store
         .put(segment(Track::Screen(1), 2), &payload(2, 100))
         .expect("put");
-    assert_eq!(uploader.next_seq(INTERVIEW).await.expect("local"), 3);
+    let local = uploader.next_seqs(INTERVIEW).await.expect("local");
+    assert_eq!((local.of("camera"), local.of(screen)), (4, 3));
+    assert_eq!((local.of("mic"), local.of("screen-2")), (0, 0));
     // Uploaded and deleted here, its number stays taken.
     drain(&uploader).await;
-    assert_eq!(uploader.next_seq(INTERVIEW).await.expect("purged"), 3);
+    let purged = uploader.next_seqs(INTERVIEW).await.expect("purged");
+    assert_eq!((purged.of("camera"), purged.of(screen)), (4, 3));
 
     // The server holds more than this PC does.
     fake.with(|s| {
         s.acknowledged.insert(("mic".into(), 7));
     });
-    assert_eq!(uploader.next_seq(INTERVIEW).await.expect("server"), 8);
+    let server = uploader.next_seqs(INTERVIEW).await.expect("server");
+    assert_eq!((server.of("mic"), server.of("camera")), (8, 4));
+    assert_eq!(server.of(screen), 3);
 }

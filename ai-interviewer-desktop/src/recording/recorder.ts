@@ -39,7 +39,8 @@ const DEFAULTS = {
 /**
  * Records the stream's camera and microphone into 10-second segments (PRD §49–51): WebCodecs
  * and Mediabunny when available, MediaRecorder otherwise. Each segment goes to `sink` with its
- * track, seq and server-time start; the camera and mic share one set of windows.
+ * track, seq and server-time start; the camera and mic share one set of windows, each numbered on
+ * from what the track used before a rejoin.
  */
 export async function startMediaRecording(
   stream: MediaStream,
@@ -48,15 +49,16 @@ export async function startMediaRecording(
   const native = options.serverOffsetMs === undefined ? await recordingCommands.clock() : null;
   const serverOffsetMs = options.serverOffsetMs ?? native?.server_offset_ms ?? 0;
   const time = ServerTime.fromPerformance(serverOffsetMs);
-  const ctx: RecordingContext = {
+  const startedMs = time.nowMs();
+  const contextFor = (track: WebviewTrack): RecordingContext => ({
     time,
-    planner: SegmentPlanner.from(time.nowMs(), native?.first_seq ?? 0, SEGMENT_MS),
+    planner: SegmentPlanner.from(startedMs, native?.first_seq[track] ?? 0, SEGMENT_MS),
     sink: options.sink ?? storeInRust,
     frameRate: options.frameRate ?? DEFAULTS.frameRate,
     videoBitrate: options.videoBitrate ?? DEFAULTS.videoBitrate,
     audioBitrate: options.audioBitrate ?? DEFAULTS.audioBitrate,
     onError: options.onError ?? (() => {}),
-  };
+  });
   const mode = !options.forceMediaRecorder && webCodecsAvailable() ? "webcodecs" : "media-recorder";
   const recorders = new Map<WebviewTrack, TrackRecorder>();
   const camera = stream.getVideoTracks()[0];
@@ -66,16 +68,16 @@ export async function startMediaRecording(
       recorders.set(
         "camera",
         mode === "webcodecs"
-          ? await CameraTrack.start(camera, ctx)
-          : RotatingRecorder.start("camera", camera, ctx),
+          ? await CameraTrack.start(camera, contextFor("camera"))
+          : RotatingRecorder.start("camera", camera, contextFor("camera")),
       );
     }
     if (mic) {
       recorders.set(
         "mic",
         mode === "webcodecs"
-          ? await MicTrack.start(mic, ctx)
-          : RotatingRecorder.start("mic", mic, ctx),
+          ? await MicTrack.start(mic, contextFor("mic"))
+          : RotatingRecorder.start("mic", mic, contextFor("mic")),
       );
     }
   } catch (error) {

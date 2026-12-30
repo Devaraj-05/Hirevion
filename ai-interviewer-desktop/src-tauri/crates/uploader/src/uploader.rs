@@ -7,7 +7,7 @@
 //! interviews made about 12 token requests a second, until the API's per-IP limit refused the
 //! candidate's own interview too.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -31,6 +31,24 @@ pub trait RecordingSession: Send + Sync {
     fn api(&self) -> &ApiClient;
     /// A valid interview-session token for the interview being uploaded.
     fn token(&self) -> TokenFuture<'_>;
+}
+
+/// The first segment number each track hasn't used ([`Uploader::next_seqs`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NextSeqs(BTreeMap<String, u64>);
+
+impl NextSeqs {
+    /// The first free number of `track` ("camera", "screen-1"): 0 for one that never recorded.
+    #[must_use]
+    pub fn of(&self, track: &str) -> u64 {
+        self.0.get(track).copied().unwrap_or(0)
+    }
+
+    /// Takes note of a number `track` has used.
+    fn used(&mut self, track: String, seq: u64) {
+        let next = self.0.entry(track).or_default();
+        *next = (*next).max(seq + 1);
+    }
 }
 
 /// Tuning. The defaults follow the contracts README.
@@ -235,34 +253,29 @@ impl Uploader {
         Ok(summary)
     }
 
-    /// The first segment number no track has used, for a recording that starts (0) or goes on
-    /// after the app was restarted: numbers only ever increase, and a used one is refused. This
-    /// PC's store knows what it recorded, uploaded or not; the server is asked too, for up to
-    /// five seconds, since the store may be gone.
-    pub async fn next_seq(&self, interview_id: &str) -> Result<u64, UploadError> {
-        let local = self
-            .store
-            .all(interview_id)?
-            .iter()
-            .map(|segment| segment.seq + 1)
-            .max()
-            .unwrap_or(0);
+    /// The first number each track hasn't used, for a recording that starts (0) or goes on
+    /// after the app was restarted: numbers only ever increase, and a used one is refused. Each
+    /// track has its own, since the tracks don't close their segments together: a number one of
+    /// them skipped would be a missing segment to the server. This PC's store knows what it
+    /// recorded, uploaded or not; the server is asked too, for up to five seconds, since the
+    /// store may be gone.
+    pub async fn next_seqs(&self, interview_id: &str) -> Result<NextSeqs, UploadError> {
+        let mut next = NextSeqs::default();
+        for segment in self.store.all(interview_id)? {
+            next.used(segment.track.to_string(), segment.seq);
+        }
         let held = async {
             let token = self.session.token().await?;
             api::listing(self.session.api(), &token, interview_id).await
         };
-        let server = match tokio::time::timeout(Duration::from_secs(5), held).await {
-            Ok(Ok(listing)) => listing
-                .tracks
-                .values()
-                .filter_map(|track| track.acknowledged_through)
-                .filter_map(|through| u64::try_from(through).ok())
-                .map(|through| through + 1)
-                .max()
-                .unwrap_or(0),
-            Ok(Err(_)) | Err(_) => 0,
-        };
-        Ok(local.max(server))
+        if let Ok(Ok(listing)) = tokio::time::timeout(Duration::from_secs(5), held).await {
+            for (track, progress) in listing.tracks {
+                if let Some(Ok(through)) = progress.acknowledged_through.map(u64::try_from) {
+                    next.used(track, through);
+                }
+            }
+        }
+        Ok(next)
     }
 
     /// Recovers, then uploads until nothing of the interview is pending (waiting out
