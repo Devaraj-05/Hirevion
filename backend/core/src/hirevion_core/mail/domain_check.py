@@ -265,6 +265,16 @@ def _with_include(record: str, include: str) -> str:
     return " ".join([*terms[:at], f"include:{include}", *terms[at:]])
 
 
+def _names_a_sender(record: str) -> bool:
+    """Whether it allows anybody: `v=spf1 -all` is the record of a domain that never sends."""
+    terms = [term.lower() for term in record.split()[1:]]
+    return any(
+        term.startswith("redirect=")
+        or ("=" not in term and term[0] not in "-~?" and term.lstrip("+") != "all")
+        for term in terms
+    )
+
+
 async def _check_spf(dns: Dns, domain: str, provider: Provider | None) -> Finding:
     records = await _spf_records(dns, domain)
     include = provider.spf if provider else None
@@ -321,6 +331,15 @@ async def _check_spf(dns: Dns, domain: str, provider: Provider | None) -> Findin
             f"The SPF record of {domain} doesn't allow {provider.name} to send for it.",
             found,
             (Record(domain, "TXT", _with_include(record, include)),),
+        )
+    if spf.ends in ("-", "~") and not _names_a_sender(record):
+        return Finding(
+            "spf",
+            "problem",
+            "spf_nobody",
+            f"The SPF record of {domain} says that no server at all may send email for it. Name "
+            f"your mail server's address in it (ip4:…) before {spf.ends}all.",
+            found,
         )
     if spf.ends in (None, "+", "?"):
         return Finding(

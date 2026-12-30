@@ -568,6 +568,33 @@ def identity_e2e_command(
     raise typer.Exit(code=code)
 
 
+@app.command("whole-path")
+def whole_path_command(
+    build: Annotated[
+        bool, typer.Option(help="Build the web app first; --no-build serves its last build.")
+    ] = True,
+    whole_clock: Annotated[
+        bool,
+        typer.Option(
+            "--whole-clock", help="Let the interview last its full time (seven minutes more)."
+        ),
+    ] = False,
+) -> None:
+    """Walk the whole path once: from adding a recruiter to deleting the candidate's data, through
+    the real web app and the real interview (audit Q45, ADR-0165). Needs Docker, but no .env and
+    no running stack; it spends nothing."""
+    from . import whole_path
+
+    try:
+        code = whole_path.run(
+            repo_root(), build=build, whole_clock=whole_clock, say=lambda line: typer.echo(line)
+        )
+    except StackError as error:
+        typer.echo(str(error))
+        raise typer.Exit(code=1) from None
+    raise typer.Exit(code=code)
+
+
 RESUMES_DIR = Path("tools/devcli/.cache/resumes")
 SCENARIOS_DIR = Path("tools/devcli/.cache/scenarios")
 RESUME_REPORT = Path("docs/evals/2026-10-resume-parse.md")

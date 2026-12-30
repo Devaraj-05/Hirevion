@@ -17,12 +17,12 @@ const interviewRoutes = new RegExp(interview);
 http
   .createServer((request, response) => {
     // As Caddy does, the candidate portal's host reaches only the portal's API routes, the
-    // interview's and the signed "no more of these emails" links.
+    // interview's, the careers pages' and the signed "no more of these emails" links.
     const portal = (request.headers.host ?? "").startsWith("candidate.");
     if (
       portal &&
       request.url?.startsWith("/api/") &&
-      !/^\/api\/v1\/(portal|mail\/preferences)\//.test(request.url) &&
+      !/^\/api\/v1\/(portal|careers|mail\/preferences)\//.test(request.url) &&
       !interviewRoutes.test(request.url.split("?")[0] ?? "")
     ) {
       response.writeHead(404);

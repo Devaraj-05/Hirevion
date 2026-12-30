@@ -618,7 +618,8 @@ def test_the_six_policies_and_the_disclosures_are_served() -> None:
     privacy = policies[0]
     assert privacy.title == "Privacy policy"
     assert not privacy.body.startswith("# ")
-    assert len(notices.DISCLOSURES) == 11
+    # PRD §83's ten, the AI's scoring (ADR-0128) and the photo check's two (ADR-0162).
+    assert len(notices.DISCLOSURES) == 13
     assert notices.load_policies(POLICIES / "missing") == []
 
 

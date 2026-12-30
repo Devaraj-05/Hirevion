@@ -46,7 +46,7 @@ class Job(BaseModel):
 class CaseResult(BaseModel):
     status: CaseStatus
     value: Any = None
-    error: str = Field("", max_length=ERROR_MAX * 2)
+    error: str = Field(default="", max_length=ERROR_MAX * 2)
     ms: int | None = None
     """As the sandbox told it. It can't be trusted, so nothing is decided from it."""
 
@@ -56,9 +56,9 @@ class RunResult(BaseModel):
     reason: str = ""
     """Why it wasn't run (`runner_away`, `busy`, `language`, `runner_error`)."""
     cases: list[CaseResult] = Field(default_factory=list)
-    error: str = Field("", max_length=PRINTED_MAX)
+    error: str = Field(default="", max_length=PRINTED_MAX)
     """The compiler's words, or what stopped the code before the first test."""
-    printed: str = Field("", max_length=PRINTED_MAX)
+    printed: str = Field(default="", max_length=PRINTED_MAX)
     renamed: bool = False
     """The function had another name than asked for, and was found all the same."""
     ms: int = 0

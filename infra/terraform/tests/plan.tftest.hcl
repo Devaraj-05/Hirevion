@@ -1,4 +1,4 @@
-# Plans every environment against made-up providers: no account, no network, nothing is created.
+# Plans production against made-up providers: no account, no network, nothing is created.
 # It proves that the pieces fit together and that the promises in the comments are kept.
 
 mock_provider "azurerm" {

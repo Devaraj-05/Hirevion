@@ -17,7 +17,19 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -157,7 +169,7 @@ def visible(who: Reader) -> ColumnElement[bool]:
             Notification.interview_id.is_not(None),
             Notification.job_id.is_not(None),
             Notification.candidate_id.is_(None),
-            who.scope.organization_wide,
+            true() if who.scope.organization_wide else false(),
             applied,
         ),
     )
@@ -345,9 +357,7 @@ def _held(likes: Preferences, kind: str, now: datetime) -> bool:
 # Reading
 
 
-def listed(
-    who: Reader, *, unread: bool = False, kind: str | None = None
-) -> Select[tuple[Notification]]:
+def listed(who: Reader, *, unread: bool = False, kind: str | None = None) -> Select[Notification]:
     """What the notification centre lists. The caller orders and pages it."""
     chosen = select(Notification).where(visible(who), Notification.in_app)
     if unread:

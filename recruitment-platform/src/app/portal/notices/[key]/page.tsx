@@ -18,14 +18,31 @@ async function load({ params, searchParams }: PolicyPageProps) {
 
 export async function generateMetadata(props: PolicyPageProps): Promise<Metadata> {
   const [policy, t] = await Promise.all([load(props), getTranslations("portal.pages")]);
-  return { title: policy?.title ?? t("policy"), robots: { index: false, follow: false } };
+  return {
+    title: policy.ok ? policy.data.title : t("policy"),
+    robots: { index: false, follow: false },
+  };
 }
 
 /** One policy, as it is now or as an earlier version said it (ADR-0128). Public, like the notices:
  * a consent links to the exact text the candidate was shown. */
 export default async function PortalPolicyPage(props: PolicyPageProps) {
-  const policy = await load(props);
-  if (!policy) notFound();
+  const answer = await load(props);
+  if (!answer.ok) {
+    if (answer.missing) notFound();
+    // The API is away for a moment: the policy exists, so this isn't a page that's missing.
+    const pages = await getTranslations("portal.pages");
+    const notices = await getTranslations("portal.noticesPage");
+    return (
+      <div className="grid gap-2">
+        <h1 className="font-semibold text-2xl tracking-tight">{pages("policy")}</h1>
+        <p role="alert" className="text-sm">
+          {notices("loadFailed")}
+        </p>
+      </div>
+    );
+  }
+  const policy = answer.data;
   const t = await getTranslations("portal.policyPage");
   const format = await getFormatter();
   const day = (version: string) =>

@@ -146,6 +146,7 @@ def test_storage_init_prepares_storage_for_the_web_origins(
                 "https://app.hirevion.localhost",
                 "https://candidate.hirevion.localhost",
                 "https://eye.hirevion.localhost",
+                "http://candidate.hirevion.localhost:3100",
             ],
         )
     ]

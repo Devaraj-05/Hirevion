@@ -359,24 +359,36 @@ describe("InterviewsTable", () => {
     await waitFor(() => expect(api.cancelInterview).toHaveBeenCalledWith("iv-1", "Role filled"));
   });
 
-  it("lets one candidate use a browser, where the organisation offers it (ADR-0164)", async () => {
-    vi.mocked(api.setInterviewBrowser).mockResolvedValue({} as api.Interview);
+  /** Opens the question about a browser, in an organisation that offers it or not (ADR-0164). */
+  async function askForBrowser(offered: boolean) {
+    vi.mocked(api.setInterviewBrowser)
+      .mockReset()
+      .mockResolvedValue({} as api.Interview);
     vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
-      browser_interviews: false,
+      browser_interviews: offered,
     } as defaultsApi.InterviewDefaults);
     listed([ASHA]);
     show();
-    const ask = async () => {
-      await userEvent.click(
-        within(await rowOf("Asha Rao")).getByRole("button", { name: "Actions for Asha Rao" }),
-      );
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Allow a browser" }));
-      return screen.findByRole("dialog", { name: "Let this candidate use a browser?" });
-    };
-    const refused = await ask();
-    expect(await within(refused).findByRole("note")).toHaveTextContent("Windows app only");
-    expect(within(refused).getByRole("button", { name: "Allow a browser" })).toBeDisabled();
-    await userEvent.click(within(refused).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(
+      within(await rowOf("Asha Rao")).getByRole("button", { name: "Actions for Asha Rao" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Allow a browser" }));
+    return screen.findByRole("dialog", { name: "Let this candidate use a browser?" });
+  }
+
+  it("lets one candidate use a browser, where the organisation offers it", async () => {
+    const dialog = await askForBrowser(true);
+    const allow = within(dialog).getByRole("button", { name: "Allow a browser" });
+    await waitFor(() => expect(allow).toBeEnabled());
+    expect(within(dialog).queryByRole("note")).toBeNull();
+    await userEvent.click(allow);
+    await waitFor(() => expect(api.setInterviewBrowser).toHaveBeenCalledWith("iv-1", true));
+  });
+
+  it("says that the organisation doesn't offer a browser", async () => {
+    const dialog = await askForBrowser(false);
+    expect(await within(dialog).findByRole("note")).toHaveTextContent("Windows app only");
+    expect(within(dialog).getByRole("button", { name: "Allow a browser" })).toBeDisabled();
     expect(api.setInterviewBrowser).not.toHaveBeenCalled();
   });
 

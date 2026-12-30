@@ -411,12 +411,34 @@ export type RoutePath = ManifestRoute["path"];
 
 /** The entry that guards a path: its own, or its closest listed ancestor's (detail pages). */
 export function routeFor(pathname: string): ManifestRoute | undefined {
+  const parts = pathname.split("/");
   let match: ManifestRoute | undefined;
+  let best: number[] = [];
   for (const entry of ROUTES) {
-    const covers = pathname === entry.path || pathname.startsWith(`${entry.path}/`);
-    if (covers && (!match || entry.path.length > match.path.length)) match = entry;
+    const closeness = coverage(entry.path.split("/"), parts);
+    if (closeness && (!match || closer(closeness, best))) {
+      match = entry;
+      best = closeness;
+    }
   }
   return match;
+}
+
+/** How a path covers another, part by part: 2 for the same word, 1 for a record's id ("[id]"). */
+function coverage(own: readonly string[], parts: readonly string[]): number[] | null {
+  if (own.length > parts.length) return null;
+  const found = own.map((part, at) => {
+    if (part === parts[at]) return 2;
+    return part.startsWith("[") && parts[at] ? 1 : 0;
+  });
+  return found.includes(0) ? null : found;
+}
+
+/** The longer one; of two as long, the one with a word where the other has an id. */
+function closer(one: readonly number[], other: readonly number[]): boolean {
+  if (one.length !== other.length) return one.length > other.length;
+  const at = one.findIndex((value, index) => value !== other[index]);
+  return at >= 0 && (one[at] ?? 0) > (other[at] ?? 0);
 }
 
 export function routeAt(path: RoutePath): ManifestRoute {

@@ -43,6 +43,10 @@ export default defineConfig({
     },
     {
       name: "firefox",
+      // On a busy Windows PC, Firefox now and then stands still for up to a minute when it opens
+      // the camera, the microphone or the sound. The spec says so when it happens, and a run that
+      // needed the second try is reported as flaky.
+      retries: 1,
       use: {
         ...devices["Desktop Firefox"],
         launchOptions: {

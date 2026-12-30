@@ -23,7 +23,7 @@ if wants terraform; then
   tofu validate -no-color
   say "Linter"; tflint --init >/dev/null; tflint --format compact
   for environment in dev staging production; do tflint --format compact --var-file="environments/$environment.tfvars"; done
-  say "Every environment, planned against made-up providers"
+  say "Production, planned against made-up providers"
   tofu test -no-color -var-file=environments/people.example.tfvars
 fi
 

@@ -212,7 +212,12 @@ def _moment(evidence: Iterable[Mapping[str, Any]]) -> int | None:
 
 
 def _findings(rows: Iterable[Mapping[str, Any]]) -> list[Finding]:
-    return [Finding(str(row["text"]), _moment(row.get("evidence") or [])) for row in rows]
+    """Each once, at its first moment: several answers can show the same thing."""
+    found: dict[str, Finding] = {}
+    for row in rows:
+        text = str(row["text"])
+        found.setdefault(text, Finding(text, _moment(row.get("evidence") or [])))
+    return list(found.values())
 
 
 def _quotes(data: InterviewData) -> list[Quote]:

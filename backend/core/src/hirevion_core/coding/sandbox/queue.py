@@ -72,10 +72,10 @@ class QueueRunner:
             if job.language not in json.loads(told):
                 return not_run("language")
             lane = NOW if job.urgent else LATER
-            if int(await self._redis.llen(lane)) >= QUEUE_MAX:  # type: ignore[misc]
+            if int(await self._redis.llen(lane)) >= QUEUE_MAX:
                 return not_run("busy")
             job = job.model_copy(update={"expires_at": time.time() + wait})
-            await self._redis.lpush(lane, job.model_dump_json())  # type: ignore[misc]
+            await self._redis.lpush(lane, job.model_dump_json())
             return await self._answer(job, wait)
         except (RedisError, OSError, ValueError):
             log.warning("The code runner's queue can't be used", exc_info=True)
@@ -85,7 +85,7 @@ class QueueRunner:
         until = time.monotonic() + wait
         while (left := until - time.monotonic()) > 0:
             # Short waits, so a client's socket timeout can't cut one off.
-            found = await self._redis.blpop([f"{PREFIX}:result:{job.id}"], timeout=min(2, left))  # type: ignore[misc]
+            found = await self._redis.blpop([f"{PREFIX}:result:{job.id}"], timeout=min(2, left))
             if found:
                 result = RunResult.model_validate_json(found[1])
                 # What the runner says is checked against what was asked.
@@ -128,7 +128,7 @@ class RunnerService:
 
     async def take(self) -> bool:
         """One job from the queue, run and answered; False when there was none."""
-        found = await self._redis.brpop([NOW, LATER], timeout=1)  # type: ignore[misc]
+        found = await self._redis.brpop([NOW, LATER], timeout=1)
         if not found:
             return False
         try:
@@ -147,7 +147,7 @@ class RunnerService:
         if len(body) > RESULT_MAX:
             body = not_run("runner_error").model_dump_json()
         key = f"{PREFIX}:result:{job.id}"
-        await self._redis.rpush(key, body)  # type: ignore[misc]
+        await self._redis.rpush(key, body)
         await self._redis.expire(key, RESULT_SECONDS)
         return True
 

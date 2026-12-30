@@ -132,6 +132,14 @@ async def test_a_missing_sender_is_put_before_the_end_of_the_record_there_is() -
     assert record.value == "v=spf1 ip4:192.0.2.1 include:_spf.google.com -all"
 
 
+@pytest.mark.parametrize("record", ["v=spf1 -all", "v=spf1 ~all", "v=spf1 -ip4:192.0.2.1 -all"])
+async def test_a_domain_that_says_it_never_sends_is_a_problem(record: str) -> None:
+    dns = FakeDns(GOOD, {("acme.in", "TXT"): [record]})
+    report = await check_domain(settings(smtp_host="mail.acme.in"), dns)
+    found = next(one for one in report.findings if one.part == "spf")
+    assert (found.code, found.status) == ("spf_nobody", "problem")
+
+
 async def test_two_spf_records_count_as_none() -> None:
     dns = FakeDns(GOOD, {("acme.in", "TXT"): ["v=spf1 -all", "v=spf1 mx ~all"]})
     assert one(await look(dns), "spf").code == "spf_several"

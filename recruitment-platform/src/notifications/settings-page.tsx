@@ -101,7 +101,7 @@ function Preferences({ value }: { value: NotificationSettings }) {
               <th scope="col" className="py-2 pr-3 font-medium">
                 {t("what")}
               </th>
-              <th scope="col" className="px-3 py-2 text-center font-medium">
+              <th scope="col" className="w-32 px-3 py-2 font-medium">
                 {t("inApp")}
               </th>
               <th scope="col" className="w-44 py-2 pl-3 font-medium">
@@ -120,7 +120,7 @@ function Preferences({ value }: { value: NotificationSettings }) {
                       <span className="block text-muted-foreground text-xs">{t("anyHour")}</span>
                     ) : null}
                   </th>
-                  <td className="px-3 py-2.5 text-center">
+                  <td className="px-3 py-2.5">
                     <Checkbox
                       aria-label={t("inAppFor", { what })}
                       checked={one.in_app}

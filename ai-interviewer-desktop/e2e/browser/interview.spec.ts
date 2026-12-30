@@ -20,6 +20,15 @@ test.beforeEach(async ({ page }) => {
     if (line.type() !== "log" && line.type() !== "info") warned.push(line.text());
   });
   page.on("pageerror", (error) => warned.push(String(error)));
+  // A page that stood still is this computer's doing more often than the page's own.
+  await page.addInitScript(() => {
+    let last = Date.now();
+    setInterval(() => {
+      const still = Date.now() - last - 250;
+      if (still > 2_000) console.warn(`the page stood still for ${still} ms`);
+      last = Date.now();
+    }, 250);
+  });
   service = new InterviewService();
   await service.open();
 });

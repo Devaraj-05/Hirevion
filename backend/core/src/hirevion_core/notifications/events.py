@@ -173,7 +173,8 @@ async def _recruiters_of(session: AsyncSession, candidate_id: UUID) -> list[tupl
     )
     found: dict[UUID, UUID] = {}
     for recruiter_id, application_id in rows:
-        found.setdefault(recruiter_id, application_id)
+        if recruiter_id is not None:
+            found.setdefault(recruiter_id, application_id)
     return list(found.items())
 
 

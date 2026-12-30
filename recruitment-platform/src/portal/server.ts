@@ -35,6 +35,8 @@ const TIMEOUT_MS = 3_000;
 type Fetcher = typeof fetch;
 type Env = Record<string, string | undefined>;
 
+type Answer<T> = { ok: true; data: T } | { ok: false; missing: boolean };
+
 /** GET `path` on the API as the candidate (or anonymously): the body, or null on any failure. */
 export async function portalGet<T>(
   path: string,
@@ -42,6 +44,17 @@ export async function portalGet<T>(
   env: Env = process.env,
   fetcher: Fetcher = fetch,
 ): Promise<T | null> {
+  const answer = await portalAnswer<T>(path, session, env, fetcher);
+  return answer.ok ? answer.data : null;
+}
+
+/** The same, telling "there is no such thing" from "it couldn't be asked". */
+export async function portalAnswer<T>(
+  path: string,
+  session: string | undefined,
+  env: Env = process.env,
+  fetcher: Fetcher = fetch,
+): Promise<Answer<T>> {
   const requestHeaders: Record<string, string> = { accept: "application/json" };
   if (session) requestHeaders.cookie = `${PORTAL_SESSION_COOKIE}=${session}`;
   try {
@@ -50,10 +63,10 @@ export async function portalGet<T>(
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) return null;
-    return (await response.json()) as T;
+    if (!response.ok) return { ok: false, missing: [404, 422].includes(response.status) };
+    return { ok: true, data: (await response.json()) as T };
   } catch {
-    return null;
+    return { ok: false, missing: false };
   }
 }
 
@@ -110,9 +123,9 @@ export async function getPolicy(
   key: string,
   version: string | null,
   locale: string,
-): Promise<PolicyDocument | null> {
+): Promise<Answer<PolicyDocument>> {
   const query = new URLSearchParams({ locale, ...(version ? { version } : {}) });
-  return portalGet<PolicyDocument>(
+  return portalAnswer<PolicyDocument>(
     `/portal/policies/${encodeURIComponent(key)}?${query}`,
     undefined,
   );
