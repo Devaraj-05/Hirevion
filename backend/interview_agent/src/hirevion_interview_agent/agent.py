@@ -263,6 +263,9 @@ class Speaker:
         self._answering = asyncio.Lock()
         # Their answer is being worked on; and it would be their turn, were it not for that.
         self._working = self._turn_waits = False
+        # What waits to be said until the interviewer has finished what it is saying now.
+        self._waiting: list[SpeechHandle] = []
+        self._leaving = False  # the goodbye is being said, and nothing comes after it
         self._tasks: set[asyncio.Task[None]] = set()
         self.completed = asyncio.Event()
 
@@ -280,20 +283,46 @@ class Speaker:
                 json.dumps(state), reliable=True, topic=STATE_TOPIC
             )
 
-    async def say(self, spoken: Spoken | None, *, to_silence: bool = False) -> None:
+    async def say(
+        self, spoken: Spoken | None, *, to_silence: bool = False, at_once: bool = False
+    ) -> None:
+        """`at_once`: what is still being said is over. It ends only when this is ready to be
+        said, or the candidate would have the turn for a moment."""
         if spoken is None:
             return
+        before = self._last
         self.quiet.said(to_silence=to_silence)
         await self.publish(spoken.state)
+        self._leaving = spoken.completed
         if spoken.text:
             handle = self._session.say(spoken.text, allow_interruptions=not spoken.completed)
             self._last = handle
+            self._waits(handle)
+            if at_once:
+                self._stop(before)
             self._asking(spoken, handle)
             if spoken.completed:
                 await handle.wait_for_playout()
         if spoken.completed:
             await self.publish({**spoken.state, "voice": "ended"})
             self.completed.set()
+
+    def _waits(self, handle: SpeechHandle) -> None:
+        """Notes that `handle` is still to be said, until it begins or is given up."""
+
+        def over(_: SpeechHandle) -> None:
+            if handle in self._waiting:
+                self._waiting.remove(handle)
+                self.background(self._their_turn_after_all())
+
+        self._waiting.append(handle)
+        handle.add_done_callback(over)
+
+    async def _their_turn_after_all(self) -> None:
+        """What kept the turn from the candidate is gone, and nothing was said."""
+        if self._turn_waits and not self._working and not self._waiting:
+            self._turn_waits = False
+            await self.voice("listening")
 
     def _asking(self, spoken: Spoken, handle: SpeechHandle) -> None:
         """Notes the question `spoken` asks, unless it was heard before."""
@@ -375,14 +404,17 @@ class Speaker:
                 self._silent_since = None
             # Sound heard before the interviewer speaks again isn't the next answer's start.
             self._speech.clear()
+            self._waiting = [one for one in self._waiting if one != self._session.current_speech]
         self.quiet.interviewer(event.new_state == "speaking")
         self.gaps.interviewer(event.new_state == "speaking")
         voice = VOICE_STATES.get(event.new_state)
-        self._turn_waits = voice == "listening" and self._working
+        self._turn_waits = voice == "listening" and (self._working or bool(self._waiting))
         if self._turn_waits:
-            # Only the acknowledgement was said. Told that it's their turn, they would talk over
-            # the next question.
+            # Only the acknowledgement was said, or something else before the next question. Told
+            # that it's their turn, they would talk over the question.
             voice = "thinking"
+        elif voice == "listening" and self._leaving:
+            return  # the goodbye was said: it is nobody's turn, and "ended" is on its way
         if voice is not None:
             self.background(self.voice(voice))
 
@@ -445,8 +477,10 @@ class Speaker:
             self._turn += 1
             phrase = self._acks.pick(self._turn)
             audio = self._acks.audio(phrase)
-            self._session.say(
-                phrase, audio=NOT_GIVEN if audio is None else audio, add_to_chat_ctx=False
+            self._waits(
+                self._session.say(
+                    phrase, audio=NOT_GIVEN if audio is None else audio, add_to_chat_ctx=False
+                )
             )
         self.quiet.working(True)
         self._working = True
@@ -466,9 +500,8 @@ class Speaker:
         finally:
             self.quiet.working(False)
             self._working = False
-            if self._turn_waits and (spoken is None or not spoken.text):
-                self._turn_waits = False
-                await self.voice("listening")  # nothing more is said: it is their turn after all
+            if spoken is None or not spoken.text:
+                await self._their_turn_after_all()
         signals().voice("thinking", perf_counter() - began)
         await self.say(spoken)
 
@@ -504,8 +537,15 @@ class Speaker:
     def _start_again(self) -> None:
         """What is being said, or was just said, didn't reach the candidate."""
         self._asked = None
-        if self._last is not None and not self._last.done() and self._last.allow_interruptions:
-            self._last.interrupt()
+        self._stop(self._last)
+
+    def _stop(self, handle: SpeechHandle | None) -> None:
+        if handle is not None and not handle.done() and handle.allow_interruptions:
+            handle.interrupt()
+
+    async def moved_on(self) -> None:
+        """They submitted their code: what is still being said about it is over."""
+        await self.say(await self._bridge.moved_on(), at_once=True)
 
     async def silence(self) -> None:
         await self.say(await self.quiet.check(), to_silence=True)
@@ -723,7 +763,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 speaker.completed.set()
                 return
             try:
-                await speaker.say(await bridge.moved_on())
+                await speaker.moved_on()
                 await speaker.say(await bridge.tick())
                 if not speaker.completed.is_set() and await bridge.ended():
                     await speaker.ended_elsewhere()

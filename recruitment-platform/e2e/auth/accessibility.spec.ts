@@ -9,7 +9,7 @@ import { ORG_ADMIN, RECRUITER, SUPER_ADMIN, seedPassword, signedIn } from "./sup
 // Every page with real records in it, against the real API (audit Q163): loaded lists, open
 // dialogs, forms sent empty, in both themes, at 200 % and 400 % zoom. `pages.spec.ts` checks the
 // same pages with nothing in them. What can't be opened here (a page about a finished interview)
-// is checked by `golden-path.spec.ts`, `recordings.spec.ts` and `interviews.spec.ts`.
+// is checked by `hv whole-path` (e2e/whole-path), `recordings.spec.ts` and `interviews.spec.ts`.
 
 test.describe.configure({ mode: "default", timeout: 900_000 });
 

@@ -2,7 +2,7 @@
 
 `uv run hv whole-path` walks Hirevion once from beginning to end, as people use it ([ADR-0165](../architecture/adr/0165-the-whole-path-in-one-run.md)): an admin adds a recruiter; the recruiter makes a job, ranks resumes, shortlists and offers times; the candidate books, takes the interview aloud, writes code and finishes; a second person scores without seeing the AI's scores; the recruiter decides; the candidate reads their report and has their data deleted; the audit log shows it all.
 
-Run it before a release and at the end-of-build gate. It takes about a quarter of an hour and spends nothing.
+Run it before a release and at the end-of-build gate. It takes about ten minutes on a PC with four cores, and spends nothing.
 
 ## Before the first run
 
@@ -10,6 +10,7 @@ Run it before a release and at the end-of-build gate. It takes about a quarter o
 2. The packages are installed (`uv sync`, `pnpm install`), and Microsoft Edge is there, as on every Windows PC. `HV_E2E_CHANNEL=chrome` uses Chrome instead.
 3. The image that runs a candidate's Python code exists: `uv run hv code-images python`.
 4. ffmpeg is on the path, or was fetched by `uv run hv ffmpeg`.
+5. The browser that makes a report's PDF is there: `uv run playwright install chromium`.
 
 It reads no `.env`, needs no running stack, and doesn't touch the one you have running: everything is on free ports, in containers named `hv-audit-e2e-*`.
 

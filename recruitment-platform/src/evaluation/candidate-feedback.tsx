@@ -71,14 +71,9 @@ export function CandidateFeedback({
   return data.status === "released" ? (
     <Shared id={id} name={name} report={data} canRelease={canRelease} />
   ) : (
-    <Editor
-      // A withdrawal starts the editor over from what the server holds.
-      key={`${data.status}-${data.withdrawn_at ?? ""}`}
-      id={id}
-      name={name}
-      report={data}
-      canRelease={canRelease}
-    />
+    // Withdrawn feedback was `Shared` before, so the editor starts from what the server holds. It
+    // stays the same one when its first save makes a draft: it is about to ask "Share this?".
+    <Editor id={id} name={name} report={data} canRelease={canRelease} />
   );
 }
 

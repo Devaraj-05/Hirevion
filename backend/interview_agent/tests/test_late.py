@@ -57,6 +57,23 @@ async def test_someone_who_goes_on_speaking_is_not_cut_off() -> None:
     assert taken == []
 
 
+async def test_words_that_still_arrive_are_waited_for() -> None:
+    """The voice activity can lose someone in the middle of a sentence. The recogniser still
+    hears them then, and half of what they say is no answer."""
+    watch, taken = watching(0.2)
+    watch.passes(event(KIND.INTERIM_TRANSCRIPT, "A pool keeps"))
+    watch.speaking(False)
+    for more in ("A pool keeps a fixed", INTERIM):
+        await asyncio.sleep(0.12)
+        assert watch.passes(event(KIND.INTERIM_TRANSCRIPT, more))[0] is not None
+    await asyncio.sleep(0.12)
+    assert taken == []
+    # The same words again are no sign of more.
+    watch.passes(event(KIND.INTERIM_TRANSCRIPT, INTERIM))
+    await asyncio.sleep(0.14)
+    assert taken == ["turn"]
+
+
 async def late_final(text: str) -> tuple[stt.SpeechEvent | None, bool, TranscriptWatch]:
     watch, _ = watching(0.0)
     watch.passes(event(KIND.INTERIM_TRANSCRIPT, INTERIM))

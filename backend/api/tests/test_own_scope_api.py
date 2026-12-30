@@ -189,6 +189,7 @@ async def test_whoever_is_asked_to_score_an_interview_can_open_it_and_nothing_el
         "the interview": await scene.other.get(interview),
         "their sheet": await scene.other.get(f"{interview}/score-sheets/mine"),
         "the conversation": await scene.other.get(f"{interview}/transcript"),
+        "what was agreed to": await scene.other.get(f"{interview}/consent"),
     }
     assert {name: answer.status_code for name, answer in opened.items()} == dict.fromkeys(
         opened, 200

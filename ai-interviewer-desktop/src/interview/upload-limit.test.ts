@@ -112,6 +112,36 @@ describe("the upload limit", () => {
     expect(run(limiter, 10_000, 20_000).uploadKbps).toBeGreaterThan(limiter.floorKbps);
   });
 
+  it("doesn't take its own throttled video for a weak connection", () => {
+    // What WebRTC believes it could send follows what it does send. With the live video at its
+    // least that stays under the "starved" line on any connection, and uploads that wait for it
+    // to grow stay at the floor for minutes after a short drop.
+    const limiter = new UploadLimiter(10);
+    limiter.update(well(0, { reconnecting: true }));
+    const after = run(limiter, 2_000, 40_000, { availableKbps: 180 });
+    expect(after.uploadKbps).toBeGreaterThan(limiter.floorKbps * 4);
+    // A line that really is weak loses packets or queues them, and that still counts.
+    expect(limiter.update(well(42_000, { availableKbps: 180, rttMs: 450 })).uploadKbps).toBe(
+      Math.round(after.uploadKbps / 2),
+    );
+  });
+
+  it("gives a returning video time before it believes the estimate again", () => {
+    const limiter = new UploadLimiter(10);
+    limiter.update(well(0, { reconnecting: true }));
+    let at = 2_000;
+    while (limiter.plan.video === "least" && at < 600_000) {
+      limiter.update(well(at, { availableKbps: 180 }));
+      at += 2_000;
+    }
+    expect(run(limiter, at, at + 6_000, { availableKbps: 180 })).toEqual({
+      uploadKbps: limiter.ceilingKbps,
+      video: "low",
+    });
+    // Still so low once the picture has been going for a while: now it says something.
+    expect(run(limiter, at + 8_000, at + 10_000, { availableKbps: 180 }).video).toBe("least");
+  });
+
   it("holds without news: an unknown isn't a problem", () => {
     const limiter = new UploadLimiter(10);
     const unknown = { lossPercent: null, rttMs: null, availableKbps: null };

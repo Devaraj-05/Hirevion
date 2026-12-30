@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { seedPassword, signedIn } from "../auth/support";
+import { confirmPassword, seedPassword, signedIn } from "../auth/support";
+import { PASSPHRASE } from "./interview";
 import { letter } from "./mailbox";
 import { Person } from "./person";
 import { APP, PORTAL } from "./run";
 import { patience } from "./speed";
-import { best, heading, JOB, SECOND, zone } from "./story";
+import { best, heading, JOB, RECRUITER, SECOND, zone } from "./story";
 
 // After the interview: what the team sees and decides, what the candidate gets, and the log.
 
@@ -67,12 +69,14 @@ export async function replay(recruiter: Person, said: readonly string[]): Promis
     if ((await tracks.count()) < 3) await page.reload();
     await expect(tracks).toHaveCount(3, { timeout: 5_000 });
   }).toPass({ timeout: patience(180), intervals: [3_000] });
-  // Every word the candidate said, in order; the recogniser may have cut an answer in pieces.
+  // Every word the candidate said, in order. The recogniser may have cut an answer in pieces, and
+  // hears a word twice when a busy PC let the sound stand still in the middle of it.
   const lines = page
     .getByRole("list", { name: "Transcript" })
     .getByRole("button", { name: /, Candidate$/ });
   await expect(lines.first()).toBeVisible();
-  const words = (await lines.locator("span:last-child").allTextContents()).join(" ");
+  const heard = (await lines.locator("span:last-child").allTextContents()).join(" ");
+  const words = heard.replace(/\b(\w+)(?: \1\b)+/g, "$1");
   for (const answer of said) expect(words).toContain(answer);
   await player.getByRole("button", { name: "Play" }).click();
   // The pictures move and the sound runs, from the files the candidate's browser recorded.
@@ -105,14 +109,27 @@ export async function codeResults(recruiter: Person): Promise<void> {
   recruiter.noComplaints();
 }
 
+/** "1 min 39 s" and "45 s", as the pages write how long something lasted. */
+const secondsIn = (text: string): number =>
+  60 * Number(text.match(/\b(\d+) min\b/)?.[1] ?? 0) + Number(text.match(/\b(\d+) s\b/)?.[1] ?? 0);
+
 export async function proctored(recruiter: Person): Promise<void> {
   const { page } = recruiter;
   await open(page, "Proctoring");
   await expect(page.getByText("These are signals for a reviewer, not proof.")).toBeVisible();
+  // The made-up camera never shows a face. That is noticed soon after the start, and goes on (now
+  // and then as a new event) until the interview is over.
+  const face = page.getByRole("listitem").filter({ hasText: "Face not visible" });
+  const footage = page.getByRole("list", { name: "Footage" }).getByRole("listitem");
+  await expect(footage.first()).toBeVisible();
+  const lengths = (await footage.filter({ hasText: "Face not visible" }).allInnerTexts()).map(
+    secondsIn,
+  );
+  expect(lengths.reduce((all, one) => all + one, 0)).toBeGreaterThan(180);
   await recruiter.looksRight("what was noticed");
-  await page.getByRole("button", { name: "Review", exact: true }).first().click();
+  await face.getByRole("button", { name: "Review", exact: true }).first().click();
   await page.getByLabel("What do you make of it?").selectOption({ label: "Not relevant" });
-  await page.getByLabel("Why?").fill("The connection dropped for a moment; they said so.");
+  await page.getByLabel("Why?").fill("The room was dark; we spoke with them the whole time.");
   await page.getByRole("button", { name: "Save review" }).click();
   await expect(page.getByText("Review saved.")).toBeVisible();
   await expect(page.getByText("Not relevant", { exact: true }).first()).toBeVisible();
@@ -127,6 +144,7 @@ export async function scoreBlind(browser: Browser): Promise<void> {
   await signedIn(page, SECOND.email, seedPassword());
   await openEvaluation(second);
   await expect(page.getByText("Score this interview by yourself")).toBeVisible();
+  await expect(page.getByText(/out of 10/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Result for/ })).toHaveCount(0);
   await second.looksRight("scoring blind");
   const answers = page.getByRole("listitem").filter({ hasText: "The answer" });
@@ -141,7 +159,10 @@ export async function scoreBlind(browser: Browser): Promise<void> {
     .getByRole("button", { name: "Send my scores" })
     .click();
   await expect(page.getByText("Your scores are in. Here is the evaluation.")).toBeVisible();
-  await second.picture("scores sent");
+  // Only now do they see what the AI made of it.
+  const summary = page.getByRole("region", { name: "Interview summary" });
+  await expect(summary).toContainText(/\d\s*out of 10/);
+  await second.looksRight("scores sent");
   await second.leaves();
 }
 
@@ -184,17 +205,20 @@ export async function decide(recruiter: Person): Promise<void> {
 
 const NEXT_STEP = "We would like to move forward, and will write to you by Friday.";
 
-export async function feedback(recruiter: Person, candidate: Person): Promise<void> {
+export async function feedback(recruiter: Person): Promise<void> {
   const { page } = recruiter;
   await open(page, "Candidate feedback");
   await page.getByRole("switch", { name: "The next step" }).check();
-  await page.getByLabel("Words for: The next step").fill(NEXT_STEP);
+  await page.getByRole("textbox", { name: "Words for: The next step" }).fill(NEXT_STEP);
   await page.getByRole("button", { name: "Approve and share…" }).click();
   const dialog = page.getByRole("dialog", { name: `Share this with ${best.name}?` });
   await recruiter.picture("sharing feedback");
   await dialog.getByRole("button", { name: "Approve and share" }).click();
   await expect(page.getByText("Feedback shared with the candidate")).toBeVisible();
+  recruiter.noComplaints();
+}
 
+export async function readsReport(candidate: Person): Promise<void> {
   await candidate.page.goto(`${PORTAL}/report`);
   const report = candidate.page.getByRole("article");
   await expect(report).toContainText(JOB);
@@ -202,32 +226,142 @@ export async function feedback(recruiter: Person, candidate: Person): Promise<vo
   // Never a score, a recommendation or what was noticed about them.
   await expect(report).not.toContainText(/score|recommend|proctor|out of/i);
   await candidate.looksRight("reading their report");
+  const saving = candidate.page.waitForEvent("download");
+  await report.getByRole("link", { name: /^Download .* as a PDF$/ }).click();
+  const file = readFileSync(await (await saving).path());
+  expect(file.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(file.length).toBeGreaterThan(5_000);
   candidate.noComplaints();
-  recruiter.noComplaints();
 }
 
-export async function forget(candidate: Person, recruiter: Person): Promise<void> {
+const PLEASE = "Please delete everything you hold about me.";
+
+export async function asksToBeForgotten(candidate: Person, recruiter: Person): Promise<void> {
   const mine = candidate.page;
   await mine.goto(`${PORTAL}/requests`);
   await mine.getByLabel("What do you need?").selectOption({ label: "Delete my data" });
-  await mine.getByLabel("Details").fill("Please delete everything you hold about me.");
+  await mine.getByLabel("Details").fill(PLEASE);
   await mine.getByRole("button", { name: "Send the request" }).click();
   await expect(mine.getByRole("status")).toContainText("Request sent.");
-  await candidate.picture("asking for deletion");
+  await candidate.looksRight("asking for deletion");
+  await letter(best.email, /^We've received your request RQ-/);
 
   const { page } = recruiter;
   await page.goto("/requests");
   const row = page.getByRole("row").filter({ hasText: best.name });
   await expect(row).toContainText("Delete my data");
-  await row.getByRole("button", { name: /^Erase the data/ }).click();
-  const dialog = page.getByRole("dialog", { name: `Erase ${best.name}'s data?` });
-  await dialog.getByLabel("I understand this can't be undone").check();
-  await recruiter.picture("erasing");
-  await dialog.getByRole("button", { name: "Erase data" }).click();
-  await expect(page.getByText(`${best.name}'s data was erased`)).toBeVisible();
-  await recruiter.picture("erased");
+  await row.getByRole("button", { name: /^Update RQ-/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Update the request" });
+  await expect(dialog).toContainText(PLEASE);
+  // A recruiter can't delete it themselves, and is told who can.
+  await expect(dialog).toContainText("Only an admin can delete it");
+  await dialog.getByLabel("Reply to the candidate").fill("We are on it.");
+  await recruiter.picture("taking the request on");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Request updated.")).toBeVisible();
+  await mine.reload();
+  await expect(mine.getByText("We are on it.")).toBeVisible();
+  candidate.noComplaints();
   recruiter.noComplaints();
 }
+
+export async function forget(admin: Person, candidate: Person, recruiter: Person): Promise<void> {
+  const { page } = admin;
+  admin.expects(
+    /POST \/api\/v1\/candidates\/[^/]+\/erase 403/,
+    "the API asks for the password again before this",
+  );
+  await page.goto("/requests");
+  await page.getByLabel("Status").selectOption({ label: "In progress" });
+  const row = page.getByRole("row").filter({ hasText: best.name });
+  await row.getByRole("button", { name: /^Erase the data for request RQ-/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Erase ${best.name}'s data?` });
+  await dialog.getByLabel("I understand this can't be undone").check();
+  await admin.picture("erasing");
+  await dialog.getByRole("button", { name: "Erase data" }).click();
+  await stepUp(page);
+  await expect(page.getByText(`${best.name}'s data was erased`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await admin.picture("erased");
+  admin.noComplaints();
+
+  // Nobody finds them any more, not in the job and not by their name.
+  await recruiter.page.goto("/evaluation");
+  await expect(heading(recruiter.page)).toHaveText("Evaluation");
+  await recruiter.page.getByRole("button", { name: "Search candidates" }).click();
+  await recruiter.page.getByRole("combobox").fill(best.name);
+  await expect(recruiter.page.getByRole("dialog")).toContainText("Nobody found");
+  await recruiter.picture("nobody by that name");
+  await recruiter.page.keyboard.press("Escape");
+  await expect(recruiter.page.getByRole("main")).not.toContainText(best.name);
+  recruiter.noComplaints();
+
+  // And their account is gone with it.
+  candidate.expects(/ 401$/, "they are signed out: their account is gone");
+  await candidate.page.goto(`${PORTAL}/report`);
+  const mine = candidate.page;
+  await expect(heading(mine)).toHaveText("Sign in to the candidate portal");
+  await mine.getByLabel("Email", { exact: true }).fill(best.email);
+  await mine.getByLabel("Password", { exact: true }).fill(PASSPHRASE);
+  await mine.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(mine.getByRole("alert").getByText("incorrect")).toBeVisible();
+  await candidate.picture("the account is gone");
+  candidate.noComplaints();
+}
+
+/** The password again, if the admin hasn't given it in the last few minutes. */
+async function stepUp(page: Page): Promise<void> {
+  const asked = page.getByRole("dialog", { name: "Confirm your password" });
+  const done = page.getByText(`${best.name}'s data was erased`);
+  await expect(asked.or(done).first()).toBeVisible();
+  if (await asked.isVisible()) await confirmPassword(page, seedPassword());
+}
+
+/** What each of them did on this path, by the names the log gives it. */
+const DONE: Record<string, readonly string[]> = {
+  "Olivia Admin": [
+    "auth.login.succeeded",
+    "organization.candidate_access.changed",
+    "user.invited",
+    "auth.step_up.succeeded",
+    "candidate.erased",
+  ],
+  [RECRUITER.name]: [
+    "auth.account.activated",
+    "auth.login.succeeded",
+    "job.imported",
+    "job.status_changed",
+    "resume.uploaded",
+    "screening.requested",
+    "application.shortlisted",
+    "interview.created",
+    "booking.page.created",
+    "interview.help_replied",
+    "evaluation.scoring_opened",
+    "recording.viewed",
+    "candidate.note_added",
+    "proctoring.viewed",
+    "proctoring.event_reviewed",
+    "score.modified",
+    "hiring.decided",
+    "report.released",
+    "candidate.request.updated",
+  ],
+  Candidate: [
+    "candidate.account.activated",
+    "interview.booking.made",
+    "candidate.device.registered",
+    "interview.consent.given",
+    "interview.started",
+    "interview.help.requested",
+    "interview.completed",
+    "report.downloaded",
+    "candidate.request.created",
+  ],
+  "AI interviewer": ["interview.question.chosen", "interview.coding.submitted"],
+  [SECOND.name]: ["evaluation.human_scored", "evaluation.scoring_submitted"],
+  System: ["interview.evaluated"],
+};
 
 /** Everything the log says happened, as "who: what", read page by page as the admin would. */
 async function logged(page: Page): Promise<Set<string>> {
@@ -259,6 +393,9 @@ export async function audited(admin: Person): Promise<void> {
   await expect(page.getByText(/^Intact: /)).toBeVisible();
   await admin.looksRight("audit log");
   const found = await logged(page);
-  console.log([...found].sort().join("\n"));
+  const missing = Object.entries(DONE).flatMap(([who, all]) =>
+    all.map((what) => `${who}: ${what}`).filter((one) => !found.has(one)),
+  );
+  expect(missing, "what the audit log doesn't show").toEqual([]);
   admin.noComplaints();
 }

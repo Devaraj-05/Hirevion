@@ -3,7 +3,8 @@
 The voice pipeline waits for the recogniser's final transcript before it takes an answer. When
 the network is slow that took 4 to 8 seconds in the live run of 2026-11-15, and was most of what
 made the slowest replies slow. The recogniser has long since said what it heard so far (its
-interim transcript), so after `TRANSCRIPT_SECONDS` of silence that is taken as the answer.
+interim transcript), so after `TRANSCRIPT_SECONDS` of silence, and as long without a new word,
+that is taken as the answer.
 
 The final transcript still comes. It says the same words again, so it is held back: only what it
 adds is kept, and joins the answer it belongs to (ADR-0109).
@@ -100,9 +101,13 @@ class TranscriptWatch:
             return event, False
         known = self._known(heard.text)
         if known is None:
+            more = interim and heard.text != self._interim
             self._interim = heard.text if interim else ""
             if final:
                 self._stop_waiting()
+            elif more and self._waiting is not None and not self._waiting.done():
+                # They go on speaking, whatever the voice activity says: wait anew.
+                self.speaking(False)
             return event, False
         if interim:
             return None, True  # the same words, still on their way

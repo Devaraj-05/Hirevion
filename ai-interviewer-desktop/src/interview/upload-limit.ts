@@ -47,6 +47,9 @@ const STEP_MS = 5_000;
 const STEP_SHARE = 0.05;
 /** At the full limit and healthy this long before the live video gains a level. */
 const VIDEO_CALM_MS = 20_000;
+/** WebRTC's estimate of what it could send follows what it does send. While the live video is held
+ * at its least, and for this long after it was let go again, a low one is our own doing. */
+const ESTIMATE_GROWS_MS = 10_000;
 
 const LESS: Record<VideoLevel, VideoLevel> = { full: "low", low: "least", least: "least" };
 const MORE: Record<VideoLevel, VideoLevel> = { least: "low", low: "full", full: "full" };
@@ -62,6 +65,8 @@ export class UploadLimiter {
   private healthySince: number | null = null;
   private lastStep = 0;
   private lastVideoStep = 0;
+  /** When the live video last left its least; from the start it never was there. */
+  private videoFreeSince = Number.NEGATIVE_INFINITY;
 
   /** `measuredMbps`: the system check's upload speed, or null when it is unknown. */
   constructor(measuredMbps: number | null) {
@@ -116,18 +121,20 @@ export class UploadLimiter {
       }
     } else if (this.video !== "full" && atMs - this.lastVideoStep >= VIDEO_CALM_MS) {
       // The live picture comes back last: a person may be watching it, but nobody depends on it.
+      if (this.video === "least") this.videoFreeSince = atMs;
       this.video = MORE[this.video];
       this.lastVideoStep = atMs;
     }
     return this.plan;
   }
 
-  private isBad({ lossPercent, rttMs, availableKbps, suffering }: LinkSample): boolean {
+  private isBad({ atMs, lossPercent, rttMs, availableKbps, suffering }: LinkSample): boolean {
+    const believed = this.video !== "least" && atMs - this.videoFreeSince >= ESTIMATE_GROWS_MS;
     return (
       suffering ||
       (lossPercent !== null && lossPercent >= BAD.lossPercent) ||
       (rttMs !== null && rttMs >= Math.max(BAD.rttMs, this.usual(BAD.rttGrowth))) ||
-      (availableKbps !== null && availableKbps < VOICE_KBPS * 2)
+      (believed && availableKbps !== null && availableKbps < VOICE_KBPS * 2)
     );
   }
 

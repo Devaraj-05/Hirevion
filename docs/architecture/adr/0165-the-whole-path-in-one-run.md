@@ -36,6 +36,7 @@
 ### A slow PC
 
 - **Limits follow a measured speed.** Before each long wait a fixed piece of work is timed; a busy PC gets up to five times the time. No step is skipped or shortened because of it.
+- **Where the product itself gives up, the test does what the page tells a person to do.** Nobody waits longer than 25 seconds for their code to run; on a busy PC starting its container can take longer, the page says so, and the test presses the button again.
 - **The API waits five seconds for Valkey in this run instead of a quarter of one.** Production refuses a sign-in when the limiter doesn't answer in time. With a browser, a build and four databases on four cores that happened now and then, and says nothing about the product. The limits themselves are unchanged.
 
 ### Who may do what with somebody else's interview
@@ -50,5 +51,5 @@ The run asked a colleague who is limited to their own jobs to score an interview
 ## Consequences
 
 - `golden-path.spec.ts` and the first test of `interview-session.spec.ts` are gone: the new run does what they did, on the pages that exist, from the beginning.
-- The run takes about a quarter of an hour, most of it the interview itself, so it belongs to the end-of-build gate and before a release, not to every change.
+- The run takes about ten minutes on a PC with four cores, half of it the interview itself, so it belongs to the end-of-build gate and before a release, not to every change.
 - A renamed button breaks it. That is its purpose: the step's picture and the page in words are kept in `.ci-local/whole-path/pictures/`.

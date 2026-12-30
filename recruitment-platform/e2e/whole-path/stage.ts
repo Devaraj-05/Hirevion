@@ -8,6 +8,10 @@ export type Now = "my turn" | "code" | "over";
 
 /** Silence after which a person takes the other to have finished. */
 const QUIET_MS = 900;
+/** The last words of an answer reach the interviewer within this many seconds. */
+const LATE_WORDS = 10;
+
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z]+/g) ?? [];
 
 /** The interview as the candidate follows it: on the screen, and by speaking when it says so. */
 export class Stage {
@@ -66,30 +70,69 @@ export class Stage {
   /**
    * Says it, reading their own words on the screen as they are heard. On a busy computer the
    * sound can stand still for half a second; then the interviewer takes over early, as it does
-   * from a person who pauses, and the rest is heard while it speaks. So any of the words will do
-   * here: the transcript has to have all of them, and is read when the interview is over.
+   * from a person who pauses, and the rest is heard while it speaks. The words of the answer
+   * before may still stand there too. So one word they haven't said in that answer will do here,
+   * or the sentence's beginning when the interviewer takes over: the transcript has to have all
+   * of them, and is read when the interview is over.
    */
   async speak(name: string): Promise<void> {
     const words = sentence(name);
+    const before = wordsOf(this.said.at(-1) ?? "");
+    const fresh = wordsOf(words.text).filter((word) => !before.includes(word));
     this.said.push(words.text);
     const caption = this.mine.locator(".voice-words");
+    const shown: string[] = [];
+    let begun = false;
+    let talking = true;
+    let early = false;
     const read = expect
       .poll(
         async () => {
           const [text = ""] = await caption.allTextContents();
-          return text.trim() !== "" && words.text.includes(text.trim());
+          if (text !== shown.at(-1)) shown.push(text);
+          begun ||= text !== "" && words.text.startsWith(text);
+          return (early && begun) || wordsOf(text).some((word) => fresh.includes(word));
         },
-        { message: `reads "${words.text}"`, timeout: patience(30), intervals: [100] },
+        { timeout: patience(30), intervals: [100] },
       )
-      .toBe(true);
-    await Promise.all([read, say(this.page, words)]);
-    await this.taken();
+      .toBe(true)
+      .catch((error) => {
+        const seen = shown.map((one) => `\n  "${one}"`).join("");
+        throw new Error(`"${words.text}" never stood on the screen, but:${seen}`, { cause: error });
+      });
+    const watch = async () => {
+      while (talking) {
+        early ||= await this.answering();
+        await this.page.waitForTimeout(100);
+      }
+    };
+    const saying = say(this.page, words).finally(() => {
+      talking = false;
+    });
+    await Promise.all([read, saying, watch()]);
+    await this.taken(early);
   }
 
-  /** The interviewer took the turn: it thinks, speaks, or has gone on. */
-  async taken(): Promise<void> {
+  /** The interviewer thinks, speaks, or has gone on: it isn't listening to the candidate. */
+  private async answering(): Promise<boolean> {
+    if (await this.over.isVisible()) return true;
+    const state = this.theirs.locator(".voice-state");
+    return !(await state.isVisible()) || (await state.textContent())?.trim() !== "Listening to you";
+  }
+
+  /**
+   * The interviewer took the turn. It says "Your turn to speak" again as soon as the candidate is
+   * silent, and may wait seconds more for the last words: a second answer then would talk over it.
+   * When it took over `early`, while they still spoke, it may have nothing more to say.
+   */
+  private async taken(early: boolean): Promise<void> {
+    const silent = Date.now();
     await expect
-      .poll(() => this.look(), { timeout: patience(45), intervals: [100] })
-      .not.toBe("my turn");
+      .poll(
+        async () =>
+          (await this.answering()) || (early && Date.now() - silent >= patience(LATE_WORDS)),
+        { timeout: patience(45), intervals: [100] },
+      )
+      .toBe(true);
   }
 }

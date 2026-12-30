@@ -2078,7 +2078,9 @@
         "platform": "Platform",
         "candidate": "Candidate",
         "system": "System",
-        "unknown": "Unknown user"
+        "unknown": "Unknown user",
+        "agent": "AI interviewer",
+        "scim": "Directory sync"
       },
       "resource": "{type} {id}",
       "show": "Entry {seq}",
@@ -5816,7 +5818,8 @@
     "emptyFiltered": "No requests with this status",
     "rescheduleOnJob": "Give the interview a new time on the job's Interviews tab, then close this request.",
     "sayWhy": "Say why, so the candidate understands.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "erasureByAdmin": "Only an admin can delete it, on this page. Leave the request in progress until they have; “Resolved” deletes nothing."
   },
   "aiLimits": {
     "close": "Close",

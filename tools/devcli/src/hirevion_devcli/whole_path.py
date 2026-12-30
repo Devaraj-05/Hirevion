@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+from playwright.sync_api import sync_playwright
 from pydantic import SecretStr
 
 from hirevion_core.db.migrate import migrate
@@ -359,6 +360,12 @@ def _build(root: Path, pnpm: str, say: Callable[[str], None]) -> None:
             raise StackError(f"Building {what} failed:\n{(done.stdout + done.stderr)[-2000:]}")
 
 
+def _prints_reports() -> bool:
+    """Whether the browser is there that the API makes a report's PDF with."""
+    with sync_playwright() as playwright:
+        return Path(playwright.chromium.executable_path).exists()
+
+
 def _tools(docker: Docker) -> tuple[str, str]:
     """pnpm and ffmpeg; whatever is missing is said before anything is started."""
     pnpm = shutil.which("pnpm")
@@ -370,6 +377,11 @@ def _tools(docker: Docker) -> tuple[str, str]:
     if docker(["docker", "image", "inspect", "--format", "{{.Id}}", CODE_IMAGE]).returncode != 0:
         raise StackError(
             "The image that runs a candidate's code is missing: run `uv run hv code-images python`."
+        )
+    if not _prints_reports():
+        raise StackError(
+            "The browser that makes a report's PDF is missing: run "
+            "`uv run playwright install chromium`."
         )
     return pnpm, ffmpeg
 

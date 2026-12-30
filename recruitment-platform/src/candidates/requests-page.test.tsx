@@ -134,6 +134,9 @@ describe("CandidateRequests", () => {
     const { unmount } = renderAdmin(<CandidateRequests canManage />);
     await screen.findByText("RQ-1A2B3C4D");
     expect(screen.queryByRole("button", { name: /Erase the data/ })).toBeNull();
+    // "Resolved" alone deletes nothing, so they are told who does.
+    await user.click(screen.getByRole("button", { name: "Update RQ-1A2B3C4D" }));
+    expect(screen.getByText(/^Only an admin can delete it, on this page\./)).toBeVisible();
     unmount();
     renderAdmin(<CandidateRequests canManage canErase />);
     await user.click(

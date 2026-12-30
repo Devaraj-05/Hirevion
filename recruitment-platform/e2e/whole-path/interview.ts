@@ -10,7 +10,7 @@ import { best, heading, JOB, zone } from "./story";
 
 // The candidate's side: from the invitation to the interview's end.
 
-const PASSPHRASE = `candidate passphrase ${made.mark}`;
+export const PASSPHRASE = `candidate passphrase ${made.mark}`;
 let line: Line;
 
 export async function opensLink(browser: Browser): Promise<Person> {
@@ -213,10 +213,17 @@ export async function writeCode(candidate: Person, stage: Stage): Promise<void> 
   await page.getByLabel("Language", { exact: true }).selectOption({ label: "Python" });
   await stage.code.fill("");
   await stage.code.pressSequentially(made.code, { delay: 15 });
-  await page.getByRole("button", { name: "Run the examples" }).click();
-  await expect(page.getByText("Your code gives the right result for the example.")).toBeVisible({
-    timeout: patience(60),
-  });
+  const run = page.getByRole("button", { name: "Run the examples" });
+  const right = page.getByText("Your code gives the right result for the example.");
+  const answered = right.or(page.getByText("The code couldn't be run just now."));
+  // Nobody is made to wait longer than 25 seconds for their code. Starting its container can take
+  // a busy PC longer than that; the page then says so, and they press the button again.
+  for (let left = 4; left > 0 && !(await right.isVisible()); left -= 1) {
+    await run.click();
+    await expect(run).toBeVisible({ timeout: patience(40) }); // it says "Running…" until then
+    await expect(answered).toBeVisible({ timeout: patience(40) });
+  }
+  await expect(right).toBeVisible();
   await candidate.picture("the examples ran");
   await page.getByRole("button", { name: "Submit code" }).click();
   await page.getByRole("button", { name: "Submit now" }).click();

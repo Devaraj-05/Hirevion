@@ -63,10 +63,13 @@ test("the whole path", async ({ browser }) => {
   await test.step("the recruiter changes a score, with a reason", () => after.rescore(recruiter));
   await test.step("the recruiter selects the candidate, who is told by email", () =>
     after.decide(recruiter));
-  await test.step("the recruiter shares feedback, and the candidate reads it", () =>
-    after.feedback(recruiter, candidate));
-  await test.step("the candidate asks for their data to be deleted, and it is", () =>
-    after.forget(candidate, recruiter));
+  await test.step("the recruiter shares feedback", () => after.feedback(recruiter));
+  await test.step("the candidate reads it, and keeps it as a PDF", () =>
+    after.readsReport(candidate));
+  await test.step("the candidate asks for their data to be deleted", () =>
+    after.asksToBeForgotten(candidate, recruiter));
+  await test.step("the admin deletes it, and nobody finds them any more", () =>
+    after.forget(admin, candidate, recruiter));
   await test.step("the audit log shows all of it, unbroken", () => after.audited(admin));
   for (const person of [admin, recruiter, candidate]) await person.leaves();
 });

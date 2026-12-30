@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -53,18 +53,29 @@ class Handle:
     def __init__(self) -> None:
         self.interrupted = False
         self.allow_interruptions = True
+        self.played = asyncio.Event()
+        self._over: list[Callable[[Handle], None]] = []
+
+    async def wait_for_playout(self) -> None:
+        await self.played.wait()
 
     def done(self) -> bool:
         return self.interrupted
 
     def interrupt(self) -> None:
         self.interrupted = True
+        for over in self._over:
+            over(self)
+
+    def add_done_callback(self, callback: Callable[[Handle], None]) -> None:
+        self._over.append(callback)
 
 
 class Session:
     def __init__(self) -> None:
         self.said: list[str] = []
         self.handles: list[Handle] = []
+        self.current_speech: Handle | None = None
 
     def say(self, text: str, **_: Any) -> Handle:
         self.said.append(text)
@@ -128,6 +139,15 @@ def speaker_for(bridge: Bridge) -> tuple[Speaker, Session, Room]:
         Acks(),  # type: ignore[arg-type]
     )
     return speaker, session, room
+
+
+LISTENING = AgentStateChangedEvent(old_state="speaking", new_state="listening")
+
+
+def begins(speaker: Speaker, session: Session, number: int = -1) -> None:
+    """The first sound of one of the things said. `LISTENING` follows its last one."""
+    session.current_speech = session.handles[number]
+    speaker.agent_state(AgentStateChangedEvent(old_state="listening", new_state="speaking"))
 
 
 def heard(speaker: Speaker, text: str, start: float, end: float, confidence: float = 0.9) -> None:
@@ -232,19 +252,85 @@ async def test_it_is_not_their_turn_while_their_answer_is_worked_on(says: str | 
     prepared: whoever reads "Your turn to speak" then talks over it."""
     bridge = Talking(view_of("q2", asked_at=NOW), says)
     speaker, session, room = speaker_for(bridge)
-    listening = AgentStateChangedEvent(old_state="speaking", new_state="listening")
     answer = asyncio.create_task(speaker.answered("A pool keeps connections open.", 0.9))
     await asyncio.sleep(0)
-    speaker.agent_state(listening)  # "Thank you." has been said
+    begins(speaker, session)
+    speaker.agent_state(LISTENING)  # "Thank you." has been said
     await asyncio.sleep(0.01)
-    assert [state["voice"] for state in room.states] == ["thinking"]
+    assert [state["voice"] for state in room.states] == ["speaking", "thinking"]
     bridge.after_ack.set()
     await answer
     if says:
-        speaker.agent_state(listening)  # the next question has been asked
+        begins(speaker, session)
+        speaker.agent_state(LISTENING)  # the next question has been asked
     await asyncio.sleep(0.01)
     assert room.states[-1]["voice"] == "listening"  # and theirs again, whatever came of it
     assert session.said == ["Thank you.", *([says] if says else [])]
+
+
+@pytest.mark.parametrize("dropped", [False, True])
+async def test_it_is_not_their_turn_between_two_things_the_interviewer_says(dropped: bool) -> None:
+    """The next question can be ready while the acknowledgement is still played. The session
+    listens for the moment between the two, and nobody should start to speak in it."""
+    bridge = Talking(view_of("q2", asked_at=NOW), "Next question.")
+    speaker, session, room = speaker_for(bridge)
+    bridge.after_ack.set()
+    await speaker.answered("A pool keeps connections open.", 0.9)
+    question = session.handles[1]
+    begins(speaker, session, 0)
+    await asyncio.sleep(0.01)
+    room.states.clear()
+    speaker.agent_state(LISTENING)
+    await asyncio.sleep(0.01)
+    assert [state["voice"] for state in room.states] == ["thinking"]
+    if dropped:  # somebody spoke before it began
+        question.interrupt()
+    else:
+        begins(speaker, session, 1)
+        speaker.agent_state(LISTENING)
+    await asyncio.sleep(0.01)
+    assert room.states[-1]["voice"] == "listening"
+
+
+async def test_submitted_code_ends_what_is_still_said_about_it() -> None:
+    """The coding question takes half a minute to read out, and a quick candidate has submitted
+    by then: what comes next must not wait for the rest of it, and it isn't their turn between."""
+
+    class Submitted(Bridge):
+        async def moved_on(self) -> Spoken | None:
+            return self._reply("Thanks, I have your code.") if self.controls else None
+
+    bridge = Submitted(view_of("q2", asked_at=NOW))
+    speaker, session, _ = speaker_for(bridge)
+    await speaker.say(bridge._reply("Next is a coding question."))
+    question = session.handles[0]
+    begins(speaker, session)
+    question.add_done_callback(lambda _: speaker.agent_state(LISTENING))
+    await speaker.moved_on()
+    assert session.said == ["Next is a coding question."] and not question.interrupted
+    bridge.controls.append("submitted")
+    await speaker.moved_on()
+    assert question.interrupted
+    assert speaker._turn_waits
+    assert session.said[1:] == ["Thanks, I have your code."] and not session.handles[1].interrupted
+
+
+async def test_after_the_goodbye_it_is_nobodys_turn() -> None:
+    """The session listens again once the last words are played. Told that it's their turn, the
+    candidate starts to speak in the second before the room closes."""
+    bridge = Talking(view_of("q2", asked_at=NOW), None)
+    speaker, session, room = speaker_for(bridge)
+    goodbye = Spoken("Thank you, and goodbye.", state_message(bridge.last_view), True)
+    saying = asyncio.create_task(speaker.say(goodbye))
+    await asyncio.sleep(0)
+    begins(speaker, session)
+    await asyncio.sleep(0.01)
+    speaker.agent_state(LISTENING)
+    session.handles[-1].played.set()
+    await saying
+    await asyncio.sleep(0.01)
+    assert [state["voice"] for state in room.states[1:]] == ["speaking", "ended"]
+    assert speaker.completed.is_set()
 
 
 async def test_a_quiet_candidate_is_prompted_and_the_desktop_is_told() -> None:

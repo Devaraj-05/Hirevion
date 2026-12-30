@@ -221,10 +221,14 @@ def _docker(missing: str) -> Any:
     return run
 
 
-def test_a_missing_code_image_is_said_before_anything_starts(
+def test_a_missing_tool_is_said_before_anything_starts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(whole_path.shutil, "which", lambda name: f"/tools/{name}")
     with pytest.raises(StackError, match="hv code-images python"):
         whole_path._tools(_docker(whole_path.CODE_IMAGE))
+    monkeypatch.setattr(whole_path, "_prints_reports", lambda: False)
+    with pytest.raises(StackError, match="playwright install chromium"):
+        whole_path._tools(_docker("nothing"))
+    monkeypatch.setattr(whole_path, "_prints_reports", lambda: True)
     assert whole_path._tools(_docker("nothing")) == ("/tools/pnpm", "/tools/ffmpeg")

@@ -46,6 +46,9 @@ http
       },
     );
     upstream.on("error", () => {
+      // An answer that broke off half-way can't become a 502 any more: writing its head a second
+      // time would end this program, and with it every page of the suite.
+      if (response.headersSent) return response.destroy();
       response.writeHead(502);
       response.end();
     });

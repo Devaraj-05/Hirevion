@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import Path, Query, Request, Response
 
-from hirevion_api.access.deps import own_tenant
+from hirevion_api.access.deps import own_tenant, scoped_interview
 from hirevion_api.authz import Principal, requires
 from hirevion_api.deps import client_ip, get_db, get_storage
 from hirevion_api.portal.deps import CurrentCandidate
@@ -23,11 +23,9 @@ from hirevion_api.portal.schemas import (
 from hirevion_api.problems import ProblemError
 from hirevion_api.ratelimit import enforce
 from hirevion_api.routing import api_router
-from hirevion_core.access.scope import resource_scope
 from hirevion_core.candidate_portal import consent, notices
 from hirevion_core.candidate_portal.consent import ConsentState
 from hirevion_core.governance.retention import Blobs
-from hirevion_core.interviews import assignment
 from hirevion_core.models import CandidateAccount
 from hirevion_core.ratelimit import RateRule
 
@@ -148,7 +146,6 @@ async def interview_consent(
     """What the candidate agreed to, refused and took back for this interview; null before they
     were asked."""
     async with own_tenant(request, principal) as session:
-        scope = await resource_scope(session, principal.user_id)
-        interview = await assignment.get_interview(session, interview_id, scope)
+        interview = await scoped_interview(session, principal, interview_id)
         state = await consent.state_of(session, interview)
         return _record(state) if state is not None else None

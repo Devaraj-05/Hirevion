@@ -32,7 +32,7 @@
 
    | Step | Budget | When it is over |
    |---|---|---|
-   | Final transcript | 1.0 s after the silence | the words heard so far are the answer; what the final transcript adds joins it later, without cutting off the question |
+   | Final transcript | 1.0 s after the silence and after the last new word | the words heard so far are the answer; what the final transcript adds joins it later, without cutting off the question |
    | First sound | 2.5 s after the last word | the target itself |
    | Live analysis | 3.5 s | the rules' own look at the answer picks the next question |
    | Analysis and follow-up together | 4.5 s, the follow-up at least 1 s | the prepared follow-up is asked |

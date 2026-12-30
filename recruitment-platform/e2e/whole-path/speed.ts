@@ -1,7 +1,7 @@
 import { pbkdf2Sync } from "node:crypto";
 
 /** What this piece of work takes on the development PC when nothing else runs. */
-const USUAL_MS = 60;
+const USUAL_MS = 70;
 const MOST = 5;
 const seen: number[] = [];
 

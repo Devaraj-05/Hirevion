@@ -430,7 +430,8 @@ describe("CandidateFeedback", () => {
   };
 
   it("previews the parts that are on, and shares only after they're confirmed", async () => {
-    vi.mocked(reportsApi.getCandidateReport).mockResolvedValue(REPORT);
+    // Nothing is stored yet: saving makes it a draft, and must not take the question away.
+    vi.mocked(reportsApi.getCandidateReport).mockResolvedValue({ ...REPORT, status: "none" });
     const edited: reportsApi.CandidateReport = {
       ...REPORT,
       items: REPORT.items.map((one) =>

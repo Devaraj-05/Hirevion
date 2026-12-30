@@ -204,13 +204,23 @@ export function CandidateRequests({
           </Button>
         </div>
       ) : null}
-      {editing ? <UpdateDialog request={editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <UpdateDialog request={editing} canErase={canErase} onClose={() => setEditing(null)} />
+      ) : null}
       {erasing ? <EraseDialog request={erasing} onClose={() => setErasing(null)} /> : null}
     </div>
   );
 }
 
-function UpdateDialog({ request, onClose }: { request: CandidateRequest; onClose: () => void }) {
+function UpdateDialog({
+  request,
+  canErase,
+  onClose,
+}: {
+  request: CandidateRequest;
+  canErase: boolean;
+  onClose: () => void;
+}) {
   const t = useTranslations("candidateRequests");
   const portal = useTranslations("portal.requests");
   const problems = useAdminProblem();
@@ -273,7 +283,9 @@ function UpdateDialog({ request, onClose }: { request: CandidateRequest; onClose
               ? t("adjustmentsOnInterview")
               : request.kind === "reschedule"
                 ? t("rescheduleOnJob")
-                : null}
+                : request.kind === "data_erasure" && !canErase
+                  ? t("erasureByAdmin")
+                  : null}
           </p>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-status`}>{t("newStatus")}</Label>

@@ -23,7 +23,7 @@ from hirevion_core.evaluation.inputs import load_inputs
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session import preparation
 from hirevion_core.interview_session.briefing import NOTICE_VERSION, notice_items
-from hirevion_core.interview_session.conductor import Conductor
+from hirevion_core.interview_session.conductor import Conductor, agent_key
 from hirevion_core.interview_session.media import FakeMedia
 from hirevion_core.interview_session.preparation import CheckReport, ConsentAnswer
 from hirevion_core.interviews.lifecycle import By
@@ -221,6 +221,8 @@ async def test_a_coding_question_is_talked_through_and_submit_carries_on_aloud(
     assert again is not None and turn.state["question"]["text"] in again.text
     assert await bridge.moved_on() is None
 
+    await bridge.voice("waiting")
+    await valkey.set(agent_key(interview_id), "AJ_1", ex=60)
     api = Conductor(app_db, valkey, llm=None, media=FakeMedia(), clock=clock)
     submitted, _ = await api.submit_code(
         org,
@@ -230,8 +232,11 @@ async def test_a_coding_question_is_talked_through_and_submit_carries_on_aloud(
         code="def solve(nums, target):\n    return []\n",
         by=By("candidate", "t"),
     )
+    # It isn't their turn: the interviewer is about to thank them and ask the next question.
+    assert submitted.view.voice == "thinking"
     carried_on = await bridge.moved_on()
     assert carried_on is not None and carried_on.text == submitted.say
+    assert carried_on.state["voice"] == "thinking"
     assert carried_on.text.startswith("Thanks, I have your code.")
     assert carried_on.state["question"]["id"] == submitted.view.question.id
     # Silence counts again from the next question (it doesn't while they write code; ADR-0109).

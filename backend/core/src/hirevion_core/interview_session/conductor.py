@@ -1605,6 +1605,10 @@ class Conductor:
                     if error.code == "state-conflict" and attempt == 1:
                         continue
                     raise
+                if await self.agent_alive(interview_id):
+                    # The interviewer answers this aloud in a moment. Told that it's their turn
+                    # until then, the candidate would talk over the next question.
+                    await self.set_voice(interview_id, "thinking")
                 result = await self._result(interview, row, state, turn, now, seq)
                 break
             else:

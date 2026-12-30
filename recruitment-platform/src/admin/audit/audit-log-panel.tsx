@@ -282,9 +282,15 @@ function EntriesTable({ entries }: { entries: readonly AuditEntry[] }) {
   const who = (entry: AuditEntry) => {
     if (entry.via_platform) return t("actors.platform");
     if (entry.actor_name) return entry.actor_name;
-    if (entry.actor_type === "candidate") return t("actors.candidate");
-    if (entry.actor_type === "system") return t("actors.system");
-    return t("actors.unknown");
+    switch (entry.actor_type) {
+      case "candidate":
+      case "system":
+      case "agent":
+      case "scim":
+        return t(`actors.${entry.actor_type}`);
+      default:
+        return t("actors.unknown");
+    }
   };
   return (
     <TableScroll label={t("caption")}>

@@ -86,6 +86,26 @@ describe("AuditLogPanel", () => {
     );
   });
 
+  it("says who acted when it was no person", async () => {
+    const by = (actor_type: string, seq: number) => ({
+      ...ENTRY,
+      id: `a-${seq}`,
+      seq,
+      actor_type,
+      actor_name: null,
+    });
+    vi.mocked(listAuditLogs).mockResolvedValue({
+      items: [by("agent", 4), by("scim", 3), by("system", 2), by("candidate", 1)],
+      next_cursor: null,
+    });
+    renderAdmin(<AuditLogPanel />);
+    const table = await screen.findByRole("table", { name: "Audit log, newest first" });
+    for (const who of ["AI interviewer", "Directory sync", "System", "Candidate"]) {
+      expect(within(table).getByText(who)).toBeVisible();
+    }
+    expect(within(table).queryByText("Unknown user")).toBeNull();
+  });
+
   it("checks the chain and says whether it is intact", async () => {
     const user = userEvent.setup();
     renderAdmin(<AuditLogPanel />);
