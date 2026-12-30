@@ -38,10 +38,14 @@ from hirevion_core.db.migrate import migrate
 from hirevion_core.settings import (
     APP_ROLE,
     AUTH_ROLE,
+    PROTECTED_ROLE,
     RELAY_ROLE,
     SCHEDULER_ROLE,
     CoreSettings,
 )
+
+ROLES = (APP_ROLE, RELAY_ROLE, AUTH_ROLE, SCHEDULER_ROLE, PROTECTED_ROLE)
+"""Every role the database names as an owner, in a grant or in a policy."""
 
 _ROLE = """
 DO $$ BEGIN
@@ -96,7 +100,7 @@ def scratch_server(settings: BackupSettings, core: CoreSettings) -> Server:
 
 async def _roles(conn: AsyncConnection) -> None:
     """A server that never had this database has none of the roles its grants name."""
-    for role in (APP_ROLE, RELAY_ROLE, AUTH_ROLE, SCHEDULER_ROLE):
+    for role in ROLES:
         # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         await conn.execute(text(_ROLE.format(role=role)))
 

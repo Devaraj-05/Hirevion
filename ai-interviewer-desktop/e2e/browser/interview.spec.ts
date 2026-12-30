@@ -32,7 +32,7 @@ test.afterEach(async ({ page }, info) => {
   if (!failed) expect(service.problems).toEqual([]);
   else {
     console.log("the page:", shown);
-    console.log("the server's side:", service.problems, service.calls.slice(-5), pieces(), warned);
+    console.log("the server's side:", service.problems, service.calls, pieces(), warned);
   }
 });
 
@@ -41,9 +41,8 @@ function pieces(): string {
   const all = [...service.segments.values()].sort(
     (a, b) => Date.parse(a.started_at) - Date.parse(b.started_at),
   );
-  const zero = Date.parse(all[0]?.started_at ?? "");
   const line = (one: Segment) =>
-    `${one.track} ${one.seq}: ${Date.parse(one.started_at) - zero} +${one.duration_ms} ms, ` +
+    `${one.track} ${one.seq}: ${Date.parse(one.started_at) - service.startedAt} +${one.duration_ms} ms, ` +
     `${one.bytes} bytes${one.acknowledged ? "" : ", not here"}`;
   return all.map(line).join("\n");
 }
@@ -160,6 +159,11 @@ test("an interview, with a reload and a lost connection in the middle", async ({
     ...(browserName === "firefox" ? { value: "surface-unknown" } : {}),
   });
 
+  // Nothing of Windows is reported, not even as unknown.
+  for (const check of ["webview2", "privacy", "media_foundation"]) {
+    expect(checks.has(check)).toBe(false);
+  }
+
   await press(page, "Start interview");
   await expect(page.getByText("Tell me about a service you kept running.")).toBeVisible();
   const startedAt = Date.now();
@@ -232,6 +236,12 @@ test("an interview, with a reload and a lost connection in the middle", async ({
         `${files.map((one) => one.packets).join("+")} packets`,
     );
     expect(files.every((one) => one.key && one.packets > 0)).toBe(true);
+    // However busy the computer is, no sound is lost.
+    if (track === "mic") {
+      expect(sum(files.map((one) => one.ms))).toBeGreaterThanOrEqual(
+        sum(segments.map((one) => one.duration_ms)) - 1,
+      );
+    }
   }
   // The monitoring said it saw through a browser, and never spoke of other programs.
   const names = new Set(service.events.map((one) => one.event));

@@ -5,6 +5,8 @@
 	admin off
 	persist_config off
 	auto_https off
+	# Caddy sorts directives, and would ask who is there (below) only after `handle` had answered.
+	order error first
 	log {
 		format json
 	}
@@ -23,7 +25,7 @@
 	}
 	# Only our own Front Door: another customer's could be pointed at the same private link.
 	@stranger not header X-Azure-FDID {$FRONT_DOOR_ID}
-	respond @stranger 403
+	error @stranger 403
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff

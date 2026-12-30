@@ -111,10 +111,13 @@ class Candidate:
             if time.perf_counter() >= until:
                 break
             await self._answer(number, pause=self._rng.random() < PAUSES)
-            if self.part.drops and number == 1:
+            if self._drops_after(number):
                 await self._drop_out()
-            await self._listen()
+                await self._listen()
         await self._say_goodbye()
+
+    def _drops_after(self, number: int) -> bool:
+        return self.part.drops and number == 1
 
     # The room
 
@@ -204,15 +207,9 @@ class Candidate:
         )
 
     async def _listen(self) -> None:
-        """Until the question that is being asked has been said to its end."""
-        screen, before = self._screen, self._answered
-        await self._until(lambda: screen.question != before, QUESTION_SECONDS)
-        await self._until(lambda: screen.asking is not None, QUESTION_SECONDS)
+        """Until the first question, or the one asked again after a break, has been said."""
+        await self._until(lambda: self._screen.asking is not None, QUESTION_SECONDS)
         await self._quiet()
-
-    _answered: str | None = None
-    """The question the last answer was to: what comes next is another one, or the same again
-    after a while."""
 
     async def _speak(self, number: int, pause: bool = False) -> float:
         """Says a sentence; when its last sound went into the microphone."""
@@ -231,7 +228,7 @@ class Candidate:
     async def _answer(self, number: int, *, pause: bool) -> None:
         screen = self._screen
         await asyncio.sleep(self._rng.uniform(0.3, 2.0))
-        self._answered = screen.question
+        answered = screen.question
         screen.silences.clear()
         ended = await self._speak(number, pause)
         screen.watch_after(ended)
@@ -239,14 +236,14 @@ class Candidate:
         if heard is None:
             self.note("no_reply", number=number)
             return
-        if self.part.drops and number == 1:
+        if self._drops_after(number):  # in the middle of what the interviewer says
             self.note("answer", number=number, seconds=heard - ended, pause=pause)
             return
+        # What comes next is another question, or after a while more about the same one.
         await self._until(
-            lambda: screen.question != self._answered and screen.asking is not None,
-            QUESTION_SECONDS,
+            lambda: screen.question != answered and screen.asking is not None, QUESTION_SECONDS
         )
-        asking = screen.asking if screen.question != self._answered else None
+        asking = screen.asking if screen.question != answered else None
         await self._quiet()
         holes = screen.holes() if asking is not None else []
         self.note(
@@ -265,7 +262,6 @@ class Candidate:
         self.note("dropped")
         await asyncio.sleep(self._rng.uniform(5.0, 9.0))
         self._screen = Screen()
-        self._answered = None
         began = time.perf_counter()
         first = self._started
         if first is None:

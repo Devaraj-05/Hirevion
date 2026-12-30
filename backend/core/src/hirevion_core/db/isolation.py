@@ -17,9 +17,15 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from hirevion_core.settings import APP_ROLE, AUTH_ROLE, RELAY_ROLE, SCHEDULER_ROLE
+from hirevion_core.settings import (
+    APP_ROLE,
+    AUTH_ROLE,
+    PROTECTED_ROLE,
+    RELAY_ROLE,
+    SCHEDULER_ROLE,
+)
 
-_APP_ROLES = [APP_ROLE, RELAY_ROLE, AUTH_ROLE, SCHEDULER_ROLE]
+_APP_ROLES = [APP_ROLE, RELAY_ROLE, AUTH_ROLE, SCHEDULER_ROLE, PROTECTED_ROLE]
 
 _TENANT_TABLES = text(
     """
@@ -27,7 +33,7 @@ _TENANT_TABLES = text(
            EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS has_policy
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
+    WHERE n.nspname IN ('public', 'protected_details')
       AND c.relkind IN ('r', 'p')
       AND NOT c.relispartition
       AND (c.relname = 'organizations' OR EXISTS (
@@ -68,7 +74,7 @@ _PARTITION_GRANTS = text(
 
 
 async def find_isolation_problems(conn: AsyncConnection) -> list[str]:
-    """Every isolation problem in the `public` schema, as readable messages; empty when sound."""
+    """Every isolation problem in the tenant tables, as readable messages; empty when sound."""
     problems: list[str] = []
     for name, enabled, forced, has_policy in await conn.execute(_TENANT_TABLES):
         if not enabled:

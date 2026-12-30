@@ -64,8 +64,11 @@ async def administrators(session: AsyncSession) -> list[UUID]:
 
 
 def _id(data: Mapping[str, Any], name: str) -> UUID | None:
-    value = data.get(name)
-    return UUID(str(value)) if value else None
+    """None for what isn't an id: telling people must never stop the event itself."""
+    try:
+        return UUID(str(data.get(name)))
+    except ValueError:
+        return None
 
 
 async def happened(

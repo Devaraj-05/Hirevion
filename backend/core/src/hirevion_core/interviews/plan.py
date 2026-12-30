@@ -85,7 +85,7 @@ log = logging.getLogger(__name__)
 
 PLAN_TOPIC = "interview.plan"
 CODING_PURPOSE = "questions.plan_coding"
-CODING_PROMPT_VERSION = "interview-coding-v2"
+CODING_PROMPT_VERSION = "interview-coding-v3"
 PROMPT_VERSION = "interview-plan-v2"
 PURPOSE = "questions.plan"
 SIMILARITY_PURPOSE = "questions.plan_similarity"

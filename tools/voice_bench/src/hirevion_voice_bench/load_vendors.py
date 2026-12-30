@@ -157,10 +157,6 @@ class Vendors:
         finally:
             self.open[what] -= 1
 
-    def reset(self) -> None:
-        """A new level counts from what is open now."""
-        self.most = Counter(self.open)
-
     async def _listen(self, request: web.Request) -> web.WebSocketResponse:
         socket = web.WebSocketResponse()
         await socket.prepare(request)

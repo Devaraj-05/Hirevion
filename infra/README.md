@@ -50,6 +50,7 @@ In both modes the speech vendor (Deepgram, ElevenLabs) and the AI vendor (OpenAI
 ```bash
 bash infra/scripts/validate.sh        # everything; no account, nothing is made
 bash infra/scripts/validate.sh policies
+bash infra/scripts/validate.sh images # builds each container once; slow, so only when asked
 ```
 
 It needs OpenTofu (or Terraform 1.11 and later), tflint, Trivy, kubectl and kubeconform. Written with OpenTofu 1.13.13, tflint 0.66.0 with its azurerm rules 0.33.0, Trivy 0.77.0, kubeconform 0.8.0. Set `TOOLS` to their folder if they aren't on the PATH.
@@ -60,6 +61,7 @@ It needs OpenTofu (or Terraform 1.11 and later), tflint, Trivy, kubectl and kube
 | `tofu test` ([plan.tftest.hcl](terraform/tests/plan.tftest.hcl)) | Production plans as a whole; stores are private, backups and standby are on, only media machines are public; both LiveKit modes work; all 17 of the product's alerts are there |
 | kustomize, kubeconform | Every manifest is valid for Kubernetes 1.34, and so are cert-manager's and the vault driver's kinds |
 | [tests/](tests/test_policies.py) | No root, no secret, images pinned, limits set; a release waits for running interviews; each service reads exactly its secrets; the edge has the local Caddy's routes |
+| [tests/test_edge_running.py](tests/test_edge_running.py), with `EDGE_IMAGE` set to the built image | The edge starts without root or a writable disk; only our Front Door gets in, on every host |
 | Trivy | No known misconfiguration, except the accepted ones in [.trivyignore.yaml](.trivyignore.yaml), each with its reason |
 
 ## Not proved until it runs

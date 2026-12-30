@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from hirevion_core.db.isolation import find_isolation_problems
 from hirevion_core.db.migrate import migrate
-from hirevion_core.settings import CoreSettings
+from hirevion_core.settings import AUTH_ROLE, PROTECTED_ROLE, SCHEDULER_ROLE, CoreSettings
 
 pytestmark = pytest.mark.db
 
@@ -41,7 +41,8 @@ async def managed(core_settings: CoreSettings) -> AsyncIterator[CoreSettings]:
                 f"PASSWORD '{PASSWORD}'"
             )
         )
-        # On a server of its own the operator made these roles. Here the superuser did.
+        # On a server of its own the operator makes the roles, and so it does here when the server
+        # is new. On one that other tests used, the superuser made them.
         ours = await conn.scalars(
             text(
                 "SELECT rolname FROM pg_roles WHERE rolname LIKE 'hirevion\\_%' "
@@ -81,11 +82,27 @@ async def test_an_administrator_without_superuser_can_migrate_again_and_again(
             strong = await conn.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname = user"))
             assert strong is False
             assert await find_isolation_problems(conn) == []
-            # What the lookup functions' owners were allowed for the migration is gone after it.
-            for role in ("hirevion_auth", "hirevion_scheduler"):
-                may = await conn.scalar(
-                    text("SELECT has_schema_privilege(:role, 'public', 'CREATE')"), {"role": role}
+            # The protected details were handed to their own role (migration 0063, ADR-0143).
+            owners = await conn.scalars(
+                text(
+                    "SELECT pg_get_userbyid(relowner) FROM pg_class "
+                    "WHERE relnamespace = 'protected_details'::regnamespace AND relkind = 'r' "
+                    "UNION SELECT pg_get_userbyid(proowner) FROM pg_proc "
+                    "WHERE pronamespace = 'protected_details'::regnamespace"
                 )
-                assert may is False, role
+            )
+            assert list(owners) == [PROTECTED_ROLE]
+            # What the functions' owners were allowed for the migration is gone after it.
+            for role, schema in (
+                (AUTH_ROLE, "public"),
+                (SCHEDULER_ROLE, "public"),
+                (PROTECTED_ROLE, "public"),
+                (PROTECTED_ROLE, "protected_details"),
+            ):
+                may = await conn.scalar(
+                    text("SELECT has_schema_privilege(:role, :schema, 'CREATE')"),
+                    {"role": role, "schema": schema},
+                )
+                assert may is False, (role, schema)
     finally:
         await engine.dispose()

@@ -161,35 +161,39 @@ export function Words({
 }) {
   const t = useTranslations("help");
   const format = useFormatter();
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const count = messages.length;
   useEffect(() => {
     if (count > 0) list.current?.scrollTo?.({ top: list.current.scrollHeight });
   }, [count]);
   if (count === 0) return <p className="text-muted-foreground">{t("noWords")}</p>;
   return (
-    <ol
+    <div
       ref={list}
       role="log"
       aria-label={t("messages")}
-      className="grid max-h-[36vh] gap-3 overflow-y-auto overscroll-contain rounded-lg bg-surface-sunken p-3"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a long conversation must scroll by keyboard.
+      tabIndex={0}
+      className="max-h-[36vh] overflow-y-auto overscroll-contain rounded-lg bg-surface-sunken p-3"
     >
-      {messages.map((message) => (
-        <li key={message.id} className="grid gap-0.5">
-          <p className="text-muted-foreground text-xs">
-            <span
-              className={cn("font-semibold", message.sender === "candidate" && "text-foreground")}
-            >
-              {message.sender === "candidate" ? candidate : (message.author ?? t("team"))}
-            </span>{" "}
-            <time dateTime={message.sent_at}>
-              {format.dateTime(new Date(message.sent_at), { timeStyle: "short" })}
-            </time>
-          </p>
-          <p className="whitespace-pre-wrap break-words">{message.text}</p>
-        </li>
-      ))}
-    </ol>
+      <ol className="grid gap-3">
+        {messages.map((message) => (
+          <li key={message.id} className="grid gap-0.5">
+            <p className="text-muted-foreground text-xs">
+              <span
+                className={cn("font-semibold", message.sender === "candidate" && "text-foreground")}
+              >
+                {message.sender === "candidate" ? candidate : (message.author ?? t("team"))}
+              </span>{" "}
+              <time dateTime={message.sent_at}>
+                {format.dateTime(new Date(message.sent_at), { timeStyle: "short" })}
+              </time>
+            </p>
+            <p className="whitespace-pre-wrap break-words">{message.text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

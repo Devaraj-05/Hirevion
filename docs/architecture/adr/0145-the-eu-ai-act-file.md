@@ -18,7 +18,7 @@
   - every risk has controls, a proof and a remainder;
   - every model file that sees or hears a candidate, every camera and sound event and every scoring dimension is described.
 - **No emotions, by test.** The same file fails when code or a prompt speaks of emotions or character outside a short list with reasons, and when any part of a face's expression is read. Only the ten values for the eyes' direction and lids are.
-- **Bias is examined from a file, `hv bias-check`.** The product keeps no protected facts, and this doesn't change that:
+- **Bias can be examined from a file, `hv bias-check`,** without keeping a protected fact in the product:
   - a CSV without identifying columns, prepared from voluntary answers, is read and not stored;
   - selection rates with the impact ratio and Fisher's exact test, and score gaps inside each job;
   - under 5 people nothing is shown, under 30 nothing is concluded.
@@ -26,7 +26,7 @@
 
 ## Alternatives
 
-- **Collecting protected facts in the product:** refused. It would put them beside the decision, for a check that is needed once a year.
+- **Collecting protected facts beside the hiring data:** refused. [ADR-0143](0143-protected-details-kept-apart.md) later added a way that avoids this: voluntary, sealed, in a schema of their own, and shown only as group figures. The file remains for looking inside one job, and for organisations that leave the other way off.
 - **A document made by a template tool:** it would be complete and unconnected to the code.
 
 ## Consequences

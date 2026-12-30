@@ -82,7 +82,9 @@ async def bootstrap_roles(
 async def let_owners_own(conn: AsyncConnection, allowed: bool) -> None:
     """For the length of a migration, lets the roles that own the lookup functions own things in
     `public`. Only a superuser may hand a function to a role that couldn't have made it, and a
-    managed server's administrator is none (ADR-0171). Nobody outside the transaction sees it."""
+    managed server's administrator is none (ADR-0171). Nobody outside the transaction sees it.
+    The owner of the protected details needs nothing here: its migration does the same for the
+    schema that it makes (0063)."""
     for role in (AUTH_ROLE, SCHEDULER_ROLE):
         if allowed:
             exists = await conn.scalar(

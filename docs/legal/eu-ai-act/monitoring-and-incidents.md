@@ -11,7 +11,7 @@ Article 72 asks the provider to collect and look at how the system performs, for
 | Decisions against the ranking | Analytics | Monthly | Under 2% (people follow it blindly) or over 30% (it isn't useful) |
 | Scores against what happened later | Analytics; `hv score-results` | Quarterly, from 30 people | Higher scores go with worse results |
 | Selection by location and source | Analytics | Monthly | A ratio under 0.80 |
-| Selection by personal groups | [`hv bias-check`](bias-examination.md) | Yearly, and after a big change | A group is named |
+| Selection by personal groups | [The group figures, where they are switched on, and `hv bias-check`](bias-examination.md) | The figures every three months; the check yearly, and after a big change | A group is named |
 | Dismissed proctoring events | Analytics | Monthly | More than half of a kind is dismissed |
 | The labelled sets | `hv eval-interviews --live`, `hv eval-consistency --live` | Before a new model, prompt or rule; monthly, as a supplier can change a model behind its name | It fails |
 | Complaints and requests | Requests in the web app; the support address | Weekly | Any about unfair treatment |

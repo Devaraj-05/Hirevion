@@ -18,6 +18,8 @@ RELAY_ROLE = "hirevion_relay"
 AUTH_ROLE = "hirevion_auth"
 # Owns the scheduler's cross-organisation listing functions (no login, no bypass; SP-07a).
 SCHEDULER_ROLE = "hirevion_scheduler"
+# Owns the schema of the protected details and its functions (no login, no bypass; ADR-0143).
+PROTECTED_ROLE = "hirevion_protected"
 
 Role = Literal["admin", "app", "relay"]
 

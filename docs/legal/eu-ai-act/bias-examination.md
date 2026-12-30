@@ -6,7 +6,7 @@ Whether groups of people fare differently, and whether there is a good reason. *
 
 - The AI reads resumes without name, contact details, photo, age or remarks about the person ([`test_the_ai_reads_blind_passages`](../../../backend/core/tests/db/test_screening_engine.py)). That removes the plainest cause of bias. It doesn't remove others: a college, a gap, a hobby or a way of writing can stand for a group.
 - The analytics page compares how often people from each location and each source are shortlisted, and flags a rate under four fifths of the highest ([`test_adverse_impact_flags_a_group_under_four_fifths`](../../../backend/api/tests/test_analytics_api.py)). Neither says much about sex, age, religion, caste or disability.
-- Hirevion holds none of those facts and shouldn't. So they have to be asked for, separately.
+- Hirevion holds none of those facts, unless an organisation asks for them. Then candidates may give some, freely, and they are kept apart from everything about hiring: [the first way](#way-1-the-group-figures-in-the-product) below.
 
 ## May we ask?
 
@@ -16,7 +16,31 @@ Whether groups of people fare differently, and whether there is a good reason. *
 
 **Everywhere:** voluntary, with "I'd rather not say" as an answer, asked by somebody who doesn't decide about the candidate, and with no effect on the application. Ask a lawyer to read the form first.
 
-## How to do it
+## Two ways
+
+| | The group figures in the product | A file and `hv bias-check` |
+|---|---|---|
+| Good for | Watching all the time | An examination at one moment: a pilot, a new model, a suspicion |
+| Groups | Sex, age band, disability; in India also caste category; in the US race or ethnicity and veterans | Any that you ask about |
+| Compared | The whole organisation, by calendar year | What you choose, and people for the same job with each other |
+| Facts at once | Sex and race together, in the US file | Any two or more |
+| Smallest group | 10, unless set otherwise (5 to 100) | 5; nothing concluded under 30 |
+| Where the answers are | Sealed in the product, until their day | In your file, until you delete it |
+
+Start with the first where the law allows it. Use the second when a figure looks wrong, because only there can you look inside one job, or when the first has too few answers.
+
+## Way 1: the group figures in the product
+
+Off, until an organisation admin confirms that legal advice was taken for the country (*Settings*, *Fairness details*). Then candidates find a page in their portal, apart from applying, where every question may stay empty.
+
+- **Nobody can read a person's answers, except that person:** no recruiter, no admin, and none of the product's services ([`test_no_role_of_the_product_can_read_the_table`](../../../backend/core/tests/db/test_protected_details.py), [`test_protected_details_are_for_the_person_alone`](../../../backend/api/tests/test_past_and_protected_api.py)). They never reach the AI. The candidate can change or delete them.
+- **Organisation admins see figures about groups:** the selection rate at each step (shortlist, interview, selected), the share scored above the middle, the impact ratio, Fisher's exact test, and gaps in scores with their range ([`test_rates_and_impact_ratios_follow_the_four_fifths_rule`](../../../backend/core/tests/test_protected_figures.py), [`test_score_gaps_come_with_a_range`](../../../backend/core/tests/test_protected_figures.py)).
+- **Small groups are hidden,** and so is whatever would give them away ([`test_no_small_number_can_be_worked_out_from_what_is_shown`](../../../backend/core/tests/test_protected_figures.py)). In the first months that will be most of them.
+- **In the EU,** set the days the answers are kept to as few as the examination needs. The 730 that are set at first are hard to defend under Article 4a.
+
+Read the figures every three months with [the table below](#reading-the-result), and go on with [After a finding](#after-a-finding). How it is built: [ADR-0143](../../architecture/adr/0143-protected-details-kept-apart.md).
+
+## Way 2: a file
 
 **1. Decide beforehand** which groups, which stage (shortlisted, selected), which period and what would count as a finding. Write it down before anybody sees a figure. Below: the limits the tool uses.
 
@@ -47,6 +71,8 @@ It reads the file and nothing else, uses no network and no database, and stores 
 **5. Delete the file.** Keep the report: it has groups and no people.
 
 ## Reading the result
+
+The same figures in both ways. The limits on small groups are those of the file; the product's are stricter.
 
 | Figure | What it is | Look closer when |
 |---|---|---|
@@ -80,7 +106,8 @@ An accent the speech recognition knows less well costs its speaker points before
 |---|---|---|
 | Before the first customer | Hirevion | Speech by accent, with 20 or more speakers; `hv eval-screening` on labelled resumes |
 | At the end of a pilot, from about 200 people | The customer, with Hirevion | The whole plan above |
-| Every year, and after a new model or scoring rule | The customer | The same, compared with the year before |
+| Every three months, where the voluntary details are switched on | The customer | The group figures in the product |
+| Every year, and after a new model or scoring rule | The customer | The same as after the pilot, compared with the year before |
 
 ## Record
 

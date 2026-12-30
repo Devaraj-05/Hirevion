@@ -1,4 +1,28 @@
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type RefObject, useEffect, useRef, useState } from "react";
+
+/** Whether an element's content is higher than the element, now and after every change. */
+export function useScrolls(place: RefObject<HTMLElement | null>): boolean {
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const element = place.current;
+    if (!element) return;
+    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.observe(element);
+      for (const child of element.children) sizes.observe(child);
+      measure();
+    };
+    const parts = new MutationObserver(watch);
+    parts.observe(element, { childList: true });
+    watch();
+    return () => {
+      sizes.disconnect();
+      parts.disconnect();
+    };
+  }, [place]);
+  return scrolls;
+}
 
 /**
  * Words that scroll when they don't fit their place, and can then be reached and scrolled with the
@@ -12,16 +36,7 @@ export function ScrollText({
   label: string;
 }) {
   const text = useRef<HTMLParagraphElement>(null);
-  const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
-    const element = text.current;
-    if (!element) return;
-    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, []);
+  const scrolls = useScrolls(text);
   return (
     <p
       ref={text}

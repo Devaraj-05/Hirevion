@@ -66,3 +66,77 @@ What the numbers say:
 
 - **The database pool:** each process uses SQLAlchemy's default (5 connections, 10 more on demand, closed when returned). At 10 users, a pool of 20 reached about 35 requests/s, against about 32 with the default, so the pool isn't the limit on this PC. Size it in the cloud plan, against a real database server.
 - **Live interviews:** the voice agents' capacity is measured with the interview simulator (`uv run hv interview-sim`), and `max_sessions` limits each agent (`interview_session/agent_load.py`).
+
+## Interviews at once
+
+`uv run hv load-interviews` answers "how many interviews can run at once, and what does each one need?" (audit Q154). It starts its own stack on free ports (containers `hv-audit-load-*`), makes the interviews, plays the candidates, checks every number and removes everything again, also after an error or Ctrl+C. It never calls a real AI or speech vendor and costs nothing. There are two kinds of run, and every result says in its first line which one it is. **Never compare or add up numbers of the two kinds.**
+
+| | `--sound` (the default) | `--no-sound` |
+|---|---|---|
+| Name in the results | **with sound** | **conversation only** |
+| Real | LiveKit, the interview agent as production starts it (voice detection, turn taking, its speech plugins and their fallback), the API, PostgreSQL, Valkey | The interviewer's conversation, lock, clock and nudges, the API, PostgreSQL, Valkey |
+| Stand-ins | The speech vendors: they take a vendor's time, and one transcript in ten comes 4 to 8 seconds late, as in the live run of 2026-11-15. The AI: the mock, with a model's delays | The AI, as on the left. There is no LiveKit, voice or recogniser: the time people speak is waited out |
+| Reply time | From the candidate's last sound to the interviewer's first | From the last word to the next question's text |
+| Good for | How many interviews an agent holds, and what each needs | Whether the database and Valkey hold many interviews |
+
+The candidates sign in and start like the desktop app, one a second. They speak made-up sentences into a microphone track, sometimes pause in the middle of an answer, one in five loses the connection and comes back, and at the end they ask to stop. Each word carries a mark in its sound, and the recogniser's stand-in reads the marks out of the sound that reaches it: a word lost on the way is missing from the transcript, and is reported as a cut or missed turn.
+
+```bash
+uv run hv load-interviews --interviews 10,25,50 --report with-sound.md --json with-sound.json
+uv run hv load-interviews --interviews 10,25,50 --no-sound --report conversation.md
+```
+
+- `--interviews`: the levels. They run from the smallest up, and the run ends at the first one that the PC can't hold.
+- `--minutes` (3): how long each candidate answers. A level takes that, plus about a second for each interview and three to five minutes for starting, the goodbye and the extra interview.
+- `--sessions` (10): how many interviews one agent worker takes. There are as many workers as the level needs.
+- **It stops by itself** when less than 1.2 GB of memory is free, and says at which level. The levels after it are listed as "not run".
+- **One interview more:** with sound, when every candidate has been greeted, another one starts. With a place free it must get its interviewer at once, from any worker. With none free it must be told that it waits, and get its interviewer when a place is free.
+- The report has the figures and a list of checks; the command exits 1 when one fails. The last check, "This PC kept up with the test itself", tells a slow product from a full PC: if it fails, run the level again on a quiet PC before you believe the times.
+- The notes and logs of the last run stay in `.ci-local/load-interviews`.
+
+**On Windows the interviews of a worker are threads of one process; on Linux, in production, each has a process of its own.** So the memory an interview needs is higher in production, and a worker there isn't held back by Python's one core at a time. Measure memory once more in staging.
+
+Results: to be measured (10, 25 and 50 at once).
+
+## How large must it be?
+
+What to have running for a number of interviews at the same time. "To be measured" waits for the levels above. Everything else is a setting of ours or a vendor's published number, each with its source below the tables; nothing here has been tried on the cloud's machines yet.
+
+| Interviews at once | 10 | 25 | 50 | 100 | 200 |
+|---|---:|---:|---:|---:|---:|
+| Interview agent workers of 10 places, one of them spare | 2 | 4 | 6 | 11 | 21 |
+| Processor for them, as reserved (3 cores each) | 6 | 12 | 18 | 33 | 63 |
+| Processor for them, as measured | to be measured | to be measured | to be measured | from 50 | from 50 |
+| Memory for them, as reserved (4 GB each) | 8 GB | 16 GB | 24 GB | 44 GB | 84 GB |
+| Memory for them, as measured | to be measured | to be measured | to be measured | from 50 | from 50 |
+| Vision agents, if every interview has a third eye (4 places each) | 3 | 7 | 13 | 25 | 50 |
+| Processor for them (0.4 cores an interview, [ADR-0043](../architecture/adr/0043-third-eye-vision-agent.md)) | 4 | 10 | 20 | 40 | 80 |
+| LiveKit's recorder: cores it sets aside for the sound | 10 | 25 | 50 | 100 | 200 |
+| … and for the third eye's picture as well | 20 | 50 | 100 | 200 | 400 |
+| LiveKit servers of 4 cores, for safety never fewer than two | 2 | 2 | 2 | 2 | 2 |
+| LiveKit's processor, as measured | to be measured | to be measured | to be measured | from 50 | from 50 |
+| Database connections at the very most (15 an interview, 15 for each API and worker process) | 210 | 435 | 810 | 1,575 | 3,090 |
+| Database connections, as measured | to be measured | to be measured | to be measured | from 50 | from 50 |
+| Azure database that allows them | D4ds_v5 | D4ds_v5 | D4ds_v5 | D4ds_v5 | D8ds_v5 |
+
+What to know about it:
+
+- **Places, not processors, are what runs out.** A worker takes 10 interviews (`HV_AGENT_MAX_SESSIONS`) and refuses the next. LiveKit's own rule is 10 to 25 conversations on 4 cores and 8 GB [1].
+- **Production starts with 20 places and grows to 60** (`infra/k8s/base/agents.yaml`: 2 to 6 workers). It grows when the workers use more than half of the 3 cores each reserves, which is 0.15 cores an interview at 10 interviews. If an interview needs less than that, full workers never ask for another one. The measured figure decides; the safe way is to grow by places taken.
+- **The recorder may be the first limit.** LiveKit's recorder counts one core for each sound recording and one for each picture track, and refuses what no longer fits in 80% of its processors [2, 3]. Production runs two recorders and nothing adds more. On 8-core machines that is about 12 interviews with sound alone, or 6 with a third eye. The audio-only cost can be set lower (`sdk_audio_room_composite_cpu_cost`; LiveKit's example says 0.5). Measure it, then set it, or add recorders.
+- **A local PostgreSQL allows 100 connections** by default, Azure's D4ds_v5 1,718 and D8ds_v5 3,437, 15 of which are Azure's own [4]. Each interview has a connection pool of its own (5, and up to 10 more while busy).
+- **LiveKit itself is hardly the limit:** its own test had 10 speakers and 3,000 listeners on 16 cores at 80% [5]. Two servers are for when one fails.
+
+**The vendors' limits on simultaneous use**, read on their own pages on 30 December 2026. Check them again, and the account's own numbers, before a large customer:
+
+| Vendor, and what we use it for | One interview needs | Smallest plan's limit | Larger plans | Enough for |
+|---|---|---|---|---|
+| Deepgram Nova-3, live hearing [6] | 1 connection the whole time | Pay as you go: 150 | Growth: 225 (150 for Europe, Australia and India); Enterprise: from 300 | 100; ask for Enterprise before 150 |
+| ElevenLabs Flash, the voice [7] | 1 only while sound is being made | Free 4, Starter 6, Creator 10 | Pro 20, Scale and Business 30, Enterprise more. Above it, requests wait in a queue | to be measured ("voice, speaking" in the report) |
+| Deepgram Aura-2, the backup voice [6] | 1 while it speaks, only when ElevenLabs fails | 45 | Growth: 60 (45 for Europe, Australia and India); Enterprise: from 100 | to be measured, as above |
+| ElevenLabs live hearing, the backup [7] | 1 the whole time, only when Deepgram fails | Free 6, Starter 9, Creator 15 | Pro 30, Scale and Business 45, Enterprise more | 45. **If Deepgram fails, more interviews than that lose their hearing** |
+| OpenAI, the answers' analysis and follow-ups [8, 9] | 2 to 4 calls a minute | Build ($5 paid in): 5,000 calls and 2 million tokens a minute | Launch ($100): 10,000 and 10 million; Grow ($500): 30,000 and 180 million | 200 (800 calls a minute at most). No limit on calls at the same time is published |
+| Gemini, where a route uses it [10] | the same | calls and tokens a minute and calls a day, by model and tier | the account's own page shows them | look it up for the account |
+| OpenRouter, where a route uses it [11] | the same | Models marked `:free`: 20 calls a minute | Paid models: no limit of its own, but a cap on the money of calls under way | paid models only |
+
+Sources, all read on 2026-12-30: [1] [LiveKit, self-hosted agents](https://docs.livekit.io/deploy/custom/deployments/); [2] [LiveKit Egress, `cpu_cost`](https://github.com/livekit/egress/blob/main/README.md); [3] [LiveKit Egress, the 80%](https://github.com/livekit/egress/blob/main/pkg/config/service.go); [4] [Azure Database for PostgreSQL, limits](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-limits); [5] [LiveKit benchmark](https://docs.livekit.io/home/self-hosting/benchmark/); [6] [Deepgram, rate limits](https://developers.deepgram.com/reference/api-rate-limits); [7] [ElevenLabs, concurrency by plan](https://elevenlabs.io/docs/overview/models); [8] [OpenAI, rate limits](https://developers.openai.com/api/docs/guides/rate-limits); [9] [OpenAI, a small model's limits by tier](https://developers.openai.com/api/docs/models/gpt-5.4-nano); [10] [Gemini, rate limits](https://aistudio.google.com/docs/rate-limits); [11] [OpenRouter, limits](https://openrouter.ai/docs/api/reference/limits).

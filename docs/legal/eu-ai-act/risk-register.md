@@ -149,9 +149,9 @@ Article 9 asks for the risks to health, safety and fundamental rights, when the 
 ### R18. A group is treated worse for months and nobody sees it
 
 - **Harm:** discrimination at scale.
-- **Controls:** the analytics page compares selection rates by location and source; `hv bias-check` compares any groups of people who agreed to it, from a file and without storing it.
-- **Proof:** [`test_adverse_impact_flags_a_group_under_four_fifths`](../../../backend/api/tests/test_analytics_api.py), [`test_the_ratio_is_of_the_highest_groups_rate`](../../../tools/devcli/tests/test_group_check.py), [`test_a_score_gap_is_measured_inside_each_job`](../../../tools/devcli/tests/test_group_check.py).
-- **What is left:** the product knows nobody's sex, age or origin, so it can't watch this by itself. It depends on [the examination](bias-examination.md) being done.
+- **Controls:** the analytics page compares selection rates by location and source. Where an organisation switches it on, candidates may give their sex, age band and similar details, sealed and apart from hiring, and admins see figures about groups only ([ADR-0143](../../architecture/adr/0143-protected-details-kept-apart.md)). `hv bias-check` compares any groups of people who agreed to it, from a file and without storing it.
+- **Proof:** [`test_adverse_impact_flags_a_group_under_four_fifths`](../../../backend/api/tests/test_analytics_api.py), [`test_the_ratio_is_of_the_highest_groups_rate`](../../../tools/devcli/tests/test_group_check.py), [`test_a_score_gap_is_measured_inside_each_job`](../../../tools/devcli/tests/test_group_check.py), [`test_rates_and_impact_ratios_follow_the_four_fifths_rule`](../../../backend/core/tests/test_protected_figures.py), [`test_no_small_number_can_be_worked_out_from_what_is_shown`](../../../backend/core/tests/test_protected_figures.py).
+- **What is left:** the voluntary details are off at first, few people may answer, and small groups stay hidden. No figure raises an alarm by itself: somebody has to look, and to do [the examination](bias-examination.md).
 
 ## Misuse we foresee
 

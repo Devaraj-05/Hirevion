@@ -331,7 +331,7 @@ export function App() {
 
       {view === "error" && (
         <section className="message danger" role="alert">
-          <strong>{t(joined ? "camera.title" : "error.title")}</strong>
+          <h1>{t(joined ? "camera.title" : "error.title")}</h1>
           <span>{error}</span>
           {joined && (
             <button type="button" className="button" onClick={() => void start()}>
@@ -344,7 +344,7 @@ export function App() {
 
       {(view === "over" || view === "ended") && (
         <section className="message" role="alert">
-          <strong>{t(`${view}.title`)}</strong>
+          <h1>{t(`${view}.title`)}</h1>
           <span>{t(`${view}.text`)}</span>
         </section>
       )}
@@ -409,9 +409,7 @@ export function App() {
 
       {view === "denied" && (
         <section className="message danger" role="alert" aria-labelledby="denied">
-          <strong id="denied">
-            {t(permission === "prompt" ? "denied.dismissed" : "denied.title")}
-          </strong>
+          <h2 id="denied">{t(permission === "prompt" ? "denied.dismissed" : "denied.title")}</h2>
           {permission === "prompt" ? (
             <span>{t("help.dismissed")}</span>
           ) : (

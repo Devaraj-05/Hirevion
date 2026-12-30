@@ -1014,6 +1014,60 @@ def load_resumes_command(
         raise typer.Exit(code=1)
 
 
+@app.command("load-interviews")
+def load_interviews_command(
+    interviews: Annotated[
+        str, typer.Option(help="How many at once, with commas between: each is a level.")
+    ] = "10,25,50",
+    sound: Annotated[
+        bool,
+        typer.Option(
+            "--sound/--no-sound",
+            help="With LiveKit, voices and real agents, or only the conversation's own work.",
+        ),
+    ] = True,
+    minutes: Annotated[
+        float, typer.Option(min=0.5, max=30, help="How long each candidate answers questions.")
+    ] = 3.0,
+    sessions: Annotated[
+        int, typer.Option(min=1, max=50, help="Interviews one agent worker takes.")
+    ] = 10,
+    json_file: Annotated[
+        Path | None, typer.Option("--json", help="Where to write the figures as JSON.")
+    ] = None,
+    report: Annotated[
+        Path | None, typer.Option(help="Where to write the report; else in .ci-local.")
+    ] = None,
+) -> None:
+    """Measure 10, 25 and 50 interviews at once, with stand-ins for the AI and the speech vendors:
+    reply times, lost turns, and what each interview needs (audit Q154). Needs Docker; starts and
+    removes its own stack, and stops by itself before the PC's memory is used up."""
+    from .load_figures import checks, write
+    from .load_interviews import FOLDER, Options, levels_of, run
+
+    try:
+        levels = levels_of(interviews)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--interviews") from None
+    root = repo_root()
+    try:
+        outcome = run(root, Options(levels, sound, minutes, sessions), say=typer.echo)
+    except StackError as error:
+        typer.echo(str(error))
+        raise typer.Exit(code=1) from None
+    target = root / (report or FOLDER / f"report-{'sound' if sound else 'conversation'}.md")
+    write(outcome, target, root / json_file if json_file else None)
+    for level in outcome.levels:
+        typer.echo(level.name)
+        for check in checks(level):
+            typer.echo(f"  {'ok ' if check.ok else 'NO '} {check.name}: {check.detail}")
+    if outcome.stopped:
+        typer.echo(f"Stopped by itself {outcome.stopped}")
+    typer.echo(f"Report: {target}")
+    if not outcome.ok:
+        raise typer.Exit(code=1)
+
+
 @app.command("label-resumes")
 def label_resumes_command(
     directory: Annotated[Path, typer.Option("--dir", help="The set's folder, outside git.")],

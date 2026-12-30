@@ -239,7 +239,9 @@ test("the interview, in every state of the gallery", async ({ page }) => {
       // A new document each time: the gallery reads its state once.
       await page.goto("about:blank");
       await page.goto(`/#/gallery?state=${look}`);
-      await expect(heading(page)).toHaveCount(1);
+      // By its tag, not its role: an open dialog hides the page behind it from a screen reader.
+      // The development server hands out the page's many files one by one: slow on a busy computer.
+      await expect(page.locator("h1")).toHaveCount(1, { timeout: 30_000 });
       await inEveryLook(page, look);
     });
   }

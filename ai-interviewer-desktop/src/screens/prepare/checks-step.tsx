@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { runtimeChecks } from "../../checks/advice";
 import type { SupportContact } from "../../checks/app-list";
 import { appsVerdict, continueAnyway } from "../../checks/apps";
 import { checkCamera } from "../../checks/camera";
@@ -10,7 +11,6 @@ import type { SystemCheckPayload } from "../../checks/payload";
 import { buildPayload, latestResults, missingMandatory } from "../../checks/payload";
 import { shownToCandidate } from "../../checks/shown";
 import { playTestTone, speakerResult } from "../../checks/speaker";
-import { webview2Result } from "../../checks/thresholds";
 import type { CheckResult } from "../../checks/types";
 import { useAppsRecheck } from "../../checks/use-apps-recheck";
 import { type AppRules, type AppsToClose, commands, type OpenApps } from "../../native/commands";
@@ -128,7 +128,7 @@ export function ChecksStep({
     const native = commands.nativeChecks();
     // Beside the camera and the microphone, neither of which uses the connection.
     const connection = network(interviewId);
-    const web: CheckResult[] = [webview2Result(navigator.userAgent)];
+    const web: CheckResult[] = runtimeChecks(navigator.userAgent);
     web.push(await checkCamera());
     setResults([...web]);
     setListening(true);

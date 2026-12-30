@@ -291,6 +291,7 @@ async function accessible(page: Page, where: string) {
 }
 
 test("every state of the page is accessible", async ({ page }) => {
+  test.slow(); // six passes of axe-core, each several seconds in Firefox on a busy computer
   const service = new PairingService();
   await scan(page, service);
   await accessible(page, "guide");
@@ -313,6 +314,6 @@ test("a page without a code, and one with an old code, are accessible", async ({
   await accessible(page, "no code");
   await page.goto("about:blank");
   await page.goto(`/#t=${service.code("expired")}`);
-  await expect(page.getByRole("heading").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await accessible(page, "old code");
 });

@@ -6,3 +6,6 @@ import { say } from "./texts";
 export const blockedAdvice: typeof App.blockedAdvice = (device) => say(`checks.blocked.${device}`);
 
 export const speakerAdvice: typeof App.speakerAdvice = () => say("checks.speaker");
+
+/** WebView2 is a part of Windows that the app runs in. */
+export const runtimeChecks: typeof App.runtimeChecks = () => [];

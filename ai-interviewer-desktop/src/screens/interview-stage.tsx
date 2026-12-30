@@ -9,7 +9,7 @@ import { statusChip } from "../interview/status-chip";
 import { type Line, spokenTurn } from "../interview/transcript";
 import { layoutOf } from "../interview/workspace";
 import type { Question, VoiceState } from "../native/commands";
-import { ScrollText } from "../ui/scroll-text";
+import { ScrollText, useScrolls } from "../ui/scroll-text";
 import { CameraTile, type VideoSource } from "./interview/camera-tile";
 import { QuestionCard } from "./interview/question-card";
 import { SessionList } from "./interview/session-list";
@@ -80,6 +80,8 @@ export function InterviewStage({
   const id = useId();
   const layout = work === null ? "talk" : layoutOf(question);
   const last = useRef<Question | null>(null);
+  const side = useRef<HTMLElement>(null);
+  const sideScrolls = useScrolls(side);
   const line = questionLine(question, last.current);
   if (question?.text.trim()) last.current = question;
 
@@ -143,7 +145,13 @@ export function InterviewStage({
           </p>
         </div>
 
-        <aside className="stage-side" aria-label={t("side")}>
+        <aside
+          ref={side}
+          className="stage-side"
+          aria-label={t("side")}
+          // Only in a small window: then the keyboard has to reach it to scroll (WCAG 2.1.1).
+          {...(sideScrolls ? { tabIndex: 0 } : {})}
+        >
           <CameraTile
             kind="main"
             source={camera}

@@ -72,7 +72,7 @@ Below that, `core/tests/db/test_isolation.py` looks at the database itself: ever
 | Scanner | What it looks at | Result |
 |---|---|---|
 | Bandit | Our Python code | No finding of medium severity or higher. Seven were looked at and marked as harmless: fixed table names, test servers, a path inside the sandbox. |
-| Semgrep | Python and TypeScript, OWASP and secrets rules | SEMGREP_RESULT |
+| Semgrep | Python and TypeScript, OWASP and secrets rules | No open finding. Eleven were looked at and marked as harmless, each beside its reason: fixed names in SQL (seven), the signature format Amazon's mail events use, the careers page's escaped script block, a test container that needs root, and our own ffmpeg. |
 | OSV-Scanner | Every library in the three lock files | Five known weaknesses: `tao`, `zbus` (2), `zvariant` in the Windows app, `pnpm` as a build tool. OSV_RESULT |
 | Licence check | Every library | No library with a licence outside the allowed list, in Python or JavaScript. |
 

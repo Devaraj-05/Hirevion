@@ -2,6 +2,8 @@
 # Checks the cloud's code without an account, and without making anything:
 #   bash infra/scripts/validate.sh            everything
 #   bash infra/scripts/validate.sh terraform  or: manifests, policies, security
+#   bash infra/scripts/validate.sh images     builds each container once (10 GB, half an hour);
+#                                             not part of "everything". BUILDER names a builder.
 # It needs tofu, tflint, trivy, kubectl and kubeconform on the PATH or in $TOOLS (the versions it
 # was written with are in infra/README.md), and Python with the repository's packages.
 set -euo pipefail
@@ -51,5 +53,16 @@ if wants security; then
     --tf-vars infra/terraform/environments/production.tfvars infra/terraform
   "$0" manifests >/dev/null
   trivy config --quiet --exit-code 1 --severity MEDIUM,HIGH,CRITICAL --ignorefile infra/.trivyignore.yaml "$work/production.yaml"
+fi
+if [ "$part" = images ]; then
+  # The same list as a release builds, one after the other, kept in the builder's cache only.
+  grep '^hirevion-' "$infra/scripts/release.sh" | while read -r name file target; do
+    say "$name"
+    options=(--progress=plain --output type=cacheonly -f "$root/$file")
+    [ "$target" = - ] || options+=(--target "$target")
+    [ -z "${BUILDER:-}" ] || options+=(--builder "$BUILDER")
+    docker buildx build "${options[@]}" "$root" </dev/null >"$work/$name.txt" 2>&1 ||
+      { tail -n 40 "$work/$name.txt"; exit 1; }
+  done
 fi
 say "Good"

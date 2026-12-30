@@ -6,6 +6,7 @@ import { type Bus, Watched } from "./bus";
 import { hex, sha256 } from "./crypto";
 import type { Notes } from "./database";
 import { failure } from "./failure";
+import { fileLengthMs } from "./file-length";
 import { FileRecorder } from "./file-recorder";
 import type { ScreenShare } from "./screen-share";
 import {
@@ -114,6 +115,7 @@ export class Recordings {
       this.screen = FileRecorder.start("screen-1", shared.track, {
         time,
         planner: new SegmentPlanner(time.nowMs(), undefined, this.next(["screen-1"])),
+        lengthMs: fileLengthMs,
         sink: async (segment, bytes) => {
           await this.keep({ ...segment, track: "screen-1" }, bytes);
         },

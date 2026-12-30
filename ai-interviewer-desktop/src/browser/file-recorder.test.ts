@@ -3,10 +3,14 @@ import { SegmentPlanner, ServerTime } from "../recording/timing";
 import { FileRecorder, type RecordedFile } from "./file-recorder";
 import { startMediaRecording } from "./media-recording";
 
-/** A `MediaRecorder` as Chrome's is: it begins with the first picture, which a screen on which
- * nothing changes may not send. */
+/** A `MediaRecorder` as Chrome's is: it says that it began only when its encoder has given it
+ * something, though what was seen meanwhile is in the file, too. */
 class FakeRecorder {
-  static isTypeSupported = () => true;
+  static h264 = true;
+  static isTypeSupported = (mime: string) => FakeRecorder.h264 || !mime.includes("avc1");
+  /** What an encoder needs to get going. */
+  static warmUpMs = 1_300;
+  /** Whether the source sends pictures; a screen on which nothing changes may not. */
   static pictures = true;
   static all: FakeRecorder[] = [];
   state = "inactive";
@@ -14,7 +18,7 @@ class FakeRecorder {
   onstop: (() => void) | null = null;
   onerror: (() => void) | null = null;
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  private seen = false;
+  private firstAt: number | null = null;
   constructor() {
     FakeRecorder.all.push(this);
   }
@@ -23,28 +27,35 @@ class FakeRecorder {
     if (FakeRecorder.pictures) setTimeout(() => this.picture(), 40);
   }
   picture(): void {
-    if (this.state !== "recording" || this.seen) return;
-    this.seen = true;
-    this.onstart?.();
+    if (this.state !== "recording" || this.firstAt !== null) return;
+    this.firstAt = performance.now();
+    setTimeout(() => {
+      if (this.state === "recording") this.onstart?.();
+    }, FakeRecorder.warmUpMs);
   }
   stop(): void {
     this.state = "inactive";
-    if (!this.seen) this.onstart?.(); // for the file's head, as Chrome does
-    this.ondataavailable?.({ data: new Blob([this.seen ? "head and pictures" : "head"]) });
+    if (this.firstAt === null) this.onstart?.(); // for the file's head, as Chrome does
+    const length = this.firstAt === null ? "" : String(performance.now() - this.firstAt);
+    this.ondataavailable?.({ data: new Blob([`head${length}`]) });
     this.onstop?.();
   }
 }
 
+const lengthMs = async (bytes: Uint8Array) =>
+  Number(new TextDecoder().decode(bytes).slice(4)) || null;
+
 let kept: RecordedFile[];
 let media: { readyState: "live" | "ended" };
 
-function begin(firstSeq = 0): FileRecorder {
+function begin(firstSeq = 0, measure = lengthMs): FileRecorder {
   const time = new ServerTime(0, 0);
   return FileRecorder.start("screen-1", media as MediaStreamTrack, {
     time,
     planner: new SegmentPlanner(time.nowMs(), undefined, firstSeq),
-    sink: async (segment) => {
-      kept.push(segment);
+    lengthMs: measure,
+    sink: async (file) => {
+      kept.push(file);
     },
     onError: (message) => {
       throw new Error(message);
@@ -56,7 +67,7 @@ function begin(firstSeq = 0): FileRecorder {
 const holes = () =>
   kept.slice(1).map((one, at) => {
     const before = kept[at] as RecordedFile;
-    return one.startedAtMs - before.startedAtMs - before.durationMs;
+    return Math.round(one.startedAtMs - before.startedAtMs - before.durationMs);
   });
 
 beforeEach(() => {
@@ -64,6 +75,7 @@ beforeEach(() => {
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   vi.stubGlobal("MediaStream", class {});
   FakeRecorder.pictures = true;
+  FakeRecorder.h264 = true;
   FakeRecorder.all = [];
   kept = [];
   media = { readyState: "live" };
@@ -75,42 +87,40 @@ afterEach(() => {
 });
 
 describe("a track's recording", () => {
-  it("is ten-second files with nothing between them, numbered on from before", async () => {
+  it("is ten-second files, numbered on from before, with a picture's time between them", async () => {
     const recorder = begin(7);
     await vi.advanceTimersByTimeAsync(34_000);
     await recorder.stop();
     expect(kept.map((one) => one.seq)).toEqual([7, 8, 9, 10]);
-    expect(holes()).toEqual([0, 0, 0]);
+    expect(holes()).toEqual([40, 40, 40]);
     expect(kept.at(-1)?.durationMs).toBe(3_960);
   });
 
-  it("goes on with a file until the next has a picture, so a still screen has no hole", async () => {
+  it("dates a file by its first picture, not by when the encoder got going", async () => {
+    const from = performance.now();
     const recorder = begin();
-    await vi.advanceTimersByTimeAsync(9_000);
-    FakeRecorder.pictures = false; // nothing on the screen changes
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(kept).toEqual([]);
-    FakeRecorder.all.at(-1)?.picture();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await recorder.stop();
+    expect(kept[0]).toMatchObject({ startedAtMs: from + 40, durationMs: 4_960 });
+    // Without the file's length, the encoder's word is the best there is.
+    kept = [];
+    const other = begin(0, async () => Promise.reject(new Error("not a file")));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await other.stop();
+    expect(kept[0]).toMatchObject({ startedAtMs: from + 6_340, durationMs: 3_660 });
+  });
+
+  it("waits with the next file while a still screen has sent no picture", async () => {
+    FakeRecorder.pictures = false;
+    const recorder = begin();
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(FakeRecorder.all).toHaveLength(1);
     FakeRecorder.pictures = true;
+    FakeRecorder.all[0]?.picture();
     await vi.advanceTimersByTimeAsync(10_000);
     await recorder.stop();
     expect(kept.map((one) => one.seq)).toEqual([0, 1, 2]);
-    expect(holes()).toEqual([0, 0]);
-    expect(kept[0]?.durationMs).toBe(12_960);
-  });
-
-  it("sends what it has before the server takes the screen for stopped, and shows the hole", async () => {
-    const recorder = begin();
-    await vi.advanceTimersByTimeAsync(9_000);
-    FakeRecorder.pictures = false;
-    await vi.advanceTimersByTimeAsync(7_000);
-    expect(kept.map((one) => one.seq)).toEqual([0]);
-    expect(kept[0]?.durationMs).toBeLessThan(16_000);
-    await vi.advanceTimersByTimeAsync(20_000);
-    FakeRecorder.all.at(-1)?.picture();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await recorder.stop();
-    expect(kept.map((one) => one.seq)).toEqual([0, 3]);
+    expect(holes()).toEqual([40, 40]);
   });
 
   it("never sends a file without a picture, which nothing can play", async () => {
@@ -119,6 +129,12 @@ describe("a track's recording", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await recorder.stop();
     expect(kept).toEqual([]);
+  });
+
+  it("is H.264 where the browser makes it, and VP8 in Firefox, which doesn't", () => {
+    expect(begin().format).toMatchObject({ container: "mp4", codec: "h264" });
+    FakeRecorder.h264 = false;
+    expect(begin().format).toMatchObject({ container: "webm", codec: "vp8" });
   });
 
   it("ends by itself when the camera, the microphone or the screen is taken away", async () => {
@@ -155,8 +171,8 @@ describe("the camera's and the microphone's recording", () => {
       ["camera", 2],
     ]);
     expect(sent.sort()).toEqual([
-      ["camera", 4, "webm/vp8"],
-      ["camera", 5, "webm/vp8"],
+      ["camera", 4, "mp4/h264"],
+      ["camera", 5, "mp4/h264"],
       ["mic", 4, "webm/opus"],
       ["mic", 5, "webm/opus"],
     ]);

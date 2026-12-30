@@ -423,7 +423,8 @@ figure {
   color: var(--danger);
 }
 
-.message strong {
+.message :is(h1, h2, strong) {
+  font-size: inherit;
   font-weight: 650;
 }
 

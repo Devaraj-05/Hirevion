@@ -96,7 +96,7 @@ function cookiesOf(request: IncomingMessage): Map<string, string> {
 }
 
 export class InterviewService {
-  /** Every call that arrived, as `POST start`. */
+  /** Every call that arrived, as `POST start`, with the seconds since the interview's start. */
   readonly calls: string[] = [];
   readonly segments = new Map<string, Segment>();
   readonly files = new Map<string, Buffer>();
@@ -117,7 +117,7 @@ export class InterviewService {
   private readonly blocks = new Map<string, Map<string, Buffer>>();
   private readonly servers: Server[] = [];
   private startedBy: string | null = null;
-  private startedAt = 0;
+  startedAt = 0;
 
   async open(): Promise<void> {
     this.storage = await this.listen((request, response) => this.store(request, response));
@@ -185,7 +185,8 @@ export class InterviewService {
     const raw = await bodyOf(request);
     const json = (request.headers["content-type"] ?? "").includes("json") && raw.length > 0;
     const method = request.method ?? "GET";
-    this.calls.push(`${method} ${route.replace(INTERVIEW, "{id}")}`);
+    const after = this.startedAt ? `${((Date.now() - this.startedAt) / 1000).toFixed(1)}s ` : "";
+    this.calls.push(`${after}${method} ${route.replace(INTERVIEW, "{id}")}`);
     try {
       if (route === "time") {
         send(response, 200, { received_at_ms: Date.now(), sent_at_ms: Date.now() });

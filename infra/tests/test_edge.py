@@ -54,4 +54,6 @@ def test_every_host_checks_who_is_asking() -> None:
     cloud = CLOUD.read_text(encoding="utf-8")
     for host in ("APP", "CANDIDATE", "API", "EYE", "LIVEKIT", "STORAGE"):
         assert "import tls" in site(cloud, f"https://{{${host}_HOST}}:8443 {{"), host
-    assert "@stranger not header X-Azure-FDID {$FRONT_DOOR_ID}" in cloud
+    assert "@stranger not header X-Azure-FDID {$FRONT_DOOR_ID}\n\terror @stranger 403" in cloud
+    # Without this Caddy asks last, and lets everybody in. test_edge_running.py tries it.
+    assert "\torder error first\n" in cloud

@@ -1,10 +1,11 @@
 import { cn, Label, RadioGroup, RadioItem, Textarea } from "@hirevion/ui";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
 import { HELP_REASONS, type HelpReason, type HelpRequest } from "../native/commands";
 import { type ErrorKey, errorKey } from "../screens/errors";
 import { Button, Notice } from "../ui/kit";
+import { useScrolls } from "../ui/scroll-text";
 import { HELP_TEXT_MAX } from "./live-help";
 import type { LiveHelp } from "./provider";
 
@@ -142,6 +143,23 @@ function Choice({
   );
 }
 
+/** What was written. New words are said to a screen reader, and the keyboard can scroll them. */
+function Messages({ label, children }: { label: string; children: ReactNode }) {
+  const place = useRef<HTMLDivElement>(null);
+  const scrolls = useScrolls(place);
+  return (
+    <div
+      ref={place}
+      role="log"
+      aria-label={label}
+      {...(scrolls ? { tabIndex: 0 } : {})}
+      className="max-h-[34vh] overflow-y-auto overscroll-contain border-border border-y py-3"
+    >
+      <ol className="grid gap-3">{children}</ol>
+    </div>
+  );
+}
+
 /**
  * The conversation with the hiring team: whether they were told, have seen it and answered, what
  * was written, and the ways on. The interview's own state (it waits, until when) is said first.
@@ -188,11 +206,7 @@ export function Conversation({
         </Notice>
       ) : null}
       {request.messages.length > 0 ? (
-        <ol
-          role="log"
-          aria-label={t("messages")}
-          className="grid max-h-[34vh] gap-3 overflow-y-auto overscroll-contain border-border border-y py-3"
-        >
+        <Messages label={t("messages")}>
           {request.messages.map((message) => (
             <li key={message.id} className="grid gap-0.5">
               <p className="text-[0.85rem] text-muted-foreground">
@@ -208,7 +222,7 @@ export function Conversation({
               <p className="whitespace-pre-wrap break-words">{message.text}</p>
             </li>
           ))}
-        </ol>
+        </Messages>
       ) : null}
       {stage === "solved" ? null : <WriteForm help={help} company={company} />}
       <Failed error={error} />

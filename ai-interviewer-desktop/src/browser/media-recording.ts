@@ -3,6 +3,7 @@ import type { WebviewTrack } from "../recording/formats";
 import { recordingCommands, storeInRust } from "../recording/native";
 import type { MediaRecording, startMediaRecording as startInApp } from "../recording/recorder";
 import { SEGMENT_MS, SegmentPlanner, ServerTime } from "../recording/timing";
+import { fileLengthMs } from "./file-length";
 import { FileRecorder } from "./file-recorder";
 
 /**
@@ -26,6 +27,7 @@ export const startMediaRecording: typeof startInApp = async (stream, options = {
       time,
       planner,
       bitsPerSecond: track === "mic" ? options.audioBitrate : options.videoBitrate,
+      lengthMs: fileLengthMs,
       sink: async (file, bytes) => {
         await sink({ track, ...file }, bytes);
         report.segments += 1;
