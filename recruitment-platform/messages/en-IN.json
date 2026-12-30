@@ -1333,6 +1333,25 @@
         "date-passed": "Choose today or a later day.",
         "no-salary": "Give the job a pay range and its currency first."
       }
+    },
+    "nextStep": {
+      "label": "Next step",
+      "decide": {
+        "says": "{count, plural, one {# interview awaits a decision.} other {# interviews await a decision.}}",
+        "act": "Decide"
+      },
+      "schedule": {
+        "says": "{count} eligible, none invited to an interview yet.",
+        "act": "Schedule interviews"
+      },
+      "rank": {
+        "says": "{count, plural, one {# resume isn't ranked yet.} other {# resumes aren't ranked yet.}}",
+        "act": "Rank resumes"
+      },
+      "upload": {
+        "says": "No resumes yet.",
+        "act": "Upload resumes"
+      }
     }
   },
   "auth": {
@@ -4711,9 +4730,10 @@
       "label": "Where this job stands",
       "resumes": "Resumes",
       "ranked": "Ranked",
-      "scheduled": "Scheduled",
       "completed": "Completed",
-      "selected": "Selected"
+      "selected": "Selected",
+      "interviews": "Interviews",
+      "open": "{stage}: {count}. Open"
     },
     "fileDrop": {
       "drop": "Drop files here",

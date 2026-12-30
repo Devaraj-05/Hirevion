@@ -19,16 +19,36 @@ describe("PipelineStrip", () => {
     const values = within(strip)
       .getAllByRole("definition")
       .map((value) => value.textContent);
-    expect(terms).toEqual(["Resumes", "Ranked", "Scheduled", "Completed", "Selected"]);
+    expect(terms).toEqual(["Resumes", "Ranked", "Interviews", "Completed", "Selected"]);
     expect(values).toEqual(["312", "180", "24", "0", "0"]);
   });
 
-  it("fills the track up to the furthest stage reached", () => {
-    renderWithIntl(<PipelineStrip counts={COUNTS} compact />);
-    const reached = screen
+  it("colours a stage only when somebody is in it", () => {
+    // Nobody was uploaded to this job, yet two were invited to an interview.
+    const counts = { resumes: 0, ranked: 0, interviews: 2, completed: 0, selected: 1 };
+    renderWithIntl(<PipelineStrip counts={counts} compact />);
+    const filled = screen
       .getAllByTestId("pipeline-stage")
-      .map((stage) => stage.getAttribute("data-reached"));
-    expect(reached).toEqual(["true", "true", "true", "false", "false"]);
+      .map((stage) => stage.getAttribute("data-filled"));
+    expect(filled).toEqual(["false", "false", "true", "false", "true"]);
+  });
+
+  it("opens the place each count comes from, where the reader may go", () => {
+    renderWithIntl(
+      <PipelineStrip
+        counts={COUNTS}
+        links={{ resumes: "/jobs/j-1?tab=resumes", ranked: "/jobs/j-1?tab=ranking" }}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Resumes: 312. Open" })).toHaveAttribute(
+      "href",
+      "/jobs/j-1?tab=resumes",
+    );
+    expect(screen.getByRole("link", { name: "Ranked: 180. Open" })).toHaveAttribute(
+      "href",
+      "/jobs/j-1?tab=ranking",
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 });
 
