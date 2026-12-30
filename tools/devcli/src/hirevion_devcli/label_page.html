@@ -26,14 +26,14 @@
 </head>
 <body>
 <main>
-  <div class="row"><h1 id="where" tabindex="-1"></h1></div>
+  <div class="row"><h1 id="where" tabindex="-1">Label the resumes</h1></div>
   <p class="hint">Judge the resume yourself, before you see any score. Leave out what you can't tell. Nothing leaves this computer; your answers stay in this browser until you save them.</p>
   <section id="job"></section>
   <form id="form"></form>
   <div class="row">
     <button type="button" id="back">Back</button>
     <button type="button" id="next" class="main">Next</button>
-    <a class="open" id="open" target="_blank" rel="noopener">Open the resume</a>
+    <a class="open" id="open" href="about:blank" target="_blank" rel="noopener">Open the resume</a>
   </div>
   <div class="row">
     <label class="box">Your number <input type="number" id="who" min="1" max="20" value="1"></label>
@@ -91,7 +91,7 @@ $("save").onclick = () => {
   keep();
   const all = read(), cell = (v) => /[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
   const lines = [DATA.columns, ...DATA.files.map((f) => { const l = { ...f, ...(all[keyOf(f)] || {}) }; return DATA.columns.map((c) => l[c] || ""); })];
-  const text = "\ufeff" + lines.map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n";
+  const text = `\ufeff${lines.map((l) => `${l.map(cell).join(",")}\r\n`).join("")}`;
   const link = make("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: `${store()}.csv` });
   link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   $("told").textContent = `Saved as ${store()}.csv in your downloads. Move it into the set's folder, over the empty one.`;

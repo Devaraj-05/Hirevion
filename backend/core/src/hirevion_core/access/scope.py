@@ -5,7 +5,8 @@ or by themselves (`users.access_scope = 'teams'`), or limited to their own work 
 C8-23: a recruiter sees only their own jobs). Archived teams don't count. Jobs and candidates
 (SP-04) and interviews (SP-07) filter their queries with `scope_clause`; their own assignment
 rules (a hiring manager's jobs, an interviewer's interviews) narrow it further. An interview
-belongs to its job: whoever reaches the job reaches its interviews.
+belongs to its job: whoever reaches the job reaches its interviews. A reviewer reaches the
+interviews they review, wherever the job is (ADR-0165).
 """
 
 from __future__ import annotations
@@ -15,11 +16,11 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, select, true
+from sqlalchemy import ColumnElement, exists, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from hirevion_core.models import Interview, Job, Team, TeamMember, User
+from hirevion_core.models import Interview, InterviewReviewer, Job, Team, TeamMember, User
 
 # Who works only on their own jobs unless the inviter says otherwise (the owner, 2026-12-05:
 # "a recruiter sees only their own jobs"; recruiters may be agency recruiters or hiring managers).
@@ -85,6 +86,17 @@ def job_scope_clause(scope: ResourceScope) -> ColumnElement[bool]:
         team_column=Job.team_id,
         owner_column=Job.recruiter_id,
         assigned_column=Job.hiring_manager_id,
+    )
+
+
+def reviewed_clause(user_id: UUID) -> ColumnElement[bool]:
+    """The interviews `user_id` was made a reviewer of, whatever their scope: somebody who may
+    change the interview asked them. It opens the interview itself, never its job or candidate."""
+    return exists(
+        select(InterviewReviewer.user_id).where(
+            InterviewReviewer.interview_id == Interview.id,
+            InterviewReviewer.user_id == user_id,
+        )
     )
 
 

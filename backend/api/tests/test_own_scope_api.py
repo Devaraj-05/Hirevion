@@ -163,3 +163,47 @@ async def test_another_recruiter_cannot_change_anything_of_the_owners(scene: Sce
     assert scheduled.json()["created"] == []
     assert [s["code"] for s in scheduled.json()["skipped"]] == ["application-not-found"]
     assert (await scene.owner.get(f"/api/v1/jobs/{job}")).json()["title"] == "Backend Engineer"
+
+
+async def test_whoever_is_asked_to_score_an_interview_can_open_it_and_nothing_else(
+    scene: Scene, admin_engine: AsyncEngine
+) -> None:
+    """Colleagues are asked for a second opinion across jobs. The one interview opens for them,
+    to read and to score; the job, its other work and every change to it stay the owner's."""
+    interview = f"/api/v1/interviews/{scene.ids['interview_id']}"
+    me = (await scene.other.get("/api/v1/auth/session")).json()["user"]["id"]
+    asked = await scene.owner.post(f"{interview}/score-sheets", json={"reviewer_id": me})
+    assert asked.status_code == 201
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO notifications (id, organization_id, user_id, kind, group_key, interview_id)"
+                " SELECT gen_random_uuid(), organization_id, id, 'evaluation_ready', '1', :interview"
+                " FROM users WHERE id = :user"
+            ),
+            {"interview": scene.ids["interview_id"], "user": UUID(me)},
+        )
+
+    opened = {
+        "the interview": await scene.other.get(interview),
+        "their sheet": await scene.other.get(f"{interview}/score-sheets/mine"),
+        "the conversation": await scene.other.get(f"{interview}/transcript"),
+    }
+    assert {name: answer.status_code for name, answer in opened.items()} == dict.fromkeys(
+        opened, 200
+    )
+    told = (await scene.other.get("/api/v1/notifications")).json()["items"]
+    assert [item["kind"] for item in told] == ["evaluation_ready"]
+
+    kept = {
+        "the job": await scene.other.get(f"/api/v1/jobs/{scene.ids['job_id']}"),
+        "the candidate": await scene.other.get(f"/api/v1/candidates/{scene.ids['candidate_id']}"),
+        "the reviewers": await scene.other.put(
+            f"{interview}/reviewers", json={"reviewer_ids": [me]}
+        ),
+        "the decision": await scene.other.post(
+            f"/api/v1/applications/{scene.ids['application_id']}/hiring-status",
+            json={"status": "rejected", "reason": "Not mine to decide"},
+        ),
+    }
+    assert {name: answer.status_code for name, answer in kept.items()} == dict.fromkeys(kept, 404)

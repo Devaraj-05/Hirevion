@@ -7,10 +7,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function collect(value, bucket) that appends value to bucket and returns bucket. When no bucket is given, each call starts a new empty list.",
-      "expected_concepts": [
-        "new list per call",
-        "default of None"
-      ],
+      "expected_concepts": ["new list per call", "default of None"],
       "correct": "def collect(value, bucket=None):\n    if bucket is None:\n        bucket = []\n    bucket.append(value)\n    return bucket\n",
       "broken": "def collect(value, bucket=[]):\n    bucket.append(value)\n    return bucket\n",
       "defect": {
@@ -28,10 +25,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function window_sums(nums, k) that returns the sum of every k consecutive numbers of nums, in order, or an empty list when k is larger than the list.",
-      "expected_concepts": [
-        "sliding window",
-        "single pass"
-      ],
+      "expected_concepts": ["sliding window", "single pass"],
       "correct": "def window_sums(nums, k):\n    if k <= 0 or k > len(nums):\n        return []\n    total = sum(nums[:k])\n    sums = [total]\n    for end in range(k, len(nums)):\n        total += nums[end] - nums[end - k]\n        sums.append(total)\n    return sums\n",
       "broken": "def window_sums(nums, k):\n    if k <= 0 or k > len(nums):\n        return []\n    total = sum(nums[:k])\n    sums = [total]\n    for end in range(k, len(nums) - 1):\n        total += nums[end] - nums[end - k]\n        sums.append(total)\n    return sums\n",
       "defect": {
@@ -49,10 +43,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function longest_unique(text) that returns the length of the longest run of characters in text with no character repeated.",
-      "expected_concepts": [
-        "sliding window",
-        "last seen index"
-      ],
+      "expected_concepts": ["sliding window", "last seen index"],
       "correct": "def longest_unique(text):\n    last_seen = {}\n    start = 0\n    best = 0\n    for index, char in enumerate(text):\n        if char in last_seen:\n            start = max(start, last_seen[char] + 1)\n        last_seen[char] = index\n        best = max(best, index - start + 1)\n    return best\n",
       "broken": "def longest_unique(text):\n    last_seen = {}\n    start = 0\n    best = 0\n    for index, char in enumerate(text):\n        if char in last_seen:\n            start = last_seen[char] + 1\n        last_seen[char] = index\n        best = max(best, index - start + 1)\n    return best\n",
       "defect": {
@@ -70,10 +61,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function find(nums, target) that returns the index of target in the sorted list nums, or -1 when it is not there. It must run in logarithmic time.",
-      "expected_concepts": [
-        "binary search",
-        "bounds"
-      ],
+      "expected_concepts": ["binary search", "bounds"],
       "correct": "def find(nums, target):\n    low = 0\n    high = len(nums) - 1\n    while low <= high:\n        middle = (low + high) // 2\n        if nums[middle] == target:\n            return middle\n        if nums[middle] < target:\n            low = middle + 1\n        else:\n            high = middle - 1\n    return -1\n",
       "broken": "def find(nums, target):\n    low = 0\n    high = len(nums) - 1\n    while low < high:\n        middle = (low + high) // 2\n        if nums[middle] == target:\n            return middle\n        if nums[middle] < target:\n            low = middle + 1\n        else:\n            high = middle - 1\n    return -1\n",
       "defect": {
@@ -91,10 +79,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function best_sum(nums) that returns the largest sum of any one or more consecutive numbers in a non-empty list. The numbers can be negative.",
-      "expected_concepts": [
-        "running sum",
-        "restart when negative"
-      ],
+      "expected_concepts": ["running sum", "restart when negative"],
       "correct": "def best_sum(nums):\n    best = nums[0]\n    current = nums[0]\n    for value in nums[1:]:\n        current = max(value, current + value)\n        best = max(best, current)\n    return best\n",
       "broken": "def best_sum(nums):\n    best = 0\n    current = nums[0]\n    for value in nums[1:]:\n        current = max(value, current + value)\n        best = max(best, current)\n    return best\n",
       "defect": {
@@ -112,10 +97,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function cityOf(user) that returns the city of the user's address with the spaces around it removed, or \"Unknown\". Many users have no address yet, and user itself can be null.",
-      "expected_concepts": [
-        "missing address",
-        "null user"
-      ],
+      "expected_concepts": ["missing address", "null user"],
       "correct": "function cityOf(user) {\n  if (!user || !user.address || !user.address.city) {\n    return \"Unknown\";\n  }\n  return user.address.city.trim();\n}\n",
       "broken": "function cityOf(user) {\n  if (!user.address.city) {\n    return \"Unknown\";\n  }\n  return user.address.city.trim();\n}\n",
       "defect": {
@@ -133,10 +115,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function topScores(scores, n) that returns the n largest numbers of the array scores, largest first, without changing scores.",
-      "expected_concepts": [
-        "numeric compare",
-        "copy before sorting"
-      ],
+      "expected_concepts": ["numeric compare", "copy before sorting"],
       "correct": "function topScores(scores, n) {\n  const sorted = [...scores].sort((a, b) => b - a);\n  return sorted.slice(0, n);\n}\n",
       "broken": "function topScores(scores, n) {\n  const sorted = [...scores].sort().reverse();\n  return sorted.slice(0, n);\n}\n",
       "defect": {
@@ -154,11 +133,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write an async function loadAll(ids, fetchOne) that calls the async fetchOne for each id and returns the items found, in the order of ids. fetchOne gives null for an id that does not exist; leave those out.",
-      "expected_concepts": [
-        "await each call",
-        "skip nulls",
-        "keep order"
-      ],
+      "expected_concepts": ["await each call", "skip nulls", "keep order"],
       "correct": "async function loadAll(ids, fetchOne) {\n  const items = [];\n  for (const id of ids) {\n    const item = await fetchOne(id);\n    if (item) {\n      items.push(item);\n    }\n  }\n  return items;\n}\n",
       "broken": "async function loadAll(ids, fetchOne) {\n  const items = [];\n  for (const id of ids) {\n    const item = fetchOne(id);\n    if (item) {\n      items.push(item);\n    }\n  }\n  return items;\n}\n",
       "defect": {
@@ -176,19 +151,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write debounce(fn, wait): it returns a function that runs fn once, wait milliseconds after the last time it was called.",
-      "expected_concepts": [
-        "one shared timer",
-        "clear before setting"
-      ],
+      "expected_concepts": ["one shared timer", "clear before setting"],
       "correct": "function debounce(fn, wait) {\n  let timer = null;\n  return function (...args) {\n    clearTimeout(timer);\n    timer = setTimeout(() => fn.apply(this, args), wait);\n  };\n}\n",
       "broken": "function debounce(fn, wait) {\n  return function (...args) {\n    let timer = null;\n    clearTimeout(timer);\n    timer = setTimeout(() => fn.apply(this, args), wait);\n  };\n}\n",
       "defect": {
         "kind": "wrong_scope",
         "breaks": "ordinary",
         "line": 3,
-        "also": [
-          4
-        ],
+        "also": [4],
         "quote": "let timer = null;",
         "problem": "Each call makes its own timer, so nothing is ever cancelled and fn runs once for every call."
       }
@@ -199,10 +169,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function chunk(items, size) that splits the array items into arrays of size items each; the last may be shorter. An empty array gives an empty array.",
-      "expected_concepts": [
-        "step by size",
-        "slice"
-      ],
+      "expected_concepts": ["step by size", "slice"],
       "correct": "function chunk(items, size) {\n  const chunks = [];\n  for (let start = 0; start < items.length; start += size) {\n    chunks.push(items.slice(start, start + size));\n  }\n  return chunks;\n}\n",
       "broken": "function chunk(items, size) {\n  const chunks = [];\n  for (let start = 0; start <= items.length; start += size) {\n    chunks.push(items.slice(start, start + size));\n  }\n  return chunks;\n}\n",
       "defect": {
@@ -220,10 +187,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function average(values: number[]): number | null that returns the mean of values, or null when there are none.",
-      "expected_concepts": [
-        "empty array",
-        "sum and divide"
-      ],
+      "expected_concepts": ["empty array", "sum and divide"],
       "correct": "function average(values: number[]): number | null {\n  if (values.length === 0) {\n    return null;\n  }\n  const total = values.reduce((sum, value) => sum + value, 0);\n  return total / values.length;\n}\n",
       "broken": "function average(values: number[]): number | null {\n  if (values.length < 0) {\n    return null;\n  }\n  const total = values.reduce((sum, value) => sum + value, 0);\n  return total / values.length;\n}\n",
       "defect": {
@@ -241,10 +205,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function priceOf(prices: Map<string, number>, id: string, fallback: number): number that returns the stored price of id, or fallback when none is stored. A stored price can be 0 for a free item.",
-      "expected_concepts": [
-        "zero is a value",
-        "nullish check"
-      ],
+      "expected_concepts": ["zero is a value", "nullish check"],
       "correct": "function priceOf(prices: Map<string, number>, id: string, fallback: number): number {\n  const price = prices.get(id);\n  return price ?? fallback;\n}\n",
       "broken": "function priceOf(prices: Map<string, number>, id: string, fallback: number): number {\n  const price = prices.get(id);\n  return price || fallback;\n}\n",
       "defect": {
@@ -262,19 +223,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function groupByTeam(people: { name: string; team: string }[]): Map<string, string[]> that returns the names of the people in each team, in their order.",
-      "expected_concepts": [
-        "map of lists",
-        "append to the existing list"
-      ],
+      "expected_concepts": ["map of lists", "append to the existing list"],
       "correct": "function groupByTeam(people: { name: string; team: string }[]): Map<string, string[]> {\n  const groups = new Map<string, string[]>();\n  for (const person of people) {\n    const names = groups.get(person.team) ?? [];\n    names.push(person.name);\n    groups.set(person.team, names);\n  }\n  return groups;\n}\n",
       "broken": "function groupByTeam(people: { name: string; team: string }[]): Map<string, string[]> {\n  const groups = new Map<string, string[]>();\n  for (const person of people) {\n    const names: string[] = [];\n    names.push(person.name);\n    groups.set(person.team, names);\n  }\n  return groups;\n}\n",
       "defect": {
         "kind": "lost_state",
         "breaks": "ordinary",
         "line": 4,
-        "also": [
-          6
-        ],
+        "also": [6],
         "quote": "const names: string[] = [];",
         "problem": "It starts a new list for every person, so each team keeps only its last member."
       }
@@ -285,10 +241,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function mergeIntervals(intervals: [number, number][]): [number, number][] that merges the intervals that overlap or touch and returns them in order of their start.",
-      "expected_concepts": [
-        "sort by start",
-        "extend the last interval"
-      ],
+      "expected_concepts": ["sort by start", "extend the last interval"],
       "correct": "function mergeIntervals(intervals: [number, number][]): [number, number][] {\n  const sorted = intervals\n    .map(([start, end]): [number, number] => [start, end])\n    .sort((a, b) => a[0] - b[0]);\n  const merged: [number, number][] = [];\n  for (const [start, end] of sorted) {\n    const last = merged[merged.length - 1];\n    if (last && start <= last[1]) {\n      last[1] = Math.max(last[1], end);\n    } else {\n      merged.push([start, end]);\n    }\n  }\n  return merged;\n}\n",
       "broken": "function mergeIntervals(intervals: [number, number][]): [number, number][] {\n  const sorted = intervals\n    .map(([start, end]): [number, number] => [start, end])\n    .sort((a, b) => a[0] - b[0]);\n  const merged: [number, number][] = [];\n  for (const [start, end] of sorted) {\n    const last = merged[merged.length - 1];\n    if (last && start <= last[1]) {\n      last[1] = end;\n    } else {\n      merged.push([start, end]);\n    }\n  }\n  return merged;\n}\n",
       "defect": {
@@ -306,10 +259,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "customers(id, name) and orders(id, customer_id, total). List every customer's id and name with the number of their orders, including the customers with none, who show 0. Order by id.",
-      "expected_concepts": [
-        "left join",
-        "count of the right side"
-      ],
+      "expected_concepts": ["left join", "count of the right side"],
       "correct": "SELECT c.id, c.name, COUNT(o.id) AS order_count\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY c.id;\n",
       "broken": "SELECT c.id, c.name, COUNT(o.id) AS order_count\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY c.id;\n",
       "defect": {
@@ -327,10 +277,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "employees(id, name, department_id, salary). For each department, return department_id and the highest salary in it as top_salary, one row per department.",
-      "expected_concepts": [
-        "group by department",
-        "max"
-      ],
+      "expected_concepts": ["group by department", "max"],
       "correct": "SELECT department_id, MAX(salary) AS top_salary\nFROM employees\nGROUP BY department_id\nORDER BY department_id;\n",
       "broken": "SELECT department_id, MAX(salary) AS top_salary\nFROM employees\nGROUP BY department_id, salary\nORDER BY department_id;\n",
       "defect": {
@@ -348,19 +295,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "customers(id, name) and orders(id, customer_id, total). Return the id and name of the customers who never ordered. An order made as a guest has a NULL customer_id.",
-      "expected_concepts": [
-        "anti join",
-        "null customer_id"
-      ],
+      "expected_concepts": ["anti join", "null customer_id"],
       "correct": "SELECT c.id, c.name\nFROM customers c\nWHERE NOT EXISTS (\n    SELECT 1 FROM orders o WHERE o.customer_id = c.id\n)\nORDER BY c.id;\n",
       "broken": "SELECT c.id, c.name\nFROM customers c\nWHERE c.id NOT IN (\n    SELECT o.customer_id FROM orders o\n)\nORDER BY c.id;\n",
       "defect": {
         "kind": "null_handling",
         "breaks": "edge",
         "line": 3,
-        "also": [
-          4
-        ],
+        "also": [4],
         "quote": "WHERE c.id NOT IN (",
         "problem": "One guest order puts a NULL in the list, and NOT IN is then never true: no customer comes back at all."
       }
@@ -371,10 +313,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "employees(id, name, department_id, salary). Return department_id and the average salary as average_salary for the departments whose average salary is above 50000.",
-      "expected_concepts": [
-        "group by",
-        "having"
-      ],
+      "expected_concepts": ["group by", "having"],
       "correct": "SELECT department_id, AVG(salary) AS average_salary\nFROM employees\nGROUP BY department_id\nHAVING AVG(salary) > 50000\nORDER BY department_id;\n",
       "broken": "SELECT department_id, AVG(salary) AS average_salary\nFROM employees\nWHERE salary > 50000\nGROUP BY department_id\nORDER BY department_id;\n",
       "defect": {
@@ -392,19 +331,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "employees(id, name, salary). Return the second highest salary as salary: the highest one that is lower than the top salary. Several people can share a salary.",
-      "expected_concepts": [
-        "ties",
-        "strictly lower than the top"
-      ],
+      "expected_concepts": ["ties", "strictly lower than the top"],
       "correct": "SELECT MAX(salary) AS salary\nFROM employees\nWHERE salary < (SELECT MAX(salary) FROM employees);\n",
       "broken": "SELECT salary\nFROM employees\nORDER BY salary DESC\nLIMIT 1 OFFSET 1;\n",
       "defect": {
         "kind": "duplicates",
         "breaks": "edge",
         "line": 4,
-        "also": [
-          3
-        ],
+        "also": [3],
         "quote": "LIMIT 1 OFFSET 1;",
         "problem": "When two people share the top salary, the second row is the top salary again."
       }
@@ -415,18 +349,14 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a method static long total(int[] values) that returns the sum of values. The sum can be larger than an int holds.",
-      "expected_concepts": [
-        "long accumulator"
-      ],
+      "expected_concepts": ["long accumulator"],
       "correct": "static long total(int[] values) {\n    long sum = 0;\n    for (int value : values) {\n        sum += value;\n    }\n    return sum;\n}\n",
       "broken": "static long total(int[] values) {\n    int sum = 0;\n    for (int value : values) {\n        sum += value;\n    }\n    return sum;\n}\n",
       "defect": {
         "kind": "integer_overflow",
         "breaks": "edge",
         "line": 2,
-        "also": [
-          4
-        ],
+        "also": [4],
         "quote": "int sum = 0;",
         "problem": "The sum is kept in an int, so it wraps around past about 2.1 billion before it is returned as a long."
       }
@@ -437,9 +367,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a method static int count(List<String> names, String wanted) that returns how many of names are equal to wanted. The names are read from a file.",
-      "expected_concepts": [
-        "equals, not identity"
-      ],
+      "expected_concepts": ["equals, not identity"],
       "correct": "static int count(List<String> names, String wanted) {\n    int found = 0;\n    for (String name : names) {\n        if (name.equals(wanted)) {\n            found++;\n        }\n    }\n    return found;\n}\n",
       "broken": "static int count(List<String> names, String wanted) {\n    int found = 0;\n    for (String name : names) {\n        if (name == wanted) {\n            found++;\n        }\n    }\n    return found;\n}\n",
       "defect": {
@@ -457,18 +385,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a method static void dropBlank(List<String> names) that removes the blank names from the given ArrayList.",
-      "expected_concepts": [
-        "iterator remove or removeIf"
-      ],
+      "expected_concepts": ["iterator remove or removeIf"],
       "correct": "static void dropBlank(List<String> names) {\n    Iterator<String> each = names.iterator();\n    while (each.hasNext()) {\n        if (each.next().isBlank()) {\n            each.remove();\n        }\n    }\n}\n",
       "broken": "static void dropBlank(List<String> names) {\n    for (String name : names) {\n        if (name.isBlank()) {\n            names.remove(name);\n        }\n    }\n}\n",
       "defect": {
         "kind": "modify_while_iterating",
         "breaks": "ordinary",
         "line": 4,
-        "also": [
-          2
-        ],
+        "also": [2],
         "quote": "names.remove(name);",
         "problem": "Removing from the list inside its own for-each loop throws ConcurrentModificationException (or skips the next name)."
       }
@@ -479,18 +403,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a method static String firstLine(Path path) throws IOException that returns the first line of a text file. It is called for thousands of files in one process.",
-      "expected_concepts": [
-        "try with resources"
-      ],
+      "expected_concepts": ["try with resources"],
       "correct": "static String firstLine(Path path) throws IOException {\n    try (BufferedReader reader = Files.newBufferedReader(path)) {\n        return reader.readLine();\n    }\n}\n",
       "broken": "static String firstLine(Path path) throws IOException {\n    BufferedReader reader = Files.newBufferedReader(path);\n    return reader.readLine();\n}\n",
       "defect": {
         "kind": "resource_leak",
         "breaks": "none",
         "line": 2,
-        "also": [
-          3
-        ],
+        "also": [3],
         "quote": "BufferedReader reader = Files.newBufferedReader(path);",
         "problem": "The reader is never closed, so every call leaks a file handle and the process runs out of them."
       }
@@ -501,10 +421,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a method static double Percent(int part, int whole) that returns what percentage part is of whole, or 0 when whole is 0. Percent(1, 4) is 25.",
-      "expected_concepts": [
-        "floating point division",
-        "whole of zero"
-      ],
+      "expected_concepts": ["floating point division", "whole of zero"],
       "correct": "static double Percent(int part, int whole)\n{\n    if (whole == 0)\n    {\n        return 0;\n    }\n    return (double)part / whole * 100;\n}\n",
       "broken": "static double Percent(int part, int whole)\n{\n    if (whole == 0)\n    {\n        return 0;\n    }\n    return part / whole * 100;\n}\n",
       "defect": {
@@ -522,9 +439,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a class HitCounter with a method Hit() that adds one and a property Count. Many web requests call Hit() on the same counter at the same time, and no hit may be lost.",
-      "expected_concepts": [
-        "atomic increment or lock"
-      ],
+      "expected_concepts": ["atomic increment or lock"],
       "correct": "public class HitCounter\n{\n    private int _count;\n\n    public int Count => Volatile.Read(ref _count);\n\n    public void Hit()\n    {\n        Interlocked.Increment(ref _count);\n    }\n}\n",
       "broken": "public class HitCounter\n{\n    private int _count;\n\n    public int Count => Volatile.Read(ref _count);\n\n    public void Hit()\n    {\n        _count++;\n    }\n}\n",
       "defect": {
@@ -542,10 +457,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a method static Dictionary<string, int> CountWords(string[] words) that returns how often each word appears.",
-      "expected_concepts": [
-        "first occurrence",
-        "dictionary"
-      ],
+      "expected_concepts": ["first occurrence", "dictionary"],
       "correct": "static Dictionary<string, int> CountWords(string[] words)\n{\n    var counts = new Dictionary<string, int>();\n    foreach (var word in words)\n    {\n        counts[word] = counts.GetValueOrDefault(word) + 1;\n    }\n    return counts;\n}\n",
       "broken": "static Dictionary<string, int> CountWords(string[] words)\n{\n    var counts = new Dictionary<string, int>();\n    foreach (var word in words)\n    {\n        counts[word] = counts[word] + 1;\n    }\n    return counts;\n}\n",
       "defect": {
@@ -563,10 +475,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a method static bool IsLeapYear(int year): a year is a leap year when it divides by 4, except that a year dividing by 100 is one only when it divides by 400.",
-      "expected_concepts": [
-        "century rule",
-        "400 rule"
-      ],
+      "expected_concepts": ["century rule", "400 rule"],
       "correct": "static bool IsLeapYear(int year)\n{\n    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);\n}\n",
       "broken": "static bool IsLeapYear(int year)\n{\n    return year % 4 == 0 && year % 100 != 0;\n}\n",
       "defect": {
@@ -584,9 +493,7 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function long long area(int width, int height) that returns width times height. Both can be up to 2,000,000,000.",
-      "expected_concepts": [
-        "widen before multiplying"
-      ],
+      "expected_concepts": ["widen before multiplying"],
       "correct": "long long area(int width, int height) {\n    return static_cast<long long>(width) * height;\n}\n",
       "broken": "long long area(int width, int height) {\n    return width * height;\n}\n",
       "defect": {
@@ -604,18 +511,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function void removeEven(std::vector<int>& numbers) that removes the even numbers and keeps the others in order.",
-      "expected_concepts": [
-        "erase returns the next position"
-      ],
+      "expected_concepts": ["erase returns the next position"],
       "correct": "void removeEven(std::vector<int>& numbers) {\n    for (auto it = numbers.begin(); it != numbers.end();) {\n        if (*it % 2 == 0) {\n            it = numbers.erase(it);\n        } else {\n            ++it;\n        }\n    }\n}\n",
       "broken": "void removeEven(std::vector<int>& numbers) {\n    for (std::size_t i = 0; i < numbers.size(); ++i) {\n        if (numbers[i] % 2 == 0) {\n            numbers.erase(numbers.begin() + i);\n        }\n    }\n}\n",
       "defect": {
         "kind": "modify_while_iterating",
         "breaks": "ordinary",
         "line": 4,
-        "also": [
-          2
-        ],
+        "also": [2],
         "quote": "numbers.erase(numbers.begin() + i);",
         "problem": "After an erase the next number moves into place i and ++i jumps over it: {2, 4} keeps the 4."
       }
@@ -626,19 +529,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function int countDistinct(const std::vector<int>& values) that returns how many different numbers values holds. It runs in a server that must stay up for months.",
-      "expected_concepts": [
-        "set",
-        "no manual memory"
-      ],
+      "expected_concepts": ["set", "no manual memory"],
       "correct": "int countDistinct(const std::vector<int>& values) {\n    std::unordered_set<int> seen;\n    for (int value : values) {\n        seen.insert(value);\n    }\n    return static_cast<int>(seen.size());\n}\n",
       "broken": "int countDistinct(const std::vector<int>& values) {\n    auto* seen = new std::unordered_set<int>();\n    for (int value : values) {\n        seen->insert(value);\n    }\n    return static_cast<int>(seen->size());\n}\n",
       "defect": {
         "kind": "resource_leak",
         "breaks": "none",
         "line": 2,
-        "also": [
-          6
-        ],
+        "also": [6],
         "quote": "auto* seen = new std::unordered_set<int>();",
         "problem": "The set is made with new and never deleted, so every call leaks its memory."
       }
@@ -649,19 +547,14 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function bool isSorted(const std::vector<int>& values) that says whether values are in ascending order. An empty vector is sorted.",
-      "expected_concepts": [
-        "compare neighbours",
-        "stop one before the end"
-      ],
+      "expected_concepts": ["compare neighbours", "stop one before the end"],
       "correct": "bool isSorted(const std::vector<int>& values) {\n    for (std::size_t i = 1; i < values.size(); ++i) {\n        if (values[i - 1] > values[i]) {\n            return false;\n        }\n    }\n    return true;\n}\n",
       "broken": "bool isSorted(const std::vector<int>& values) {\n    for (std::size_t i = 0; i < values.size(); ++i) {\n        if (values[i] > values[i + 1]) {\n            return false;\n        }\n    }\n    return true;\n}\n",
       "defect": {
         "kind": "off_by_one",
         "breaks": "ordinary",
         "line": 3,
-        "also": [
-          2
-        ],
+        "also": [2],
         "quote": "if (values[i] > values[i + 1]) {",
         "problem": "In the last pass values[i + 1] is past the end of the vector, so the answer depends on whatever is in memory there."
       }
@@ -672,9 +565,7 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a method (c *Counter) Add(name string) that adds one to the count of name. Counter has the fields mu sync.Mutex and counts map[string]int (already made), and many goroutines call Add at once.",
-      "expected_concepts": [
-        "lock around the map"
-      ],
+      "expected_concepts": ["lock around the map"],
       "correct": "func (c *Counter) Add(name string) {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tc.counts[name]++\n}\n",
       "broken": "func (c *Counter) Add(name string) {\n\tc.counts[name]++\n}\n",
       "defect": {
@@ -692,19 +583,14 @@
       "skill": "Coding",
       "difficulty": "easy",
       "question": "Write a function CountWords(words []string) map[string]int that returns how often each word appears.",
-      "expected_concepts": [
-        "make the map",
-        "increment"
-      ],
+      "expected_concepts": ["make the map", "increment"],
       "correct": "func CountWords(words []string) map[string]int {\n\tcounts := make(map[string]int)\n\tfor _, word := range words {\n\t\tcounts[word]++\n\t}\n\treturn counts\n}\n",
       "broken": "func CountWords(words []string) map[string]int {\n\tvar counts map[string]int\n\tfor _, word := range words {\n\t\tcounts[word]++\n\t}\n\treturn counts\n}\n",
       "defect": {
         "kind": "null_handling",
         "breaks": "ordinary",
         "line": 2,
-        "also": [
-          4
-        ],
+        "also": [4],
         "quote": "var counts map[string]int",
         "problem": "The map is nil, and writing to a nil map panics at the first word."
       }
@@ -715,19 +601,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function Reversed(values []int) []int that returns the values in reverse order and leaves the caller's slice as it was.",
-      "expected_concepts": [
-        "copy first",
-        "swap from both ends"
-      ],
+      "expected_concepts": ["copy first", "swap from both ends"],
       "correct": "func Reversed(values []int) []int {\n\tresult := make([]int, len(values))\n\tcopy(result, values)\n\tfor i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {\n\t\tresult[i], result[j] = result[j], result[i]\n\t}\n\treturn result\n}\n",
       "broken": "func Reversed(values []int) []int {\n\tresult := values\n\tfor i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {\n\t\tresult[i], result[j] = result[j], result[i]\n\t}\n\treturn result\n}\n",
       "defect": {
         "kind": "aliasing",
         "breaks": "ordinary",
         "line": 2,
-        "also": [
-          4
-        ],
+        "also": [4],
         "quote": "result := values",
         "problem": "This doesn't copy: both slices share one array, so the caller's values are reversed too."
       }
@@ -738,20 +619,14 @@
       "skill": "Coding",
       "difficulty": "medium",
       "question": "Write a function FirstLine(path string) (string, error) that returns the first line of a text file, or an empty string for an empty file. It is called for thousands of files in one process.",
-      "expected_concepts": [
-        "close the file",
-        "scanner error"
-      ],
+      "expected_concepts": ["close the file", "scanner error"],
       "correct": "func FirstLine(path string) (string, error) {\n\tfile, err := os.Open(path)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\tdefer file.Close()\n\tscanner := bufio.NewScanner(file)\n\tscanner.Scan()\n\treturn scanner.Text(), scanner.Err()\n}\n",
       "broken": "func FirstLine(path string) (string, error) {\n\tfile, err := os.Open(path)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\tscanner := bufio.NewScanner(file)\n\tscanner.Scan()\n\treturn scanner.Text(), scanner.Err()\n}\n",
       "defect": {
         "kind": "resource_leak",
         "breaks": "none",
         "line": 2,
-        "also": [
-          5,
-          6
-        ],
+        "also": [5, 6],
         "quote": "file, err := os.Open(path)",
         "problem": "The file is never closed, so every call leaks a file handle."
       }

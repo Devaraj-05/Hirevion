@@ -88,7 +88,10 @@ try {
   if (doc.language === "typescript") {
     source = stripTypeScriptTypes(source, { mode: "transform" });
   }
-  source = source.replace(/^(\s*)export\s+(default\s+)?(?=(async|function|class|const|let|var)\b)/gm, "$1");
+  source = source.replace(
+    /^(\s*)export\s+(default\s+)?(?=(async|function|class|const|let|var)\b)/gm,
+    "$1",
+  );
   source = source.replace(/^\s*export\s*(\{[^}]*\}|default\s+\w+)\s*;?\s*$/gm, "");
   globalThis.module = { exports: {} };
   globalThis.exports = globalThis.module.exports;

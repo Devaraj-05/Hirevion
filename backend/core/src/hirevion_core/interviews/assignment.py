@@ -12,17 +12,22 @@ import zoneinfo
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
-from hirevion_core.access.scope import ResourceScope, interview_scope_clause, job_scope_clause
+from hirevion_core.access.scope import (
+    ResourceScope,
+    interview_scope_clause,
+    job_scope_clause,
+    reviewed_clause,
+)
 from hirevion_core.db.search import like_escape
 from hirevion_core.hiring.rounds import round_of
 from hirevion_core.identity.settings import IdentitySettings
@@ -728,14 +733,7 @@ def interviews_statement(
     that user reviews (the interviewer role). The caller orders and pages it."""
     statement = select(Interview).where(interview_scope_clause(scope))
     if reviewer_only is not None:
-        statement = statement.where(
-            exists(
-                select(InterviewReviewer.user_id).where(
-                    InterviewReviewer.interview_id == Interview.id,
-                    InterviewReviewer.user_id == reviewer_only,
-                )
-            )
-        )
+        statement = statement.where(reviewed_clause(reviewer_only))
     if filters.status_group is not None:
         statement = statement.where(Interview.status.in_(STATUS_GROUPS[filters.status_group]))
         if filters.status_group == "awaiting":
@@ -781,12 +779,18 @@ async def get_interview(
     interview_id: UUID,
     scope: ResourceScope,
     *,
-    reviewer_only: UUID | None = None,
+    reviewer_only: UUID | Literal[False] | None = False,
     lock: bool = False,
 ) -> Interview:
-    statement = interviews_statement(scope, InterviewFilters(), reviewer_only=reviewer_only).where(
-        Interview.id == interview_id
-    )
+    """The interview, if `scope` reaches it. A route that is for its reviewers too passes
+    `reviewer_only`: None lets them in beside whoever the scope lets in, and a user's id lets in
+    that reviewer alone (the interviewer role). Left out, being a reviewer opens nothing."""
+    reached = interview_scope_clause(scope)
+    if reviewer_only is None:
+        reached = or_(reached, reviewed_clause(scope.user_id))
+    elif reviewer_only is not False:
+        reached = and_(reached, reviewed_clause(reviewer_only))
+    statement = select(Interview).where(reached, Interview.id == interview_id)
     if lock:
         statement = statement.with_for_update()
     interview = await session.scalar(statement)

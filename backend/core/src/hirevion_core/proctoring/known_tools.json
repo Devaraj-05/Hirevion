@@ -21,7 +21,11 @@
         "https://fabrichq.ai/blogs/how-to-detect-cluely-in-interviews"
       ],
       "rules": [
-        { "match": "name", "value": "cluely", "with": [{ "match": "window_title", "value": "Cluely" }] }
+        {
+          "match": "name",
+          "value": "cluely",
+          "with": [{ "match": "window_title", "value": "Cluely" }]
+        }
       ]
     },
     {
@@ -159,7 +163,11 @@
       "sources": ["https://github.com/iamsrikanthnani/pluely"],
       "rules": [
         { "match": "window_title", "value": "Pluely - AI Assistant" },
-        { "match": "name", "value": "pluely", "with": [{ "match": "window_title", "value": "Pluely" }] }
+        {
+          "match": "name",
+          "value": "pluely",
+          "with": [{ "match": "window_title", "value": "Pluely" }]
+        }
       ]
     },
     {
@@ -171,7 +179,11 @@
       "hides_by": ["excluded_from_capture"],
       "sources": ["https://github.com/TechyCSR/OpenCluely"],
       "rules": [
-        { "match": "name", "value": "opencluely", "with": [{ "match": "window_title", "value": "Cluely" }] }
+        {
+          "match": "name",
+          "value": "opencluely",
+          "with": [{ "match": "window_title", "value": "Cluely" }]
+        }
       ]
     },
     {

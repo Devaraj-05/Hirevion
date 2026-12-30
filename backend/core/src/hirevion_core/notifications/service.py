@@ -39,6 +39,7 @@ from hirevion_core.access.scope import (
     interview_scope_clause,
     job_scope_clause,
     resource_scope,
+    reviewed_clause,
 )
 from hirevion_core.identity.grants import load_grants
 from hirevion_core.ids import uuid7
@@ -46,7 +47,6 @@ from hirevion_core.models import (
     Application,
     Candidate,
     Interview,
-    InterviewReviewer,
     Job,
     Notification,
     User,
@@ -138,16 +138,10 @@ async def reader(session: AsyncSession, user_id: UUID) -> Reader:
 
 def _interviews(who: Reader) -> ColumnElement[bool]:
     """The interviews they reach: an interviewer only those they review, as everywhere else."""
-    reached = interview_scope_clause(who.scope)
+    reached, reviewed = interview_scope_clause(who.scope), reviewed_clause(who.user_id)
     if "candidates.view" in who.permissions:
-        return reached
-    return and_(
-        reached,
-        exists().where(
-            InterviewReviewer.interview_id == Interview.id,
-            InterviewReviewer.user_id == who.user_id,
-        ),
-    )
+        return or_(reached, reviewed)
+    return and_(reached, reviewed)
 
 
 def visible(who: Reader) -> ColumnElement[bool]:

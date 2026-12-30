@@ -90,7 +90,10 @@ function word(term, number) {
 
 let group = "", number = 0;
 for (const line of sheet.lines) {
-  if (line.group !== group) byId("sheet").append(make("h2", (group = line.group)));
+  if (line.group !== group) {
+    group = line.group;
+    byId("sheet").append(make("h2", group));
+  }
   const row = make("section", "", { className: "line" });
   const play = make("button", "Play", { type: "button" });
   play.setAttribute("aria-label", `Play: ${line.text}`);

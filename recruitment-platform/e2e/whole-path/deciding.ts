@@ -96,7 +96,10 @@ export async function replay(recruiter: Person, said: readonly string[]): Promis
 export async function codeResults(recruiter: Person): Promise<void> {
   const { page } = recruiter;
   await open(page, "Code");
-  await expect(page.getByText("merge_intervals").first()).toBeVisible();
+  // What they typed; the views opened before stay in the page, out of sight.
+  await expect(
+    page.getByText("def merge_intervals").filter({ visible: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText(/^It passes all \d+ tests\.$/)).toBeVisible();
   await recruiter.looksRight("the code");
   recruiter.noComplaints();

@@ -9,7 +9,10 @@
       "expected_concepts": ["explain analyze", "sequential scan", "statistics"],
       "clean": "I run explain analyze on the query and read the plan. If I see a sequential scan on a large table, I check whether an index fits, because the plan shows where the time goes. I also check that the statistics are fresh, since the planner uses them to choose the plan.",
       "spoken": "So, um, I run explain analyse on the, on the query and, you know, read the plan. If I see a sequential scan on a, uh, large table, I check whether an index fits, because the plan shows where the, where the time goes. I also check that the statistic are fresh, since the planner use them to choose the plan.",
-      "heard_wrong": { "explain analyse": "explain analyze", "the statistic are": "the statistics are" }
+      "heard_wrong": {
+        "explain analyse": "explain analyze",
+        "the statistic are": "the statistics are"
+      }
     },
     {
       "id": "index-cost",
@@ -39,7 +42,10 @@
       "expected_concepts": ["expiry", "invalidate on write", "stale data"],
       "clean": "I give every entry an expiry, so stale data can't live for long. On top of that I invalidate on write: the service that changes the row deletes the cached entry. The trade-off is that a reader may still see stale data for a moment, which is fine for a product page but not for a balance.",
       "spoken": "So I give every entry an, um, expiry, so stale data can't live for long. On top of that I invalidate on right: the service that change the row deletes the cashed entry. The, the trade-off is that a reader may still see stale data for a moment, which is, you know, fine for a product page but not for a balance.",
-      "heard_wrong": { "invalidate on right": "invalidate on write", "cashed entry": "cached entry" }
+      "heard_wrong": {
+        "invalidate on right": "invalidate on write",
+        "cashed entry": "cached entry"
+      }
     },
     {
       "id": "queue",
@@ -56,7 +62,11 @@
       "skill": "Python",
       "difficulty": "hard",
       "question": "When do threads help a Python program?",
-      "expected_concepts": ["global interpreter lock", "waiting on input and output", "processes for cpu work"],
+      "expected_concepts": [
+        "global interpreter lock",
+        "waiting on input and output",
+        "processes for cpu work"
+      ],
       "clean": "Threads help when the program is waiting on input and output, such as network calls. For heavy calculation they don't, because the global interpreter lock lets one thread run Python code at a time. There I use processes for cpu work instead, and I measured a real gain with four of them.",
       "spoken": "Threads help when the program is, uh, waiting on input and output, such as network calls. For heavy calculation they don't, because the global interpreter lock let one thread run Python code at a time. There I use processes for see pee you work instead, and I, I measured a real gain with four of them.",
       "heard_wrong": { "see pee you": "cpu" }

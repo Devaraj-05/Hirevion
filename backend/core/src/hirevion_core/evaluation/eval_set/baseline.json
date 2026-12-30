@@ -9,7 +9,7 @@
   "speech_set": "speech-fairness-v1",
   "prompt_version": "evaluation-question-v2",
   "rubric_version": "dimensions-v2+w36137962",
-  "coding_prompt_version": "evaluation-coding-v3",
+  "coding_prompt_version": "evaluation-coding-v4",
   "coding_rubric_version": "coding-v1+w12a8a33c",
   "metrics": {
     "band_hit_rate": 1.0,
