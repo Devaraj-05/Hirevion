@@ -156,6 +156,13 @@ describe("Welcome", () => {
   });
 });
 
+describe("Welcome, when a browser will do", () => {
+  it("doesn't send somebody with a Mac off with a Windows download only", () => {
+    renderWithIntl(<Welcome email="asha@example.test" browser />);
+    expect(screen.getByText(/On a Mac or Linux computer you need no app/)).toBeVisible();
+  });
+});
+
 describe("PortalForgotForm", () => {
   it("answers the same whether or not the account exists", async () => {
     vi.mocked(portalForgotPassword).mockResolvedValue("sent");

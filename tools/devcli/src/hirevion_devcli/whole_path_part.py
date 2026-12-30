@@ -36,30 +36,12 @@ def api(port: int) -> None:
 
 
 def vendors(port: int, seed: int) -> None:
-    """The load test's stand-in speech vendors, which here also answer a whole phrase asked for
-    at once, as the interviewer asks for its acknowledgements when it starts."""
+    """The load test's stand-in speech vendors."""
     import asyncio
-
-    from aiohttp import web
 
     from hirevion_voice_bench import load_vendors
 
-    class Vendors(load_vendors.Vendors):
-        def __init__(self, notes: Notes, seed: int) -> None:
-            super().__init__(notes, seed)
-            self.app.router.add_post("/v1/text-to-speech/{voice}/stream", self._phrase)
-
-        async def _phrase(self, request: web.Request) -> web.StreamResponse:
-            text = str((await request.json())["text"])
-            answer = web.StreamResponse(headers={"Content-Type": "audio/pcm"})
-            await answer.prepare(request)
-            async for piece in self._speech(text, first=True):
-                await answer.write(piece)
-            await answer.write_eof()
-            return answer
-
     patched: Any = load_vendors
-    patched.Vendors = Vendors
     # A word is heard when it ends, so a long one looks like silence until then, and would cut
     # the candidate's answer in two. This run measures no times: it can wait a little longer.
     patched.PAUSE_SECONDS = 0.5

@@ -22,10 +22,11 @@ export default async function PortalHomePage({
   const t = await getTranslations("portal.interviews");
   const [list, updates] = await Promise.all([getPortalInterviews(), getPortalUpdates()]);
   const choose = list?.interviews.some((one) => one.booking && !one.booking.booked) ?? false;
+  const browser = list?.interviews.some((one) => one.browser_link) ?? false;
   return (
     <>
       <PortalHeading page="status" intro={t("intro")} />
-      {first ? <Welcome email={session.account.email} choose={choose} /> : null}
+      {first ? <Welcome email={session.account.email} choose={choose} browser={browser} /> : null}
       {list === null ? (
         <p role="alert" className="text-sm">
           {t("loadFailed")}

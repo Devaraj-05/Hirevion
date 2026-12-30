@@ -142,6 +142,7 @@ class Vendors:
         self.app.router.add_get(
             "/v1/text-to-speech/{voice}/multi-stream-input", self._elevenlabs_voice
         )
+        self.app.router.add_post("/v1/text-to-speech/{voice}/stream", self._elevenlabs_phrase)
         self.app.router.add_get("/v1/speak", self._deepgram_voice)
         self.app.router.add_get("/v1/speech-to-text/realtime", self._no_backup)
 
@@ -191,6 +192,18 @@ class Vendors:
             yield sound[at : at + size].tobytes()
             await asyncio.sleep(CHUNK_SECONDS / FASTER_THAN_SPEECH)
         self._place = (self._place + 5 * VOICE_RATE) % len(sound)
+
+    async def _elevenlabs_phrase(self, request: web.Request) -> web.StreamResponse:
+        """A whole phrase asked for at once, as the interviewer asks for its acknowledgements
+        when it starts."""
+        text = str((await request.json())["text"])
+        answer = web.StreamResponse(headers={"Content-Type": "audio/pcm"})
+        with self._counting("voice"):
+            await answer.prepare(request)
+            async for piece in self._speech(text, first=True):
+                await answer.write(piece)
+            await answer.write_eof()
+        return answer
 
     async def _elevenlabs_voice(self, request: web.Request) -> web.WebSocketResponse:
         socket = web.WebSocketResponse()

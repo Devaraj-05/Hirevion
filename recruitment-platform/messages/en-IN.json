@@ -95,6 +95,7 @@
       "outlook": "Outlook",
       "file": "Calendar file",
       "inBrowser": "No Windows computer? On a Mac or Linux computer, <link>take it in your browser</link>.",
+      "inBrowserLater": "No Windows computer? On a Mac or Linux computer you can take it in your browser. The link comes here once you've chosen your time.",
       "languageLabel": "Language",
       "language": {
         "en": "English",
@@ -324,6 +325,7 @@
     "welcome": {
       "title": "You're signed in, and your password is set",
       "app": "Download the interview app on the Windows computer you'll use.",
+      "appOrBrowser": "Download the interview app on the Windows computer you'll use. On a Mac or Linux computer you need no app: take the interview in your browser, by the link below.",
       "signIn": "Sign in there with {email} and the password you've just chosen.",
       "start": "Run its system check today, then start the interview at any time in its window.",
       "download": "Download the app",
@@ -5502,11 +5504,11 @@
       },
       "sound": {
         "label": "Sound",
-        "text": "Please open Windows Settings, then System, then Sound. Check that your headset or speakers are chosen under Output, and your microphone under Input. Then choose \"Continue the interview\"."
+        "text": "Please open your computer's sound settings (on Windows: Settings, then System, then Sound). Check that your headset or speakers are chosen under Output, and your microphone under Input. Then choose \"Continue the interview\"."
       },
       "restart": {
-        "label": "Restart the app",
-        "text": "Please close the app, open it again and sign in within two minutes. You can rejoin your interview once, and it goes on where it stopped."
+        "label": "Start again",
+        "text": "Please close the app and open it again, or reload the page if you're in a browser. Sign in within two minutes. You can rejoin your interview once, and it goes on where it stopped."
       },
       "phone": {
         "label": "Phone camera",

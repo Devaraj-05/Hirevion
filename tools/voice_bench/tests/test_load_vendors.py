@@ -100,6 +100,17 @@ async def test_the_interviewers_words_become_as_much_sound_as_they_take_to_say(
     assert noted == dict(vendors.most)
 
 
+async def test_a_whole_phrase_is_answered_at_once(stand_in: Any) -> None:
+    """How the interviewer gets its acknowledgements when it starts."""
+    _, at = stand_in
+    words = "Thank you, that helps."
+    async with aiohttp.ClientSession() as http:
+        voice = build_voice(SETTINGS, http, at)
+        sound = [event.frame async for event in voice.synthesize(words)]
+    seconds = sum(frame.duration for frame in sound)
+    assert seconds == pytest.approx(spoken_seconds(words), abs=0.3)
+
+
 async def test_a_refused_backup_is_counted(stand_in: Any) -> None:
     vendors, at = stand_in
     async with aiohttp.ClientSession() as http:

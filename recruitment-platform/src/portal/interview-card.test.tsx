@@ -119,6 +119,17 @@ describe("InterviewCard", () => {
     );
   });
 
+  it("says before the time is chosen that a browser will do, without a link that wouldn't work", () => {
+    const waiting = interview({
+      browser_link: "https://candidate.example.test/interview/",
+      booking: { booked: false, change_until: null, no_time_at: null },
+      calendar: null,
+    });
+    renderWithIntl(<InterviewCard interview={waiting} serverNow={NOW} />);
+    expect(screen.getByText(/you can take it in your browser\. The link comes here/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: "take it in your browser" })).toBeNull();
+  });
+
   it("offers no reschedule for an interview that has run", () => {
     renderWithIntl(
       <InterviewCard interview={interview({ status: "completed" })} serverNow={NOW} />,

@@ -111,4 +111,4 @@
 - **The apps list needs a new desktop build.** Interviews held on an earlier build show only the apps with a window at the start and the blocked apps, with no closing times.
 - **Look-aways from before the C8-20 build** show their rows with three "Not captured" tiles.
 - **The pictures need the storage origin in the CSP** (`HV_STORAGE_PUBLIC_ORIGIN`, ADR-0048). A local `next start` without it shows "Couldn't load the picture".
-- **The golden-path auth spec** still opens the review page. Like the specs ADR-0083 named, it is left for the end-of-build gate.
+- **The golden-path auth spec** still opens the review page. Like the specs ADR-0083 named, it is left for the end-of-build gate. (2026-12-31: `hv whole-path` replaced the golden-path spec, [ADR-0165](0165-the-whole-path-in-one-run.md).)

@@ -146,18 +146,20 @@ export function InterviewCard({
                 : t("closed")}
           </p>
         ) : null}
-        {counting && interview.browser_link && !awaits ? (
+        {counting && interview.browser_link ? (
           <p className="text-muted-foreground">
-            {t.rich("inBrowser", {
-              link: (text) => (
-                <a
-                  href={interview.browser_link ?? ""}
-                  className="font-medium text-primary underline"
-                >
-                  {text}
-                </a>
-              ),
-            })}
+            {awaits
+              ? t("inBrowserLater")
+              : t.rich("inBrowser", {
+                  link: (text) => (
+                    <a
+                      href={interview.browser_link ?? ""}
+                      className="font-medium text-primary underline"
+                    >
+                      {text}
+                    </a>
+                  ),
+                })}
           </p>
         ) : null}
         {counting && interview.can_take && phase === "open" ? (

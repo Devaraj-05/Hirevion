@@ -3,8 +3,17 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 /** Shown once, after a candidate has chosen their password: what is left to do, in order; first of
- * all their time, when that is theirs to choose. */
-export function Welcome({ email, choose = false }: { email: string; choose?: boolean }) {
+ * all their time, when that is theirs to choose. `browser`: an interview of theirs may be taken in
+ * a browser too (ADR-0164), so nobody with a Mac is sent off with a Windows download only. */
+export function Welcome({
+  email,
+  choose = false,
+  browser = false,
+}: {
+  email: string;
+  choose?: boolean;
+  browser?: boolean;
+}) {
   const t = useTranslations("portal.welcome");
   return (
     <section
@@ -16,7 +25,7 @@ export function Welcome({ email, choose = false }: { email: string; choose?: boo
       </h2>
       <ol className="grid list-decimal gap-1.5 pl-5">
         {choose ? <li>{t("choose")}</li> : null}
-        <li>{t("app")}</li>
+        <li>{t(browser ? "appOrBrowser" : "app")}</li>
         <li>{t("signIn", { email })}</li>
         <li>{t(choose ? "startAtTime" : "start")}</li>
       </ol>

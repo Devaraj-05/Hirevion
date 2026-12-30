@@ -79,4 +79,4 @@
 
 - **A recruiter decides from the list.** The reason rule and `hiring.decide` stay on the server, which checks every change again.
 - **Rejecting someone whose interview is still to come takes two steps:** cancel the interview with its reason (the candidate is told), then give the result.
-- **The auth e2e spec** `e2e/auth/interviews.spec.ts` follows the job's Interviews tab and the picker. Like the rest of the auth suite, it runs in the end-of-build gate. The golden-path and interview-session specs already depend on pages removed in C8-22, and are left for that gate too.
+- **The auth e2e spec** `e2e/auth/interviews.spec.ts` follows the job's Interviews tab and the picker. Like the rest of the auth suite, it runs in the end-of-build gate. The golden-path and interview-session specs already depend on pages removed in C8-22, and are left for that gate too. (2026-12-31: `hv whole-path` replaced the golden-path spec, [ADR-0165](0165-the-whole-path-in-one-run.md).)

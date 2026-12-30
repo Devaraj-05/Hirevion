@@ -35,9 +35,11 @@ test("a recruiter uploads a job description, which becomes a job that reads itse
   const title = `E2E Platform Engineer ${randomUUID().slice(0, 6)}`;
   await signedIn(page, RECRUITER, seedPassword());
 
-  await page.getByRole("button", { name: "Upload job" }).click();
-  const sheet = page.getByRole("dialog", { name: "Upload jobs" });
-  await sheet.getByLabel("Choose files").setInputFiles({
+  // The button asks for the files at once; the sheet then says how each is doing.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload job" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "New jobs" });
+  await (await chooser).setFiles({
     name: "platform-engineer.txt",
     mimeType: "text/plain",
     buffer: Buffer.from(DESCRIPTION),
