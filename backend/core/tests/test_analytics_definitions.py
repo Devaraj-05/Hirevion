@@ -3,6 +3,7 @@ names each metric, funnel stage and KPI the catalogue defines, with the catalogu
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from hirevion_core.analytics.catalogue import (
@@ -25,6 +26,13 @@ def test_every_metric_is_in_the_definitions_page_word_for_word() -> None:
         assert f"`{key}`: {definition}" in text, key
     assert ADVERSE_IMPACT in text
     assert SCORE_VALIDITY in text
+
+
+def test_the_page_never_points_at_our_own_papers() -> None:
+    shown = [m.definition for m in (*ANALYTICS, *KPIS)]
+    shown += [words for _, words in (*FUNNEL, *SCORE_RESULTS)]
+    ours = re.compile(r"PRD|ADR-\d|SP-\d")
+    assert not [words for words in (*shown, ADVERSE_IMPACT, SCORE_VALIDITY) if ours.search(words)]
 
 
 def test_there_are_twelve_analytics_nine_stages_and_twenty_kpis() -> None:

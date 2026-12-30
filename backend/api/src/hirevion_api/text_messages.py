@@ -210,7 +210,7 @@ async def _view(request: Request, principal: Principal) -> TextSettingsView:
         sms_provider=row.sms_provider,  # type: ignore[arg-type]
         whatsapp_provider=row.whatsapp_provider,  # type: ignore[arg-type]
         config={name: str(value) for name, value in row.config.items()},
-        templates=row.templates,
+        templates=row.templates,  # type: ignore[arg-type]
         keys_present=[name for name in text_settings.SECRETS if name in known],  # type: ignore[misc]
         missing={
             channel: text_settings.missing(row, channel, known)
@@ -257,7 +257,7 @@ async def save_text_settings(
                 channel: {purpose: ids.model_dump() for purpose, ids in texts.items()}
                 for channel, texts in body.templates.items()
             },
-            secrets=dict(body.keys),
+            secrets=cast("dict[str, str | None]", body.keys),
             per_day=body.per_day,
         )
     return await _view(request, principal)

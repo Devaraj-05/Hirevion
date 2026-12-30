@@ -56,11 +56,11 @@ export function GroupFigures({ thisYear }: { thisYear: number }) {
     <section
       id="group-figures"
       aria-labelledby={`${id}-title`}
-      className="surface-card grid gap-5 p-5 text-sm"
+      className="grid gap-4 rounded-lg border border-border bg-surface p-4 text-sm shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h2 id={`${id}-title`} className="font-semibold text-[1.0625rem]">
+          <h2 id={`${id}-title`} className="font-semibold text-sm">
             {t("title")}
           </h2>
           <p className="max-w-[75ch] text-muted-foreground">{t("lead")}</p>

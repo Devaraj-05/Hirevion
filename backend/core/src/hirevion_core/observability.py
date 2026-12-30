@@ -391,11 +391,13 @@ class _Holder:
         return [] if memory is None else [Observation(memory)]
 
     def _backup_age(self, _: CallbackOptions) -> Iterable[Observation]:
-        age = self.sample.backups and self.sample.backups.backup_age
+        backups = self.sample.backups
+        age = None if backups is None else backups.backup_age
         return [] if age is None else [Observation(age)]
 
     def _test_age(self, _: CallbackOptions) -> Iterable[Observation]:
-        age = self.sample.backups and self.sample.backups.restore_test_age
+        backups = self.sample.backups
+        age = None if backups is None else backups.restore_test_age
         return [] if age is None else [Observation(age)]
 
     def _test_failed(self, _: CallbackOptions) -> Iterable[Observation]:

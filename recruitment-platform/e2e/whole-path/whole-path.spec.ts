@@ -3,7 +3,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { confirmPassword, ORG_ADMIN, seedPassword, signedIn } from "../auth/support";
 import { letter, linkIn } from "./mailbox";
 import { giveMicrophone, say } from "./microphone";
-import { Person } from "./person";
+import { Person, whereEverybodyWas } from "./person";
 import { APP, INTERVIEW, made, madeFile, PORTAL, sentence, WHOLE_CLOCK } from "./run";
 import { patience } from "./speed";
 import { Stage } from "./stage";
@@ -20,8 +20,14 @@ import { Stage } from "./stage";
 const [best, , worst] = made.people;
 const RECRUITER = { name: "Asha Nair", email: `asha.nair.${made.mark}@example.test` };
 const JOB = made.job.title;
+const firstName = best.name.split(" ")[0];
 const REASON = "Runs the same systems we do, and shows it in their resume.";
 const zone = { timezoneId: "Asia/Kolkata" };
+
+test.afterEach(async () => {
+  const info = test.info();
+  if (info.status !== info.expectedStatus) await whereEverybodyWas();
+});
 
 test("the whole path, from adding a recruiter to deleting the candidate's data", async ({
   browser,
@@ -70,10 +76,13 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 async function addRecruiter(admin: Person): Promise<void> {
   const { page } = admin;
-  admin.expects(/GET \/api\/v1\/auth\/session 401/, "nobody is signed in on the sign-in page");
+  admin
+    .expects(/GET \/api\/v1\/auth\/session 401/, "nobody is signed in on the sign-in page")
+    .expects(/POST \/api\/v1\/auth\/login 401/, "the API asks an admin for their second step")
+    .expects(/POST \/api\/v1\/users 403/, "the API asks for the password again before this");
   await signedIn(page, ORG_ADMIN, seedPassword());
   await page.goto("/settings/organization");
-  const allowed = page.getByRole("checkbox", { name: "Recruiters may allow a browser" });
+  const allowed = page.getByRole("switch", { name: "Recruiters may allow a browser" });
   await expect(allowed).not.toBeChecked();
   await allowed.click();
   await expect(page.getByText("Candidate sign-in setting saved")).toBeVisible();
@@ -88,7 +97,7 @@ async function addRecruiter(admin: Person): Promise<void> {
   await sheet.getByRole("button", { name: "Send invitation" }).click();
   await confirmPassword(page, seedPassword());
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: RECRUITER.name })).toContainText("Invited");
+  await expect(page.getByRole("row").filter({ hasText: RECRUITER.email })).toContainText("Invited");
   await admin.picture("recruiter invited");
   admin.noComplaints();
 }
@@ -115,9 +124,10 @@ async function joins(browser: Browser): Promise<Person> {
 
 async function makeJob(recruiter: Person): Promise<void> {
   const { page } = recruiter;
-  await page.getByRole("button", { name: "Upload job" }).click();
-  const sheet = page.getByRole("dialog", { name: "Upload jobs" });
-  await sheet.getByLabel("Choose files").setInputFiles(madeFile(made.job.description));
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload job" }).first().click();
+  await (await chooser).setFiles(madeFile(made.job.description));
+  const sheet = page.getByRole("dialog", { name: "New jobs" });
   // Read in the background: the sheet follows the new job until its description is read.
   const opened = sheet.getByRole("link", { name: /^Open / });
   await expect(opened).toBeVisible({ timeout: patience(60) });
@@ -165,12 +175,16 @@ async function shortlist(recruiter: Person): Promise<void> {
   await page.getByRole("button", { name: "Shortlist…" }).click();
   const dialog = page.getByRole("dialog", { name: `Shortlist ${best.name}?` });
   await dialog.getByLabel(/^Why/).fill(REASON);
+  // The email as they will get it, with every {{…}} filled in.
+  await expect(dialog.getByText(`Hello ${firstName},`)).toBeVisible();
   const send = dialog.getByRole("button", { name: "Shortlist and email" });
   await expect(send).toBeEnabled();
   await recruiter.picture("shortlisting with a reason");
   await send.click();
   await expect(page.getByText("1 candidate shortlisted")).toBeVisible();
-  expect((await letter(best.email, /shortlist/i)).text).toContain(JOB);
+  const told = await letter(best.email, new RegExp(`^Your application for ${JOB} at `));
+  expect(told.text).toContain(`Hello ${firstName},`);
+  expect(told.text).toContain("would like to take it further");
   await recruiter.picture("shortlisted");
   recruiter.noComplaints();
 }
@@ -190,9 +204,11 @@ async function offerTimes(recruiter: Person): Promise<void> {
   await dialog.getByRole("button", { name: "More rules" }).click();
   await dialog.getByLabel("Can be chosen until").selectOption({ label: "The time starts" });
   // Today only: no hours of the week, but a few times that begin in the next minutes.
-  for (const day of await dialog.locator('button[aria-pressed="true"][aria-label$="day"]').all()) {
-    await day.click();
+  const days = dialog.getByRole("group", { name: "On these days" });
+  for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) {
+    await days.getByRole("button", { name: day, pressed: true }).click();
   }
+  await dialog.getByLabel("People per time").fill("1");
   const now = Date.now();
   for (const minutes of [2, 4, 6, 8, 10]) {
     await dialog.getByLabel("Add a time").fill(onTheWall(new Date(now + minutes * 60_000)));
@@ -229,7 +245,7 @@ async function opensLink(browser: Browser): Promise<Person> {
   });
   const { page } = candidate;
   await giveMicrophone(page.context());
-  const invitation = await letter(best.email, /interview/i);
+  const invitation = await letter(best.email, /^Your interview with /);
   expect(invitation.text).toContain("you choose the time");
   const link = linkIn(invitation, /\/invitation\//);
   await page.goto(link);
@@ -261,6 +277,8 @@ async function book(candidate: Person): Promise<void> {
   await candidate.picture("choosing a time");
   await page.getByRole("button", { name: "Book this time" }).click();
   await expect(page.getByRole("status")).toContainText("Your time is booked");
+  const told = await letter(best.email, /^Your interview time is confirmed: /);
+  expect(told.text).toContain(`Your interview for the ${JOB} role is booked: `);
   await candidate.picture("time booked");
   candidate.noComplaints();
 }
@@ -270,9 +288,16 @@ async function agree(candidate: Person): Promise<void> {
   await page.goto(PORTAL);
   await card(page).getByRole("link", { name: "take it in your browser" }).click();
   await page.waitForURL(INTERVIEW);
-  await page.getByLabel("Email").fill(best.email);
+  await page.getByLabel("Email address").fill(best.email);
   await page.getByLabel("Password", { exact: true }).fill(PASSPHRASE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // A computer they haven't used before: the code went to their email.
+  await expect(heading(page)).toHaveText("Check your email");
+  const { subject } = await letter(best.email, /^Your Hirevion sign-in code: \d{6}$/);
+  await page.getByLabel("Code", { exact: true }).fill(subject.slice(-6));
+  await candidate.picture("the emailed code");
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.getByText(JOB).first()).toBeVisible();
   await candidate.picture("interview not open yet");
   // It opens by itself at the time they chose.
   await page.getByRole("button", { name: "Get ready", exact: true }).click({ timeout: 300_000 });
@@ -552,7 +577,8 @@ async function decide(recruiter: Person): Promise<void> {
     page.getByRole("button", { name: `Result for ${best.name}: Selected` }),
   ).toBeVisible();
   await recruiter.picture("decided");
-  expect((await letter(best.email, /./)).text).toContain(JOB);
+  const told = await letter(best.email, new RegExp(`^Good news about your application for ${JOB}`));
+  expect(told.text).toContain(`you have been selected for ${JOB}`);
   recruiter.noComplaints();
 }
 

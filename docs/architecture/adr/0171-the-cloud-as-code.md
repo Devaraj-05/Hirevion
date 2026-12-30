@@ -34,7 +34,12 @@
 
 ## Proved, and not
 
-- **Proved here:** both migration runs, the isolation check and the app role on PostgreSQL 17 with an administrator that isn't a superuser; manifests against Kubernetes 1.34's schema; our own rules in `infra/tests`. `infra/scripts/validate.sh` runs these and the Terraform checks.
+- **Proved here:**
+  - `infra/scripts/validate.sh`: the Terraform is valid and production plans as a whole against made-up providers, the manifests are valid for Kubernetes 1.34, our own rules hold, and the scanner finds nothing but the accepted points;
+  - both migration runs, the isolation check and the owners of the functions, with an administrator that isn't a superuser, on a new server and on a used one (`backend/core/tests/db/test_managed_server.py`);
+  - the images of the API, the web, the edge and the vision agent, built and started without root, without rights and with a read-only disk. The API's printed a PDF and the vision agent's loaded its models. The code runner's image was built and not started.
+- **What starting them found:** the edge let another customer's Front Door in, because Caddy asked who was there only after it had answered. It asks first now, and `infra/tests/test_edge_running.py` tries every host.
+- **Not built yet:** the interview agent's image. Its build failed after the models were loaded, because LiveKit's library aborts while Python shuts down. The step now leaves without that; the PC had no room to build it again.
 - **Not proved:** anything that only Azure can answer. [infra/README.md](../../../infra/README.md) lists what to look at first.
 
 ## Alternatives

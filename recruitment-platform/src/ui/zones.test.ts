@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockRange, timeZones, zoneLabel } from "./zones";
+import { clockRange, momentAt, timeZones, zoneLabel } from "./zones";
 
 describe("time zones", () => {
   it("lists a zone once, by its current name", () => {
@@ -27,5 +27,21 @@ describe("time zones", () => {
     expect(
       clockRange(at("2026-12-24T18:15Z"), at("2026-12-24T19:00Z"), "en-IN", "Asia/Kolkata"),
     ).toBe("11:45 pm – 12:30 am");
+  });
+
+  it("reads a clock's time in the zone it hangs in, wherever the reader is", () => {
+    expect(momentAt("2026-12-28T18:00", "Asia/Kolkata").toISOString()).toBe(
+      "2026-12-28T12:30:00.000Z",
+    );
+    expect(momentAt("2026-12-28T18:00", "America/New_York").toISOString()).toBe(
+      "2026-12-28T23:00:00.000Z",
+    );
+    // The same zone in summer, and a time a few hours after its clocks went forward.
+    expect(momentAt("2026-07-01T18:00", "America/New_York").toISOString()).toBe(
+      "2026-07-01T22:00:00.000Z",
+    );
+    expect(momentAt("2026-03-08T04:00", "America/New_York").toISOString()).toBe(
+      "2026-03-08T08:00:00.000Z",
+    );
   });
 });

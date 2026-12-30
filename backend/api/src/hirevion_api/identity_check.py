@@ -165,7 +165,7 @@ async def send_identity_photo(
     """The candidate's photo or ID photo before the interview (sent again, it replaces the one
     before), or a still while it runs. Answers what is still to do."""
     await enforce(request, response, PHOTOS_BY_INTERVIEW, str(interview_id))
-    storage = cast(service.Blobs, get_storage(request))
+    storage = get_storage(request)
     try:
         picture = base64.b64decode(body.image, validate=True)
     except (binascii.Error, ValueError) as error:
@@ -260,7 +260,7 @@ async def get_identity_photo(
     interview_id: UUID, photo_id: UUID, request: Request, principal: Views
 ) -> Response:
     """One picture, decrypted for this answer only: no browser or proxy may keep it."""
-    storage = cast(service.Blobs, get_storage(request))
+    storage = get_storage(request)
     async with own_tenant(request, principal) as session:
         interview = await scoped_interview(session, principal, interview_id)
         picture = await service.open_photo(

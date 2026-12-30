@@ -8,7 +8,7 @@ gave any, to anyone but that person."""
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import Query, Request, Response
@@ -318,7 +318,7 @@ async def save_own_protected_details(
             session,
             context.organization_id,
             account.candidate_id,
-            dict(body.answers),
+            cast("dict[str, str | None]", body.answers),
             agreed=body.agreed,
             notice_version=body.notice_version,
             locale=account.locale,

@@ -8,7 +8,7 @@ live (not signed out of, not revoked for reuse), so refusals take effect at once
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, cast
+from typing import Annotated, TypedDict, cast
 from uuid import UUID
 
 from fastapi import Depends, Request
@@ -55,7 +55,12 @@ def dpop_refused() -> ProblemError:
     return ProblemError(401, "dpop-invalid", "Request refused", headers=_DPOP_REFUSED)
 
 
-def where(request: Request) -> dict[str, str | None]:
+class Where(TypedDict):
+    ip: str | None
+    user_agent: str | None
+
+
+def where(request: Request) -> Where:
     return {"ip": client_ip(request), "user_agent": request.headers.get("user-agent")}
 
 

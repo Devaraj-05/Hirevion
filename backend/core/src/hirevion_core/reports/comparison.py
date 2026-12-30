@@ -437,7 +437,9 @@ async def compare(
                     )
                 ).all()
             )
-        names = await user_names(session, [r.author_id for r in (*said, *notes)])
+        names = await user_names(
+            session, [*(r.author_id for r in said), *(note.author_id for note in notes)]
+        )
         out.append(
             Compared(
                 application_id=application.id,

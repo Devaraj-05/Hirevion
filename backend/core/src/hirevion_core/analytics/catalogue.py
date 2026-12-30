@@ -119,7 +119,7 @@ ANALYTICS: tuple[Metric, ...] = (
         "candidate_funnel",
         "analytics",
         "count",
-        "PRD §74's nine stages (see the funnel definitions).",
+        "The funnel's nine stages (see the funnel definitions).",
     ),
 )
 
@@ -226,7 +226,7 @@ KPIS: tuple[Metric, ...] = (
         "api_availability",
         "platform",
         "rate",
-        "Measured by the uptime probes and the health dashboards (SP-23), not the database.",
+        "Measured by the uptime probes and the health dashboards, not the database.",
     ),
     Metric(
         "desktop_crash_rate",
@@ -305,5 +305,5 @@ ADVERSE_IMPACT = (
     "(the four-fifths rule) is flagged for a person to look into; groups under 5 screened "
     "applications aren't compared. The groups here are the application's source and the "
     "candidate's stated location. Details the law protects are never used here: where an "
-    "organisation asks for them, their figures are apart, for organisation admins (ADR-0143)."
+    "organisation asks for them, their figures are apart, for organisation admins."
 )

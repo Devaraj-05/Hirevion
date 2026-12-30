@@ -139,10 +139,11 @@ def build_nova(
 ) -> stt.STT[Any]:
     """Deepgram, which listens first. `terms`: the words of this job, which it then expects."""
     pause = pack.speech.endpointing_ms
+    own: dict[str, Any] = {} if pause is None else {"endpointing_ms": pause}
     return deepgram.STT(
         model=settings.hv_stt_model,
         language=pack.speech.hearing_language or settings.hv_stt_language,
-        **({} if pause is None else {"endpointing_ms": pause}),
+        **own,
         api_key=settings.deepgram_api_key.get_secret_value(),
         keyterm=list(terms),
         mip_opt_out=True,
@@ -161,10 +162,11 @@ def build_scribe(
 ) -> stt.STT[Any]:
     """ElevenLabs' realtime recogniser, the backup. It takes no key terms."""
     also = pack.speech.backup_hearing_also
+    own: dict[str, Any] = {"secondary_languages": list(also)} if also else {}
     return elevenlabs.STT(
         model="scribe_v2_realtime",
         language_code=pack.speech.backup_hearing_language or settings.hv_stt_language,
-        **({"secondary_languages": list(also)} if also else {}),
+        **own,
         api_key=settings.elevenlabs_api_key.get_secret_value(),
         # Words' times, which tell a late answer from the next one (Q60).
         include_timestamps=True,

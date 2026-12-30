@@ -1,4 +1,3 @@
-import { expect } from "@playwright/test";
 import { MAILPIT } from "./run";
 import { patience } from "./speed";
 
@@ -13,33 +12,26 @@ const ask = async <T>(path: string): Promise<T> => {
   return (await response.json()) as T;
 };
 
+interface Found {
+  messages: { ID: string; Subject: string }[];
+}
+
 /** The newest email to `to` whose subject fits, once it has arrived. */
 export async function letter(to: string, subject: RegExp, seconds = 60): Promise<Letter> {
-  let found: Letter | null = null;
-  let subjects: string[] = [];
-  await expect
-    .poll(
-      async () => {
-        const query = encodeURIComponent(`to:"${to}"`);
-        const { messages } = await ask<{ messages: { ID: string; Subject: string }[] }>(
-          `search?query=${query}`,
-        );
-        subjects = messages.map((one) => one.Subject);
-        const one = messages.find((message) => subject.test(message.Subject));
-        if (one) {
-          const { Text } = await ask<{ Text: string }>(`message/${one.ID}`);
-          found = { subject: one.Subject, text: Text };
-        }
-        return found !== null;
-      },
-      {
-        message: `an email to ${to} about ${subject}; there is ${JSON.stringify(subjects)}`,
-        timeout: patience(seconds),
-        intervals: [500],
-      },
-    )
-    .toBe(true);
-  return found as unknown as Letter;
+  const until = Date.now() + patience(seconds);
+  for (;;) {
+    const { messages } = await ask<Found>(`search?query=${encodeURIComponent(`to:"${to}"`)}`);
+    const one = messages.find((message) => subject.test(message.Subject));
+    if (one) {
+      const { Text } = await ask<{ Text: string }>(`message/${one.ID}`);
+      return { subject: one.Subject, text: Text };
+    }
+    if (Date.now() > until) {
+      const there = messages.map((message) => message.Subject);
+      throw new Error(`no email to ${to} about ${subject}; there is ${JSON.stringify(there)}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 /** The first link in the email whose address fits. */

@@ -38,7 +38,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 - `recruiter_activity` (count): Per person: hiring-status changes and decisions they made, interviews they scheduled and proctoring events they reviewed.
 - `time_to_shortlist` (hours): Median hours from an application arriving to its first move onto the shortlist.
 - `time_to_interview` (hours): Median hours from an application arriving to the candidate starting its interview.
-- `candidate_funnel` (count): PRD §74's nine stages (see the funnel definitions).
+- `candidate_funnel` (count): The funnel's nine stages (see the funnel definitions).
 
 ## Product KPIs (PRD §106)
 
@@ -67,7 +67,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 
 ### Platform
 
-- `api_availability` (rate): Measured by the uptime probes and the health dashboards (SP-23), not the database. Shown as "measured in health-dashboards", with no number.
+- `api_availability` (rate): Measured by the uptime probes and the health dashboards, not the database. Shown as "measured in health-dashboards", with no number.
 - `desktop_crash_rate` (rate): Measured in crash reporting (GlitchTip), where the desktop sends its crashes; the database holds none. Shown as "measured in crash-reporting", with no number.
 - `upload_success` (rate): Recording segments the server acknowledged over segments the desktop asked to upload.
 - `webrtc_reliability` (rate): Started interviews whose connection was never interrupted.
@@ -76,7 +76,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 
 ## Adverse impact
 
-Selection rate per group: applications that reached the shortlist over screened applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 (the four-fifths rule) is flagged for a person to look into; groups under 5 screened applications aren't compared. The groups here are the application's source and the candidate's stated location. Details the law protects are never used here: where an organisation asks for them, their figures are apart, for organisation admins (ADR-0143).
+Selection rate per group: applications that reached the shortlist over screened applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 (the four-fifths rule) is flagged for a person to look into; groups under 5 screened applications aren't compared. The groups here are the application's source and the candidate's stated location. Details the law protects are never used here: where an organisation asks for them, their figures are apart, for organisation admins.
 
 ## Do the resume scores match what happened later? (ADR-0133)
 

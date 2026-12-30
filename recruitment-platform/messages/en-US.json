@@ -2549,7 +2549,7 @@
       "defaultsTitle": "Defaults",
       "fallback": "Screening falls back to: {fallback}",
       "budget": "Default monthly AI budget per organization: {budget}",
-      "deployment": "These are set per deployment (ADR-0034). Set an organization's own budget from its Quotas."
+      "deployment": "These are set on the server. Set an organization's own budget from its Quotas."
     },
     "quotas": {
       "title": "Quotas for {name}",
@@ -3417,7 +3417,7 @@
         "codingInterrupted": "Cut short, so not scored"
       },
       "coverage": {
-        "line": "Covered {share} of what this job needs. The candidate answered {answered} of {asked} questions asked.",
+        "line": "Covered {share} of what this job needs. The candidate answered {answered} of {asked} main questions.",
         "notAnswered": "{count, plural, one {# question was left unanswered and counts 0.} other {# questions were left unanswered and count 0.}}",
         "excused": "{count, plural, one {# question isn't counted: the candidate had no fair chance to answer it.} other {# questions aren't counted: the candidate had no fair chance to answer them.}}",
         "missing": "Not covered: {skills}."
@@ -3478,7 +3478,7 @@
       "interview": "Interview",
       "length": "{minutes} min {seconds} s of {planned} min",
       "plannedOnly": "{planned} min planned",
-      "answered": "{answered} of {total} questions answered",
+      "answered": "{answered} of {total} questions answered, follow-ups included",
       "report": "Report and PDF"
     },
     "schedule": {
@@ -4081,7 +4081,7 @@
       "why": {
         "low_coverage": "The interview covered {covered} of what this job needs. A score needs at least {minimum}.",
         "required_skill_not_assessed": "Nothing was asked and answered about {skills}, which this job requires.",
-        "too_few_answers": "The candidate answered {answered} of the {asked} questions asked, which is too few for a score."
+        "too_few_answers": "The candidate answered {answered} of the {asked} main questions, which is too few for a score."
       },
       "plain": {
         "low_coverage": "The interview covered too little of what this job needs.",
@@ -4583,7 +4583,7 @@
     },
     "kpis": {
       "title": "Product KPIs",
-      "lead": "PRD §106's twenty measures, each with its definition.",
+      "lead": "Twenty measures of how hiring goes, each with its definition.",
       "groups": {
         "recruitment": "Recruitment",
         "interview": "Interview",

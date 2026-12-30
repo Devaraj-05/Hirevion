@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test";
 import { FOLDER } from "./run";
@@ -10,6 +10,21 @@ interface Expected {
 }
 
 let pictures = 0;
+const everybody: Person[] = [];
+
+/** What each person had in front of them when the walk stopped: a picture, and the page in words. */
+export async function whereEverybodyWas(): Promise<void> {
+  for (const person of everybody.filter(({ page }) => !page.isClosed())) {
+    const file = await person.picture("when it stopped").catch(() => null);
+    if (file === null) continue;
+    const words = await person.page.locator("body").ariaSnapshot();
+    const complaints = person.unexplained().map((one) => `# ${one}`);
+    writeFileSync(
+      file.replace(/\.png$/, ".txt"),
+      [person.page.url(), ...complaints, words].join("\n"),
+    );
+  }
+}
 
 /**
  * One person at their own browser. Whatever their pages complain of (an error in the console, an
@@ -33,6 +48,7 @@ export class Person {
   ): Promise<Person> {
     const context = await browser.newContext({ locale: "en-IN", ...options });
     const person = new Person(name, await context.newPage());
+    everybody.push(person);
     person.listen(person.page);
     return person;
   }
@@ -79,18 +95,24 @@ export class Person {
   }
 
   /** What they see now, kept for whoever wants to look: `07-admin-the-recruiter-is-invited.png`. */
-  async picture(of: string): Promise<void> {
+  async picture(of: string): Promise<string> {
     pictures += 1;
     const folder = join(FOLDER, "pictures");
     mkdirSync(folder, { recursive: true });
     const name = `${String(pictures).padStart(2, "0")}-${this.name}-${of}`.replace(/\s+/g, "-");
-    await this.page.screenshot({ path: join(folder, `${name}.png`), animations: "disabled" });
+    const path = join(folder, `${name}.png`);
+    await this.page.screenshot({ path, animations: "disabled" });
+    return path;
+  }
+
+  /** What their pages complained of since the last time this was asked. */
+  unexplained(): string[] {
+    return this.complaints.splice(0);
   }
 
   /** Nothing went wrong on their pages since the last time this was asked. */
   noComplaints(): void {
-    const found = this.complaints.splice(0);
-    expect(found, `what the ${this.name}'s pages complained of`).toEqual([]);
+    expect(this.unexplained(), `what the ${this.name}'s pages complained of`).toEqual([]);
   }
 
   async leaves(): Promise<void> {

@@ -238,7 +238,7 @@ async def month(session: AsyncSession, now: datetime) -> tuple[int, int, list[Sp
     for currency, went, lost, amount in rows:
         sent, failed = sent + went, failed + lost
         if currency is not None:
-            spent.append(Spent(currency, amount))
+            spent.append(Spent(currency, amount or Decimal(0)))
     return sent, failed, spent
 
 

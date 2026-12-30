@@ -30,6 +30,15 @@ describe("message catalogues", () => {
   });
 });
 
+describe("what people read", () => {
+  it("never points at our own papers", () => {
+    const ours = /\bPRD\b|\bADR-\d|\bSP-\d|\bC\d-\d/;
+    for (const catalogue of [enIN, enUS]) {
+      expect(values(catalogue).filter((value) => ours.test(value))).toEqual([]);
+    }
+  });
+});
+
 describe("locales", () => {
   it("defaults to Indian English and ignores unknown values", () => {
     expect(DEFAULT_LOCALE).toBe("en-IN");

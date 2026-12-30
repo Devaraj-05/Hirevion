@@ -514,6 +514,23 @@ describe("when candidates choose the time", () => {
     });
   });
 
+  it("takes an added time in the zone of the other times, not where the recruiter sits", async () => {
+    const { dialog } = await choosing();
+    await userEvent.click(within(dialog).getByRole("button", { name: "More rules" }));
+    await userEvent.selectOptions(
+      within(dialog).getByLabelText("Time zone of these hours"),
+      "America/New_York",
+    );
+    await userEvent.type(within(dialog).getByLabelText("Add a time"), "2026-12-28T18:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(vi.mocked(bookingApi.previewTimes).mock.lastCall?.[0]).toMatchObject({
+        timezone: "America/New_York",
+        times: ["2026-12-28T23:00:00.000Z"],
+      }),
+    );
+  });
+
   it("warns when there are fewer places than candidates, and stops an offer of none", async () => {
     const { dialog } = await choosing(["a-1", "a-2", "a-3"]);
     vi.mocked(bookingApi.previewTimes).mockResolvedValue([TIMES[0] as string]);

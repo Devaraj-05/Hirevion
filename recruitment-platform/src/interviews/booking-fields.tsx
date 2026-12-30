@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
-import { ownTimeZone, timeZones, zoneLabel } from "@/ui/zones";
+import { momentAt, ownTimeZone, timeZones, zoneLabel } from "@/ui/zones";
 import { type BookingOffer, bookingKeys, previewTimes } from "./booking-api";
 
 const DAY_MS = 86_400_000;
@@ -348,7 +348,11 @@ export function BookingFields({
           </p>
         </div>
       )}
-      <AddTime busy={false} onAdd={async (iso) => set({ extra: [...draft.extra, iso] })} />
+      <AddTime
+        busy={false}
+        zone={draft.zone}
+        onAdd={async (iso) => set({ extra: [...draft.extra, iso] })}
+      />
     </div>
   );
 }
@@ -430,9 +434,12 @@ export function useDays(all: string[], zone: string) {
 /** One more time, typed in; for a page that is offered already. */
 export function AddTime({
   busy,
+  zone,
   onAdd,
 }: {
   busy: boolean;
+  /** Where the typed time is meant; without it, where the reader is. */
+  zone?: string;
   onAdd: (iso: string) => Promise<unknown>;
 }) {
   const t = useTranslations("interviews.booking");
@@ -440,7 +447,7 @@ export function AddTime({
   const [value, setValue] = useState("");
   function add() {
     if (!value || busy) return;
-    void onAdd(new Date(value).toISOString()).then(
+    void onAdd((zone ? momentAt(value, zone) : new Date(value)).toISOString()).then(
       () => setValue(""),
       () => undefined,
     );

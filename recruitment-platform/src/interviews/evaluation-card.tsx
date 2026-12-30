@@ -90,28 +90,38 @@ function SupportBadge({ supported }: { supported: boolean }) {
   );
 }
 
-function Findings({
-  title,
-  items,
-}: {
-  title: string;
-  items: {
-    text: string;
-    skill: string | null;
-    evidence: EvaluationEvidence[];
-    supported: boolean;
-  }[];
-}) {
+interface Finding {
+  text: string;
+  skill: string | null;
+  evidence: EvaluationEvidence[];
+  supported: boolean;
+}
+
+/** Each finding once, with every moment that shows it: several answers can show the same thing. */
+function together(items: readonly Finding[]): Finding[] {
+  const found = new Map<string, Finding>();
+  for (const item of items) {
+    const key = `${item.skill}: ${item.text}`;
+    const known = found.get(key);
+    const fresh = item.evidence.filter(
+      (one) => !known?.evidence.some((had) => had.seq === one.seq && had.quote === one.quote),
+    );
+    found.set(key, known ? { ...known, evidence: [...known.evidence, ...fresh] } : item);
+  }
+  return [...found.values()];
+}
+
+function Findings({ title, items }: { title: string; items: Finding[] }) {
   const t = useTranslations("interviews.evaluation");
   return (
-    <section className="grid gap-2">
+    <section className="grid content-start gap-2">
       <h3 className="font-medium text-sm">{title}</h3>
       {items.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("noneListed")}</p>
       ) : (
         <ul className="grid gap-3 text-sm">
-          {items.map((item) => (
-            <li key={item.text} className="grid gap-1">
+          {together(items).map((item) => (
+            <li key={`${item.skill}: ${item.text}`} className="grid gap-1">
               <p>
                 {item.skill ? <Badge className="mr-2">{item.skill}</Badge> : null}
                 {item.text}
@@ -298,7 +308,7 @@ function QuestionPanel({
     onError: problems.show,
   });
   return (
-    <details className="rounded-md border p-3">
+    <details className="rounded-md border border-separator p-3">
       <summary className="cursor-pointer text-sm">
         <span className="text-muted-foreground tabular-nums">{`${question.position}. `}</span>
         {question.text}

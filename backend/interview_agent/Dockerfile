@@ -37,10 +37,12 @@ ENV PATH="/app/.venv/bin:$PATH" \
     HF_HOME=/app/models \
     PYTHONUNBUFFERED=1
 # The turn detector's model, for HV_TURN_DETECTION=multilingual: part of the image, so a new
-# container asks no model store for anything. The three values are only there to be read.
-RUN LIVEKIT_API_KEY=build LIVEKIT_API_SECRET=build DEEPGRAM_API_KEY=build \
-    HV_TURN_DETECTION=multilingual OTEL_SDK_DISABLED=true \
-    python -m hirevion_interview_agent.agent download-files
+# container asks no model store for anything. It leaves by os._exit, because LiveKit's native
+# library aborts while Python shuts down in the ordinary way; a failed download still fails here.
+RUN python -c "import os, livekit.plugins.silero, livekit.plugins.turn_detector.multilingual; \
+from livekit.agents import Plugin; \
+[plugin.download_files() for plugin in Plugin.registered_plugins]; \
+print('the models are here', flush=True); os._exit(0)"
 ENV HF_HUB_OFFLINE=1
 USER 10001
 # The agent server's own health page: it answers 503 when the connection to LiveKit is lost.

@@ -113,7 +113,8 @@ async def updates(
         .order_by(HelpRequest.answered_at.desc())
         .limit(AT_MOST)
     ):
-        found.append(("help_answered", at, title, interview_id))
+        if at is not None:
+            found.append(("help_answered", at, title, interview_id))
 
     for at in await session.scalars(
         select(CandidateRequest.handled_at)

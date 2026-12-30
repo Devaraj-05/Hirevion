@@ -45,7 +45,7 @@ NOTICE: dict[str, tuple[str, ...]] = {
         "them. They are kept apart from your application, sealed, and without your name.",
         "The company sees only figures about large groups, to check that its hiring is fair.",
         "You can change or delete your answers here at any time. They are deleted by themselves "
-        "on the day shown below.",
+        "when the time you agree to below is over.",
     ),
 }
 NOTICE["en-US"] = NOTICE["en-IN"]

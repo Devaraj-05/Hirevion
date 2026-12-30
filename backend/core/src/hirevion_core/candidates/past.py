@@ -24,7 +24,9 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from functools import reduce
+from operator import add as plus
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy import (
@@ -32,6 +34,7 @@ from sqlalchemy import (
     Integer,
     Text,
     and_,
+    case,
     column,
     exists,
     func,
@@ -40,7 +43,7 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, defer
 
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
@@ -176,32 +179,28 @@ async def _closest(
     session: AsyncSession, pool: Any, job: Job, skills: Sequence[JobSkill]
 ) -> list[tuple[UUID, datetime, float | None]]:
     """The people worth comparing: by the weight of the skills they have, then by the vectors."""
-    names = []
+    names, weights = [], []
     for at, skill in enumerate(skills):
         weight = skill.weight * (3 if skill.importance == "required" else 1)
         every = {skill.name.lower(), *spellings(skill.name)}
         for name in skill.alternatives or ():
             every |= {name.lower(), *spellings(name)}
-        names += [(at, weight, spelling) for spelling in sorted(every)]
+        weights.append(weight)
+        names += [(at, spelling) for spelling in sorted(every)]
     people = pool.cte("pool")
     order: list[Any] = []
     if names:
-        wanted = values(
-            column("at", Integer), column("weight", Integer), column("name", Text), name="wanted"
-        ).data(names)
-        shown = (
-            select(
-                CandidateSkill.candidate_id,
-                wanted.c.at,
-                func.max(wanted.c.weight).label("weight"),
-            )
-            .join(wanted, func.lower(CandidateSkill.name) == wanted.c.name)
-            .group_by(CandidateSkill.candidate_id, wanted.c.at)
-            .subquery()
-        )
+        wanted = values(column("at", Integer), column("name", Text), name="wanted").data(names)
+        # Each skill once, however many of its spellings a resume holds. Counted in one step: after
+        # two, PostgreSQL no longer knows how many people there are and joins them one by one.
+        each = [
+            func.max(case((wanted.c.at == at, weight), else_=0))
+            for at, weight in enumerate(weights)
+        ]
         points = (
-            select(shown.c.candidate_id, func.sum(shown.c.weight).label("points"))
-            .group_by(shown.c.candidate_id)
+            select(CandidateSkill.candidate_id, reduce(plus, each).label("points"))
+            .join(wanted, func.lower(CandidateSkill.name) == wanted.c.name)
+            .group_by(CandidateSkill.candidate_id)
             .subquery()
         )
         best = (
@@ -340,6 +339,8 @@ async def find(
             select(Candidate, Document)
             .join(Document, Document.id == Candidate.resume_document_id)
             .where(Candidate.id.in_([row[0] for row in chosen]))
+            # The database has compared the vectors; reading hundreds of them takes longer.
+            .options(defer(Candidate.embedding), defer(Document.embedding))
         )
     }
     titles = await _titles(session, job, [document.id for _, document in people.values()])
@@ -366,7 +367,9 @@ async def find(
             },
             seniority=job.seniority,
         )
-        assessed = eligibility.assess(criteria, await facts_of(session, candidate, document))
+        assessed = eligibility.assess(
+            criteria, await facts_of(session, candidate, document, known=known)
+        )
         scored = scoring.score(
             {
                 "as_of": known.get("as_of"),
@@ -440,7 +443,7 @@ async def _with_history(
             )
         )
     contacts = {
-        row.candidate_id: row.status
+        row.candidate_id: cast(Contact, row.status)
         for row in await session.scalars(
             select(PastCandidateContact).where(
                 PastCandidateContact.job_id == job.id, PastCandidateContact.candidate_id.in_(ids)

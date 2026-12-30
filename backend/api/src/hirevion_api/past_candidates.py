@@ -26,7 +26,7 @@ from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.jobs import jobs
 from hirevion_core.mail.settings import MailSettings
 from hirevion_core.messages.fields import BODY_MAX, SUBJECT_MAX
-from hirevion_core.models import CandidateAccount
+from hirevion_core.models import CandidateAccount, PastCandidateContact
 from hirevion_core.ratelimit import RateRule
 
 router = api_router(tags=["candidates"])
@@ -242,7 +242,7 @@ async def add_past_candidate(
         )
 
 
-def _contact(row: past.PastCandidateContact) -> PastContactResponse:
+def _contact(row: PastCandidateContact) -> PastContactResponse:
     return PastContactResponse(
         candidate_id=row.candidate_id,
         application_id=row.application_id,

@@ -192,7 +192,9 @@ function Header({ interview, canOpenJob }: { interview: Interview; canOpenJob: b
     interview.started_at && end ? Date.parse(end) - Date.parse(interview.started_at) : null;
   const meta = [
     format.dateTime(heldAt(interview), { dateStyle: "medium", timeStyle: "short" }),
-    length !== null && length > 0 ? duration(Math.round(length / 60_000) * 60_000) : null,
+    length !== null && length > 0
+      ? duration(length < 60_000 ? length : Math.round(length / 60_000) * 60_000)
+      : null,
   ].filter((part): part is string => part !== null);
 
   return (

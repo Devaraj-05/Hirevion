@@ -55,8 +55,8 @@ class BrowserAbout(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field("", max_length=40, description="For example Firefox 141.")
-    os: str = Field("", max_length=60, description="For example macOS.")
+    name: str = Field(default="", max_length=40, description="For example Firefox 141.")
+    os: str = Field(default="", max_length=60, description="For example macOS.")
 
 
 class BrowserLoginBody(BaseModel):

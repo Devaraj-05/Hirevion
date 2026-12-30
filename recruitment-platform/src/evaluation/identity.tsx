@@ -203,7 +203,7 @@ function Picture({ interviewId, photo }: { interviewId: string; photo: Photo }) 
   return (
     <figure className="grid gap-1.5">
       <div
-        className="overflow-hidden rounded-md border bg-surface-sunken"
+        className="overflow-hidden rounded-md border border-separator bg-surface-sunken"
         style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
       >
         {url ? (
@@ -257,7 +257,7 @@ function DecisionForm({
     <form
       method="post"
       noValidate
-      className="grid gap-4 border-t pt-4"
+      className="grid gap-4 border-separator border-t pt-4"
       onSubmit={(event) => {
         event.preventDefault();
         setTried(true);

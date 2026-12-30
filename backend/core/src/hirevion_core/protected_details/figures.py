@@ -206,9 +206,9 @@ def _step(
     """One step's rates. `rows`: each person's group and whether they went on."""
     sizes = {group: 0 for group in (*order, UNKNOWN)}
     on: Counter[str] = Counter()
-    for group, went in rows:
+    for group, went_on in rows:
         sizes[group] += 1
-        on[group] += went
+        on[group] += went_on
     shown = _shown_groups(sizes, least)
     exact = {g for g in shown if min(on[g], sizes[g] - on[g]) >= least}
     while exact:

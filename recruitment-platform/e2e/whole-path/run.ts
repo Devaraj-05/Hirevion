@@ -12,7 +12,7 @@ const need = (name: string): string => {
 const front = need("HV_GATEWAY_PORT");
 export const APP = `http://app.hirevion.localhost:${front}`;
 export const PORTAL = `http://candidate.hirevion.localhost:${front}`;
-export const INTERVIEW = `${PORTAL}/interview/`;
+export const INTERVIEW = `${PORTAL}/interview`;
 export const MAILPIT = need("HV_MAILPIT_URL");
 export const FOLDER = need("HV_WHOLE_PATH_FOLDER");
 /** The interview lasts its full time, instead of ending when the candidate asks to stop. */

@@ -181,7 +181,28 @@ describe("EvaluationCard: what the overall is made of", () => {
     expect(screen.getByText("70% of the overall score")).toBeVisible();
     expect(screen.getByText("72 of 100")).toBeVisible();
     expect(screen.getByText("30% of the overall score")).toBeVisible();
-    expect(screen.getByText(/answered 8 of 8 questions asked/)).toBeVisible();
+    expect(screen.getByText(/answered 8 of 8 main questions/)).toBeVisible();
+  });
+
+  it("lists a finding once, with every moment that shows it", async () => {
+    const later = { ...EVIDENCE, seq: EVIDENCE.seq + 1, quote: "and once more, later on" };
+    const gap = { text: "Missed a concrete example.", skill: "Python", supported: true };
+    vi.mocked(api.getEvaluation).mockResolvedValue({
+      ...READY,
+      evaluation: {
+        ...BODY,
+        knowledge_gaps: [
+          { ...gap, evidence: [EVIDENCE] },
+          { ...gap, evidence: [EVIDENCE, later] },
+        ],
+      },
+    });
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
+    const found = await screen.findAllByText("Missed a concrete example.");
+    expect(found).toHaveLength(1);
+    const item = found[0]?.closest("li") as HTMLElement;
+    expect(within(item).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(item).getByText(/and once more, later on/)).toBeVisible();
   });
 
   it("withholds the overall when too little was covered, and keeps the rest a small print", async () => {

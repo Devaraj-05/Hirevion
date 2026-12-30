@@ -85,7 +85,7 @@ class KitCase(BaseModel):
     kind: CaseKind
     args: list[Any]
     expected: Any = None
-    expected_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     """A long right answer's digest; `expected` is then empty."""
     known: bool = True
     """False: the approaches work the answer out when the kit is checked."""
@@ -98,7 +98,7 @@ class KitContent(BaseModel):
     approaches: list[Approach] = Field(min_length=1, max_length=4)
     cases: list[KitCase] = Field(min_length=1, max_length=30)
     random_inputs: list[list[Any]] = Field(default_factory=list, max_length=5)
-    case_ms: int = Field(CASE_MS_DEFAULT, ge=100, le=CASE_MS_MAX)
+    case_ms: int = Field(default=CASE_MS_DEFAULT, ge=100, le=CASE_MS_MAX)
     """How long one test may take, from the slowest accepted approach."""
 
 

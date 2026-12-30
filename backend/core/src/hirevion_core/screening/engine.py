@@ -185,14 +185,19 @@ def criteria_of(
 
 
 async def facts_of(
-    session: AsyncSession, candidate: Candidate, document: Document | None
+    session: AsyncSession,
+    candidate: Candidate,
+    document: Document | None,
+    *,
+    known: dict[str, Any] | None = None,
 ) -> eligibility.Facts | None:
     """What the application's resume says, read as the score reads it: its own resume's parsed
     profile, else the person's record (an application made before C8-23, or by hand). None when
-    neither holds anything: the resume couldn't be read."""
+    neither holds anything: the resume couldn't be read. `known` is the resume's intelligence when
+    the caller has it already."""
     profile = resume_profile(document)
     if profile is not None and document is not None:
-        intelligence = await resume_intelligence(session, document)
+        intelligence = known or await resume_intelligence(session, document)
         # What a rule looks for in the whole resume, it looks for in English (ADR-0136).
         english = (document.extraction or {}).get("english")
         text = "\n".join(part for part in (document.text, english) if part)

@@ -31,6 +31,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -499,10 +500,12 @@ async def _start_agents(processes: Processes, stack: Stack, workers: int) -> Non
             HV_LOAD_VENDORS=f"http://127.0.0.1:{port}/v1",
             HV_LOAD_WORKER=name,
         )
+
+    def registered(name: str) -> bool:
+        return "registered worker" in processes.log(name)
+
     for name in names:
-        await processes.wait_for(
-            name, lambda name=name: "registered worker" in processes.log(name), 240
-        )
+        await processes.wait_for(name, partial(registered, name), 240)
 
 
 async def run_level(stack: Stack, count: int) -> Level:
