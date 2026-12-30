@@ -8,11 +8,11 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage } from "@/data/use-list-page";
 import { listJobs } from "@/jobs/api";
 import { getJobRounds, keys as roundKeys } from "@/rounds/api";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { type FoundCandidate, type HiringStatus, searchCandidates } from "./api";
 import { applicationHref, candidateHref, Excerpt } from "./found";
 import { type SearchView, STATUSES, useSearchView } from "./search-view";
@@ -28,20 +28,22 @@ const JOBS_MAX = 100;
 export function SearchPage() {
   const t = useTranslations("candidates.search");
   const statuses = useTranslations("dashboard.pipeline.status");
-  const { view, change, ready } = useSearchView();
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
-  const page = useCursorPage(["candidates", "search", view, pageSize, ready], (cursor) =>
-    ready
-      ? searchCandidates({
-          words: view.words,
-          job_id: view.jobId || null,
-          round_id: view.roundId || null,
-          statuses: view.status ? [view.status] : [],
-          skills: view.skill ? [view.skill] : [],
-          limit: pageSize,
-          cursor,
-        })
-      : Promise.resolve({ items: [], next_cursor: null, total: 0, more: false }),
+  const { view, change, address, ready } = useSearchView();
+  const page = useListPage(
+    ["candidates", "search", view, ready],
+    (cursor, limit) =>
+      ready
+        ? searchCandidates({
+            words: view.words,
+            job_id: view.jobId || null,
+            round_id: view.roundId || null,
+            statuses: view.status ? [view.status] : [],
+            skills: view.skill ? [view.skill] : [],
+            limit,
+            cursor,
+          })
+        : Promise.resolve({ items: [], next_cursor: null, total: 0, more: false }),
+    { address },
   );
   const filtered = Boolean(view.jobId || view.roundId || view.status || view.skill);
   const asked = filtered || view.words.trim() !== "";
@@ -178,19 +180,7 @@ export function SearchPage() {
               }
             />
           }
-          footer={
-            <PageControls
-              pageIndex={page.pageIndex}
-              pageSize={pageSize}
-              rowsOnPage={page.rows.length}
-              total={page.page?.more ? undefined : total}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={page.previousPage}
-              onNext={page.nextPage}
-              onPageSize={setPageSize}
-            />
-          }
+          footer={<PageControls {...page.controls} total={page.page?.more ? undefined : total} />}
         />
       )}
     </div>

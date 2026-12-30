@@ -13,4 +13,13 @@ describe("useUrlTableState", () => {
     act(() => result.current.setFilters({ status: "" }));
     expect(router.replace).toHaveBeenLastCalledWith("/jobs", { scroll: false });
   });
+
+  it("goes back to the first page when a filter changes, keeping the page size", () => {
+    resetNavigation("/jobs", "page=3&size=50");
+    const { result } = renderHook(() => useUrlTableState(["status"]));
+    result.current.setFilters({ status: "open" });
+    expect(router.replace).toHaveBeenLastCalledWith("/jobs?size=50&status=open", {
+      scroll: false,
+    });
+  });
 });

@@ -40,6 +40,9 @@ export function InterviewsOverview({
     const query = new URLSearchParams();
     if (job) query.set("job", job);
     if (next === "all" && canReview) query.set("view", "all");
+    // Another list starts at its first page, with as many rows as before.
+    const size = search.get("size");
+    if (size) query.set("size", size);
     const text = query.toString();
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
   };

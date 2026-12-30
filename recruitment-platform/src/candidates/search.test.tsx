@@ -158,6 +158,27 @@ describe("SearchPage", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("keeps the page of its results after the # too, until the search changes", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/candidates#q=asha&page=2");
+    vi.mocked(api.searchCandidates).mockImplementation(async ({ cursor }) => ({
+      ...found(person({ name: cursor ? "Zoya Khan" : "Asha Rao" })),
+      total: 40,
+      next_cursor: cursor ? null : "second",
+    }));
+    renderAdmin(<SearchPage />);
+    expect(await screen.findByRole("link", { name: "Zoya Khan" })).toBeInTheDocument();
+    expect(screen.getByText("26–26 of 40")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("link", { name: "Asha Rao" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#q=asha");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(window.location.hash).toBe("#q=asha&page=2"));
+    await user.selectOptions(screen.getByLabelText("Status"), "Selected");
+    expect(window.location.hash).toBe("#q=asha&status=selected");
+    expect(window.location.search).toBe("");
+  });
+
   it("says that there are more than it counts", async () => {
     vi.mocked(api.searchCandidates).mockResolvedValue({
       ...found(person()),

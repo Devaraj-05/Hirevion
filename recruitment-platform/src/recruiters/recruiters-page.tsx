@@ -30,12 +30,12 @@ import { keys as adminKeys } from "@/admin/queries";
 import { useStepUp } from "@/admin/step-up";
 import { fieldErrors } from "@/data/problems";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { useUrlTableState } from "@/data/use-url-table-state";
 import { resolveLocale } from "@/i18n/locales";
 import { Figures } from "@/ui/figures";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { actionsFor, STATUS_TONES, useRecruiterActions } from "./actions";
 import {
   listRecruiters,
@@ -97,14 +97,15 @@ export function RecruitersOverview() {
   const format = useFormatter();
   const { filters, setFilters } = useUrlTableState(FILTERS);
   const [search, setSearch] = useState(filters.q ?? "");
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const actions = useRecruiterActions();
   const query = {
     status: (filters.status || undefined) as RecruiterStatus | undefined,
     q: filters.q || undefined,
   };
-  const page = useCursorPage([...recruiterKeys.list, query, pageSize], (cursor) =>
-    listRecruiters({ ...query, cursor, limit: pageSize }),
+  const page = useListPage(
+    [...recruiterKeys.list, query],
+    (cursor, limit) => listRecruiters({ ...query, cursor, limit }),
+    { address: useUrlPageAddress() },
   );
   const totals = page.page?.totals;
   const filtered = Boolean(query.status || query.q);
@@ -261,18 +262,7 @@ export function RecruitersOverview() {
                 description={filtered ? t("noMatchHint") : t("emptyHint")}
               />
             }
-            footer={
-              <PageControls
-                pageIndex={page.pageIndex}
-                pageSize={pageSize}
-                rowsOnPage={page.rows.length}
-                hasPrevious={page.hasPrevious}
-                hasNext={page.hasNext}
-                onPrevious={page.previousPage}
-                onNext={page.nextPage}
-                onPageSize={setPageSize}
-              />
-            }
+            footer={<PageControls {...page.controls} />}
           />
         )}
       </div>

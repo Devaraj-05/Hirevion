@@ -33,7 +33,7 @@ import { FlagBadges } from "@/candidates/flags";
 import { LanguageBadge, translated } from "@/candidates/resume-language";
 import { COMPARE_FEWEST, COMPARE_MOST, comparisonHref } from "@/comparison/api";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { AiLimits } from "@/evaluation/ai-limits";
 import { STATUS_TONES } from "@/interviews/assigned-api";
 import { ScheduleDialog } from "@/interviews/schedule-dialog";
@@ -47,7 +47,7 @@ import { getJobRounds, keys as roundKeys } from "@/rounds/api";
 import { MoveDialog } from "@/rounds/move-dialog";
 import { Figures } from "@/ui/figures";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { Segmented } from "@/ui/segmented";
 import {
   actOnApplications,
@@ -126,11 +126,14 @@ function useRankingView() {
   const pathname = usePathname();
   const router = useRouter();
   const url = VIEW_KEYS.map((key) => search.get(key) ?? "").join("|");
-  const [view, setView] = useState<View>(() => readView(new URLSearchParams(search.toString())));
+  const [kept, setView] = useState<View>(() => readView(new URLSearchParams(search.toString())));
   const [read, setRead] = useState(url);
+  let view = kept;
   if (read !== url) {
+    // Read in this very render, so the list sees the new view and its page together.
+    view = readView(new URLSearchParams(search.toString()));
     setRead(url);
-    setView(readView(new URLSearchParams(search.toString())));
+    setView(view);
   }
   const change = (next: Partial<View>) => {
     const merged = { ...view, ...next };
@@ -146,6 +149,8 @@ function useRankingView() {
     put("q", merged.q);
     put("round", merged.round);
     put("candidate", merged.candidate);
+    // Another list starts at its first page; opening somebody leaves the list where it is.
+    if (Object.keys(next).some((key) => key !== "candidate")) query.delete("page");
     const text = query.toString();
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
   };
@@ -219,7 +224,6 @@ export function RankingTab({
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [scheduling, setScheduling] = useState<ReadonlyMap<string, string> | null>(null);
   const [moving, setMoving] = useState(false);
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const problems = useMessageProblem();
   const emailNote = useEmailNote();
   // The decision on those chosen being made, and whether it goes against the ranking (the API
@@ -281,8 +285,10 @@ export function RankingTab({
     q: view.q ?? undefined,
     round: view.round ?? undefined,
   };
-  const page = useCursorPage([...keys.results(jobId), pageSize, filter], (cursor) =>
-    listScreeningResults(jobId, { ...filter, cursor, limit: pageSize }),
+  const page = useListPage(
+    [...keys.results(jobId), filter],
+    (cursor, limit) => listScreeningResults(jobId, { ...filter, cursor, limit }),
+    { address: useUrlPageAddress(), active },
   );
   const current = summary.data;
   const done = run && current ? progress(run, current) : 0;
@@ -675,19 +681,7 @@ export function RankingTab({
                 />
               )
             }
-            footer={
-              <PageControls
-                pageIndex={page.pageIndex}
-                pageSize={pageSize}
-                rowsOnPage={rows.length}
-                total={total}
-                hasPrevious={page.hasPrevious}
-                hasNext={page.hasNext}
-                onPrevious={page.previousPage}
-                onNext={page.nextPage}
-                onPageSize={setPageSize}
-              />
-            }
+            footer={<PageControls {...page.controls} total={total} />}
           />
         )}
         {/* Said once as the choice changes; the bar itself comes and goes. */}
@@ -1051,9 +1045,10 @@ function UnrankedList({
   // away above them until asked for, however many there are.
   const listId = useId();
   const [listed, setListed] = useState(summary.screened === 0);
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
-  const page = useCursorPage([...keys.unranked(jobId), pageSize], (cursor) =>
-    listUnranked(jobId, { cursor, limit: pageSize }),
+  const page = useListPage(
+    keys.unranked(jobId),
+    (cursor, limit) => listUnranked(jobId, { cursor, limit }),
+    { address: useUrlPageAddress("unranked-") },
   );
   const rank = useMutation({
     mutationFn: (input: { ids: string[]; base: ScreeningSummary }) => rankResumes(jobId, input.ids),
@@ -1245,19 +1240,7 @@ function UnrankedList({
                 description={t("empty")}
               />
             }
-            footer={
-              <PageControls
-                pageIndex={page.pageIndex}
-                pageSize={pageSize}
-                rowsOnPage={rows.length}
-                total={summary.unranked}
-                hasPrevious={page.hasPrevious}
-                hasNext={page.hasNext}
-                onPrevious={page.previousPage}
-                onNext={page.nextPage}
-                onPageSize={setPageSize}
-              />
-            }
+            footer={<PageControls {...page.controls} total={summary.unranked} />}
           />
         )}
       </div>

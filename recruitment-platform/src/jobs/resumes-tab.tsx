@@ -21,11 +21,11 @@ import { OpenFile } from "@/candidates/open-file";
 import { keys as candidateKeys } from "@/candidates/queries";
 import { LanguageBadge } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { Figures } from "@/ui/figures";
 import { FileDrop } from "@/ui/file-drop";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { type Job, retryDocument } from "./api";
 import { keys } from "./queries";
 
@@ -102,7 +102,6 @@ export function ResumesTab({
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<Sending[]>([]);
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const jobId = job.id;
 
   const summary = useQuery({
@@ -110,10 +109,14 @@ export function ResumesTab({
     queryFn: () => getResumeSummary(jobId),
     refetchInterval: (query) => (active && (query.state.data?.reading ?? 0) > 0 ? pollMs : false),
   });
-  const page = useCursorPage(
-    [...candidateKeys.resumes(jobId), pageSize],
-    (cursor) => listResumes(jobId, { limit: pageSize, cursor }),
-    (rows) => (active && rows.some((row) => !FINAL.has(row.status)) ? pollMs : false),
+  const page = useListPage(
+    candidateKeys.resumes(jobId),
+    (cursor, limit) => listResumes(jobId, { limit, cursor }),
+    {
+      address: useUrlPageAddress(),
+      active,
+      poll: (rows) => (active && rows.some((row) => !FINAL.has(row.status)) ? pollMs : false),
+    },
   );
 
   // New resumes become candidates, applications and screening work: all of the job's views of
@@ -428,19 +431,7 @@ export function ResumesTab({
               description={t("empty")}
             />
           }
-          footer={
-            <PageControls
-              pageIndex={page.pageIndex}
-              pageSize={pageSize}
-              rowsOnPage={page.rows.length}
-              total={summary.data?.files}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={page.previousPage}
-              onNext={page.nextPage}
-              onPageSize={setPageSize}
-            />
-          }
+          footer={<PageControls {...page.controls} total={summary.data?.files} />}
         />
       )}
     </div>

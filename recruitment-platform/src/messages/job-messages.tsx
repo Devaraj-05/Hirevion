@@ -7,9 +7,9 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import {
   type BatchSummary,
   DECISIONS,
@@ -43,17 +43,20 @@ export function JobMessages({
   const purposes = useTranslations("emails.purposes");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
   const [open, setOpen] = useState<string | null>(null);
   const [telling, setTelling] = useState<{ purpose: Decision; ids: string[] } | null>(null);
   const waiting = useQuery({
     queryKey: messageKeys.notTold(jobId),
     queryFn: () => getNotTold(jobId),
   });
-  const page = useCursorPage(
-    [...messageKeys.job(jobId), pageSize],
-    (cursor) => listJobMessages(jobId, cursor, pageSize),
-    (rows) => (active && rows.some((row) => settling(row.counts)) ? POLL_MS : false),
+  const page = useListPage(
+    messageKeys.job(jobId),
+    (cursor, limit) => listJobMessages(jobId, cursor, limit),
+    {
+      address: useUrlPageAddress(),
+      active,
+      poll: (rows) => (active && rows.some((row) => settling(row.counts)) ? POLL_MS : false),
+    },
   );
   const untold = DECISIONS.filter((purpose) => (waiting.data?.[purpose].count ?? 0) > 0);
 
@@ -177,19 +180,7 @@ export function JobMessages({
                 description={t("empty")}
               />
             }
-            footer={
-              <PageControls
-                pageIndex={page.pageIndex}
-                pageSize={pageSize}
-                rowsOnPage={page.rows.length}
-                total={undefined}
-                hasPrevious={page.hasPrevious}
-                hasNext={page.hasNext}
-                onPrevious={page.previousPage}
-                onNext={page.nextPage}
-                onPageSize={setPageSize}
-              />
-            }
+            footer={<PageControls {...page.controls} />}
           />
         )}
       </section>

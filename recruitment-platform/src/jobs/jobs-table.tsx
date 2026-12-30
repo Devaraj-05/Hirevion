@@ -6,10 +6,10 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 import { QueryFailed } from "@/data/query-failed";
-import { useCursorPage } from "@/data/use-cursor-page";
+import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { useUrlTableState } from "@/data/use-url-table-state";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
-import { PAGE_SIZES, PageControls, type PageSize } from "@/ui/page-controls";
+import { PageControls } from "@/ui/page-controls";
 import { PipelineStrip } from "@/ui/pipeline-strip";
 import { type JobStatus, type JobSummary, listJobs } from "./api";
 import { keys, useJobChoices } from "./queries";
@@ -46,17 +46,19 @@ export function JobsTable({
   const { filters, setFilters } = useUrlTableState(FILTERS);
   const choices = useJobChoices();
   const [search, setSearch] = useState(filters.q ?? "");
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
 
   const query = {
     status: (filters.status || undefined) as JobStatus | undefined,
     recruiter_id: recruiterId ?? ((canSeeRecruiters && filters.recruiter) || undefined),
     q: filters.q || undefined,
   };
-  const page = useCursorPage(
-    [...keys.list, query, pageSize],
-    (cursor) => listJobs({ ...query, cursor, limit: pageSize }),
-    (rows) => (rows.some(readingDescription) ? POLL_MS : false),
+  const page = useListPage(
+    [...keys.list, query],
+    (cursor, limit) => listJobs({ ...query, cursor, limit }),
+    {
+      address: useUrlPageAddress(),
+      poll: (rows) => (rows.some(readingDescription) ? POLL_MS : false),
+    },
   );
   const filtered = Boolean(query.status || (!recruiterId && query.recruiter_id) || query.q);
 
@@ -159,18 +161,7 @@ export function JobsTable({
               action={canCreate && !filtered ? <NewJobButtons /> : undefined}
             />
           }
-          footer={
-            <PageControls
-              pageIndex={page.pageIndex}
-              pageSize={pageSize}
-              rowsOnPage={page.rows.length}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={page.previousPage}
-              onNext={page.nextPage}
-              onPageSize={setPageSize}
-            />
-          }
+          footer={<PageControls {...page.controls} />}
         />
       )}
       {canCreate ? <UploadJobsSheet /> : null}
