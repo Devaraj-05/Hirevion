@@ -10,18 +10,19 @@ import { useId } from "react";
 import { JobsTable } from "@/jobs/jobs-table";
 import { PipelineStrip } from "@/ui/pipeline-strip";
 import { actionsFor, STATUS_TONES, useRecruiterActions } from "./actions";
-import { getRecruiter, recruiterKeys } from "./api";
+import { getRecruiter, type Me, recruiterKeys } from "./api";
 import { LastActive } from "./recruiters-page";
 
 /**
  * One recruiter (C8-28): who they are, whether they can sign in and when they last did, where
  * the work on their jobs stands (the same strip as a job's page), and their jobs, each opening
- * the job's page. The admin resends, deactivates or reactivates from here too.
+ * the job's page. The admin resends, reassigns their jobs, deactivates or reactivates from here
+ * too. `me` is the reader if they may manage jobs, null otherwise.
  */
-export function RecruiterPage({ id }: { id: string }) {
+export function RecruiterPage({ id, me }: { id: string; me: Me | null }) {
   const t = useTranslations("recruiters");
   const jobsHeading = useId();
-  const actions = useRecruiterActions();
+  const actions = useRecruiterActions(me);
   const recruiter = useQuery({
     queryKey: recruiterKeys.detail(id),
     queryFn: () => getRecruiter(id),
@@ -88,10 +89,10 @@ export function RecruiterPage({ id }: { id: string }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {actionsFor(person.status).map((action) => (
+            {actionsFor(person, me).map((action) => (
               <Button
                 key={action}
-                variant={action === "deactivate" ? "secondary" : "primary"}
+                variant={action === "resend" || action === "reactivate" ? "primary" : "secondary"}
                 disabled={actions.pending}
                 onClick={() => actions.run(action, person)}
               >
@@ -112,10 +113,15 @@ export function RecruiterPage({ id }: { id: string }) {
           <p className="text-muted-foreground text-sm tabular-nums">
             {t("page.jobsCount", { open: person.open_jobs, total: person.jobs })}
           </p>
+          {person.awaiting_decision > 0 ? (
+            <Badge tone="warning" className="tabular-nums">
+              {t("page.awaiting", { count: person.awaiting_decision })}
+            </Badge>
+          ) : null}
         </div>
         <JobsTable canCreate={false} recruiterId={person.id} />
       </section>
-      {actions.confirmation}
+      {actions.dialog}
     </div>
   );
 }

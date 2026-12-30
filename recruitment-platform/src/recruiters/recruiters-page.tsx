@@ -39,14 +39,22 @@ import { PageControls } from "@/ui/page-controls";
 import { actionsFor, STATUS_TONES, useRecruiterActions } from "./actions";
 import {
   listRecruiters,
+  type Me,
   RECRUITER_STATUSES,
   type Recruiter,
+  type RecruiterSort,
   type RecruiterStatus,
   recruiterKeys,
 } from "./api";
 
 const FILTERS = ["status", "q"] as const;
 const ANY = "";
+/** The headings that sort, by column, with the order each asks the API for. */
+const SORTS: Record<string, { sort: RecruiterSort; desc: boolean }> = {
+  recruiter: { sort: "name", desc: false },
+  awaiting: { sort: "awaiting_decision", desc: true },
+  active: { sort: "last_active", desc: true },
+};
 const INVITE = "invite";
 
 /** The invite sheet is in the address (`?invite=1`), so the header's button opens it. */
@@ -86,21 +94,40 @@ export function LastActive({ at }: { at: string | null }) {
   );
 }
 
+/** How many decisions wait on a recruiter's jobs: marked while somebody waits. */
+function AwaitingDecision({ count }: { count: number }) {
+  const format = useFormatter();
+  return count > 0 ? (
+    <Badge tone="warning" data-testid="awaiting-decision" className="tabular-nums">
+      {format.number(count)}
+    </Badge>
+  ) : (
+    <span data-testid="awaiting-decision" className="px-2 text-muted-foreground tabular-nums">
+      {format.number(count)}
+    </span>
+  );
+}
+
 /**
  * The admin's Recruiters page (C8-28): the organisation's figures, then every recruiter with
- * their status, the work on the jobs they own and when they were last active. A row opens the
- * recruiter; its menu resends an invitation, deactivates or reactivates. The search and the
- * status are in the address.
+ * their status, the work on the jobs they own and when they were last active. Whoever needs the
+ * admin comes first (C9-12): active recruiters, most decisions waiting first; three headings
+ * sort another way. A row opens the recruiter; its menu resends an invitation, hands the jobs to
+ * someone else, deactivates or reactivates. The search, the status and the order are in the
+ * address. `me` is the reader if they may manage jobs, null otherwise.
  */
-export function RecruitersOverview() {
+export function RecruitersOverview({ me }: { me: Me | null }) {
   const t = useTranslations("recruiters");
   const format = useFormatter();
-  const { filters, setFilters } = useUrlTableState(FILTERS);
+  const { filters, sorting, setFilters, setSorting } = useUrlTableState(FILTERS);
   const [search, setSearch] = useState(filters.q ?? "");
-  const actions = useRecruiterActions();
+  const actions = useRecruiterActions(me);
+  // An order the page doesn't know is its own order.
+  const [sorted] = Object.entries(SORTS).find(([, one]) => one.sort === sorting[0]?.id) ?? [];
   const query = {
     status: (filters.status || undefined) as RecruiterStatus | undefined,
     q: filters.q || undefined,
+    sort: (sorted && SORTS[sorted]?.sort) || ("attention" as const),
   };
   const page = useListPage(
     [...recruiterKeys.list, query],
@@ -115,10 +142,17 @@ export function RecruitersOverview() {
     setFilters({ ...filters, q: search.trim() });
   }
 
+  /** Sorts by the heading, or back to the page's own order if it already is. */
+  function sortBy(id: string) {
+    const next = SORTS[id];
+    setSorting(next && id !== sorted ? [{ id: next.sort, desc: next.desc }] : []);
+  }
+
   const columns: GroupedColumn<Recruiter>[] = [
     {
       id: "recruiter",
       header: t("table.recruiter"),
+      sort: "asc",
       cell: (row) => (
         <div className="grid min-w-0 gap-0.5">
           <Link
@@ -168,6 +202,13 @@ export function RecruitersOverview() {
       cell: (row) => t("table.heldOf", { held: row.completed, total: row.interviews }),
     },
     {
+      id: "awaiting",
+      header: t("table.awaiting"),
+      sort: "desc",
+      className: "whitespace-nowrap",
+      cell: (row) => <AwaitingDecision count={row.awaiting_decision} />,
+    },
+    {
       id: "results",
       header: t("table.results"),
       className: "whitespace-nowrap tabular-nums",
@@ -176,6 +217,7 @@ export function RecruitersOverview() {
     {
       id: "active",
       header: t("table.lastActive"),
+      sort: "desc",
       className: "whitespace-nowrap",
       cell: (row) => <LastActive at={row.last_active_at} />,
     },
@@ -193,7 +235,7 @@ export function RecruitersOverview() {
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {actionsFor(row.status).map((action) => (
+            {actionsFor(row, me).map((action) => (
               <DropdownMenuItem key={action} onSelect={() => actions.run(action, row)}>
                 {t(`actions.${action}`)}
               </DropdownMenuItem>
@@ -214,6 +256,11 @@ export function RecruitersOverview() {
             { key: "open", label: t("figures.openJobs"), value: totals.open_jobs },
             { key: "resumes", label: t("figures.resumes"), value: totals.resumes },
             { key: "held", label: t("figures.held"), value: totals.completed },
+            {
+              key: "awaiting",
+              label: t("figures.awaiting"),
+              value: totals.awaiting_decision,
+            },
             { key: "selected", label: t("figures.selected"), value: totals.selected },
           ]}
         />
@@ -244,6 +291,7 @@ export function RecruitersOverview() {
               })),
             ]}
           />
+          {sorted ? null : <p className="text-muted-foreground text-sm sm:ms-auto">{t("order")}</p>}
         </div>
         {page.error && page.rows.length === 0 ? (
           <QueryFailed onRetry={page.refetch} />
@@ -254,6 +302,8 @@ export function RecruitersOverview() {
             rows={page.rows}
             getRowId={(row) => row.id}
             loading={page.isLoading}
+            sorted={sorted}
+            onSort={sortBy}
             empty={
               <EmptyState
                 className="border-0 py-6"
@@ -266,7 +316,7 @@ export function RecruitersOverview() {
           />
         )}
       </div>
-      {actions.confirmation}
+      {actions.dialog}
       <InviteSheet />
     </div>
   );

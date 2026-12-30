@@ -86,6 +86,32 @@ describe("GroupedTable", () => {
     { id: "b", name: "Ravi" },
   ];
 
+  it("sorts by the headings that can, says which one is sorted, and asks to sort by another", async () => {
+    const user = userEvent.setup();
+    const onSort = vi.fn();
+    renderWithIntl(
+      <GroupedTable
+        caption="People"
+        columns={[
+          { id: "name", header: "Name", cell: (row) => row.name, sort: "asc" },
+          { id: "waiting", header: "Waiting", cell: () => 3, sort: "desc" },
+          { id: "note", header: "Note", cell: () => "" },
+        ]}
+        rows={rows}
+        getRowId={(row) => row.id}
+        sorted="waiting"
+        onSort={onSort}
+      />,
+    );
+    const [name, waiting, note] = screen.getAllByRole("columnheader") as HTMLElement[];
+    expect(name).toHaveAttribute("aria-sort", "none");
+    expect(waiting).toHaveAttribute("aria-sort", "descending");
+    expect(note).not.toHaveAttribute("aria-sort");
+    expect(within(note as HTMLElement).queryByRole("button")).toBeNull();
+    await user.click(within(name as HTMLElement).getByRole("button", { name: "Name" }));
+    expect(onSort).toHaveBeenCalledWith("name");
+  });
+
   it("renders a captioned table, its empty state and its footer", () => {
     const { rerender } = renderWithIntl(
       <GroupedTable

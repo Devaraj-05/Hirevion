@@ -1718,7 +1718,9 @@
       "webhook-off": "Turn this webhook on first.",
       "legal-advice-required": "Confirm that legal advice was taken before you switch this on.",
       "not-switched-on": "Candidates aren't asked for these details. Switch it on in the settings first.",
-      "protected-details-key-missing": "The server has no key for sealing the answers yet."
+      "protected-details-key-missing": "The server has no key for sealing the answers yet.",
+      "invalid-recruiter": "That person can't take these jobs any more. Choose someone else.",
+      "jobs-forbidden": "You don't have permission to change jobs."
     },
     "users": {
       "name": "Name",
@@ -4793,7 +4795,8 @@
       "openJobs": "Open jobs",
       "resumes": "Resumes",
       "held": "Interviews held",
-      "selected": "Selected"
+      "selected": "Selected",
+      "awaiting": "Awaiting decision"
     },
     "table": {
       "caption": "Recruiters",
@@ -4809,7 +4812,8 @@
       "resultsCell": "{selected} · {rejected}",
       "lastActive": "Last active",
       "actions": "Actions",
-      "actionsFor": "Actions for {name}"
+      "actionsFor": "Actions for {name}",
+      "awaiting": "Awaiting decision"
     },
     "emptyTitle": "No recruiters yet",
     "emptyHint": "Invite a recruiter: they upload jobs and resumes, rank them and schedule interviews, and see only their own jobs.",
@@ -4822,14 +4826,21 @@
       "done": {
         "resend": "A new invitation was sent to {email}.",
         "deactivate": "{name} is deactivated.",
-        "reactivate": "{name} can sign in again."
+        "reactivate": "{name} can sign in again.",
+        "reassign": "{to} now has {name}'s {jobs, plural, one {# job} other {# jobs}}.",
+        "deactivateMoved": "{name} is deactivated. {to} now has their {jobs, plural, one {# job} other {# jobs}}.",
+        "jobsStayed": "{name} is deactivated, but their jobs weren't reassigned. Choose Reassign jobs to try again."
       },
       "confirm": {
         "title": "Deactivate {name}?",
         "body": "They are signed out everywhere and can't sign in until you reactivate them. Their jobs, resumes and interviews stay with the organization.",
         "cancel": "Cancel",
-        "close": "Close"
-      }
+        "close": "Close",
+        "jobs": "{name} has {jobs, plural, one {# job} other {# jobs}}{waiting, plural, =0 {} one {, with # decision waiting} other {, with # decisions waiting}}.",
+        "giveTo": "Give their jobs to",
+        "keep": "Leave them with {name} for now"
+      },
+      "reassign": "Reassign jobs…"
     },
     "invite": {
       "action": "Invite recruiter",
@@ -4855,7 +4866,22 @@
       "notFound": "This recruiter doesn't exist",
       "notFoundHint": "They may have been removed, or they aren't a recruiter of this organization.",
       "loadFailed": "The recruiter couldn't be loaded",
-      "retry": "Try again"
+      "retry": "Try again",
+      "awaiting": "{count} awaiting a decision"
+    },
+    "order": "Active first, most decisions waiting first",
+    "reassign": {
+      "title": "Reassign {name}'s jobs",
+      "body": "All their jobs go to one person, with the candidates and interviews on them. To move a single job, change its recruiter on the job's page.",
+      "to": "Give them to",
+      "choose": "Choose a person",
+      "you": "You ({name})",
+      "person": "{name} ({open, plural, one {# open job} other {# open jobs}})",
+      "peopleFailed": "The other recruiters couldn't be loaded.",
+      "retry": "Try again",
+      "cancel": "Cancel",
+      "close": "Close",
+      "confirm": "Reassign {jobs, plural, one {# job} other {# jobs}}"
     }
   },
   "mfa": {
