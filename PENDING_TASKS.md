@@ -189,7 +189,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
 - [x] **B5 Windows golden path and chaos drills.** Depends on: B3, B4a, B4b-1a to B4b-3. See MASTER §16 (chaos drills).
   - Includes, moved from B3: building and checking the ARM64 installer on a runner.
   - Exit: kill the app, drop the network, unplug a device, fail an upload — each ends with complete recordings, the right events and the interview resumed; the installer checks pass (x64 and ARM64).
-  - Done 2026-12-22 (ADR-0106, results in `docs/drills/2026-12-b5.md`): six drills on the real app and the x64 and ARM64 installer checks pass, and the faults they found are fixed. Left to the owner: a real phone disconnecting, physical unplugging, and the ARM64 app on an ARM64 PC.
+  - Done 2026-12-22, all six drills passed again on the merged code 2026-12-31 (ADR-0106, results in `docs/drills/2026-12-b5.md`): six drills on the real app and the x64 and ARM64 installer checks pass, and the faults they found are fixed. Left to the owner: a real phone disconnecting, physical unplugging, and the ARM64 app on an ARM64 PC.
 
 ### Lane C — interview AI and realtime
 
@@ -333,7 +333,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] **D7-2 Capacity:** a load test on the `mock` profile, with performance budgets (ADR-0067, `docs/runbooks/load-testing.md`).
   - [x] **D7-3 Recovery:** the local backup/restore drill script and its runbook (ADR-0068, `docs/runbooks/backup-and-restore.md`).
   - [x] **D7-4 Observability:** the §96 dashboards and alerts (ADR-0069, `docs/runbooks/observability.md`).
-  - [x] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded (ADR-0070, `backend/api/tests/test_golden_path.py`, `docs/acceptance/prd-105.md`). D7 itself closes with the whole-build CI gate (`scripts/ci-local.sh --all`), run once at the end of the build.
+  - [x] **D7-5 Acceptance:** the §107 golden path on the mock with the simulator, and the §105 checklist status recorded (ADR-0070, `backend/api/tests/test_golden_path.py`, `docs/acceptance/prd-105.md`). The whole-build gate (all 12 jobs of `scripts/ci-local.sh`) passed on 2026-12-31. D7 closes when the sign-in browser suite (CI job `e2e-auth`), which that script does not run, passes too; its `golden-path.spec.ts` is out of date.
 
 ## 7. Checkpoints
 

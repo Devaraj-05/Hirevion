@@ -19,3 +19,5 @@ overrides:
   # GHSA-wp8c-jm64-5g84 (jsdom, tests only) and GHSA-rfgr-cjwv-66j6 (build tools).
   "parse5@<8.1.1": ^8.1.1
   "semver@>=7 <7.8.6": ^7.8.6
+  # GHSA-2xrw-5p2q-h55j: js-yaml comes through openapi-typescript, which only generates the API client.
+  "js-yaml@>=4 <4.3.3": ^4.3.3
