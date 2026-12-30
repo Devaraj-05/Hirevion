@@ -4,7 +4,7 @@ import { supportContact } from "./checks/app-list";
 import { type FlowEvent, initialState, transition } from "./flow/flow";
 import { askable } from "./help/live-help";
 import { LiveHelpProvider } from "./help/provider";
-import { I18nProvider, type Locale, pickLocale } from "./i18n/i18n";
+import { I18nProvider, interviewLocale, type Locale, pickLocale } from "./i18n/i18n";
 import { rejoinable } from "./interview/attempt";
 import { organizationLabel } from "./native/brand";
 import {
@@ -74,6 +74,9 @@ export function App() {
 function CandidateApp() {
   const [state, dispatch] = useReducer(transition, initialState);
   const [locale, setLocale] = useState<Locale>(() => pickLocale(navigator.languages));
+  // What the chosen interview is held in (ADR-0161), once its briefing is here: from then until
+  // the candidate leaves it, the app is in that language too.
+  const [spoken, setSpoken] = useState<string | null>(null);
   // The start answer (the LiveKit join) for the interview screen.
   const [started, setStarted] = useState<StartResult | null>(null);
 
@@ -124,6 +127,7 @@ function CandidateApp() {
     if (refused) dispatch(refused);
   }, []);
 
+  const shown = "interviewId" in state ? interviewLocale(spoken, locale) : locale;
   const profile = "profile" in state ? state.profile : undefined;
   const support = supportContact(profile?.organization);
   const interview =
@@ -138,7 +142,7 @@ function CandidateApp() {
     return about.map((one) => ({ id: one.id, jobTitle: one.job_title }));
   }, [state.screen, interview, profile]);
   return (
-    <I18nProvider locale={locale}>
+    <I18nProvider locale={shown}>
       <LiveHelpProvider
         key={profile?.candidate.id ?? "signed-out"}
         topics={helpTopics}
@@ -178,8 +182,14 @@ function CandidateApp() {
           {state.screen === "interviews" ? (
             <InterviewsScreen
               profile={state.profile}
-              onStart={(interviewId) => send({ type: "interview-chosen", interviewId })}
-              onRejoin={(interviewId) => send({ type: "reconnect-chosen", interviewId })}
+              onStart={(interviewId) => {
+                setSpoken(null);
+                send({ type: "interview-chosen", interviewId });
+              }}
+              onRejoin={(interviewId) => {
+                setSpoken(null);
+                send({ type: "reconnect-chosen", interviewId });
+              }}
               onProfile={onProfile}
               onError={lost}
             />
@@ -189,6 +199,7 @@ function CandidateApp() {
               interviewId={state.interviewId}
               summary={interview}
               support={support}
+              onLanguage={setSpoken}
               onStarted={onStarted}
               onBack={() => send({ type: "back" })}
               onError={lost}
@@ -199,6 +210,7 @@ function CandidateApp() {
               interviewId={state.interviewId}
               summary={interview}
               support={support}
+              onLanguage={setSpoken}
               onStarted={onStarted}
               onBack={() => send({ type: "back" })}
               onError={lost}

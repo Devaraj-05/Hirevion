@@ -35,7 +35,8 @@ from hirevion_core.interview_session.choices import (
     optional_recordings,
 )
 from hirevion_core.interview_session.open_apps import OpenApps
-from hirevion_core.locales import DEFAULT_LOCALE, LOCALES, resolve_locale
+from hirevion_core.interviews import browser
+from hirevion_core.locales import DEFAULT_LOCALE, INTERVIEW_LOCALES, resolve_interview_locale
 from hirevion_core.models import (
     Accommodation,
     Interview,
@@ -45,7 +46,7 @@ from hirevion_core.models import (
 )
 from hirevion_core.proctoring.policy import build_policy
 
-NOTICE_VERSION = "2026-12-23"
+NOTICE_VERSION = "2026-12-24"
 # PRD §29's eleven checks, plus the desktop contract's two.
 CHECK_NAMES = (
     "camera",
@@ -63,7 +64,8 @@ CHECK_NAMES = (
     "webview2",
 )
 CHECK_STATUSES = ("pass", "warn", "fail", "skipped")
-# PRD §83's ten kinds of collection, and the AI's assessment of the answers (Q149).
+# PRD §83's ten kinds of collection, the photos that show who takes the interview (Q124), and the
+# AI's assessment of the answers (Q149).
 CONSENT_PURPOSES = (
     "camera",
     "microphone",
@@ -71,6 +73,8 @@ CONSENT_PURPOSES = (
     "audio",
     "video",
     "third_eye",
+    "identity_photo",
+    "identity_document",
     "transcript",
     "coding_activity",
     "system_telemetry",
@@ -95,17 +99,17 @@ def _pack(locale: str) -> dict[str, Any]:
     return loaded
 
 
-PACKS: dict[str, dict[str, Any]] = {locale: _pack(locale) for locale in LOCALES}
+PACKS: dict[str, dict[str, Any]] = {locale: _pack(locale) for locale in INTERVIEW_LOCALES}
 DEFAULT_INSTRUCTIONS: tuple[str, ...] = tuple(PACKS[DEFAULT_LOCALE]["instructions"])
 NOTICE_TEXT: dict[str, str] = dict(PACKS[DEFAULT_LOCALE]["notices"])
 
 
 def instructions_for(locale: str) -> list[str]:
-    return list(PACKS[resolve_locale(locale)]["instructions"])
+    return list(PACKS[resolve_interview_locale(locale)]["instructions"])
 
 
 def notice_text(purpose: str, locale: str) -> str:
-    return str(PACKS[resolve_locale(locale)]["notices"][purpose])
+    return str(PACKS[resolve_interview_locale(locale)]["notices"][purpose])
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +130,7 @@ class NoticeGroup:
 
 
 def notice_groups(items: Sequence[NoticeItem], locale: str) -> list[NoticeGroup]:
-    pack = PACKS[resolve_locale(locale)]["groups"]
+    pack = PACKS[resolve_interview_locale(locale)]["groups"]
     used = {item.group for item in items}
     return [NoticeGroup(key, **pack[key]) for key in GROUPS if key in used]
 
@@ -134,7 +138,7 @@ def notice_groups(items: Sequence[NoticeItem], locale: str) -> list[NoticeGroup]
 def notice_rights(locale: str, contact: str) -> list[str]:
     """What the candidate can do about their data, and whom they can ask or complain to (the
     DPDP Act 2023, sections 5 and 13; the DPDP Rules 2025, rule 3)."""
-    rights = PACKS[resolve_locale(locale)]["rights"]
+    rights = PACKS[resolve_interview_locale(locale)]["rights"]
     return [str(text).replace("{email}", contact) for text in rights.values()]
 
 
@@ -215,8 +219,10 @@ def watches_third_eye(policy: dict[str, Any]) -> bool:
     return third_eye_mode(policy) != "off" and level != "off"
 
 
-def mandatory_checks(policy: dict[str, Any]) -> list[str]:
-    checks = [str(c) for c in policy.get("mandatory_checks") or []]
+def mandatory_checks(policy: dict[str, Any], client: str = "app") -> list[str]:
+    checks = browser.mandatory_checks(
+        [str(c) for c in policy.get("mandatory_checks") or []], client
+    )
     if third_eye_mode(policy) != "required":
         checks = [c for c in checks if c != "third_eye"]
     return checks
@@ -253,6 +259,12 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
         wanted.append(("video", needed("video")))
     if third_eye != "off":
         wanted.append(("third_eye", third_eye == "required"))
+    # Never needed: whoever refuses shows who they are to a person another way (ADR-0162).
+    check = str((policy.get("identity_check") or {}).get("mode") or "off")
+    if check != "off":
+        wanted.append(("identity_photo", False))
+    if check == "photo_and_id":
+        wanted.append(("identity_document", False))
     wanted.append(("transcript", True))
     if coding:
         wanted.append(("coding_activity", True))
@@ -264,7 +276,11 @@ def notice_items(policy: dict[str, Any], locale: str = DEFAULT_LOCALE) -> list[N
 
 
 async def briefing(
-    session: AsyncSession, interview: Interview, *, open_apps: OpenApps = "close"
+    session: AsyncSession,
+    interview: Interview,
+    *,
+    open_apps: OpenApps = "close",
+    client: str = "app",
 ) -> Briefing:
     settings = await session.scalar(
         select(OrganizationSettings.interview_briefing).where(
@@ -288,7 +304,7 @@ async def briefing(
     notice = notice_items(policy, interview.locale)
     return Briefing(
         instructions=instructions,
-        mandatory_checks=mandatory_checks(policy),
+        mandatory_checks=mandatory_checks(policy, client),
         notice_version=NOTICE_VERSION,
         notice=notice,
         locale=interview.locale,

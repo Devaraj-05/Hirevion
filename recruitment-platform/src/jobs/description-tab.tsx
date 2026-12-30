@@ -17,6 +17,7 @@ import { ChevronRight, Download, FileText, LoaderCircle } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { PostingCard } from "@/careers/posting-card";
 import { useIdempotencyKey } from "@/data/idempotency";
 import { QueryFailed } from "@/data/query-failed";
 import { FileDrop } from "@/ui/file-drop";
@@ -124,6 +125,7 @@ export function DescriptionTab({
       {current.status === "parsed" ? null : <Progress document={current} canEdit={canEdit} />}
       {waiting && canEdit ? <ReviewForm job={job} document={current} /> : null}
       {described ? <JobView job={job} /> : null}
+      {described ? <PostingCard jobId={job.id} jobStatus={job.status} canEdit={canEdit} /> : null}
       {described ? <CriteriaPanel jobId={job.id} canEdit={canEdit} /> : null}
       {described ? <ScoringPanel jobId={job.id} canEdit={canEdit} /> : null}
       <OriginalFile document={current} onReplace={canEdit ? () => setReplacing(true) : undefined} />

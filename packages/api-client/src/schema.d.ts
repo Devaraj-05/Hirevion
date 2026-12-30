@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/alerts/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Alerting Heartbeat
+         * @description Believed for the token it shares with Grafana; nothing of the body is read or kept.
+         */
+        post: operations["alerting_heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics": {
         parameters: {
             query?: never;
@@ -39,6 +59,50 @@ export interface paths {
          *     Every export is audited (PRD §97 "report exported").
          */
         get: operations["export_analytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/group-figures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Group Figures
+         * @description Selection rates, impact ratios and score gaps by the groups people said they belong to,
+         *     for the whole organisation. Anything about too few people is hidden, and so is what would
+         *     give it away. Each look is audited.
+         */
+        get: operations["get_group_figures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/group-figures/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Bias Audit Figures
+         * @description The same figures as CSV in the form an independent bias audit uses (New York City, 6 RCNY
+         *     § 5-301): by sex, by race and ethnicity, and by both. It isn't the audit: an independent
+         *     auditor makes that.
+         */
+        get: operations["export_bias_audit_figures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -298,6 +362,47 @@ export interface paths {
          * @description Removes a recruiter's word on a requirement, so what the resume showed counts again.
          */
         delete: operations["clear_requirement_verification"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/sent-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sent Forms
+         * @description What the person sent from the careers page for this application, newest first; empty for
+         *     one that came another way.
+         */
+        get: operations["list_sent_forms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Application Texts
+         * @description The texts to the candidate about this job, and what became of each.
+         */
+        get: operations["list_application_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1141,6 +1246,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/candidate-auth/browser/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Browser Login
+         * @description Signs in from a browser. Refused (`browser-not-allowed`) when none of the candidate's
+         *     interviews may be taken in one.
+         */
+        post: operations["browser_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidate-auth/browser/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Browser Logout
+         * @description Signs this browser out: its refresh family is revoked and its cookies go.
+         */
+        post: operations["browser_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidate-auth/browser/otp/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Browser Code
+         * @description Emails a new code, at most once a minute.
+         */
+        post: operations["resend_browser_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidate-auth/browser/otp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Browser Code
+         * @description Confirms a new browser with the emailed code, and signs in.
+         */
+        post: operations["verify_browser_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidate-auth/browser/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Browser Token
+         * @description A new access token, and the next refresh token in the cookie. A refresh token that is no
+         *     good any more is taken away with the refusal.
+         */
+        post: operations["refresh_browser_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/candidate-auth/interviews/{interview_id}/session-token": {
         parameters: {
             query?: never;
@@ -1547,6 +1754,134 @@ export interface paths {
          */
         get: operations["get_candidate_timeline"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/careers/confirmations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Careers Confirmation
+         * @description What the link in the email is about. Opening it changes nothing: mail programs open links
+         *     by themselves.
+         */
+        get: operations["careers_confirmation"];
+        put?: never;
+        /**
+         * Confirm Application
+         * @description Confirms the address: the application now counts, and the recruiting team sees it.
+         */
+        post: operations["confirm_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/careers/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Careers Page
+         * @description An organisation's open jobs, newest first, with what they can be narrowed by.
+         */
+        get: operations["careers_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/careers/{slug}/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Careers Job
+         * @description One job, with its form while it takes applications. Each answer carries a new ticket.
+         */
+        get: operations["careers_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/careers/{slug}/jobs/{job_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Application
+         * @description Sends an application: an email asks the person to confirm it, and only then does it count.
+         *     The answers to the job's own questions are fields named `answer_<id>`. The answer is the same
+         *     whoever applies, and whether or not they applied before.
+         */
+        post: operations["send_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/careers/{slug}/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Careers Sitemap
+         * @description Every open job on the page and when it last changed, for search engines.
+         */
+        get: operations["careers_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/coding-tests/{kit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Coding Tests
+         * @description Changes the tests and approaches. They are run in the sandbox next, and used again once
+         *     every accepted approach has passed every test.
+         */
+        put: operations["update_coding_tests"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2303,6 +2638,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/briefing/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Interview Language
+         * @description The candidate asks for the interview in another language, before it starts and only where
+         *     the recruiter allows it (ADR-0161). The answer is the briefing in that language.
+         */
+        put: operations["choose_interview_language"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/browser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Interview Browser
+         * @description Lets an interview that hasn't started be taken in a browser, for a candidate without
+         *     Windows, or takes that back (ADR-0164). The organisation has to offer it.
+         */
+        put: operations["set_interview_browser"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/calendar.ics": {
         parameters: {
             query?: never;
@@ -2452,6 +2829,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/coding/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Code
+         * @description Runs the code on the question's examples, in the sandbox, while the question is open. The
+         *     other tests stay unseen until after the interview. When the sandbox is away the answer is
+         *     `not_run`, and the interview goes on.
+         */
+        post: operations["run_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/coding/submissions": {
         parameters: {
             query?: never;
@@ -2463,7 +2862,7 @@ export interface paths {
         put?: never;
         /**
          * Submit Code
-         * @description Submits the coding question's answer. It becomes the question's final code (never run;
+         * @description Submits the coding question's answer. It becomes the question's final code (tested and
          *     reviewed after the interview), the question closes and the interview moves on.
          */
         post: operations["submit_code"];
@@ -2550,6 +2949,27 @@ export interface paths {
          * @description The candidate's answer to each purpose of the current notice (§30, §83).
          */
         post: operations["record_consents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Interview Cost
+         * @description What the interview has cost up to now, part by part: what it used is measured; where a
+         *     price is an estimate, or missing, the part says so.
+         */
+        get: operations["get_interview_cost"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2766,6 +3186,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Identity Comparison
+         * @description What there is to compare, and what was recorded.
+         */
+        get: operations["get_identity_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/identity-check/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Identity Decision
+         * @description Records what a person saw. It changes nothing else: what follows from "different person"
+         *     is for people to decide.
+         */
+        post: operations["record_identity_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/identity-check/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Identity Photo
+         * @description One picture, decrypted for this answer only: no browser or proxy may keep it.
+         */
+        get: operations["get_identity_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/identity-other-way": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose Identity Other Way
+         * @description The candidate can't or doesn't want to take the photos: the interview may start, and the
+         *     team is told to make sure who they are another way.
+         */
+        post: operations["choose_identity_other_way"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/identity-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Identity Photo
+         * @description The candidate's photo or ID photo before the interview (sent again, it replaces the one
+         *     before), or a still while it runs. Answers what is still to do.
+         */
+        post: operations["send_identity_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/invitation": {
         parameters: {
             query?: never;
@@ -2780,6 +3303,27 @@ export interface paths {
          * @description Sends a scheduled interview's invitation, or an invited one's again (with a fresh link).
          */
         post: operations["send_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Interview Language
+         * @description Holds an interview that hasn't started in another language (ADR-0161). Its questions are
+         *     put into it; the candidate sees the language in the app and in the portal.
+         */
+        put: operations["set_interview_language"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2886,6 +3430,27 @@ export interface paths {
          *     sends the invitation that was waiting for it.
          */
         post: operations["approve_question_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/question-plan/coding-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interview Coding Tests
+         * @description The same for the coding question this interview will ask: the template's, else the one
+         *     its plan holds.
+         */
+        get: operations["interview_coding_tests"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3545,6 +4110,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Candidates
+         * @description Scores, must-haves, strengths, concerns, quotes, checks and people's views of two to four
+         *     candidates of the job, in the order asked for. Nothing says which one is better.
+         */
+        get: operations["compare_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/comparison/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Comparison
+         * @description The comparison as CSV; it also needs `reports.export` and a recent password, and is
+         *     audited.
+         */
+        get: operations["export_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/criteria": {
         parameters: {
             query?: never;
@@ -3669,6 +4276,94 @@ export interface paths {
          */
         get: operations["candidates_not_told"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/past-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Past Candidates
+         * @description People who applied to the organisation before, agreed to be kept for future jobs, and fit
+         *     this one best. Those who didn't agree, or whose time is over, aren't counted either.
+         */
+        get: operations["find_past_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/past-candidates/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Past Candidate
+         * @description Makes their application for this job, from "past candidates", and sends the email that says
+         *     so. Neither happens without the other.
+         */
+        post: operations["add_past_candidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/past-candidates/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Past Candidate
+         * @description Sends the email and asks them, in the portal, whether they want to apply. There is no
+         *     application until they say yes.
+         */
+        post: operations["invite_past_candidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Posting
+         * @description The job's place on the careers page.
+         */
+        get: operations["get_job_posting"];
+        /**
+         * Put Job Posting
+         * @description Shows the job on the careers page or takes it off, with its last day and the questions its
+         *     form asks; audited. No answer to a question turns anyone away.
+         */
+        put: operations["put_job_posting"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3979,6 +4674,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mail/domain-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Mail Domain */
+        get: operations["check_mail_domain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mail/domain-check/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mail Domain Protection
+         * @description For whoever is about to email many candidates.
+         */
+        get: operations["get_mail_domain_protection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mail/events/bounce-message": {
         parameters: {
             query?: never;
@@ -4242,6 +4974,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notifications
+         * @description What happened, the latest first, as far as the reader may see it now.
+         */
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read All Notifications */
+        post: operations["read_all_notifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notification Settings
+         * @description How the reader is told of each kind they can be told of.
+         */
+        get: operations["get_notification_settings"];
+        /** Save Notification Settings */
+        put: operations["save_notification_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count Unread Notifications */
+        get: operations["count_unread_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{notification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Notification */
+        delete: operations["delete_notification"];
+        options?: never;
+        head?: never;
+        /** Change Notification */
+        patch: operations["change_notification"];
+        trace?: never;
+    };
     "/api/v1/organization": {
         parameters: {
             query?: never;
@@ -4433,7 +5258,8 @@ export interface paths {
         };
         /**
          * Get Candidate Access
-         * @description How candidates sign in to the desktop app: whether a new device needs an emailed code.
+         * @description How candidates take their interviews: whether a new device needs an emailed code, and
+         *     whether a browser may be offered instead of the Windows app (ADR-0164).
          */
         get: operations["get_candidate_access"];
         /** Update Candidate Access */
@@ -4459,6 +5285,113 @@ export interface paths {
         get: operations["get_candidate_report_settings"];
         /** Put Candidate Report Settings */
         put: operations["put_candidate_report_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/careers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Careers Settings
+         * @description The organisation's careers page; off, with a suggested address, until someone saves it.
+         */
+        get: operations["get_careers_settings"];
+        /**
+         * Put Careers Settings
+         * @description Opens or closes the page and sets its address and words; audited. A new address stops the
+         *     old one at once.
+         */
+        put: operations["put_careers_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Costs
+         * @description The average cost of an interview, per job and month.
+         */
+        get: operations["get_costs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/costs/currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Currency
+         * @description The currency costs are shown in, and what a US dollar was worth in it on a day; audited.
+         */
+        put: operations["put_currency"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/costs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Costs
+         * @description Each interview's cost as a CSV file, with the price list and the exchange rate used. It
+         *     names the interview and the job, never the candidate. Audited.
+         */
+        get: operations["export_costs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Identity Settings */
+        get: operations["get_identity_settings"];
+        /**
+         * Put Identity Settings
+         * @description What interviews scheduled from now on ask for; audited.
+         */
+        put: operations["put_identity_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4616,6 +5549,30 @@ export interface paths {
          *     proctoring starts after it. Audited with the values before and after.
          */
         put: operations["put_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/protected-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Protected Details Settings
+         * @description Whether candidates are asked for protected details, and which.
+         */
+        get: operations["get_protected_details_settings"];
+        /**
+         * Change Protected Details Settings
+         * @description 409 `legal-advice-required` until an admin confirms that legal advice was taken.
+         */
+        put: operations["change_protected_details_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4784,6 +5741,30 @@ export interface paths {
          * @description Looks the TXT record up; 409 `domain-unverified` while it isn't there.
          */
         post: operations["verify_organization_sso_domain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/text-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Text Settings
+         * @description Who sends the texts, what is still missing, and the texts to have approved, word for word.
+         */
+        get: operations["get_text_settings"];
+        /**
+         * Save Text Settings
+         * @description 422 `texts-incomplete` when it is turned on before the provider has all it needs.
+         */
+        put: operations["save_text_settings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5313,6 +6294,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Portal Applications
+         * @description The signed-in candidate's own applications from the careers page, and where each stands:
+         *     never a score, and a decision only once somebody wrote to them about it.
+         */
+        get: operations["list_portal_applications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/auth/link": {
         parameters: {
             query?: never;
@@ -5520,6 +6522,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/future-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portal Future Jobs
+         * @description Whether the candidate agreed to be kept for future jobs, and the jobs they were asked
+         *     about.
+         */
+        get: operations["get_portal_future_jobs"];
+        /**
+         * Agree To Future Jobs
+         * @description The candidate agrees, or agrees again for a further period.
+         */
+        put: operations["agree_to_future_jobs"];
+        post?: never;
+        /**
+         * Take Back Future Jobs
+         * @description The candidate takes it back: they are out of the search at once, and open invitations are
+         *     closed.
+         */
+        delete: operations["take_back_future_jobs"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/future-jobs/invitations/{invitation_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply To Invitation
+         * @description Yes applies with the resume the company has; no closes the invitation.
+         */
+        post: operations["reply_to_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/interviews": {
         parameters: {
             query?: never;
@@ -5650,6 +6702,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/protected-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Protected Details
+         * @description The questions and the candidate's own answers; 404 `not-asked` when the company doesn't
+         *     ask and nothing is kept.
+         */
+        get: operations["get_own_protected_details"];
+        /**
+         * Save Own Protected Details
+         * @description Keeps the answers, in place of any from before. A question left out isn't kept.
+         */
+        put: operations["save_own_protected_details"];
+        post?: never;
+        /**
+         * Delete Own Protected Details
+         * @description Deletes the answers at once. It works after the company stopped asking, too.
+         */
+        delete: operations["delete_own_protected_details"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/report": {
         parameters: {
             query?: never;
@@ -5711,6 +6792,108 @@ export interface paths {
          *     back as an acknowledgement and listed for its recruiters.
          */
         post: operations["create_portal_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/text-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Text Agreements
+         * @description Empty when the company sends no texts.
+         */
+        get: operations["list_text_agreements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/text-messages/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agree To Texts
+         * @description Sends a code to the number; nothing else is sent to it before the code comes back. 409
+         *     `too-many-codes` after three in an hour.
+         */
+        post: operations["agree_to_texts"];
+        /**
+         * Stop Texts
+         * @description No more texts, from this moment; what waited to be sent isn't.
+         */
+        delete: operations["stop_texts"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/text-messages/{channel}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Texts
+         * @description The code that came. From now on texts go to this number.
+         */
+        post: operations["confirm_texts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Portal Updates
+         * @description Their last sixty days, the latest first, twenty at most.
+         */
+        get: operations["list_portal_updates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/updates/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** See Portal Updates */
+        post: operations["see_portal_updates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6120,6 +7303,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/questions/{question_id}/coding-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Question Coding Tests
+         * @description What a library question's answers are judged with: the tests and the accepted approaches.
+         */
+        get: operations["question_coding_tests"];
+        put?: never;
+        /**
+         * Write Question Coding Tests
+         * @description Has a library question's tests and approaches written by the AI: for the first time, or
+         *     again in place of the ones it has.
+         */
+        post: operations["write_question_coding_tests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/questions/{question_id}/restore": {
         parameters: {
             query?: never;
@@ -6489,6 +7697,46 @@ export interface paths {
         post?: never;
         /** Remove Team Member */
         delete: operations["remove_team_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/texts/events/meta/{organization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirm Text Events
+         * @description Meta asks this once, when the address is entered there.
+         */
+        get: operations["confirm_text_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/texts/events/{provider}/{organization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Text Events
+         * @description What became of texts, and what candidates answered: STOP holds at once.
+         */
+        post: operations["text_events"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7549,6 +8797,18 @@ export interface components {
              */
             stage: "uploaded" | "parsed" | "screened" | "ranked" | "review" | "shortlisted" | "rejected" | "on_hold" | "interview" | "interviewed";
         };
+        /**
+         * ApplicationSent
+         * @description The same for everyone, whether or not they applied before.
+         */
+        ApplicationSent: {
+            /**
+             * Status
+             * @default check-email
+             * @constant
+             */
+            status: "check-email";
+        };
         /** ApplicationState */
         ApplicationState: {
             /** Hiring Manager Id */
@@ -7735,6 +8995,52 @@ export interface components {
             RelayState?: string | null;
             /** Samlresponse */
             SAMLResponse?: string | null;
+        };
+        /** Body_send_application */
+        Body_send_application: {
+            /**
+             * Agree
+             * @description The purposes agreed to; one value for each.
+             */
+            agree?: string[] | null;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /**
+             * Home Page
+             * @description Leave empty: people don't see this field.
+             * @default
+             */
+            home_page: string;
+            /** Locale */
+            locale?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Resume
+             * @description A PDF, DOCX, JPG or PNG of 10 MB at most.
+             */
+            resume?: string | null;
+            /**
+             * Solution
+             * @default
+             */
+            solution: string;
+            /**
+             * Ticket
+             * @default
+             */
+            ticket: string;
         };
         /** Body_submit_job_description */
         Body_submit_job_description: {
@@ -7949,6 +9255,29 @@ export interface components {
             /** Display Name */
             display_name?: string | null;
         };
+        /**
+         * BriefingLanguage
+         * @description A language an interview can be held in, with its name in that language itself.
+         */
+        BriefingLanguage: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "en" | "hi";
+            /** Name */
+            name: string;
+            /** Own Name */
+            own_name: string;
+        };
+        /** BriefingLanguageBody */
+        BriefingLanguageBody: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+        };
         /** BriefingResponse */
         BriefingResponse: {
             accommodations: components["schemas"]["AccommodationsSummary"];
@@ -7958,9 +9287,16 @@ export interface components {
             } | null;
             /** Duration Minutes */
             duration_minutes: number;
+            identity_check: components["schemas"]["IdentityAsked"];
             /** Instructions */
             instructions: string[];
             kept_days: components["schemas"]["KeptDays"];
+            language: components["schemas"]["BriefingLanguage"];
+            /**
+             * Language Choices
+             * @description The languages the candidate may still choose from; empty when the recruiter didn't allow it, or the interview has started.
+             */
+            language_choices?: components["schemas"]["BriefingLanguage"][];
             /** Mandatory Checks */
             mandatory_checks: string[];
             notice: components["schemas"]["Notice"];
@@ -7979,18 +9315,110 @@ export interface components {
              */
             third_eye: "off" | "optional" | "required";
         };
+        /**
+         * BrowserAbout
+         * @description What the page says of the browser: words for people, which nothing is decided by.
+         */
+        BrowserAbout: {
+            /**
+             * Name
+             * @description For example Firefox 141.
+             * @default
+             */
+            name: string;
+            /**
+             * Os
+             * @description For example macOS.
+             * @default
+             */
+            os: string;
+        };
+        /**
+         * BrowserBody
+         * @description Whether an interview that hasn't started may be taken in a browser (ADR-0164).
+         */
+        BrowserBody: {
+            /** Allowed */
+            allowed: boolean;
+        };
+        /** BrowserLoginBody */
+        BrowserLoginBody: {
+            browser?: components["schemas"]["BrowserAbout"];
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** BrowserRefreshedResponse */
+        BrowserRefreshedResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Token Type
+             * @default DPoP
+             * @constant
+             */
+            token_type: "DPoP";
+        };
+        /**
+         * BrowserSession
+         * @description The interview was taken in a browser (ADR-0164): what nobody could look at because of it.
+         *     None of these is a pass.
+         */
+        BrowserSession: {
+            /** Not Checked */
+            not_checked: ("running_apps" | "hidden_windows" | "app_integrity" | "remote_session" | "virtual_machine" | "virtual_devices" | "displays" | "whole_screen")[];
+        };
+        /**
+         * BrowserSignedInResponse
+         * @description The app's answer without a refresh token: that is in the cookie.
+         */
+        BrowserSignedInResponse: {
+            /** Access Token */
+            access_token: string;
+            candidate: components["schemas"]["CandidateBody"];
+            /** Expires In */
+            expires_in: number;
+            /** Interviews */
+            interviews: components["schemas"]["CandidateInterview"][];
+            organization: components["schemas"]["OrganizationBody"];
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+            /**
+             * Token Type
+             * @default DPoP
+             * @constant
+             */
+            token_type: "DPoP";
+        };
         /** Budget */
         Budget: {
             /** Alert */
             alert: boolean;
             /** Alert Percent */
             alert_percent: number;
+            /** Assumed Usd */
+            assumed_usd: number;
             /** Budget Usd */
             budget_usd: number;
+            /** Estimated Usd */
+            estimated_usd: number;
             /** Set By Platform */
             set_by_platform: boolean;
+            /** Spent Up */
+            spent_up: boolean;
             /** Spent Usd */
             spent_usd: number;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Without Price */
+            without_price: string[];
         };
         /** BulkInterviewCreate */
         BulkInterviewCreate: {
@@ -8003,6 +9431,11 @@ export interface components {
              * @description Instead of a window: the job's times that are offered already.
              */
             booking_page_id?: string | null;
+            /**
+             * Browser
+             * @description Whether it may be taken in a browser instead of the Windows app (ADR-0164). Refused where the organisation doesn't offer it; None: the app only.
+             */
+            browser?: boolean | null;
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
@@ -8018,6 +9451,16 @@ export interface components {
              * @default true
              */
             invite: boolean;
+            /**
+             * Language
+             * @description The language it is held in (ADR-0161); None: the template's.
+             */
+            language?: ("en" | "hi") | null;
+            /**
+             * Language Choice
+             * @description Whether the candidate may ask for another language before the start; None: the template's.
+             */
+            language_choice?: boolean | null;
             /** Reviewer Ids */
             reviewer_ids?: string[];
             /** Starts At */
@@ -8099,6 +9542,12 @@ export interface components {
         };
         /** CandidateAccessSettings */
         CandidateAccessSettings: {
+            /**
+             * Browser Interviews
+             * @description Recruiters may let an interview be taken in a browser (Mac, Linux), where fewer things can be checked. Off: every interview needs the Windows app.
+             * @default false
+             */
+            browser_interviews: boolean;
             /**
              * New Device Otp
              * @description Email candidates a one-time code when they sign in on a new device.
@@ -8313,7 +9762,7 @@ export interface components {
              * @default available
              * @enum {string}
              */
-            attempt: "available" | "not_open" | "reconnect" | "elsewhere";
+            attempt: "available" | "not_open" | "reconnect" | "elsewhere" | "needs_app";
             /** Choose Time At */
             choose_time_at?: string | null;
             /** Coding */
@@ -8680,6 +10129,285 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CandidateText */
+        CandidateText: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "sms" | "whatsapp";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Detail
+             * @description What the provider said about a failure.
+             */
+            detail: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Number
+             * @description Most of it hidden.
+             */
+            number: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "code" | "invitation" | "reminder" | "booking" | "change" | "help_answered" | "message";
+            /** Reason */
+            reason: ("stopped" | "too_late" | "limit" | "not_set_up" | "template_missing" | "credentials" | "refused" | "unreachable" | "unknown" | "keys") | null;
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "sending" | "sent" | "delivered" | "read" | "failed" | "skipped";
+            /** Text */
+            text: string;
+        };
+        /** CandidateTexts */
+        CandidateTexts: {
+            /**
+             * Agreed
+             * @description What the candidate agreed to, as it is now.
+             */
+            agreed: ("sms" | "whatsapp")[];
+            /** Items */
+            items: components["schemas"]["CandidateText"][];
+        };
+        /** CareersConsentAsk */
+        CareersConsentAsk: {
+            /**
+             * Policies
+             * @description The policies linked beside it (`/notices/<key>`).
+             */
+            policies: string[];
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "application" | "ai_screening" | "future_jobs";
+            /** Required */
+            required: boolean;
+            /** Text */
+            text: string;
+        };
+        /**
+         * CareersFilters
+         * @description What the page can be narrowed by: only what an open job has.
+         */
+        CareersFilters: {
+            /** Departments */
+            departments: string[];
+            /** Employment Types */
+            employment_types: ("full_time" | "part_time" | "contract" | "internship" | "temporary")[];
+            /** Locations */
+            locations: string[];
+            /** Work Models */
+            work_models: ("onsite" | "hybrid" | "remote")[];
+        };
+        /**
+         * CareersForm
+         * @description What the application form needs.
+         */
+        CareersForm: {
+            /** Consents */
+            consents: components["schemas"]["CareersConsentAsk"][];
+            /** Questions */
+            questions: components["schemas"]["CareersQuestion"][];
+            /**
+             * Ticket
+             * @description Signed for this job and moment; sent back with the form.
+             */
+            ticket: string;
+            /**
+             * Work Bits
+             * @description Find a whole number `n` for which SHA-256 of `<ticket>:<n>` starts with this many zero bits, and send it as `solution`. Without one, fewer applications are taken.
+             */
+            work_bits: number;
+        };
+        /** CareersJobItem */
+        CareersJobItem: {
+            /** Closes On */
+            closes_on: string | null;
+            /** Department */
+            department: string | null;
+            /**
+             * Employment Type
+             * @enum {string}
+             */
+            employment_type: "full_time" | "part_time" | "contract" | "internship" | "temporary";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location */
+            location: string | null;
+            /**
+             * Posted At
+             * Format: date-time
+             */
+            posted_at: string;
+            /** Title */
+            title: string;
+            /** Work Model */
+            work_model: ("onsite" | "hybrid" | "remote") | null;
+        };
+        /** CareersJobResponse */
+        CareersJobResponse: {
+            /** Description */
+            description: string;
+            /** Experience Max */
+            experience_max: number | null;
+            /** Experience Min */
+            experience_min: number | null;
+            /** @description Null once the job takes no applications. */
+            form: components["schemas"]["CareersForm"] | null;
+            /** Is Open */
+            is_open: boolean;
+            job: components["schemas"]["CareersJobItem"];
+            organization: components["schemas"]["CareersOrganization"];
+            /** Qualifications */
+            qualifications: string[];
+            /** Responsibilities */
+            responsibilities: string[];
+            salary: components["schemas"]["CareersSalary"] | null;
+        };
+        /** CareersOrganization */
+        CareersOrganization: {
+            brand: components["schemas"]["CandidateBrand"];
+            /** Country */
+            country: string;
+            /** Intro */
+            intro: string;
+            /** Privacy Url */
+            privacy_url: string | null;
+            /** Slug */
+            slug: string;
+            /** Support Email */
+            support_email: string;
+            /** Timezone */
+            timezone: string;
+            /** Website */
+            website: string | null;
+        };
+        /** CareersPageResponse */
+        CareersPageResponse: {
+            filters: components["schemas"]["CareersFilters"];
+            /** Jobs */
+            jobs: components["schemas"]["CareersJobItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            organization: components["schemas"]["CareersOrganization"];
+            /**
+             * Total
+             * @description How many jobs match.
+             */
+            total: number;
+        };
+        /** CareersQuestion */
+        CareersQuestion: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "choice" | "number" | "yes_no";
+            /** Label */
+            label: string;
+            /** Options */
+            options?: string[];
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+        };
+        /** CareersSalary */
+        CareersSalary: {
+            /** Currency */
+            currency: string;
+            /** Maximum */
+            maximum: number | null;
+            /** Minimum */
+            minimum: number | null;
+        };
+        /** CareersSettings */
+        CareersSettings: {
+            /** Enabled */
+            enabled: boolean;
+            /** Intro */
+            intro: string;
+            /**
+             * Jobs Shown
+             * @description How many jobs anyone can see there now.
+             */
+            jobs_shown: number;
+            /** Privacy Url */
+            privacy_url: string | null;
+            /**
+             * Saved
+             * @description False while nobody saved it; `slug` is then a suggestion.
+             */
+            saved: boolean;
+            /**
+             * Slug
+             * @description The page's address: `/careers/<slug>` on the candidates' host.
+             */
+            slug: string;
+            /**
+             * Url
+             * @description The page's whole address.
+             */
+            url: string;
+        };
+        /** CareersSettingsBody */
+        CareersSettingsBody: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Intro
+             * @default
+             */
+            intro: string;
+            /** Privacy Url */
+            privacy_url?: string | null;
+            /** Slug */
+            slug: string;
+        };
+        /** CareersSitemap */
+        CareersSitemap: {
+            /** Jobs */
+            jobs: components["schemas"]["CareersSitemapJob"][];
+        };
+        /** CareersSitemapJob */
+        CareersSitemapJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** Category */
         Category: {
             /**
@@ -8837,6 +10565,102 @@ export interface components {
              */
             type: "code";
         };
+        /** CodeRunBody */
+        CodeRunBody: {
+            /** Code */
+            code: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go";
+            /**
+             * Question Id
+             * Format: uuid
+             */
+            question_id: string;
+        };
+        /** CodeRunExample */
+        CodeRunExample: {
+            /** Args */
+            args: string;
+            /** Error */
+            error: string;
+            /** Expected */
+            expected: string;
+            /** Got */
+            got: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "wrong" | "error" | "timeout" | "memory" | "output" | "crashed" | "not_reached";
+        };
+        /**
+         * CodeRunResponse
+         * @description How the code did on the examples. `not_run` is never the candidate's fault.
+         */
+        CodeRunResponse: {
+            /** Error */
+            error: string;
+            /** Examples */
+            examples: components["schemas"]["CodeRunExample"][];
+            /** Printed */
+            printed: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ran" | "compile_error" | "not_run";
+        };
+        /** CodingAcceptedApproach */
+        CodingAcceptedApproach: {
+            /** How */
+            how: string;
+            /** Key Ideas */
+            key_ideas?: string[];
+            /** Mistakes */
+            mistakes?: string[];
+            /** Name */
+            name: string;
+            /** Space */
+            space: string;
+            /** Time */
+            time: string;
+        };
+        /** CodingApproach */
+        CodingApproach: {
+            /** How */
+            how: string;
+            /** Key Ideas */
+            key_ideas?: string[];
+            /** Mistakes */
+            mistakes?: string[];
+            /** Name */
+            name: string;
+            /** Solution */
+            solution: string;
+            /** Space */
+            space: string;
+            /** Time */
+            time: string;
+        };
+        /**
+         * CodingApproachUsed
+         * @description The candidate's approach beside the question's accepted ones.
+         */
+        CodingApproachUsed: {
+            /** Match */
+            match: string | null;
+            /** Note */
+            note: string;
+            /** Used */
+            used: string;
+            /** Valid */
+            valid: boolean;
+        };
         /**
          * CodingBrief
          * @description The interview's coding questions (SP-16): the review of the code and its signals.
@@ -8878,6 +10702,12 @@ export interface components {
              * @default 20
              */
             minutes: number;
+            /**
+             * Run Examples
+             * @description Whether the candidate may run their code on the question's examples.
+             * @default true
+             */
+            run_examples: boolean;
             /**
              * Weight
              * @description How much it counts in the result, in percent; null: the template's, or the organisation's default.
@@ -8939,6 +10769,18 @@ export interface components {
             /** Quote */
             quote: string;
         };
+        /**
+         * CodingExample
+         * @description A test the candidate may see and run: what goes in and what should come out, as JSON.
+         */
+        CodingExample: {
+            /** Args */
+            args: string;
+            /** Expected */
+            expected: string;
+            /** Name */
+            name: string;
+        };
         /** CodingQuestionBody */
         CodingQuestionBody: {
             /**
@@ -8947,6 +10789,8 @@ export interface components {
              */
             asked_at: string;
             draft: components["schemas"]["Draft"] | null;
+            /** Examples */
+            examples?: components["schemas"]["CodingExample"][];
             /** Languages */
             languages: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
             /**
@@ -8965,6 +10809,9 @@ export interface components {
         };
         /** CodingQuestionEvaluation */
         CodingQuestionEvaluation: {
+            /** Accepted Approaches */
+            accepted_approaches?: components["schemas"]["CodingAcceptedApproach"][];
+            approach?: components["schemas"]["CodingApproachUsed"] | null;
             /** Criteria */
             criteria: {
                 [key: string]: components["schemas"]["CodingCriterion"];
@@ -8983,6 +10830,9 @@ export interface components {
             points?: number | null;
             /** Question Id */
             question_id: string;
+            /** Read Score */
+            read_score?: number | null;
+            repair?: components["schemas"]["CodingRepair"] | null;
             /**
              * Requires
              * @default
@@ -9003,14 +10853,27 @@ export interface components {
             submission_id: string | null;
             /** Summary */
             summary: string;
+            tests?: components["schemas"]["CodingTestResults"] | null;
             /** Traces */
             traces?: components["schemas"]["CodingTrace"][];
             /** Unsupported */
             unsupported: string[];
+            verdict?: components["schemas"]["CodingVerdict"] | null;
         };
         /** CodingQuestionResponse */
         CodingQuestionResponse: {
             question: components["schemas"]["CodingQuestionBody"] | null;
+        };
+        /**
+         * CodingRepair
+         * @description Code that didn't start, with the one small slip mended. Not the candidate's own code.
+         */
+        CodingRepair: {
+            /** Code */
+            code: string;
+            /** Note */
+            note: string;
+            tests?: components["schemas"]["CodingTestResults"] | null;
         };
         /** CodingSettings */
         CodingSettings: {
@@ -9020,6 +10883,142 @@ export interface components {
             starter_code?: {
                 [key: string]: string;
             };
+        };
+        /** CodingTest */
+        CodingTest: {
+            /** Args */
+            args: string;
+            /**
+             * Expected
+             * @default
+             */
+            expected: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "visible" | "hidden" | "edge" | "large";
+            /** Name */
+            name: string;
+        };
+        /** CodingTestResult */
+        CodingTestResult: {
+            /**
+             * Args
+             * @default
+             */
+            args: string;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Expected
+             * @default
+             */
+            expected: string;
+            /**
+             * Got
+             * @default
+             */
+            got: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "visible" | "hidden" | "edge" | "large";
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "wrong" | "error" | "timeout" | "memory" | "output" | "crashed" | "not_reached";
+        };
+        /**
+         * CodingTestResults
+         * @description How the code did in the sandbox (ADR-0141).
+         */
+        CodingTestResults: {
+            /** Cases */
+            cases?: components["schemas"]["CodingTestResult"][];
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Passed
+             * @default 0
+             */
+            passed: number;
+            /**
+             * Printed
+             * @default
+             */
+            printed: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Renamed
+             * @default false
+             */
+            renamed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ran" | "compile_error" | "not_run";
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** CodingTestsBody */
+        CodingTestsBody: {
+            /**
+             * Any Order
+             * @default false
+             */
+            any_order: boolean;
+            /** Approaches */
+            approaches: components["schemas"]["CodingApproach"][];
+            /** Tests */
+            tests: components["schemas"]["CodingTest"][];
+            /** Version */
+            version: number;
+        };
+        /** CodingTestsResponse */
+        CodingTestsResponse: {
+            /** Any Order */
+            any_order: boolean;
+            /** Approaches */
+            approaches: components["schemas"]["CodingApproach"][];
+            /** Checked At */
+            checked_at: string | null;
+            /** Edited By */
+            edited_by: string | null;
+            /** Id */
+            id: string | null;
+            /** Problems */
+            problems: string[];
+            /** Query */
+            query: boolean;
+            signature: components["schemas"]["Signature"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "wanted" | "checking" | "ready" | "needs_person";
+            /** Tests */
+            tests: components["schemas"]["CodingTest"][];
+            /** Version */
+            version: number;
         };
         /**
          * CodingTrace
@@ -9039,6 +11038,28 @@ export interface components {
             /** Steps */
             steps: string;
         };
+        /**
+         * CodingVerdict
+         * @description Correct, partially correct or incorrect, by one stated rule (ADR-0142).
+         */
+        CodingVerdict: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "tests" | "reading" | "none";
+            /** Code */
+            code: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "partially_correct" | "incorrect" | "not_enough";
+            /** Rule */
+            rule: string;
+        };
         /** CommunicationEvaluation */
         CommunicationEvaluation: {
             /** Evidence */
@@ -9048,6 +11069,251 @@ export interface components {
             summary: components["schemas"]["EvaluationStatement"];
             /** Supported */
             supported: boolean;
+        };
+        /** ComparedCandidate */
+        ComparedCandidate: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold";
+            interview: components["schemas"]["ComparedInterview"] | null;
+            /** Interviews */
+            interviews: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: components["schemas"]["ComparedNote"][];
+            /** People */
+            people: components["schemas"]["ComparedPersonScore"][];
+            /** People Hidden */
+            people_hidden: boolean;
+            resume: components["schemas"]["ComparedResume"] | null;
+            /** Round Name */
+            round_name: string | null;
+            /** Stage */
+            stage: string;
+        };
+        /** ComparedCoding */
+        ComparedCoding: {
+            /** Points */
+            points: number | null;
+            /** Questions */
+            questions: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_asked" | "waiting" | "scored" | "no_code" | "interrupted" | "hidden";
+            /** Worth A Look */
+            worth_a_look: number;
+        };
+        /** ComparedFinding */
+        ComparedFinding: {
+            /** At Ms */
+            at_ms: number | null;
+            /** Text */
+            text: string;
+        };
+        /** ComparedIntegrity */
+        ComparedIntegrity: {
+            /** Confirmed */
+            confirmed: number;
+            /** Noted */
+            noted: number;
+            /** Set Aside */
+            set_aside: number;
+            /** To Review */
+            to_review: number;
+            /** Watched */
+            watched: boolean;
+        };
+        /** ComparedInterview */
+        ComparedInterview: {
+            coding: components["schemas"]["ComparedCoding"];
+            communication: components["schemas"]["ComparedScore"];
+            /** Completed At */
+            completed_at: string | null;
+            /** Concerns */
+            concerns: components["schemas"]["ComparedFinding"][];
+            /** Coverage */
+            coverage: number | null;
+            integrity: components["schemas"]["ComparedIntegrity"] | null;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            overall: components["schemas"]["ComparedScore"];
+            /** Quotes */
+            quotes: components["schemas"]["ComparedQuote"][];
+            /** Recorded */
+            recorded: boolean;
+            /** Reference */
+            reference: string;
+            /** Skills */
+            skills: components["schemas"]["ComparedInterviewSkill"][];
+            /** Status */
+            status: string;
+            /** Strengths */
+            strengths: components["schemas"]["ComparedFinding"][];
+            /** Withheld Reason */
+            withheld_reason: string | null;
+        };
+        /** ComparedInterviewSkill */
+        ComparedInterviewSkill: {
+            /** Name */
+            name: string;
+            /** Not Answered */
+            not_answered: number;
+            /** Questions */
+            questions: number;
+            /** Required */
+            required: boolean;
+            score: components["schemas"]["ComparedScore"];
+        };
+        /** ComparedJob */
+        ComparedJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reference */
+            reference: string;
+            /** Title */
+            title: string;
+        };
+        /** ComparedMustHave */
+        ComparedMustHave: {
+            /** Confirmed */
+            confirmed: boolean;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Quote */
+            quote: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "needs_review";
+        };
+        /** ComparedNote */
+        ComparedNote: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Author */
+            author: string;
+            /** Text */
+            text: string;
+        };
+        /** ComparedPersonScore */
+        ComparedPersonScore: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Author */
+            author: string;
+            /** Ratings */
+            ratings: {
+                [key: string]: number;
+            };
+            /** Reason */
+            reason: string;
+            /**
+             * Recommendation
+             * @enum {string}
+             */
+            recommendation: "strong_hire" | "hire" | "hold" | "no_hire" | "strong_no_hire";
+        };
+        /** ComparedQuote */
+        ComparedQuote: {
+            /** About */
+            about: string | null;
+            /** At Ms */
+            at_ms: number | null;
+            /** Text */
+            text: string;
+        };
+        /** ComparedResume */
+        ComparedResume: {
+            /** Category */
+            category: string | null;
+            /** Concerns */
+            concerns: string[];
+            /** Coverage */
+            coverage: number | null;
+            /** Eligibility */
+            eligibility: ("pass" | "fail" | "needs_review") | null;
+            /** Must Haves */
+            must_haves: components["schemas"]["ComparedMustHave"][];
+            /** Relevant Months */
+            relevant_months: number | null;
+            /** Score */
+            score: number;
+            /** Skills */
+            skills: components["schemas"]["ComparedResumeSkill"][];
+            /** Strengths */
+            strengths: string[];
+        };
+        /** ComparedResumeSkill */
+        ComparedResumeSkill: {
+            /** Months */
+            months: number | null;
+            /** Name */
+            name: string;
+            /** Quote */
+            quote: string | null;
+            /** Required */
+            required: boolean;
+            /** Status */
+            status: string;
+        };
+        /** ComparedScore */
+        ComparedScore: {
+            /** Changed */
+            changed: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "scored" | "withheld" | "not_measured" | "waiting" | "not_held" | "hidden";
+            /** Value */
+            value: number | null;
+        };
+        /** ComparisonResponse */
+        ComparisonResponse: {
+            /** Can Export */
+            can_export: boolean;
+            /** Candidates */
+            candidates: components["schemas"]["ComparedCandidate"][];
+            job: components["schemas"]["ComparedJob"];
+            /** Sees Integrity */
+            sees_integrity: boolean;
+            /** Sees Interviews */
+            sees_interviews: boolean;
         };
         /** CompleteBody */
         CompleteBody: {
@@ -9071,6 +11337,27 @@ export interface components {
             match: "name" | "path" | "publisher" | "signature" | "hash" | "window_title";
             /** Value */
             value: string;
+        };
+        /** ConfirmationResponse */
+        ConfirmationResponse: {
+            /**
+             * Account Token
+             * @description Only in the answer to confirming, for someone without a password yet: opens `/invitation/<token>`.
+             */
+            account_token?: string | null;
+            /** Company */
+            company: string;
+            /** Email */
+            email: string;
+            /** Filename */
+            filename: string | null;
+            /** Job Title */
+            job_title: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "confirmed" | "repeated";
         };
         /** Connection */
         Connection: {
@@ -9261,6 +11548,70 @@ export interface components {
              * @enum {string}
              */
             kind: "typing_started" | "typing_stopped" | "paste" | "copy" | "cut" | "focus" | "blur";
+        };
+        /**
+         * CostCurrency
+         * @description What the costs are shown in: one US dollar is `usd_rate` of it, as of `rate_date`.
+         */
+        CostCurrency: {
+            /** Code */
+            code: string;
+            /** Rate Date */
+            rate_date: string | null;
+            /** Usd Rate */
+            usd_rate: number;
+        };
+        /** CostCurrencyBody */
+        CostCurrencyBody: {
+            /** Code */
+            code: string;
+            /**
+             * Rate Date
+             * Format: date
+             */
+            rate_date: string;
+            /** Usd Rate */
+            usd_rate: number | string;
+        };
+        /** CostPart */
+        CostPart: {
+            /** Amount */
+            amount: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "priced" | "estimated" | "unpriced";
+            /** Calls */
+            calls: number;
+            /** Models */
+            models: string[];
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "questions" | "conversation" | "voice" | "hearing" | "evaluation" | "call" | "recording" | "storage";
+            /** Quantity */
+            quantity: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "tokens" | "characters" | "minutes" | "gb_months";
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Usd */
+            usd: number;
+        };
+        /** CountryQuestions */
+        CountryQuestions: {
+            /**
+             * Country
+             * @enum {string}
+             */
+            country: "IN" | "US" | "other";
+            /** Questions */
+            questions: ("sex" | "age_band" | "disability" | "caste_category" | "race_ethnicity" | "veteran")[];
         };
         /** Counts */
         Counts: {
@@ -9576,10 +11927,91 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DomainCheckView */
+        DomainCheckView: {
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Development
+             * @description A made-up domain: there is nothing to check.
+             */
+            development: boolean;
+            /**
+             * Domain
+             * @description The one emails come from.
+             */
+            domain: string;
+            /** Findings */
+            findings: components["schemas"]["DomainFindingView"][];
+            /**
+             * Protected
+             * @description SPF, DKIM and DMARC are there and match the domain. Null: not known.
+             */
+            protected: boolean | null;
+            /**
+             * Provider
+             * @description Null: a mail server that isn't one we know.
+             */
+            provider: string | null;
+            /**
+             * Return Path
+             * @description The one failed emails go back to; null when the provider uses its own.
+             */
+            return_path: string | null;
+        };
+        /** DomainFindingView */
+        DomainFindingView: {
+            /**
+             * Add
+             * @description The records to add, or to change to.
+             */
+            add: components["schemas"]["DomainRecordView"][];
+            /** Code */
+            code: string;
+            /**
+             * Found
+             * @description The records as they are now.
+             */
+            found: string[];
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "from" | "spf" | "dkim" | "dmarc" | "alignment" | "mx" | "reverse_dns";
+            /**
+             * Says
+             * @description What was found, what it means and what to do, in plain words.
+             */
+            says: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "good" | "warning" | "problem" | "unknown";
+        };
         /** DomainIn */
         DomainIn: {
             /** Domain */
             domain: string;
+        };
+        /** DomainProtection */
+        DomainProtection: {
+            /** Domain */
+            domain: string;
+            /** Protected */
+            protected: boolean | null;
+        };
+        /** DomainRecordView */
+        DomainRecordView: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /**
+             * Value
+             * @description "…" stands for what only the mail provider knows.
+             */
+            value: string;
         };
         /** DownloadRelease */
         DownloadRelease: {
@@ -9684,6 +12116,8 @@ export interface components {
              * @enum {string}
              */
             on_fail: "not_eligible" | "review" | "flag";
+            /** Original */
+            original?: string | null;
             /** Quote */
             quote: string | null;
             /** Reason */
@@ -9693,6 +12127,11 @@ export interface components {
              * @enum {string}
              */
             status: "pass" | "fail" | "needs_review" | "unknown";
+            /**
+             * Translation Unsure
+             * @default false
+             */
+            translation_unsure: boolean;
             verification: components["schemas"]["EligibilityVerification"] | null;
         };
         /**
@@ -9871,8 +12310,8 @@ export interface components {
         };
         /**
          * EvaluationCoding
-         * @description The coding questions' review (SP-16, PRD §47): the code was read, never run. An evaluation
-         *     from before SP-16 has `status: pending` and `source: sp-16`.
+         * @description The coding questions' review (SP-16, PRD §47): run on the question's tests where it can be,
+         *     and read. An evaluation from before SP-16 has `status: pending` and `source: sp-16`.
          */
         EvaluationCoding: {
             /** Points */
@@ -9957,6 +12396,8 @@ export interface components {
             seq: number;
             /** Start Ms */
             start_ms: number;
+            /** Translation */
+            translation?: string | null;
         };
         /** EvaluationFinding */
         EvaluationFinding: {
@@ -10248,6 +12689,80 @@ export interface components {
              */
             type: "facts";
         };
+        /** FairnessGap */
+        FairnessGap: {
+            /** Average */
+            average: number;
+            /** Difference */
+            difference: number;
+            /** Group */
+            group: string;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** People */
+            people: number;
+        };
+        /** FairnessGroup */
+        FairnessGroup: {
+            /** Flagged */
+            flagged: boolean | null;
+            /** Group */
+            group: string;
+            /** High */
+            high: number | null;
+            /** Impact Ratio */
+            impact_ratio: number | null;
+            /** Low */
+            low: number | null;
+            /** P Value */
+            p_value: number | null;
+            /** People */
+            people: number | null;
+            /** Rate */
+            rate: number | null;
+            /** Ratio Exact */
+            ratio_exact: boolean;
+            /** Share */
+            share: number | null;
+            /**
+             * Shown
+             * @enum {string}
+             */
+            shown: "exact" | "at_most" | "at_least" | "hidden";
+            /** Went On */
+            went_on: number | null;
+        };
+        /** FairnessQuestion */
+        FairnessQuestion: {
+            /** Gaps */
+            gaps: {
+                [key: string]: components["schemas"]["FairnessGap"][];
+            };
+            /** Question */
+            question: string;
+            /** Steps */
+            steps: components["schemas"]["FairnessStep"][];
+        };
+        /** FairnessStep */
+        FairnessStep: {
+            /** Groups */
+            groups: components["schemas"]["FairnessGroup"][];
+            /** Median */
+            median: number | null;
+            /** People */
+            people: number;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "shortlisted" | "interviewed" | "selected" | "resume_score" | "interview_score";
+            /** Unknown */
+            unknown: number | null;
+            /** Went On */
+            went_on: number;
+        };
         /** FaqItem */
         FaqItem: {
             /** Answer */
@@ -10396,6 +12911,48 @@ export interface components {
              */
             starts_at: string;
         };
+        /** FutureJobInvitation */
+        FutureJobInvitation: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Title */
+            job_title: string;
+            /** Location */
+            location: string | null;
+        };
+        /** FutureJobsAgreement */
+        FutureJobsAgreement: {
+            /** Notice Version */
+            notice_version: string;
+        };
+        /** FutureJobsReply */
+        FutureJobsReply: {
+            /** Accept */
+            accept: boolean;
+        };
+        /** FutureJobsResponse */
+        FutureJobsResponse: {
+            /** Given At */
+            given_at: string | null;
+            /** Invitations */
+            invitations: components["schemas"]["FutureJobInvitation"][];
+            /** Keep Until */
+            keep_until: string | null;
+            /** Kept */
+            kept: boolean;
+            /** Notice Version */
+            notice_version: string;
+            /** Wording */
+            wording: string;
+        };
         /** GapItem */
         GapItem: {
             /** From Seq */
@@ -10449,6 +13006,21 @@ export interface components {
             model: string;
             /** Skipped */
             skipped: number;
+        };
+        /** GroupFigures */
+        GroupFigures: {
+            /** Answered */
+            answered: number | null;
+            /** As Of */
+            as_of: string | null;
+            /** Least Group */
+            least_group: number;
+            /** People */
+            people: number;
+            /** Questions */
+            questions: components["schemas"]["FairnessQuestion"][];
+            /** Year */
+            year: number;
         };
         /** Health */
         Health: {
@@ -10820,6 +13392,205 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * IdentityAsked
+         * @description What the app has to do before Start.
+         */
+        IdentityAsked: {
+            /**
+             * Documents
+             * @description The IDs to offer, in this order.
+             */
+            documents: ("driving_licence" | "voter_id" | "pan_card" | "passport" | "other" | "aadhaar")[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "photo" | "photo_and_id";
+            /**
+             * Other Way
+             * @description The candidate will show who they are to a person.
+             */
+            other_way: boolean;
+            /**
+             * Taken
+             * @description What has arrived already.
+             */
+            taken: ("face" | "document" | "start" | "middle" | "end")[];
+        };
+        /** IdentityCheckSettings */
+        IdentityCheckSettings: {
+            /**
+             * Accept Aadhaar
+             * @description Whether an Aadhaar card, its number covered, may be the ID. Off: UIDAI asks that a card isn't taken as proof of identity without checking its signed QR code.
+             * @default false
+             */
+            accept_aadhaar: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "photo" | "photo_and_id";
+        };
+        /** IdentityCheckSettingsView */
+        IdentityCheckSettingsView: {
+            /**
+             * Accept Aadhaar
+             * @description Whether an Aadhaar card, its number covered, may be the ID. Off: UIDAI asks that a card isn't taken as proof of identity without checking its signed QR code.
+             * @default false
+             */
+            accept_aadhaar: boolean;
+            /**
+             * Can Encrypt
+             * @description Whether this server has the key the photos need.
+             */
+            can_encrypt: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "photo" | "photo_and_id";
+        };
+        /**
+         * IdentityComparison
+         * @description The pictures side by side. Nothing here was compared by software.
+         */
+        IdentityComparison: {
+            /**
+             * Asked
+             * @enum {string}
+             */
+            asked: "off" | "photo" | "photo_and_id";
+            decision: components["schemas"]["IdentityDecision"] | null;
+            /**
+             * Delete By
+             * @description When the pictures are deleted by themselves, unless a hold keeps them.
+             */
+            delete_by?: string | null;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Other Way At */
+            other_way_at: string | null;
+            /** Photos */
+            photos: components["schemas"]["IdentityPhotoItem"][];
+            /** Photos Deleted At */
+            photos_deleted_at: string | null;
+            /** Refused */
+            refused: ("identity_photo" | "identity_document")[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "before" | "ready" | "another_way" | "expired" | "compared";
+        };
+        /** IdentityDecision */
+        IdentityDecision: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Decided By Name */
+            decided_by_name: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "photos" | "another_way";
+            /** Note */
+            note: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "same_person" | "not_sure" | "different_person";
+        };
+        /** IdentityDecisionBody */
+        IdentityDecisionBody: {
+            /**
+             * Method
+             * @default photos
+             * @enum {string}
+             */
+            method: "photos" | "another_way";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "same_person" | "not_sure" | "different_person";
+        };
+        /** IdentityPhotoBody */
+        IdentityPhotoBody: {
+            /**
+             * Covered
+             * @description Whether the ID's number was covered before the picture was sent.
+             */
+            covered?: boolean | null;
+            /**
+             * Document Type
+             * @description Which ID, with `document`.
+             */
+            document_type?: ("driving_licence" | "voter_id" | "pan_card" | "passport" | "other" | "aadhaar") | null;
+            /**
+             * Image
+             * @description A JPEG picture, in base64.
+             */
+            image: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "face" | "document" | "start" | "middle" | "end";
+            quality?: components["schemas"]["IdentityPhotoQuality"] | null;
+        };
+        /** IdentityPhotoItem */
+        IdentityPhotoItem: {
+            /** Covered */
+            covered: boolean | null;
+            /** Document Type */
+            document_type: ("driving_licence" | "voter_id" | "pan_card" | "passport" | "other" | "aadhaar") | null;
+            /** Height */
+            height: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "face" | "document" | "start" | "middle" | "end";
+            quality: components["schemas"]["IdentityPhotoQuality"];
+            /**
+             * Taken At
+             * Format: date-time
+             */
+            taken_at: string;
+            /** Width */
+            width: number;
+        };
+        /**
+         * IdentityPhotoQuality
+         * @description What the app measured. Only light, sharpness and how many faces it saw: nothing that
+         *     could tell one face from another.
+         */
+        IdentityPhotoQuality: {
+            /** Brightness */
+            brightness?: number | null;
+            /** Faces */
+            faces?: number | null;
+            /** Sharpness */
+            sharpness?: number | null;
+        };
         /** ImpactGroup */
         ImpactGroup: {
             /** Dimension */
@@ -10931,6 +13702,39 @@ export interface components {
              */
             instructions?: string[];
         };
+        /** InterviewCostView */
+        InterviewCostView: {
+            /** Amount */
+            amount: number;
+            currency: components["schemas"]["CostCurrency"];
+            /** Estimated Amount */
+            estimated_amount: number;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Parts */
+            parts: components["schemas"]["CostPart"][];
+            /** Price Version */
+            price_version: string;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Usd */
+            usd: number;
+        };
+        /** InterviewCosts */
+        InterviewCosts: {
+            /** Average */
+            average: number | null;
+            currency: components["schemas"]["CostCurrency"];
+            /** Interviews */
+            interviews: number;
+            /** Months */
+            months: number;
+            /** Rows */
+            rows: components["schemas"]["JobMonthCost"][];
+        };
         /** InterviewCreate */
         InterviewCreate: {
             /**
@@ -10945,6 +13749,11 @@ export interface components {
              * @description Instead of a window: the job's times that are offered already.
              */
             booking_page_id?: string | null;
+            /**
+             * Browser
+             * @description Whether it may be taken in a browser instead of the Windows app (ADR-0164). Refused where the organisation doesn't offer it; None: the app only.
+             */
+            browser?: boolean | null;
             /** @description The coding question as the recruiter sets it; None: the template's. */
             coding?: components["schemas"]["CodingChoiceBody"] | null;
             /**
@@ -10960,6 +13769,16 @@ export interface components {
              * @default true
              */
             invite: boolean;
+            /**
+             * Language
+             * @description The language it is held in (ADR-0161); None: the template's.
+             */
+            language?: ("en" | "hi") | null;
+            /**
+             * Language Choice
+             * @description Whether the candidate may ask for another language before the start; None: the template's.
+             */
+            language_choice?: boolean | null;
             /** Reviewer Ids */
             reviewer_ids?: string[];
             /** Starts At */
@@ -10990,6 +13809,8 @@ export interface components {
             adaptive_follow_ups: boolean;
             /** Allowed Coding Languages */
             allowed_coding_languages: ("python" | "javascript" | "typescript" | "sql" | "java" | "csharp" | "cpp" | "go")[];
+            /** Browser Interviews */
+            browser_interviews: boolean;
             /** Coding */
             coding: {
                 [key: string]: unknown;
@@ -11000,6 +13821,13 @@ export interface components {
             };
             /** Duration Minutes */
             duration_minutes: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Plan Approval */
             plan_approval: boolean;
             /**
@@ -11046,6 +13874,10 @@ export interface components {
             } | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
+            /** Language */
+            language?: ("en" | "hi") | null;
+            /** Language Choice */
+            language_choice?: boolean | null;
             /** Plan Approval */
             plan_approval?: boolean | null;
             /** Proctoring Level */
@@ -11168,6 +14000,8 @@ export interface components {
              */
             application_id: string;
             booking?: components["schemas"]["BookingState"] | null;
+            /** Browser */
+            browser: boolean;
             calendar?: components["schemas"]["CalendarLinksBody"] | null;
             /** Cancel Reason */
             cancel_reason: string | null;
@@ -11212,6 +14046,13 @@ export interface components {
             job_id: string;
             /** Job Title */
             job_title: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Overall Score */
             overall_score?: number | null;
             /** Policy */
@@ -11284,6 +14125,8 @@ export interface components {
              */
             application_id: string;
             booking?: components["schemas"]["BookingState"] | null;
+            /** Browser */
+            browser: boolean;
             calendar?: components["schemas"]["CalendarLinksBody"] | null;
             candidate: components["schemas"]["PersonRef"];
             /** Candidate Email */
@@ -11318,6 +14161,13 @@ export interface components {
             job_id: string;
             /** Job Title */
             job_title: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Overall Score */
             overall_score?: number | null;
             /** Proctoring Level */
@@ -11653,6 +14503,73 @@ export interface components {
             /** Work Model */
             work_model?: ("onsite" | "hybrid" | "remote") | null;
         };
+        /** JobMonthCost */
+        JobMonthCost: {
+            /** Average */
+            average: number;
+            /** Estimated */
+            estimated: number;
+            /** Interviews */
+            interviews: number;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Month */
+            month: string;
+            /** Number */
+            number: number;
+            /** Title */
+            title: string;
+            /** Total */
+            total: number;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+        };
+        /** JobPostingBody */
+        JobPostingBody: {
+            /**
+             * Closes On
+             * @description The last day to apply, in the organisation's time zone.
+             */
+            closes_on?: string | null;
+            /** Published */
+            published: boolean;
+            /** Questions */
+            questions?: components["schemas"]["CareersQuestion"][];
+            /**
+             * Show Salary
+             * @default false
+             */
+            show_salary: boolean;
+        };
+        /** JobPostingResponse */
+        JobPostingResponse: {
+            /** Closes On */
+            closes_on: string | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Published */
+            published: boolean;
+            /** Questions */
+            questions: components["schemas"]["CareersQuestion"][];
+            /** Show Salary */
+            show_salary: boolean;
+            /**
+             * Shown
+             * @description Whether anyone can see the job now: the organisation's page and this switch are on, the job is open, and its last day hasn't passed.
+             */
+            shown: boolean;
+            /**
+             * Url
+             * @description The job's own page; null while the careers page is off.
+             */
+            url: string | null;
+        };
         /** JobResponse */
         JobResponse: {
             /** Alternative Titles */
@@ -11910,6 +14827,17 @@ export interface components {
             unit: string;
             /** Value */
             value: number | null;
+        };
+        /**
+         * LanguageBody
+         * @description The language an interview that hasn't started is held in from now on (ADR-0161).
+         */
+        LanguageBody: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
         };
         /** ListBlock */
         ListBlock: {
@@ -12292,6 +15220,16 @@ export interface components {
             warnings: ("too_many" | "turns_most_away")[];
         };
         /**
+         * Named
+         * @description A parameter, a record's field or a table's column.
+         */
+        Named: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /**
          * NetworkRoom
          * @description A room of the desktop's own, joined twice: one side sends a test tone, the other hears it.
          */
@@ -12509,6 +15447,129 @@ export interface components {
             disclosures: string[];
             /** Policies */
             policies: components["schemas"]["PolicyItem"][];
+        };
+        /** NotificationChange */
+        NotificationChange: {
+            /** Read */
+            read: boolean;
+        };
+        /** NotificationChoice */
+        NotificationChoice: {
+            /**
+             * Email
+             * @enum {string}
+             */
+            email: "off" | "now" | "daily";
+            /** In App */
+            in_app: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
+        };
+        /** NotificationSettingsBody */
+        NotificationSettingsBody: {
+            /** Choices */
+            choices: components["schemas"]["NotificationChoice"][];
+            /**
+             * Daily At
+             * @description When the daily summary comes.
+             */
+            daily_at: number;
+            /** @description No email in these hours, but for what can't wait. Null: at any time. */
+            quiet_hours: components["schemas"]["QuietHours"] | null;
+            /**
+             * Timezone
+             * @description Null: the organisation's.
+             */
+            timezone?: string | null;
+        };
+        /** NotificationSettingsView */
+        NotificationSettingsView: {
+            /** Choices */
+            choices: components["schemas"]["NotificationChoice"][];
+            /**
+             * Daily At
+             * @description When the daily summary comes.
+             */
+            daily_at: number;
+            /** @description No email in these hours, but for what can't wait. Null: at any time. */
+            quiet_hours: components["schemas"]["QuietHours"] | null;
+            /**
+             * Timezone
+             * @description Null: the organisation's.
+             */
+            timezone?: string | null;
+            /**
+             * Urgent
+             * @description These don't wait for quiet hours to end.
+             */
+            urgent: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in")[];
+            /**
+             * Used Timezone
+             * @description The one times are read in now.
+             */
+            used_timezone: string;
+        };
+        /** NotificationView */
+        NotificationView: {
+            /**
+             * Candidate Name
+             * @description Of the latest one, when it is several.
+             */
+            candidate_name: string | null;
+            /**
+             * Count
+             * @description How often it happened since it was last read.
+             */
+            count: number;
+            /**
+             * Details
+             * @description The rest of what it says: `how` an interview ended, `what` stopped working and its `name`, the `request` made and when an answer is `due`, the `percent` of a budget, the `browser` and `system` of a sign-in.
+             */
+            details: {
+                [key: string]: string | number;
+            };
+            /**
+             * First At
+             * Format: date-time
+             */
+            first_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interview Reference
+             * @description Of the latest one, when it is several.
+             */
+            interview_reference: string | null;
+            /** Job Title */
+            job_title: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /**
+             * Link
+             * @description The page of the web app it is about.
+             */
+            link: string;
+            /** Read */
+            read: boolean;
+        };
+        /** NotificationsRead */
+        NotificationsRead: {
+            /** Count */
+            count: number;
         };
         /**
          * ObserveResponse
@@ -12728,6 +15789,38 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** OwnProtectedDetails */
+        OwnProtectedDetails: {
+            /** Answered On */
+            answered_on: string | null;
+            /** Answers */
+            answers: {
+                [key: string]: string;
+            };
+            /** Declined */
+            declined: string;
+            /** Keep Days */
+            keep_days: number;
+            /** Keep Until */
+            keep_until: string | null;
+            /** Notice */
+            notice: string[];
+            /** Notice Version */
+            notice_version: string;
+            /** Questions */
+            questions: components["schemas"]["ProtectedQuestion"][];
+        };
+        /** OwnProtectedDetailsUpdate */
+        OwnProtectedDetailsUpdate: {
+            /** Agreed */
+            agreed: boolean;
+            /** Answers */
+            answers: {
+                [key: string]: string | null;
+            };
+            /** Notice Version */
+            notice_version: string;
+        };
         /** Page[ApplicationResponse] */
         Page_ApplicationResponse_: {
             /** Items */
@@ -12802,6 +15895,16 @@ export interface components {
         Page_JobVersionResponse_: {
             /** Items */
             items: components["schemas"]["JobVersionResponse"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` to get the next page; null on the last page.
+             */
+            next_cursor: string | null;
+        };
+        /** Page[NotificationView] */
+        Page_NotificationView_: {
+            /** Items */
+            items: components["schemas"]["NotificationView"][];
             /**
              * Next Cursor
              * @description Pass as `cursor` to get the next page; null on the last page.
@@ -12990,6 +16093,150 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * PastApplication
+         * @description What they applied for before, as a fact: it is no part of the match.
+         */
+        PastApplication: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold";
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Job Reference */
+            job_reference: string;
+            /** Job Title */
+            job_title: string;
+        };
+        /** PastContactRequest */
+        PastContactRequest: {
+            /** Body */
+            body: string;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Subject */
+            subject: string;
+        };
+        /** PastContactResponse */
+        PastContactResponse: {
+            /** Application Id */
+            application_id: string | null;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "accepted" | "declined" | "added";
+        };
+        /**
+         * PastLetter
+         * @description The email, with the same fields as any message (`{{first_name}}`, `{{job}}`, …).
+         */
+        PastLetter: {
+            /** Body */
+            body: string;
+            /** Subject */
+            subject: string;
+        };
+        /** PastMatch */
+        PastMatch: {
+            /** Can Email */
+            can_email: boolean;
+            /** Can Invite */
+            can_invite: boolean;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Contact */
+            contact: ("waiting" | "accepted" | "declined" | "added") | null;
+            /** Earlier */
+            earlier: components["schemas"]["PastApplication"][];
+            /**
+             * Eligibility
+             * @enum {string}
+             */
+            eligibility: "pass" | "fail" | "needs_review";
+            /** Gates */
+            gates: string[];
+            /** Headline */
+            headline: string | null;
+            /** Judged */
+            judged: number | null;
+            /**
+             * Kept Until
+             * Format: date-time
+             */
+            kept_until: string;
+            /** Last Contact */
+            last_contact: string | null;
+            /** Location */
+            location: string | null;
+            /** Match Category */
+            match_category: string;
+            /** Missing */
+            missing: string[];
+            /** Name */
+            name: string;
+            /** Reasons */
+            reasons: components["schemas"]["PastReason"][];
+            /** Relevant Months */
+            relevant_months: number | null;
+            /** Score */
+            score: number;
+        };
+        /** PastMatches */
+        PastMatches: {
+            add_letter: components["schemas"]["PastLetter"];
+            /** Compared */
+            compared: number;
+            invite_letter: components["schemas"]["PastLetter"];
+            /** Items */
+            items: components["schemas"]["PastMatch"][];
+            /** Total */
+            total: number;
+        };
+        /** PastReason */
+        PastReason: {
+            /** Level */
+            level: string | null;
+            /** Months */
+            months: number;
+            /** Quote */
+            quote: string | null;
+            /** Required */
+            required: boolean;
+            /** Skill */
+            skill: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "match" | "partial";
+        };
         /** PendingReviewItem */
         PendingReviewItem: {
             /**
@@ -13177,6 +16424,8 @@ export interface components {
             key: string;
             /** Languages */
             languages: string[];
+            /** Original */
+            original?: string | null;
             /** Quote */
             quote: string | null;
             reason: components["schemas"]["QuestionReason"];
@@ -13343,6 +16592,33 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PortalApplicationItem */
+        PortalApplicationItem: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Open */
+            job_open: boolean;
+            /** Job Title */
+            job_title: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "received" | "in_review" | "interview" | "answered";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /**
          * PortalBookingState
          * @description How the candidate's own choice of time stands.
@@ -13365,6 +16641,11 @@ export interface components {
         PortalInterviewItem: {
             /** @description The candidate chooses the time themselves (ADR-0122). Until they have, the window is how long they may still choose, and it can't be started. */
             booking?: components["schemas"]["PortalBookingState"] | null;
+            /**
+             * Browser Link
+             * @description Where it can be taken in a browser on a Mac or Linux (ADR-0164); null: only in the app for Windows.
+             */
+            browser_link?: string | null;
             /** @description Links that add it to their calendar, once its time is known. */
             calendar?: components["schemas"]["CalendarLinksBody"] | null;
             /**
@@ -13386,6 +16667,12 @@ export interface components {
             id: string;
             /** Job Title */
             job_title: string;
+            /**
+             * Language
+             * @description The language it is held in (ADR-0161).
+             * @enum {string}
+             */
+            language: "en" | "hi";
             /**
              * Recorded
              * @description What the interview records, in words.
@@ -13619,6 +16906,37 @@ export interface components {
              * @description Where the company thinks they are, or they said they are.
              */
             timezone: string;
+        };
+        /** PortalUpdate */
+        PortalUpdate: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Interview Id */
+            interview_id: string | null;
+            /** Job Title */
+            job_title: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "invited" | "reminded" | "changed" | "booked" | "cancelled" | "email" | "help_answered" | "request_answered" | "report";
+            /**
+             * New
+             * @description It came since the candidate last looked.
+             */
+            new: boolean;
+        };
+        /** PortalUpdatesSeen */
+        PortalUpdatesSeen: {
+            /**
+             * Until
+             * Format: date-time
+             * @description The time of the latest one shown.
+             */
+            until: string;
         };
         /** Preference */
         Preference: {
@@ -13867,6 +17185,8 @@ export interface components {
         ProctoringReport: {
             /** @description None: never asked. */
             app_check?: components["schemas"]["AppCheckSummary"] | null;
+            /** @description Taken in a browser, with what wasn't checked; null: in the app. */
+            browser?: components["schemas"]["BrowserSession"] | null;
             counts: components["schemas"]["Counts"];
             /** Events */
             events: components["schemas"]["ProctorEventItem"][];
@@ -13918,6 +17238,71 @@ export interface components {
             /** Interviews */
             interviews: components["schemas"]["CandidateInterview"][];
             organization: components["schemas"]["OrganizationBody"];
+        };
+        /** ProtectedDetailsSettingsResponse */
+        ProtectedDetailsSettingsResponse: {
+            /** Advice Confirmed At */
+            advice_confirmed_at: string | null;
+            /** Advice Confirmed By */
+            advice_confirmed_by: string | null;
+            /** Advice Note */
+            advice_note: string | null;
+            /** Countries */
+            countries: components["schemas"]["CountryQuestions"][];
+            /**
+             * Country
+             * @enum {string}
+             */
+            country: "IN" | "US" | "other";
+            /** Enabled */
+            enabled: boolean;
+            /** Keep Days */
+            keep_days: number;
+            /** Least Group */
+            least_group: number;
+            /** Questions */
+            questions: ("sex" | "age_band" | "disability" | "caste_category" | "race_ethnicity" | "veteran")[];
+            /** Ready */
+            ready: boolean;
+        };
+        /** ProtectedDetailsSettingsUpdate */
+        ProtectedDetailsSettingsUpdate: {
+            /** Advice Note */
+            advice_note?: string | null;
+            /**
+             * Advice Taken
+             * @default false
+             */
+            advice_taken: boolean;
+            /**
+             * Country
+             * @enum {string}
+             */
+            country: "IN" | "US" | "other";
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Keep Days
+             * @default 730
+             */
+            keep_days: number;
+            /**
+             * Least Group
+             * @default 10
+             */
+            least_group: number;
+            /** Questions */
+            questions: ("sex" | "age_band" | "disability" | "caste_category" | "race_ethnicity" | "veteran")[];
+        };
+        /** ProtectedQuestion */
+        ProtectedQuestion: {
+            /** Options */
+            options: string[];
+            /**
+             * Question
+             * @enum {string}
+             */
+            question: "sex" | "age_band" | "disability" | "caste_category" | "race_ethnicity" | "veteran";
         };
         /** Provider */
         Provider: {
@@ -14070,6 +17455,8 @@ export interface components {
             calls: number;
             /** Cost Usd */
             cost_usd: number;
+            /** Estimated Calls */
+            estimated_calls: number;
             /** Failures */
             failures: number;
             /** Input Tokens */
@@ -14084,6 +17471,8 @@ export interface components {
             prompt_versions: string[];
             /** Purpose */
             purpose: string;
+            /** Unpriced Calls */
+            unpriced_calls: number;
         };
         /**
          * QuestionAddBody
@@ -14517,6 +17906,19 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** QuietHours */
+        QuietHours: {
+            /**
+             * End
+             * @description May be the next morning.
+             */
+            end: number;
+            /**
+             * Start
+             * @description Minutes after midnight.
+             */
+            start: number;
+        };
         /**
          * QuotaBody
          * @description Monthly limits by meter; null removes a limit.
@@ -14570,6 +17972,8 @@ export interface components {
             interview_status?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
             /** Knockouts */
             knockouts: string[];
+            /** Language */
+            language?: string | null;
             /** Match Category */
             match_category?: ("strong" | "good" | "partial" | "limited" | "review") | null;
             /** Rank */
@@ -14613,6 +18017,17 @@ export interface components {
             /** Total Months */
             total_months?: number | null;
         };
+        /** ReadAllNotifications */
+        ReadAllNotifications: {
+            /** Kind */
+            kind?: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
+            /**
+             * Until
+             * Format: date-time
+             * @description When the list was read: what came after it stays unread.
+             */
+            until: string;
+        };
         /** Readiness */
         Readiness: {
             /** Checks */
@@ -14624,6 +18039,16 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * Record
+         * @description A row or object the function works on, or a table a query reads.
+         */
+        Record: {
+            /** Fields */
+            fields?: components["schemas"]["Named"][];
+            /** Name */
+            name: string;
         };
         /** Recording */
         Recording: {
@@ -15231,6 +18656,8 @@ export interface components {
              * @enum {string}
              */
             kind: "resume" | "archive";
+            /** Language */
+            language?: string | null;
             /** Parent Id */
             parent_id: string | null;
             /** Size */
@@ -15288,10 +18715,20 @@ export interface components {
             /** Camera Recordings */
             camera_recordings: number;
             /**
+             * Future Jobs
+             * @default 365
+             */
+            future_jobs: number;
+            /**
              * Help Messages
              * @default 180
              */
             help_messages: number;
+            /**
+             * Identity Photos
+             * @default 7
+             */
+            identity_photos: number;
             /** Interview Reports */
             interview_reports: number;
             /** Proctor Events */
@@ -16164,6 +19601,61 @@ export interface components {
             /** Track */
             track: string;
         };
+        /** SentAnswer */
+        SentAnswer: {
+            /** Answer */
+            answer: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "choice" | "number" | "yes_no";
+            /** Label */
+            label: string;
+        };
+        /**
+         * SentFormResponse
+         * @description One time the person sent the form for the job.
+         */
+        SentFormResponse: {
+            /** Answers */
+            answers: components["schemas"]["SentAnswer"][];
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /** Email */
+            email: string;
+            /** Filename */
+            filename: string | null;
+            /**
+             * Future Jobs
+             * @description They agreed to be kept for later jobs too.
+             */
+            future_jobs: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string | null;
+            /**
+             * Repeated
+             * @description They had already applied for this job.
+             */
+            repeated: boolean;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+        };
         /** ServerTime */
         ServerTime: {
             /**
@@ -16309,6 +19801,12 @@ export interface components {
         SessionState: {
             /** Deadline At */
             deadline_at: string | null;
+            /**
+             * Identity Stills
+             * @description The desktop sends three stills of the candidate, for the person who compares them with the photo (ADR-0162).
+             * @default false
+             */
+            identity_stills: boolean;
             /**
              * Message
              * @description What the AI said last (its acknowledgement and the question).
@@ -16502,6 +20000,21 @@ export interface components {
             status: "open" | "submitted";
             /** Submitted At */
             submitted_at: string | null;
+        };
+        /**
+         * Signature
+         * @description One function: `types` are int, float, bool, string, list<T>, map<K, V> or a record's
+         *     name; `returns` may also be none.
+         */
+        Signature: {
+            /** Function */
+            function: string;
+            /** Parameters */
+            parameters?: components["schemas"]["Named"][];
+            /** Records */
+            records?: components["schemas"]["Record"][];
+            /** Returns */
+            returns: string;
         };
         /** SignedInResponse */
         SignedInResponse: {
@@ -17216,6 +20729,16 @@ export interface components {
             } | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
+            /**
+             * Language
+             * @description The language its interviews are held in, unless scheduling says another.
+             */
+            language?: ("en" | "hi") | null;
+            /**
+             * Language Choice
+             * @description Whether the candidate may ask for another language before the start.
+             */
+            language_choice?: boolean | null;
             /** Name */
             name?: string | null;
             /** Proctoring Level */
@@ -17271,6 +20794,16 @@ export interface components {
             } | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
+            /**
+             * Language
+             * @description The language its interviews are held in, unless scheduling says another.
+             */
+            language?: ("en" | "hi") | null;
+            /**
+             * Language Choice
+             * @description Whether the candidate may ask for another language before the start.
+             */
+            language_choice?: boolean | null;
             /** Name */
             name: string;
             /** Proctoring Level */
@@ -17351,6 +20884,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Name */
             name: string;
             /**
@@ -17397,6 +20937,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Name */
             name: string;
             /**
@@ -17470,6 +21017,13 @@ export interface components {
             };
             /** Duration Minutes */
             duration_minutes: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi";
+            /** Language Choice */
+            language_choice: boolean;
             /** Name */
             name: string;
             /**
@@ -17506,6 +21060,56 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** TextAgree */
+        TextAgree: {
+            /**
+             * Agreed
+             * @description They ticked the words of `wording` themselves.
+             * @constant
+             */
+            agreed: true;
+            /** Number */
+            number: string;
+        };
+        /**
+         * TextAgreement
+         * @description One way of getting texts, and whether the candidate agreed to it.
+         */
+        TextAgreement: {
+            /** Agreed */
+            agreed: boolean;
+            /** Agreed At */
+            agreed_at: string | null;
+            /** Agreed Wording */
+            agreed_wording: string | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "sms" | "whatsapp";
+            /**
+             * Code Sent To
+             * @description A number whose code is still waited for.
+             */
+            code_sent_to: string | null;
+            /**
+             * Number
+             * @description The proved number, most of it hidden.
+             */
+            number: string | null;
+            /**
+             * Offered
+             * @description False: the company doesn't send these at the moment.
+             */
+            offered: boolean;
+            /** Stopped At */
+            stopped_at: string | null;
+            /**
+             * Wording
+             * @description What the candidate agrees to; kept as they read it.
+             */
+            wording: string;
+        };
         /** TextBlock */
         TextBlock: {
             /** Text */
@@ -17520,6 +21124,163 @@ export interface components {
              * @enum {string}
              */
             type: "text";
+        };
+        /** TextCode */
+        TextCode: {
+            /** Code */
+            code: string;
+        };
+        /** TextCost */
+        TextCost: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+        };
+        /**
+         * TextMonth
+         * @description This month so far. The cost is what the settings say a text costs, or the provider did.
+         */
+        TextMonth: {
+            /** Costs */
+            costs: components["schemas"]["TextCost"][];
+            /** Failed */
+            failed: number;
+            /** Sent */
+            sent: number;
+        };
+        /** TextSettingsChanges */
+        TextSettingsChanges: {
+            /**
+             * Config
+             * @description What isn't named stays; an empty one is removed.
+             */
+            config: {
+                [key: string]: string | null;
+            };
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Keys
+             * @description Sealed, never shown again. What isn't named stays; an empty one is removed.
+             */
+            keys?: {
+                [key: string]: string;
+            };
+            /** Per Day */
+            per_day: number;
+            /** Sms Provider */
+            sms_provider: ("twilio" | "msg91") | null;
+            /** Templates */
+            templates: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["TextTemplateIds"];
+                };
+            };
+            /** Whatsapp Provider */
+            whatsapp_provider: ("twilio" | "meta") | null;
+        };
+        /** TextSettingsView */
+        TextSettingsView: {
+            /**
+             * Company
+             * @description The name candidates read in the texts.
+             */
+            company: string;
+            /** Config */
+            config: {
+                [key: string]: string;
+            };
+            /** Enabled */
+            enabled: boolean;
+            /** Keys Present */
+            keys_present: ("twilio_auth_token" | "msg91_auth_key" | "msg91_report_secret" | "meta_access_token" | "meta_app_secret" | "meta_verify_token")[];
+            /**
+             * Missing
+             * @description What each chosen provider still needs before texts can be turned on.
+             */
+            missing: {
+                [key: string]: string[];
+            };
+            month: components["schemas"]["TextMonth"];
+            /**
+             * Msg91 Header
+             * @description The header MSG91 sends the report secret in.
+             */
+            msg91_header: string;
+            /** Per Day */
+            per_day: number;
+            /**
+             * Report Addresses
+             * @description Where each provider is told to send its reports, and what candidates answer.
+             */
+            report_addresses: {
+                [key: string]: string;
+            };
+            /** Sms Provider */
+            sms_provider: ("twilio" | "msg91") | null;
+            /** Templates */
+            templates: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["TextTemplateIds"];
+                };
+            };
+            /** Texts */
+            texts: components["schemas"]["TextToRegister"][];
+            /** Whatsapp Provider */
+            whatsapp_provider: ("twilio" | "meta") | null;
+        };
+        /** TextTemplateIds */
+        TextTemplateIds: {
+            /**
+             * Dlt Id
+             * @description India's DLT template id.
+             * @default
+             */
+            dlt_id: string;
+            /**
+             * Id
+             * @description The provider's id or name for it.
+             * @default
+             */
+            id: string;
+            /**
+             * Language
+             * @description A WhatsApp template's language.
+             * @default
+             */
+            language: string;
+        };
+        /**
+         * TextToRegister
+         * @description One text, as it is entered for approval: the words must be the same everywhere.
+         */
+        TextToRegister: {
+            /**
+             * Dlt
+             * @description For the operators' DLT platform: values are {#var#}.
+             */
+            dlt: string;
+            /**
+             * Goes To
+             * @description Where it can go with the approvals entered so far.
+             */
+            goes_to: ("india" | "elsewhere" | "whatsapp")[];
+            /**
+             * Msg91
+             * @description For MSG91: values are ##VAR1##.
+             */
+            msg91: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "code" | "invitation" | "reminder" | "booking" | "change" | "help_answered" | "message";
+            /**
+             * Whatsapp
+             * @description For Twilio and Meta: values are {{1}}.
+             */
+            whatsapp: string;
         };
         /** Threshold */
         Threshold: {
@@ -17694,6 +21455,14 @@ export interface components {
             start_ms: number;
             /** Text */
             text: string;
+        };
+        /** UnreadNotifications */
+        UnreadNotifications: {
+            /**
+             * Count
+             * @description No more than 100 are counted.
+             */
+            count: number;
         };
         /** UploadMeasured */
         UploadMeasured: {
@@ -18137,6 +21906,42 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    alerting_heartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_analytics: {
         parameters: {
             query?: {
@@ -18198,6 +22003,86 @@ export interface operations {
                 interviewStatus?: ("scheduled" | "invited" | "in_progress" | "interrupted" | "completed" | "evaluating" | "evaluated" | "expired" | "cancelled" | "abandoned") | null;
                 candidateStatus?: ("under_review" | "shortlisted" | "interview_invited" | "interview_started" | "interview_completed" | "additional_review" | "selected" | "rejected" | "on_hold") | null;
                 baselineMinutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_group_figures: {
+        parameters: {
+            query: {
+                /** @description The calendar year people applied in. */
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupFigures"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_bias_audit_figures: {
+        parameters: {
+            query: {
+                /** @description The calendar year people applied in. */
+                year: number;
             };
             header?: never;
             path?: never;
@@ -18763,6 +22648,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Eligibility"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_sent_forms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentFormResponse"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_application_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateTexts"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -20547,6 +24512,208 @@ export interface operations {
             };
         };
     };
+    browser_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserLoginBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSignedInResponse"] | components["schemas"]["OtpRequiredResponse"] | components["schemas"]["BrowserSignedInResponse"] | components["schemas"]["OtpRequiredResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    browser_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resend_browser_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpResendBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_browser_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpVerifyBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSignedInResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh_browser_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                "__Host-hv_interview_refresh"?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserRefreshedResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     interview_session_token: {
         parameters: {
             query?: never;
@@ -21406,6 +25573,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    careers_confirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmationResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmationResponse"];
+                };
+            };
+            /** @description To a page, for a browser that sent the form by itself. */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    careers_page: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                location?: string | null;
+                department?: string | null;
+                employment_type?: string | null;
+                work_model?: string | null;
+                /** @description How many items to return. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersPageResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    careers_job: {
+        parameters: {
+            query?: {
+                locale?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersJobResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_send_application"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSent"];
+                };
+            };
+            /** @description To a page, for a browser that sent the form by itself. */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    careers_sitemap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersSitemap"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_coding_tests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingTestsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTestsResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -23219,6 +27702,94 @@ export interface operations {
             };
         };
     };
+    choose_interview_language: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefingLanguageBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_interview_browser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     download_interview_calendar: {
         parameters: {
             query?: never;
@@ -23554,6 +28125,50 @@ export interface operations {
             };
         };
     };
+    run_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRunBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRunResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_code: {
         parameters: {
             query?: never;
@@ -23748,6 +28363,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsentResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_interview_cost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewCostView"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -24219,6 +28874,215 @@ export interface operations {
             };
         };
     };
+    get_identity_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityComparison"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    record_identity_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityComparison"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_identity_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_identity_other_way: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityAsked"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_identity_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityPhotoBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityAsked"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     send_invitation: {
         parameters: {
             query?: never;
@@ -24229,6 +29093,50 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_interview_language: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -24490,6 +29398,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionPlanResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    interview_coding_tests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTestsResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -26003,6 +30951,92 @@ export interface operations {
             };
         };
     };
+    compare_candidates: {
+        parameters: {
+            query: {
+                /** @description Two to four applications of the job, in the order to show them. */
+                application: string[];
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_comparison: {
+        parameters: {
+            query: {
+                /** @description Two to four applications of the job, in the order to show them. */
+                application: string[];
+                /** @description False: Candidate 1, Candidate 2. */
+                names?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_job_criteria: {
         parameters: {
             query?: never;
@@ -26324,6 +31358,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotToldYet"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    find_past_candidates: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastMatches"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_past_candidate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PastContactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastContactResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    invite_past_candidate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. A unique value (a UUID is ideal) per logical create; send the same value when retrying it. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PastContactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastContactResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_job_posting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPostingResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_job_posting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobPostingBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPostingResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -27164,6 +32418,85 @@ export interface operations {
             };
         };
     };
+    check_mail_domain: {
+        parameters: {
+            query?: {
+                /** @description Look again now. */
+                fresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainCheckView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_mail_domain_protection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainProtection"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     bounce_message: {
         parameters: {
             query?: never;
@@ -27742,6 +33075,294 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchDetail"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: {
+                /** @description Only those not read yet. */
+                unread?: boolean;
+                kind?: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
+                /** @description How many items to return. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_NotificationView_"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_all_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAllNotifications"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsRead"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_notification_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_notification_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    count_unread_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadNotifications"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationView"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -28564,6 +34185,286 @@ export interface operations {
             };
         };
     };
+    get_careers_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersSettings"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_careers_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CareersSettingsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersSettings"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_costs: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewCosts"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_currency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostCurrencyBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostCurrency"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_costs: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_identity_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCheckSettingsView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_identity_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityCheckSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCheckSettingsView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_integrations: {
         parameters: {
             query?: never;
@@ -29044,6 +34945,86 @@ export interface operations {
             };
         };
     };
+    get_protected_details_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectedDetailsSettingsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_protected_details_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtectedDetailsSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectedDetailsSettingsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_retention: {
         parameters: {
             query?: never;
@@ -29492,6 +35473,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerifiedDomainOut"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_text_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextSettingsView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_text_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextSettingsChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextSettingsView"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -30931,6 +36992,44 @@ export interface operations {
             };
         };
     };
+    list_portal_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalApplicationItem"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     portal_link: {
         parameters: {
             query?: never;
@@ -31327,6 +37426,168 @@ export interface operations {
             };
         };
     };
+    get_portal_future_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FutureJobsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    agree_to_future_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FutureJobsAgreement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FutureJobsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    take_back_future_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FutureJobsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reply_to_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FutureJobsReply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FutureJobsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_portal_interviews: {
         parameters: {
             query?: never;
@@ -31657,6 +37918,122 @@ export interface operations {
             };
         };
     };
+    get_own_protected_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnProtectedDetails"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_own_protected_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnProtectedDetailsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnProtectedDetails"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_own_protected_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_portal_reports: {
         parameters: {
             query?: never;
@@ -31797,6 +38174,250 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PortalRequestItem"];
                 };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_text_agreements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextAgreement"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    agree_to_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: "sms" | "whatsapp";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextAgree"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextAgreement"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: "sms" | "whatsapp";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextAgreement"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: "sms" | "whatsapp";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextAgreement"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_portal_updates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalUpdate"][];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    see_portal_updates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalUpdatesSeen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {
@@ -32702,6 +39323,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    question_coding_tests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTestsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    write_question_coding_tests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTestsResponse"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -33679,6 +40380,85 @@ export interface operations {
             path: {
                 team_id: string;
                 user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_text_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    text_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "twilio" | "msg91" | "meta";
+                organization_id: string;
             };
             cookie?: never;
         };

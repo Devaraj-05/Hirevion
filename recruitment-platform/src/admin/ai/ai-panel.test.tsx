@@ -39,6 +39,11 @@ const PAGE = {
     spent_usd: 8.5,
     alert_percent: 80,
     alert: true,
+    spent_up: false,
+    estimated_usd: 2.25,
+    unpriced_calls: 0,
+    assumed_usd: 0,
+    without_price: [],
   },
   purposes: [
     {
@@ -51,6 +56,8 @@ const PAGE = {
       cost_usd: 0.42,
       models: ["model-strong"],
       prompt_versions: ["screening-v2"],
+      estimated_calls: 12,
+      unpriced_calls: 0,
     },
   ],
   window_days: 30,
@@ -109,6 +116,34 @@ beforeEach(() => {
 });
 
 describe("AiPanel", () => {
+  it("says which part of the spend is an estimate", async () => {
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText(/\$2\.25 of it is at estimated prices/)).toBeVisible();
+    expect(screen.getByText("Estimated price")).toBeVisible();
+  });
+
+  it("says what a spent budget stops, and names what has no price", async () => {
+    vi.mocked(getAiPage).mockResolvedValue({
+      ...PAGE,
+      budget: {
+        ...PAGE.budget,
+        spent_usd: 11,
+        spent_up: true,
+        unpriced_calls: 3,
+        assumed_usd: 1.5,
+        without_price: ["new-model"],
+      },
+    });
+    renderAdmin(<AiPanel />);
+    expect(await screen.findByText("Used up")).toBeVisible();
+    expect(screen.queryByText("Over the warning share")).toBeNull();
+    expect(
+      screen.getByText(/New AI work waits .* Interviews that are running go on/),
+    ).toBeVisible();
+    expect(screen.getByText(/3 calls have no price\. The budget counts \$1\.50/)).toBeVisible();
+    expect(screen.getByText(/Without a price: new-model/)).toBeVisible();
+  });
+
   it("shows the budget, the routes by name and use by purpose, and saves the warning", async () => {
     const user = userEvent.setup();
     renderAdmin(<AiPanel />);

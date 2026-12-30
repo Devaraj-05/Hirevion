@@ -4,6 +4,9 @@ the *remote work* FAQ. No model and no network: the live interview can't wait fo
 
 It also tells an explanation from a list of keywords (`structure`): the fallback judge must not
 be won over by an answer that only names things (product audit Q62).
+
+An answer in another language is first read word for word into English (`gloss`, ADR-0161), so one
+table of meanings serves them all.
 """
 
 from __future__ import annotations
@@ -12,6 +15,8 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+
+from hirevion_core.interview_languages import gloss
 
 # Each line is one meaning; its first word stands for all. A phrase (more than one word) is
 # looked for before the text is split into words.
@@ -196,7 +201,7 @@ _SINGLE, _PHRASES = _table()
 def concepts(text: str) -> frozenset[str]:
     """The meanings in `text`: its words without their endings, synonyms made one, small words
     left out."""
-    folded = plain(text).lower()
+    folded = plain(gloss(text)).lower()
     found: set[str] = set()
     for pattern, canon in _PHRASES:
         if pattern.search(folded):
@@ -215,7 +220,7 @@ def covers(text: str, concept: str) -> bool:
     """Whether `text` speaks of `concept`: at least half of the concept's meanings are in it."""
     wanted = concepts(concept)
     if not wanted:
-        return concept.casefold().strip() in text.casefold()
+        return concept.casefold().strip() in gloss(text).casefold()
     return len(wanted & concepts(text)) >= max(1, (len(wanted) + 1) // 2)
 
 
@@ -271,7 +276,7 @@ class Structure:
 
 
 def structure(text: str) -> Structure:
-    found = re.findall(r"[\w'+#.-]*\w[\w'+#-]*", plain(text).lower())
+    found = re.findall(r"[\w'+#.-]*\w[\w'+#-]*", plain(gloss(text)).lower())
     count = len(found)
     if not count:
         return Structure(0, 0.0, 0, 0.0)

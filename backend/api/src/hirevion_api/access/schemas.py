@@ -73,6 +73,11 @@ class CandidateAccessSettings(BaseModel):
     new_device_otp: bool = Field(
         True, description="Email candidates a one-time code when they sign in on a new device."
     )
+    browser_interviews: bool = Field(
+        False,
+        description="Recruiters may let an interview be taken in a browser (Mac, Linux), where "
+        "fewer things can be checked. Off: every interview needs the Windows app.",
+    )
 
 
 # Departments and teams

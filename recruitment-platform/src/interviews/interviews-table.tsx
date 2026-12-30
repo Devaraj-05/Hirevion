@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { LanguageBadge } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { evaluationHref } from "@/evaluation/api";
@@ -33,8 +34,10 @@ import {
   STATUS_TONES,
   sendInvitation,
 } from "./assigned-api";
+import { BrowserDialog } from "./browser-dialog";
 import { CancelDialog, RescheduleDialog } from "./interview-dialogs";
 import { awaitsTime, InterviewWhen } from "./interview-when";
+import { LanguageDialog } from "./language-dialog";
 import { ApprovalBadge } from "./plan/approval-badge";
 import { questionsHref } from "./plan/plan-api";
 import { ResultControl } from "./result-control";
@@ -50,7 +53,8 @@ const FINISHED: ReadonlySet<InterviewStatus> = new Set(["completed", "evaluating
 /** Interviews still to come: their questions can be looked at and changed (C9). */
 const TO_COME: ReadonlySet<InterviewStatus> = new Set(["scheduled", "invited", "expired"]);
 
-type Asking = { kind: "reschedule" | "cancel"; interview: InterviewSummary } | null;
+type AskKind = "reschedule" | "cancel" | "browser" | "language";
+type Asking = { kind: AskKind; interview: InterviewSummary } | null;
 
 /**
  * A job's interviews (PRD §24, §72; C8-26): each candidate with their email, the window, the
@@ -155,6 +159,7 @@ export function InterviewsTable({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={STATUS_TONES[row.status]}>{statuses(row.status)}</Badge>
           <ApprovalBadge interview={row} />
+          <LanguageBadge language={row.language} />
         </div>
       ),
     },
@@ -235,6 +240,20 @@ export function InterviewsTable({
           onSaved={() => changed(assigned("cancelledToast"))}
         />
       ) : null}
+      {asking?.kind === "language" ? (
+        <LanguageDialog
+          interview={asking.interview}
+          onCancel={() => setAsking(null)}
+          onSaved={() => changed(assigned("languageToast"))}
+        />
+      ) : null}
+      {asking?.kind === "browser" ? (
+        <BrowserDialog
+          interview={asking.interview}
+          onCancel={() => setAsking(null)}
+          onSaved={() => changed(assigned("browserToast"))}
+        />
+      ) : null}
     </>
   );
 }
@@ -251,7 +270,7 @@ function RowMenu({
   canManage: boolean;
   canReview: boolean;
   onInvite: () => void;
-  onAsk: (kind: "reschedule" | "cancel") => void;
+  onAsk: (kind: AskKind) => void;
 }) {
   const t = useTranslations("interviews.table");
   const assigned = useTranslations("interviews.assigned");
@@ -289,6 +308,16 @@ function RowMenu({
         {can.reschedule ? (
           <DropdownMenuItem onSelect={() => onAsk("reschedule")}>
             {assigned("reschedule")}
+          </DropdownMenuItem>
+        ) : null}
+        {can.cancel ? (
+          <DropdownMenuItem onSelect={() => onAsk("language")}>
+            {assigned("changeLanguage")}
+          </DropdownMenuItem>
+        ) : null}
+        {canManage && questions ? (
+          <DropdownMenuItem onSelect={() => onAsk("browser")}>
+            {assigned(interview.browser ? "browserStop" : "browserAllow")}
           </DropdownMenuItem>
         ) : null}
         {can.cancel ? (

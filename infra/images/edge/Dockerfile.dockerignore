@@ -1,0 +1,14 @@
+# Build context for infra/images/edge/Dockerfile (allow-list).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/
+!third-eye/
+!infra/images/edge/Caddyfile
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+third-eye/e2e
+**/.env*

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import {
+  type CandidateAccess,
   getCandidateAccess,
   getOrganization,
   type OrganizationProfile,
@@ -182,14 +183,15 @@ function ProfileForm({ profile }: { profile: OrganizationProfile }) {
   );
 }
 
-/** Whether candidates confirm a new computer with an emailed code (SP-07c). */
+/** Whether candidates confirm a new computer with an emailed code (SP-07c), and whether recruiters
+ * may let them take an interview in a browser (ADR-0164). */
 function CandidateSignIn() {
   const t = useTranslations("admin.organization.candidateAccess");
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: keys.candidateAccess, queryFn: getCandidateAccess });
   const save = useMutation({
-    mutationFn: (newDeviceOtp: boolean) => saveCandidateAccess(newDeviceOtp),
+    mutationFn: (changes: Partial<CandidateAccess>) => saveCandidateAccess(changes),
     onSuccess: (next) => {
       queryClient.setQueryData(keys.candidateAccess, next);
       toast.success(t("saved"), {});
@@ -199,13 +201,22 @@ function CandidateSignIn() {
   return (
     <SettingsSection title={t("title")}>
       {settings.data ? (
-        <SwitchField
-          label={t("newDeviceOtp")}
-          hint={t("newDeviceOtpHint")}
-          checked={settings.data.new_device_otp}
-          disabled={save.isPending}
-          onChange={(checked) => save.mutate(checked)}
-        />
+        <>
+          <SwitchField
+            label={t("newDeviceOtp")}
+            hint={t("newDeviceOtpHint")}
+            checked={settings.data.new_device_otp ?? true}
+            disabled={save.isPending}
+            onChange={(checked) => save.mutate({ new_device_otp: checked })}
+          />
+          <SwitchField
+            label={t("browserInterviews")}
+            hint={t("browserInterviewsHint")}
+            checked={settings.data.browser_interviews ?? false}
+            disabled={save.isPending}
+            onChange={(checked) => save.mutate({ browser_interviews: checked })}
+          />
+        </>
       ) : settings.isError ? (
         <QueryFailed onRetry={() => void settings.refetch()} />
       ) : (

@@ -7,8 +7,8 @@ Hirevion learns that an email arrived, bounced or was marked as spam
 Without any of this, emails go out and an address that the mail server refuses at once is noticed.
 What bounces later isn't.
 
-Whichever you choose, the sending domain needs SPF, DKIM and DMARC records, or the emails land in spam.
-Your provider shows the records to add.
+Whichever you choose, the sending domain needs SPF, DKIM and DMARC records, or the emails land in spam:
+see [sending-domain.md](sending-domain.md), and check them with `uv run hv domain-check`.
 
 ## Amazon SES
 

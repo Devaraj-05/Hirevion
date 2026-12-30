@@ -58,7 +58,11 @@ class PlaywrightPdfRenderer:
 
     async def render(self, html: str, *, footer: str) -> bytes:
         args = ["--disable-gpu"]
-        if getattr(os, "geteuid", lambda: 1)() == 0:  # containers run as root; Chromium needs this
+        # Chromium's own sandbox needs rights that root in a container, and a locked-down pod
+        # (HV_PDF_CONTAINED: no capabilities, no new privileges), don't give it. The page is our
+        # own report, and it reaches no network (`_refuse`).
+        root = getattr(os, "geteuid", lambda: 1)() == 0
+        if root or os.environ.get("HV_PDF_CONTAINED") == "true":
             args.append("--no-sandbox")
         if self._slots is None:  # made inside the running loop
             self._slots = asyncio.Semaphore(MAX_AT_ONCE)

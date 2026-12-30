@@ -35,6 +35,7 @@ from hirevion_core.engine.breaker import Breaker
 from hirevion_core.engine.faq import STOPWORDS, terms
 from hirevion_core.engine.pace import ANALYSIS_SECONDS
 from hirevion_core.engine.state import AskedQuestion
+from hirevion_core.interview_languages import gloss, pack_for, words
 
 log = logging.getLogger(__name__)
 
@@ -90,8 +91,7 @@ def heuristic(
     question: str, answer: str, expected_concepts: Sequence[str], skill: str | None = None
 ) -> AnswerAnalysis:
     """A deterministic analysis from the words alone."""
-    tokens = re.findall(r"[\w'+#.-]+", answer)
-    count = len(tokens)
+    count = len(words(answer))
     if count < 3:
         return AnswerAnalysis(
             correctness=0,
@@ -101,13 +101,13 @@ def heuristic(
             quality="no_answer",
         )
     answer_terms = terms(answer)
-    folded = answer.casefold()
+    folded = gloss(answer).casefold()
     concepts = [c for c in expected_concepts if c.strip()]
     matched = [c for c in concepts if _covered(c, answer, answer_terms, folded)]
     listed = not meaning.structure(answer).prose
     # Named in a list isn't explained: every concept is still to be asked about.
     missing = [c for c in concepts if listed or c not in matched]
-    hedging = min(0.3, 0.1 * len(_HEDGES.findall(answer)))
+    hedging = min(0.3, 0.1 * len(_HEDGES.findall(gloss(answer))))
     if concepts:
         coverage = len(matched) / len(concepts)
     else:
@@ -208,7 +208,12 @@ class AnswerAnalyzer:
         self.breaker = breaker or Breaker()
 
     async def analyze(
-        self, organization_id: UUID, interview_id: UUID, question: AskedQuestion, answer: str
+        self,
+        organization_id: UUID,
+        interview_id: UUID,
+        question: AskedQuestion,
+        answer: str,
+        language: str | None = None,
     ) -> Analysed:
         fallback = rough(
             heuristic(question.text, answer, question.expected_concepts, question.skill), answer
@@ -222,7 +227,7 @@ class AnswerAnalyzer:
             input_refs={"interview_id": str(interview_id), "question_id": question.id},
         )
         messages: list[ChatMessage] = [
-            {"role": "system", "content": _PROMPT},
+            {"role": "system", "content": _PROMPT + pack_for(language).prompts.analyse},
             {"role": "user", "content": _request(question, answer)},
         ]
         try:

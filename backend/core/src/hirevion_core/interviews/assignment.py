@@ -26,7 +26,10 @@ from hirevion_core.access.scope import ResourceScope, interview_scope_clause, jo
 from hirevion_core.db.search import like_escape
 from hirevion_core.hiring.rounds import round_of
 from hirevion_core.identity.settings import IdentitySettings
-from hirevion_core.interviews import booking, invitations
+from hirevion_core.identity_check.rules import rule_for_new_interview
+from hirevion_core.interview_languages import pack_for
+from hirevion_core.interviews import booking, browser, invitations
+from hirevion_core.interviews.language import require_known
 from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS, By, record_event, transition
 from hirevion_core.interviews.plan import queue_plan
 from hirevion_core.interviews.templates import (
@@ -117,6 +120,8 @@ class CodingChoice:
     difficulty: str = "medium"
     weight: int | None = None
     """How much it counts in the result, 0 to 50 percent (Q77); None: the template's say."""
+    run_examples: bool = True
+    """Whether the candidate may run their code on the question's examples (ADR-0141)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +145,12 @@ class Assignment:
     """None: the template's coding setting."""
     duration_minutes: int | None = None
     """The interview's length, set when scheduling (C8-25); None: the template's."""
+    language: str | None = None
+    """The language it is held in (ADR-0161); None: the template's."""
+    language_choice: bool | None = None
+    """Whether the candidate may ask for another one before the start; None: the template's."""
+    browser: bool | None = None
+    """Whether it may be taken in a browser instead of the Windows app (ADR-0164); None: no."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +213,8 @@ def coding_policy(
         "difficulty": choice.difficulty,
         "weight": weight,
         "source": "scheduling",
+        # Only said when it's off: every interview from before may run them (`examples_allowed`).
+        **({} if choice.run_examples else {"run_examples": False}),
     }
 
 
@@ -221,6 +234,7 @@ def policy_snapshot(
         "proctoring_level": level,
         "checks": list(PROCTORING_PRESETS[level]),
         "third_eye": version.third_eye,
+        "language_choice": version.language_choice,
         "recording": dict(version.recording),
         "coding": coding_policy(version, coding, default_weight),
         "question_count": version.question_count,
@@ -468,6 +482,7 @@ async def _assign_one(
                 f"The coding question can take at most {max(room, 0)} of the {minutes} minutes",
             )
     timezone = _timezone(assignment.timezone, organization.timezone)
+    held_in = pack_for(assignment.language or version.language)
     interview = Interview(
         organization_id=application.organization_id,
         number=0,
@@ -482,9 +497,16 @@ async def _assign_one(
         expires_at=expires_at,
         booking_page_id=page.id if page is not None else None,
         timezone=timezone,
-        locale=organization.default_locale,
+        locale=held_in.locale or organization.default_locale,
         duration_minutes=minutes,
-        policy=policy_snapshot(version, assignment.coding, rules.coding_weight),
+        policy={
+            **policy_snapshot(version, assignment.coding, rules.coding_weight),
+            **await rule_for_new_interview(session, application.organization_id),
+            "language_choice": version.language_choice
+            if assignment.language_choice is None
+            else assignment.language_choice,
+            "browser": browser.choice(assignment.browser, organisation=rules.browser),
+        },
         questions=[dict(item) for item in version.questions],
         team_id=job.team_id,
         recruiter_id=job.recruiter_id or actor.user_id,
@@ -508,6 +530,7 @@ async def _assign_one(
             "application_id": str(application.id),
             "template_id": str(template_id),
             "template_version": version.version,
+            "language": held_in.code,
         },
     )
     await publish_event(
@@ -581,6 +604,8 @@ async def assign(
     low, high = LENGTH_MINUTES
     if assignment.duration_minutes is not None and not low <= assignment.duration_minutes <= high:
         raise Invalid("invalid-duration", f"Use {low} to {high} minutes", field="duration_minutes")
+    if assignment.language is not None:
+        require_known(assignment.language)
     ids = list(dict.fromkeys(assignment.application_ids))
     if not ids or len(ids) > MAX_BULK:
         raise Invalid(
@@ -604,6 +629,7 @@ async def assign(
                 now=moment,
             )
     rules = await interview_rules(session)
+    browser.choice(assignment.browser, organisation=rules.browser)
     choice = assignment.coding
     if choice is not None and choice.enabled:
         require_allowed(choice.languages, rules.languages)

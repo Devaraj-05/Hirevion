@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { useLanguageName } from "@/candidates/resume-language";
 import { type JobStatus, setJobStatus } from "@/jobs/api";
 import { keys as jobKeys } from "@/jobs/queries";
 import { TRANSITIONS } from "@/jobs/status";
@@ -29,6 +30,8 @@ import {
   assignInterviews,
   type BulkResult,
   type CodingChoice,
+  INTERVIEW_LANGUAGES,
+  type InterviewLanguage,
   interviewKeys,
   isoToLocal,
   localToIso,
@@ -108,6 +111,7 @@ export function ScheduleDialog({
 }) {
   const t = useTranslations("interviews.schedule");
   const languageNames = useTranslations("questions.languages");
+  const languageName = useLanguageName();
   const format = useFormatter();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
@@ -125,19 +129,26 @@ export function ScheduleDialog({
     return isoToLocal(new Date(tomorrow.getTime() + 2 * DAY_MS));
   });
   const [chosenLength, setChosenLength] = useState<number | null>(null);
+  const [chosenLanguage, setChosenLanguage] = useState<InterviewLanguage | null>(null);
+  const [chosenChoice, setChosenChoice] = useState<boolean | null>(null);
   const [coding, setCoding] = useState(false);
   // Unset until the recruiter changes them: they follow the organisation's defaults.
   const [chosenLanguages, setChosenLanguages] = useState<CodingLanguage[] | null>(null);
   const [chosenWeight, setChosenWeight] = useState<string | null>(null);
   const [minutes, setMinutes] = useState("20");
   const [level, setLevel] = useState<CodingChoice["difficulty"]>("medium");
+  const [runExamples, setRunExamples] = useState(true);
   const [invite, setInvite] = useState(true);
+  const [browser, setBrowser] = useState(false);
   const defaults = useQuery({
     queryKey: defaultsKey,
     queryFn: getInterviewDefaults,
     staleTime: 5 * 60_000,
   });
   const length = chosenLength ?? lengthFrom(defaults.data?.duration_minutes);
+  // What the interview is held in, and whether the candidate may change it (ADR-0161).
+  const language = chosenLanguage ?? defaults.data?.language ?? "en";
+  const languageChoice = chosenChoice ?? defaults.data?.language_choice ?? false;
   const allowed = allowedLanguages(defaults.data);
   const languages = (chosenLanguages ?? firstLanguages(defaults.data)).filter((one) =>
     allowed.includes(one),
@@ -208,7 +219,10 @@ export function ScheduleDialog({
             ? { booking_page_id: page.id }
             : { booking: offer }),
         duration_minutes: length,
+        language,
+        language_choice: languageChoice,
         invite,
+        ...(browser && defaults.data?.browser_interviews ? { browser: true } : {}),
         coding: coding
           ? {
               enabled: true,
@@ -216,6 +230,7 @@ export function ScheduleDialog({
               minutes: minutesValue,
               difficulty: level,
               weight: weightValue,
+              run_examples: runExamples,
             }
           : {
               enabled: false,
@@ -223,6 +238,7 @@ export function ScheduleDialog({
               minutes: 20,
               difficulty: "medium",
               weight: null,
+              run_examples: true,
             },
       });
     },
@@ -390,17 +406,51 @@ export function ScheduleDialog({
                 ) : null}
               </div>
             )}
-            <div className="grid w-44 gap-1.5">
-              <Label htmlFor={`${id}-length`}>{t("length")}</Label>
-              <NativeSelect
-                id={`${id}-length`}
-                value={String(length)}
-                onChange={(event) => setChosenLength(Number(event.target.value))}
-                options={LENGTHS.map((one) => ({
-                  value: String(one),
-                  label: t("lengthOption", { minutes: one }),
-                }))}
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-length`}>{t("length")}</Label>
+                <NativeSelect
+                  id={`${id}-length`}
+                  value={String(length)}
+                  onChange={(event) => setChosenLength(Number(event.target.value))}
+                  options={LENGTHS.map((one) => ({
+                    value: String(one),
+                    label: t("lengthOption", { minutes: one }),
+                  }))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-language`}>{t("language.label")}</Label>
+                <NativeSelect
+                  id={`${id}-language`}
+                  value={language}
+                  aria-describedby={language === "en" ? undefined : `${id}-language-hint`}
+                  onChange={(event) => setChosenLanguage(event.target.value as InterviewLanguage)}
+                  options={INTERVIEW_LANGUAGES.map((one) => ({
+                    value: one,
+                    label: languageName(one),
+                  }))}
+                />
+              </div>
+              {language === "en" ? null : (
+                <p
+                  id={`${id}-language-hint`}
+                  className="text-muted-foreground text-xs sm:col-span-2"
+                >
+                  {t("language.hint", { language: languageName(language) })}
+                </p>
+              )}
+              <div className="grid gap-1 sm:col-span-2">
+                <div className="flex items-center gap-2.5">
+                  <Checkbox
+                    id={`${id}-language-choice`}
+                    checked={languageChoice}
+                    onCheckedChange={(checked) => setChosenChoice(checked === true)}
+                  />
+                  <Label htmlFor={`${id}-language-choice`}>{t("language.choice")}</Label>
+                </div>
+                <p className="pl-7 text-muted-foreground text-xs">{t("language.choiceHint")}</p>
+              </div>
             </div>
             <div className="grid gap-3 rounded-xl bg-surface-muted p-4">
               <div className="flex items-center gap-2.5">
@@ -512,10 +562,39 @@ export function ScheduleDialog({
                             }))}
                     </p>
                   </div>
+                  <div className="grid gap-1">
+                    <div className="flex items-center gap-2.5">
+                      <Checkbox
+                        id={`${id}-examples`}
+                        checked={runExamples}
+                        onCheckedChange={(checked) => setRunExamples(checked === true)}
+                      />
+                      <Label htmlFor={`${id}-examples`}>{t("coding.runExamples")}</Label>
+                    </div>
+                    <p className="pl-7 text-muted-foreground text-xs">
+                      {t("coding.runExamplesHint")}
+                    </p>
+                  </div>
                   <p className="text-muted-foreground text-xs">{t("coding.hint")}</p>
                 </div>
               ) : null}
             </div>
+            {defaults.data?.browser_interviews ? (
+              <div className="grid gap-1">
+                <div className="flex items-center gap-2.5">
+                  <Checkbox
+                    id={`${id}-browser`}
+                    checked={browser}
+                    aria-describedby={`${id}-browser-hint`}
+                    onCheckedChange={(checked) => setBrowser(checked === true)}
+                  />
+                  <Label htmlFor={`${id}-browser`}>{t("browser")}</Label>
+                </div>
+                <p id={`${id}-browser-hint`} className="pl-7 text-muted-foreground text-xs">
+                  {t("browserHint")}
+                </p>
+              </div>
+            ) : null}
             <div className="grid gap-1">
               <div className="flex items-center gap-2.5">
                 <Checkbox

@@ -16,7 +16,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -29,20 +29,24 @@ from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
 from hirevion_core.access.platform import target_organization
-from hirevion_core.ai.recorder import AI_COST_METER
+from hirevion_core.ai.budget import (
+    AI_COST_METER,
+    COUNTED,
+    DEFAULT_ALERT_PERCENT,
+    alert_percent,
+    month_start,
+    this_month,
+)
+from hirevion_core.ai.prices import PriceBook
 from hirevion_core.ai.settings import AiSettings
 from hirevion_core.db.session import switch_tenant
 from hirevion_core.identity import PLATFORM_ORGANIZATION_ID
-from hirevion_core.models import AiInvocation, OrganizationSettings, Quota, UsageEvent
+from hirevion_core.models import AiInvocation, Quota, UsageEvent
 from hirevion_core.proctoring.admin import locked_settings
 
-DEFAULT_ALERT_PERCENT = 80
 QUOTA_METERS = (AI_COST_METER, "ai.llm.input_tokens", "ai.llm.output_tokens", "storage.bytes")
 MAX_QUOTA = Decimal("1000000000000")
-
-
-def month_start(now: datetime) -> datetime:
-    return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+__all__ = ["DEFAULT_ALERT_PERCENT", "month_start"]
 
 
 def _models(settings: AiSettings, provider: str) -> dict[str, str]:
@@ -116,6 +120,30 @@ def routes_view(settings: AiSettings) -> dict[str, Any]:
     }
 
 
+def _unpriced() -> Any:
+    """Calls whose cost nobody knows, those from before each said so among them."""
+    return func.count().filter(
+        AiInvocation.cost_usd.is_(None),
+        AiInvocation.status == "ok",
+        AiInvocation.provider != "mock",
+    )
+
+
+def configured_models(settings: AiSettings) -> list[str]:
+    """Every model this deployment may call, as `routes_view` names them."""
+    view = routes_view(settings)
+    if settings.profile == "mock":
+        return []
+    names = [
+        route[tier] for route in view["routes"].values() for tier in route if tier != "provider"
+    ]
+    names += [view["embedding"]["model"], *view["speech"].values()]
+    if view["screening_fallback"] != "none":
+        spare = _models(settings, view["screening_fallback"])
+        names += [spare["fast"], spare["strong"], spare["vision"]]
+    return sorted(set(names))
+
+
 async def usage_by_purpose(session: AsyncSession, since: datetime) -> list[dict[str, Any]]:
     """Per purpose since `since`: calls, failures, p95 latency, tokens, cost, models and
     prompt versions used (the tenant's own calls: row-level security)."""
@@ -128,6 +156,8 @@ async def usage_by_purpose(session: AsyncSession, since: datetime) -> list[dict[
             func.coalesce(func.sum(AiInvocation.input_tokens), 0),
             func.coalesce(func.sum(AiInvocation.output_tokens), 0),
             func.coalesce(func.sum(AiInvocation.cost_usd), 0),
+            func.count().filter(AiInvocation.cost_basis == "estimate"),
+            _unpriced(),
             func.array_agg(func.distinct(AiInvocation.model)),
             func.array_agg(func.distinct(AiInvocation.prompt_version)),
         )
@@ -144,48 +174,61 @@ async def usage_by_purpose(session: AsyncSession, since: datetime) -> list[dict[
             "input_tokens": int(tokens_in),
             "output_tokens": int(tokens_out),
             "cost_usd": round(float(cost), 4),
+            # Why the cost isn't the vendor's own figure: an estimated price, or none at all.
+            "estimated_calls": int(estimated),
+            "unpriced_calls": int(unpriced),
             "models": sorted(m for m in models if m),
             "prompt_versions": sorted(v for v in versions if v),
         }
-        for purpose, calls, failures, p95, tokens_in, tokens_out, cost, models, versions in rows
+        for (
+            purpose,
+            calls,
+            failures,
+            p95,
+            tokens_in,
+            tokens_out,
+            cost,
+            estimated,
+            unpriced,
+            models,
+            versions,
+        ) in rows
     ]
 
 
 async def budget(
     session: AsyncSession, organization_id: UUID, settings: AiSettings, now: datetime
 ) -> dict[str, Any]:
-    """This month's AI budget, spend and the warning share."""
-    limit = await session.scalar(
-        select(Quota.limit_value).where(
-            Quota.organization_id == organization_id,
-            Quota.meter == AI_COST_METER,
-            Quota.period == "month",
+    """This month's AI budget, spend and the warning share. The spend holds a careful guess for the
+    calls nobody has a price for (`assumed_usd`), and says how much rests on estimated prices."""
+    found = await this_month(session, organization_id, settings, now)
+    unpriced, assumed, estimated = (
+        await session.execute(
+            select(
+                _unpriced(),
+                func.coalesce(func.sum(AiInvocation.assumed_usd), 0),
+                func.coalesce(
+                    func.sum(AiInvocation.cost_usd).filter(AiInvocation.cost_basis == "estimate"), 0
+                ),
+            ).where(
+                AiInvocation.organization_id == organization_id,
+                AiInvocation.occurred_at >= month_start(now),
+            )
         )
-    )
-    spent = await session.scalar(
-        select(func.coalesce(func.sum(AiInvocation.cost_usd), 0)).where(
-            AiInvocation.organization_id == organization_id,
-            AiInvocation.occurred_at >= month_start(now),
-        )
-    )
-    cap = Decimal(settings.monthly_budget_usd if limit is None else limit)
+    ).one()
     alert = await alert_percent(session, organization_id)
-    used = (Decimal(spent or 0) / cap) if cap > 0 else Decimal(1)
     return {
-        "budget_usd": float(cap),
-        "set_by_platform": limit is not None,
-        "spent_usd": round(float(spent or 0), 4),
+        "budget_usd": float(found.limit),
+        "set_by_platform": found.set_by_platform,
+        "spent_usd": round(float(found.spent), 4),
         "alert_percent": alert,
-        "alert": used * 100 >= alert,
+        "alert": found.percent >= alert,
+        "spent_up": found.is_spent,
+        "estimated_usd": round(float(estimated), 4),
+        "unpriced_calls": int(unpriced),
+        "assumed_usd": round(float(assumed), 4),
+        "without_price": PriceBook.of(settings).without_price(configured_models(settings)),
     }
-
-
-async def alert_percent(session: AsyncSession, organization_id: UUID) -> int:
-    row = await session.get(OrganizationSettings, organization_id)
-    value = (row.ai if row is not None else {}).get("budget_alert_percent")
-    return (
-        value if isinstance(value, int) and not isinstance(value, bool) else DEFAULT_ALERT_PERCENT
-    )
 
 
 async def set_ai_settings(
@@ -256,11 +299,11 @@ async def usage_summary(
         await session.execute(
             select(
                 func.coalesce(
-                    func.sum(AiInvocation.cost_usd).filter(AiInvocation.occurred_at >= this_month),
+                    func.sum(COUNTED).filter(AiInvocation.occurred_at >= this_month),
                     0,
                 ),
                 func.coalesce(
-                    func.sum(AiInvocation.cost_usd).filter(AiInvocation.occurred_at < this_month),
+                    func.sum(COUNTED).filter(AiInvocation.occurred_at < this_month),
                     0,
                 ),
             ).where(AiInvocation.occurred_at >= last_month)

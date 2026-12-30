@@ -9,9 +9,11 @@ export const RETENTION_CLASSES = [
   "screen_recordings",
   "camera_recordings",
   "third_eye_recordings",
+  "identity_photos",
   "proctor_events",
   "interview_reports",
   "help_messages",
+  "future_jobs",
   "audit_logs",
 ] as const satisfies readonly (keyof RetentionPolicy)[];
 

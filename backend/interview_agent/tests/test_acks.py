@@ -8,7 +8,8 @@ from typing import Any
 
 from livekit import rtc
 
-from hirevion_interview_agent.acks import ACKNOWLEDGEMENTS, Acknowledgements, acknowledges
+from hirevion_core.interview_languages import PACKS
+from hirevion_interview_agent.acks import Acknowledgements, acknowledges
 
 
 @dataclass
@@ -93,9 +94,12 @@ def test_the_acknowledgements_never_judge_the_answer() -> None:
     # The owner's run of 2026-11-21: "Right." after a correct answer told the candidate it was
     # correct. The interviewer only notes that it heard the answer.
     judging = {"right", "correct", "good", "great", "exactly", "perfect", "nice", "excellent"}
-    for phrase in ACKNOWLEDGEMENTS:
-        words = {word.strip(".,!").casefold() for word in phrase.split()}
-        assert not words & judging, phrase
+    judging |= {"सही", "अच्छा", "बढ़िया", "शानदार", "बहुत", "ग़लत", "गलत"}
+    for pack in PACKS.values():
+        assert len(pack.phrases.acknowledgements) >= 3
+        for phrase in pack.phrases.acknowledgements:
+            words = {word.strip(".,!।").casefold() for word in phrase.split()}
+            assert not words & judging, phrase
 
 
 def test_only_an_answer_is_acknowledged() -> None:

@@ -50,6 +50,10 @@ class RetentionPolicy(BaseModel):
     interview_reports: int = Field(ge=1, le=3650)
     help_messages: int = Field(default=180, ge=1, le=3650)
     """What candidates wrote when they asked a person for help (ADR-0116)."""
+    future_jobs: int = Field(default=365, ge=1, le=3650)
+    """How long somebody who agreed to be kept for future jobs can be found for one (ADR-0144)."""
+    identity_photos: int = Field(default=7, ge=1, le=30)
+    """The photos that show who took an interview, from the comparison (ADR-0162)."""
     audit_logs: int = Field(ge=365, le=3650)
 
 

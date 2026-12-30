@@ -1,0 +1,99 @@
+# Everything that happens without anybody waiting for it: email, resumes, scores, recordings,
+# reminders, deletion. Every job is claimed in Redis or locked in the database, so several workers
+# share the work, and one that dies leaves its job to the others.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: hirevion
+spec:
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: worker
+      nodeSelector:
+        hirevion/for: general
+      # The message in hand is finished; a recording being joined is started again elsewhere.
+      terminationGracePeriodSeconds: 180
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: worker
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: worker
+      containers:
+        - name: worker
+          image: ${REGISTRY}/hirevion-api:${VERSION}
+          command: [python, -m, hirevion_core.run, worker]
+          envFrom:
+            - configMapRef:
+                name: settings
+            - secretRef:
+                name: worker-secrets
+          livenessProbe:
+            exec:
+              command: [python, -m, hirevion_core.run, alive]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 3Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        # Recordings are joined here before they go to the object storage.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 20Gi
+        # Mounting it is what makes the driver fetch the secrets the environment uses.
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: worker
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: worker
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: worker

@@ -4,6 +4,9 @@ Clients never get the account key. They get per-blob SAS URLs: write-only (creat
 for 15 minutes to upload, and read-only for 5 minutes to download. URLs point at the public
 endpoint (`https://storage.hirevion.localhost/<account>` locally, through Caddy); the server
 talks to the internal one (`http://127.0.0.1:10000/<account>`, Azurite).
+
+In the cloud there is no account key at all: the process signs in as its managed identity, and
+URLs are signed with a user delegation key (`identity.py`, ADR-0171).
 """
 
 from __future__ import annotations
@@ -25,10 +28,16 @@ from azure.core.exceptions import (
 )
 from azure.storage.blob import BlobSasPermissions, ContentSettings, CorsRule, generate_blob_sas
 from azure.storage.blob.aio import BlobServiceClient, ContainerClient, StorageStreamDownloader
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.settings import repo_env_file
+from hirevion_core.storage.identity import (
+    AsyncWorkloadIdentity,
+    DelegationKeys,
+    Federation,
+    WorkloadIdentity,
+)
 from hirevion_core.storage.paths import BlobPath, safe_filename
 
 UPLOAD_TTL = timedelta(minutes=15)
@@ -36,6 +45,7 @@ DOWNLOAD_TTL = timedelta(minutes=5)
 # Headers a browser sends when it PUTs a blob to a signed URL.
 _CORS_HEADERS = [
     "content-type",
+    "x-ms-blob-content-type",
     "x-ms-blob-type",
     "x-ms-version",
     "x-ms-date",
@@ -72,11 +82,18 @@ class StorageSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
     azure_storage_account: str
-    azure_storage_key: SecretStr
+    # Empty in the cloud, where the process signs in with its managed identity instead.
+    azure_storage_key: SecretStr = SecretStr("")
     azure_storage_container: str = "hirevion"
     # Where the server reaches storage, and where signed URLs point (default: the local stack).
     azure_storage_endpoint: str | None = None
     storage_public_endpoint: str | None = None
+
+    @model_validator(mode="after")
+    def _can_sign_in(self) -> StorageSettings:
+        if not self.azure_storage_key.get_secret_value() and Federation.from_environment() is None:
+            raise ValueError("set AZURE_STORAGE_KEY, or run with a workload identity")
+        return self
 
     @property
     def internal_endpoint(self) -> str:
@@ -107,12 +124,27 @@ def load_optional_storage() -> StorageService | None:
         return None
 
 
-def _client(settings: StorageSettings) -> BlobServiceClient:
-    credential = {
+def workload_identity(settings: StorageSettings) -> WorkloadIdentity | None:
+    """The managed identity to sign in with; None when there is an account key."""
+    federation = Federation.from_environment()
+    if settings.azure_storage_key.get_secret_value() or federation is None:
+        return None
+    return WorkloadIdentity(federation)
+
+
+def account_key(settings: StorageSettings) -> dict[str, str]:
+    return {
         "account_name": settings.azure_storage_account,
         "account_key": settings.azure_storage_key.get_secret_value(),
     }
-    return BlobServiceClient(account_url=settings.internal_endpoint, credential=credential)
+
+
+def _client(settings: StorageSettings) -> BlobServiceClient:
+    identity = workload_identity(settings)
+    return BlobServiceClient(
+        account_url=settings.internal_endpoint,
+        credential=AsyncWorkloadIdentity(identity) if identity else account_key(settings),
+    )
 
 
 async def ensure_storage(settings: StorageSettings, allowed_origins: Sequence[str]) -> None:
@@ -134,6 +166,8 @@ class StorageService:
     def __init__(self, settings: StorageSettings) -> None:
         self.settings = settings
         self._service: BlobServiceClient | None = None
+        identity = workload_identity(settings)
+        self._keys = DelegationKeys(settings.internal_endpoint, identity) if identity else None
 
     @property
     def _container(self) -> ContainerClient:
@@ -320,7 +354,10 @@ class StorageService:
             account_name=self.settings.azure_storage_account,
             container_name=self.settings.azure_storage_container,
             blob_name=str(path),
-            account_key=self.settings.azure_storage_key.get_secret_value(),
+            account_key=(
+                None if self._keys else self.settings.azure_storage_key.get_secret_value()
+            ),
+            user_delegation_key=self._keys.current() if self._keys else None,
             permission=permission,
             expiry=datetime.now(UTC) + expires,
             protocol="https" if https_only else "https,http",

@@ -266,7 +266,7 @@ async def test_the_contracts_limits(
     too_long = await desktop.ask(seq=2, duration_ms=60_001)
     assert too_long.status_code == 422 and too_long.json()["code"] == "segment-too-long"
     for changes, code in [
-        ({"container": "webm", "codec": "vp8"}, "unsupported-format"),  # screens are mp4/h264
+        ({"container": "webm", "codec": "h264"}, "unsupported-format"),  # mp4/h264 or webm/vp8
         ({"track": "camera", "container": "mp4", "codec": "vp8"}, "unsupported-format"),
         ({"track": "webcam"}, "validation-failed"),
         ({"track": "screen-9"}, "validation-failed"),

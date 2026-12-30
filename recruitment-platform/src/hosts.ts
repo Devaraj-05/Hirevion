@@ -49,7 +49,12 @@ export function hostKind(host: string | null, config: HostConfig): HostKind {
   return "unknown";
 }
 
+/** The organisations' careers pages (ADR-0151): on the candidates' host, with a tree of their own
+ * (`app/careers`), as they wear the organisation's name and not the portal's navigation. */
+const CAREERS = "/careers";
+
 /** The internal route for a public path on `kind`'s host. */
 export function internalPath(kind: ServedHost, pathname: string): string {
+  if (kind === "portal" && pathname.startsWith(`${CAREERS}/`)) return pathname;
   return pathname === "/" ? PREFIX[kind] : `${PREFIX[kind]}${pathname}`;
 }

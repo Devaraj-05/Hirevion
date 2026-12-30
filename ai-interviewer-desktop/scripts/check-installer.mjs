@@ -3,8 +3,9 @@
 //
 // For each target:
 // - the app inside is built for it (its PE machine), and the installer and the app it installs
-//   are signed (Authenticode; the self-signed development certificate unless
-//   HV_SIGN_THUMBPRINT is set);
+//   are signed (Authenticode), and so are the uninstaller and every other program it installs.
+//   With HV_SIGN_REQUIRED=1 or `--release` each must be trusted by Windows, signed by
+//   HV_SIGN_PUBLISHER and timestamped; otherwise the development certificate will do;
 // - the updater signature (`-setup.exe.sig`) verifies against tauri.conf.json's public key;
 // - the installer runs silently for this user into a temporary folder. On a PC of its own
 //   architecture the app must then launch to its window, and the uninstaller must remove the
@@ -15,10 +16,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { arch, homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { peMachine, verifyMinisign } from "./installer-checks.mjs";
-import { authenticodeStatus, powershell } from "./powershell.mjs";
+import { inspectSignature, powershell } from "./powershell.mjs";
+import { commonName, signatureFaults, signingRequired } from "./signing.mjs";
+import { filesIn } from "./verify-signatures.mjs";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const tauriDir = join(appRoot, "src-tauri");
@@ -27,6 +30,12 @@ const TRIPLES = { x64: "x86_64-pc-windows-msvc", arm64: "aarch64-pc-windows-msvc
 const BINARY = `${config.mainBinaryName}.exe`;
 const PRODUCT = config.productName;
 const WINDOW = config.app.windows[0].title;
+const RELEASE = signingRequired(process.env, process.argv.includes("--release"));
+const PUBLISHER = process.env.HV_SIGN_PUBLISHER || null;
+if (RELEASE && !PUBLISHER) {
+  console.error("check-installer: a release needs HV_SIGN_PUBLISHER, the name in its certificate");
+  process.exit(2);
+}
 const START_MENU = join(
   process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"),
   "Microsoft",
@@ -106,8 +115,19 @@ async function checkTarget(name) {
   check("app built for the target", machine === name, `${BINARY}: ${machine}`);
   check("installer stub", true, `${peMachine(readFileSync(installer))} (NSIS)`);
   const signed = (what, file) => {
-    const status = authenticodeStatus(file);
-    check(what, /^(Valid|UnknownError) CN=/.test(status), status);
+    const seen = inspectSignature(file);
+    const faults = signatureFaults(seen, {
+      publisher: RELEASE ? PUBLISHER : null,
+      timestamp: RELEASE,
+      untrustedRoot: !RELEASE && seen.status !== "Valid",
+    });
+    const who = `"${commonName(seen.subject)}"${seen.timestamped ? ", timestamped" : ""}`;
+    check(what, faults.length === 0, faults.length ? faults.join("; ") : who);
+  };
+  /** The app, its uninstaller, and any sidecar or library beside them. */
+  const signedInstalled = (folder) => {
+    for (const file of filesIn([folder]))
+      signed(`installed ${relative(folder, file)} signed`, file);
   };
   signed("installer signed", installer);
   const signature = `${installer}.sig`;
@@ -132,7 +152,7 @@ async function checkTarget(name) {
   if (name !== arch()) {
     // The app can't run here, but its installer (an x86 stub) can: it must still come and go.
     check("silent install", ran.status === 0 && existsSync(installed), `exit ${ran.status}`);
-    if (existsSync(installed)) signed("installed app signed", installed);
+    if (existsSync(installed)) signedInstalled(folder);
     check("launches to its window", true, `not run: needs an ${name} PC`);
     await uninstall(folder, check);
     rmSync(folder, { recursive: true, force: true });
@@ -145,7 +165,7 @@ async function checkTarget(name) {
     `exit ${ran.status}; ${existsSync(installed) ? installed : "no app"}; ${entries.length} entry`,
   );
   // The bundler signs the copy it packs, not the one it leaves in target/.
-  if (existsSync(installed)) signed("installed app signed", installed);
+  if (existsSync(installed)) signedInstalled(folder);
   check("Start menu entry", existsSync(START_MENU), START_MENU);
 
   if (existsSync(installed)) {

@@ -3,7 +3,8 @@
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Company</td><td style="padding:2px 0">{{ organization }}</td></tr>
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Role</td><td style="padding:2px 0">{{ job }}</td></tr>
   <tr><td style="padding:2px 12px 2px 0;color:#475569">Duration</td><td style="padding:2px 0">{{ duration }} minutes</td></tr>
-  <tr><td style="padding:2px 12px 2px 0;color:#475569;vertical-align:top">{% if how == "choose" %}When{% elif how == "booked" %}Your time{% else %}Window{% endif %}</td><td style="padding:2px 0">{% if how == "choose" %}You choose the time, until {{ choose_by }}{% elif how == "booked" %}<strong>{{ window }}</strong>{% else %}{{ window }}{% endif %}</td></tr>
+{% if language | default("") %}  <tr><td style="padding:2px 12px 2px 0;color:#475569;vertical-align:top">Language</td><td style="padding:2px 0">{{ language }}{% if language_choice | default("") %}. You can ask for another language in the app, before you start.{% endif %}{% if language_note | default("") %}<br><span lang="{{ language_code }}">{{ language_note }}</span>{% endif %}</td></tr>
+{% endif %}  <tr><td style="padding:2px 12px 2px 0;color:#475569;vertical-align:top">{% if how == "choose" %}When{% elif how == "booked" %}Your time{% else %}Window{% endif %}</td><td style="padding:2px 0">{% if how == "choose" %}You choose the time, until {{ choose_by }}{% elif how == "booked" %}<strong>{{ window }}</strong>{% else %}{{ window }}{% endif %}</td></tr>
 </table>
 {% if how == "choose" %}{% if account_action == "set_password" %}<p>Choose your password first, then the time that suits you.</p>
 {% else %}<p><a href="{{ times_link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Choose your time</a></p>
@@ -16,7 +17,8 @@
   <li>Install it. It installs for you alone, so you don't need administrator rights.</li>
   <li>Open it and sign in with your email address ({{ email }}) and your password.</li>
 </ol>
-<h2 style="font-size:16px;margin:20px 0 8px">System requirements</h2>
+{% if browser_link | default("") %}<p><strong>No Windows computer?</strong> On a Mac or Linux computer you can <a href="{{ browser_link }}">take this interview in your browser</a>. Use Chrome, Edge, Firefox or Safari 17, up to date. A phone or a tablet won't work. In a browser we can check fewer things about your computer, and the recruiting team sees which.</p>
+{% endif %}<h2 style="font-size:16px;margin:20px 0 8px">System requirements</h2>
 <ul>{% for line in requirements.split("\n") %}<li>{{ line }}</li>{% endfor %}</ul>
 <h2 style="font-size:16px;margin:20px 0 8px">Privacy and recording</h2>
 <p>This interview records {{ recorded }}. An AI interviewer asks the questions, and a person at {{ organization }} reviews the results: the AI never makes the hiring decision. <a href="{{ notices_link }}">Read how your data is used, kept and deleted</a> before you start.</p>

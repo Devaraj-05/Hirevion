@@ -22,7 +22,7 @@ from hirevion_core.db.partitions import (
     PARTITIONED_TABLES,
     ensure_monthly_partitions,
 )
-from hirevion_core.db.roles import bootstrap_roles
+from hirevion_core.db.roles import bootstrap_roles, let_owners_own
 from hirevion_core.settings import CoreSettings
 
 # backend/core/src/hirevion_core/db/migrate.py -> backend/migrations. Container images, which
@@ -47,13 +47,18 @@ async def migrate(settings: CoreSettings, database: str | None = None) -> None:
     try:
         async with engine.begin() as conn:
             await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK})
+            # A managed server's administrator is no superuser (ADR-0171): PostgreSQL 16 and later
+            # let it hand functions to a role it made only when it granted itself that role.
+            await conn.execute(text("SET LOCAL createrole_self_grant = 'set, inherit'"))
             await bootstrap_roles(
                 conn,
                 name,
                 settings.postgres_app_password.get_secret_value(),
                 settings.postgres_relay_password.get_secret_value(),
             )
+            await let_owners_own(conn, True)
             await conn.run_sync(_upgrade_to_head)
+            await let_owners_own(conn, False)
             today = datetime.now(UTC).date()
             for table in PARTITIONED_TABLES:
                 await ensure_monthly_partitions(conn, table, today, MONTHS_AHEAD)

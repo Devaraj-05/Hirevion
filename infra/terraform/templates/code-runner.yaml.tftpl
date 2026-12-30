@@ -1,0 +1,96 @@
+#cloud-config
+# A machine that runs candidates' code. It asks for its version, its password and its images each
+# time the service starts, so a release only has to restart it, or replace it.
+package_update: true
+package_upgrade: true
+
+apt:
+  sources:
+    gvisor:
+      source: "deb [arch=amd64 signed-by=$KEY_FILE] https://storage.googleapis.com/gvisor/releases release main"
+      # The gVisor Authors, 6F1D F85E 3A71 C249 18E7 27D5 6FC6 D554 E32B D943.
+      key: |
+        ${indent(8, gvisor_key)}
+
+packages: [docker.io, runsc, jq, curl, unattended-upgrades]
+
+write_files:
+  - path: /etc/docker/daemon.json
+    content: |
+      {
+        "runtimes": {"runsc": {"path": "/usr/bin/runsc"}},
+        "icc": false,
+        "no-new-privileges": true,
+        "live-restore": false,
+        "log-driver": "local",
+        "log-opts": {"max-size": "10m", "max-file": "3"}
+      }
+  - path: /usr/local/sbin/hirevion-code-runner
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Signs in as this machine, fetches the queue's password and the images, and starts the runner.
+      set -euo pipefail
+      umask 077
+      imds=http://169.254.169.254/metadata/identity/oauth2/token
+      token() {
+        curl -fsS --retry 10 --retry-all-errors -H Metadata:true \
+          "$imds?api-version=2018-02-01&client_id=${client_id}&resource=$1" | jq -r .access_token
+      }
+      registry=${registry}
+      refresh=$(curl -fsS "https://$registry/oauth2/exchange" \
+        --data-urlencode grant_type=access_token --data-urlencode "service=$registry" \
+        --data-urlencode "access_token=$(token https://management.azure.com/)" | jq -r .refresh_token)
+      printf %s "$refresh" | docker login "$registry" \
+        --username 00000000-0000-0000-0000-000000000000 --password-stdin >/dev/null
+      # The release script moves this tag when the new version is live.
+      docker pull --quiet "$registry/hirevion-code-runner:current"
+      for language in python node java cpp go csharp; do
+        docker pull --quiet "$registry/hirevion-code-$language:current"
+      done
+      docker logout "$registry" >/dev/null
+      install -d -m 0700 /run/hirevion
+      password=$(curl -fsS -H "Authorization: Bearer $(token https://vault.azure.net)" \
+        "${vault}secrets/valkey-password?api-version=7.4" | jq -r .value)
+      printf 'VALKEY_PASSWORD=%s\n' "$password" > /run/hirevion/env
+      docker rm --force hirevion-code-runner >/dev/null 2>&1 || true
+      # The settings class of every service asks for the database's passwords; this one has none.
+      exec docker run --rm --name hirevion-code-runner \
+        --env-file /run/hirevion/env \
+        --env POSTGRES_USER=none --env POSTGRES_PASSWORD=none \
+        --env POSTGRES_APP_PASSWORD=none --env POSTGRES_RELAY_PASSWORD=none \
+        --env VALKEY_HOST=${valkey_host} --env VALKEY_PORT=10000 --env VALKEY_TLS=true \
+        --env HV_RUNNER_RUNTIME=runsc --env HV_RUNNER_AT_ONCE=${at_once} \
+        --env "HV_RUNNER_IMAGES=$registry/hirevion-code-{image}:current" \
+        --volume /var/run/docker.sock:/var/run/docker.sock \
+        --group-add "$(stat -c %g /var/run/docker.sock)" \
+        --read-only --tmpfs /tmp --cap-drop ALL \
+        "$registry/hirevion-code-runner:current"
+  - path: /etc/systemd/system/hirevion-code-runner.service
+    content: |
+      [Unit]
+      Description=Runs candidates' code
+      After=docker.service network-online.target
+      Requires=docker.service
+      Wants=network-online.target
+
+      [Service]
+      Environment=HOME=/root
+      ExecStart=/usr/local/sbin/hirevion-code-runner
+      # The answer in hand is finished first; the longest may run for a minute.
+      ExecStop=/usr/bin/docker stop --time 90 hirevion-code-runner
+      TimeoutStartSec=900
+      TimeoutStopSec=120
+      Restart=always
+      RestartSec=15
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # A container could otherwise ask the machine's identity for a token. They have no network; this
+  # holds if one ever gets one by mistake.
+  - iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
+  - systemctl restart docker
+  - systemctl daemon-reload
+  - systemctl enable --now hirevion-code-runner.service

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ids import uuid7
 from hirevion_core.models import Application, Interview, WebhookDelivery, WebhookEndpoint
+from hirevion_core.notifications.events import happened
 
 EVENTS: tuple[str, ...] = (
     "candidate.created",
@@ -59,9 +60,11 @@ async def announce(
     *,
     now: datetime | None = None,
 ) -> int:
-    """How many addresses will be told."""
+    """How many addresses will be told. The organisation's people are told by the same call
+    (ADR-0152), as far as it concerns them."""
     if event not in EVENTS:
         raise ValueError(f"not a webhook event: {event!r}")
+    await happened(session, organization_id, event, data, now=now)
     wanted = (
         await session.scalars(
             select(WebhookEndpoint.id).where(

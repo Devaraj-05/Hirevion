@@ -17,6 +17,7 @@ import { kindOf } from "@/review/review-model";
 import { clock, eventOffset } from "@/review/sync";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { APP_RECORDS, type ApplicationRow, evaluationPageKeys, getApplications } from "./api";
+import { BrowserSession } from "./browser-session";
 import { useDuration } from "./score";
 
 const DASH = "—";
@@ -54,8 +55,7 @@ export function ProctoringTab({
 }) {
   return (
     <div className="grid gap-6">
-      <AppCheck id={id} />
-      <Applications id={id} anchor={anchor} onJump={onJump} />
+      <Computer id={id} anchor={anchor} onJump={onJump} />
       <Footage id={id} anchor={anchor} onJump={onJump} />
       <EventsPanel
         id={id}
@@ -65,6 +65,19 @@ export function ProctoringTab({
         hidden={APP_RECORDS}
       />
     </div>
+  );
+}
+
+/** What is known of the candidate's computer: the app and the programs beside it, or, for an
+ * interview in a browser (ADR-0164), that nobody could look. */
+function Computer(props: { id: string; anchor: string | null; onJump: (ms: number) => void }) {
+  const browser = useAllEvents(props.id).data?.pages[0]?.browser;
+  if (browser) return <BrowserSession notChecked={browser.not_checked} />;
+  return (
+    <>
+      <AppCheck id={props.id} />
+      <Applications {...props} />
+    </>
   );
 }
 

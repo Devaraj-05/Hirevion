@@ -33,6 +33,7 @@ from hirevion_core.models import (
     Interview,
     Job,
 )
+from hirevion_core.notifications.events import no_time_suits
 from hirevion_core.webhooks.events import announce_scheduled
 
 NOTE_MAX = 500
@@ -288,7 +289,11 @@ async def _tell_recruiter(
     candidate = await session.get_one(Candidate, interview.candidate_id)
     job = await session.get_one(Job, interview.job_id)
     origin = settings.web_origin.rstrip("/")
-    for user in await helpers(session, interview):
+    people = await helpers(session, interview)
+    emailed = await no_time_suits(session, interview, [user.id for user in people])
+    for user in people:
+        if user.id not in emailed:
+            continue
         await queue_mail(
             session,
             organization_id=interview.organization_id,

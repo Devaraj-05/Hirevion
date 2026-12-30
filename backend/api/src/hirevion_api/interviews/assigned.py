@@ -17,6 +17,7 @@ from hirevion_api.authz import Principal, requires
 from hirevion_api.idempotency import Idempotency, idempotency
 from hirevion_api.interviews.assigned_schemas import (
     AssignBody,
+    BrowserBody,
     BulkInterviewCreate,
     BulkInterviewResult,
     CancelBody,
@@ -26,6 +27,7 @@ from hirevion_api.interviews.assigned_schemas import (
     InterviewStatus,
     InterviewSummary,
     InvitationResponse,
+    LanguageBody,
     PersonRef,
     QuestionsApproval,
     RescheduleBody,
@@ -43,7 +45,8 @@ from hirevion_core.evaluation.sheets import open_sheets
 from hirevion_core.hiring import workflow
 from hirevion_core.hiring.scores import standing_overalls
 from hirevion_core.identity.settings import IdentitySettings
-from hirevion_core.interviews import assignment
+from hirevion_core.interview_languages import language_of
+from hirevion_core.interviews import assignment, browser
 from hirevion_core.interviews.assignment import (
     Assignment,
     CodingChoice,
@@ -51,7 +54,8 @@ from hirevion_core.interviews.assignment import (
     InterviewFilters,
 )
 from hirevion_core.interviews.calendar import add_links, for_recruiter
-from hirevion_core.interviews.lifecycle import reference
+from hirevion_core.interviews.language import change_language, may_choose
+from hirevion_core.interviews.lifecycle import By, reference
 from hirevion_core.interviews.plan_review import approval_state
 from hirevion_core.interviews.templates import interview_rules
 from hirevion_core.models import (
@@ -89,12 +93,16 @@ def _assignment(body: AssignBody, application_ids: list[UUID]) -> Assignment:
         reviewer_ids=body.reviewer_ids,
         invite=body.invite,
         duration_minutes=body.duration_minutes,
+        language=body.language,
+        language_choice=body.language_choice,
+        browser=body.browser,
         coding=CodingChoice(
             enabled=body.coding.enabled,
             languages=tuple(body.coding.languages),
             minutes=body.coding.minutes,
             difficulty=body.coding.difficulty,
             weight=body.coding.weight,
+            run_examples=body.coding.run_examples,
         )
         if body.coding is not None
         else None,
@@ -225,6 +233,9 @@ def _summary(
         expires_at=interview.expires_at,
         timezone=interview.timezone,
         duration_minutes=interview.duration_minutes,
+        language=language_of(interview.locale),  # type: ignore[arg-type]
+        language_choice=may_choose(interview),
+        browser=browser.allowed(interview.policy),
         proctoring_level=str(interview.policy.get("proctoring_level", "standard")),
         third_eye=str(interview.policy.get("third_eye", "optional")),
         created_at=interview.created_at,
@@ -501,6 +512,36 @@ async def cancel_interview(
             interview,
             reason=body.reason,
             settings=identity_settings(request),
+        )
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
+
+
+@router.put("/interviews/{interview_id}/language")
+async def set_interview_language(
+    interview_id: UUID, body: LanguageBody, request: Request, principal: Manages
+) -> InterviewResponse:
+    """Holds an interview that hasn't started in another language (ADR-0161). Its questions are
+    put into it; the candidate sees the language in the app and in the portal."""
+    async with own_tenant(request, principal) as session:
+        scope, interview = await locked(session, principal, interview_id)
+        await change_language(session, interview, body.language, By.user(principal.actor(request)))
+        return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
+
+
+@router.put("/interviews/{interview_id}/browser")
+async def set_interview_browser(
+    interview_id: UUID, body: BrowserBody, request: Request, principal: Manages
+) -> InterviewResponse:
+    """Lets an interview that hasn't started be taken in a browser, for a candidate without
+    Windows, or takes that back (ADR-0164). The organisation has to offer it."""
+    async with own_tenant(request, principal) as session:
+        scope, interview = await locked(session, principal, interview_id)
+        await browser.set_browser(
+            session,
+            interview,
+            body.allowed,
+            By.user(principal.actor(request)),
+            organisation=(await interview_rules(session)).browser,
         )
         return await _reloaded(session, principal, scope, interview_id, identity_settings(request))
 

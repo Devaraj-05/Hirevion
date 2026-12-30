@@ -80,7 +80,7 @@ export interface InterviewSummary {
   proctoring_level: string;
   coding: boolean;
   /** What the candidate may do now (one attempt, C8-9): decided by the server. */
-  attempt: "available" | "not_open" | "reconnect" | "elsewhere";
+  attempt: "available" | "not_open" | "reconnect" | "elsewhere" | "needs_app";
   /** While interrupted: when the one reconnect's window closes. */
   reconnect_until: string | null;
   /** The page where the candidate chooses its time first (ADR-0122), until `expires_at`. */
@@ -149,8 +149,19 @@ export const commands = {
   submitChecks: (interviewId: string, payload: SystemCheckPayload) =>
     interviewRequest<ChecksSubmitted>(interviewId, "system_checks", payload),
   briefing: (interviewId: string) => interviewRequest<Briefing>(interviewId, "briefing"),
+  /** Holds the interview in another language, where the recruiter lets the candidate choose
+   * (ADR-0161); answers the briefing in that language. */
+  chooseLanguage: (interviewId: string, language: string) =>
+    interviewRequest<Briefing>(interviewId, "briefing_language", { language }),
   consents: (interviewId: string, body: ConsentBody) =>
     interviewRequest<ConsentResult>(interviewId, "consents", body),
+  /** The candidate's photo or ID photo, or a still during the interview (ADR-0162); answers what
+   * is still to do. */
+  identityPhoto: (interviewId: string, body: IdentityPhotoBody) =>
+    interviewRequest<IdentityAsked>(interviewId, "identity_photo", body),
+  /** They show who they are to a person instead of taking the photos. */
+  identityOtherWay: (interviewId: string) =>
+    interviewRequest<IdentityAsked>(interviewId, "identity_other_way"),
   requestAccommodations: (interviewId: string, kinds: AccommodationKind[], note: string) =>
     interviewRequest<{ id: string; status: string }>(interviewId, "accommodations", {
       kinds,
@@ -194,6 +205,13 @@ export const commands = {
       kind: "code",
       language,
       content,
+    }),
+  /** Runs the code on the question's examples, in the server's sandbox (ADR-0141). */
+  runCode: (interviewId: string, questionId: string, language: string, code: string) =>
+    interviewRequest<CodeRun>(interviewId, "coding_run", {
+      question_id: questionId,
+      language,
+      code,
     }),
   /** The question's one submission; the answer carries the interview's next state. */
   submitCode: (interviewId: string, questionId: string, language: string, code: string) =>
@@ -268,15 +286,19 @@ export const SERVICES_EVENTS = {
 /** The interview calls (contract interview-session), made by Rust with the session token. */
 export type InterviewAction =
   | "briefing"
+  | "briefing_language"
   | "system_checks"
   | "network_room"
   | "consents"
+  | "identity_photo"
+  | "identity_other_way"
   | "accommodations"
   | "start"
   | "session"
   | "workspace"
   | "complete"
   | "coding"
+  | "coding_run"
   | "coding_submit"
   | "coding_telemetry"
   | "help"
@@ -296,6 +318,8 @@ export const CONSENT_PURPOSES = [
   "audio",
   "video",
   "third_eye",
+  "identity_photo",
+  "identity_document",
   "transcript",
   "coding_activity",
   "system_telemetry",
@@ -313,7 +337,18 @@ export const ACCOMMODATION_KINDS = [
 ] as const;
 export type AccommodationKind = (typeof ACCOMMODATION_KINDS)[number];
 
+/** A language an interview can be held in, with its name in that language itself. */
+export interface InterviewLanguage {
+  code: string;
+  name: string;
+  own_name: string;
+}
+
 export interface Briefing {
+  /** What the interview is held in (ADR-0161). Missing from an older server: English. */
+  language?: InterviewLanguage;
+  /** What the candidate may still choose; empty when the recruiter set the language. */
+  language_choices?: InterviewLanguage[];
   instructions: string[];
   mandatory_checks: string[];
   notice: {
@@ -333,6 +368,8 @@ export interface Briefing {
   /** How many days the company keeps the recordings and the report (C8-43). Missing from an
    * older server: the page then says nothing about it. */
   kept_days?: { recordings: number; report: number };
+  /** The photos to take before Start (ADR-0162). Missing from an older server: none. */
+  identity_check?: IdentityAsked;
   third_eye: "off" | "optional" | "required";
   /** The blocked and allowed app rules (proctoring.md), or null when apps aren't checked. */
   app_rules?: AppRules | null;
@@ -342,6 +379,33 @@ export interface Briefing {
 }
 
 export type OpenApps = "close" | "allow";
+
+export type IdentityDocument =
+  | "driving_licence"
+  | "voter_id"
+  | "pan_card"
+  | "passport"
+  | "other"
+  | "aadhaar";
+
+/** What the interview asks for to see who takes it, and what has arrived (ADR-0162). */
+export interface IdentityAsked {
+  mode: "off" | "photo" | "photo_and_id";
+  /** The IDs to offer, in this order. */
+  documents: IdentityDocument[];
+  taken: ("face" | "document" | "start" | "middle" | "end")[];
+  other_way: boolean;
+}
+
+export interface IdentityPhotoBody {
+  kind: "face" | "document" | "start" | "middle" | "end";
+  /** A JPEG in base64, at most 700 KB before that. */
+  image: string;
+  document_type?: IdentityDocument;
+  /** Whether the candidate covered the number on the ID. */
+  covered?: boolean;
+  quality?: { brightness?: number; sharpness?: number; faces?: number };
+}
 
 /** proctoring.md's `app_rules`, passed back to Rust as they came. */
 export interface AppRules {
@@ -442,6 +506,10 @@ export interface InterviewState {
   /** What this interview records, after what the candidate refused (ADR-0128). A server from before
    * this leaves it out and records everything. */
   records?: Recorded[];
+  /** Three stills are sent for the person who compares them (ADR-0162). */
+  identity_stills?: boolean;
+  started_at?: string | null;
+  deadline_at?: string | null;
   workspace?: string;
 }
 
@@ -468,6 +536,39 @@ export interface CodingQuestion {
   time_limit_seconds: number | null;
   asked_at: string;
   draft: { language: string; content: string; saved_at: string } | null;
+  /** What the candidate may run their code on; empty when this interview doesn't run it. A server
+   * from before this leaves it out. */
+  examples?: CodeExample[];
+}
+
+/** An example of a coding question: what goes in and what should come out, as JSON. */
+export interface CodeExample {
+  name: string;
+  args: string;
+  expected: string;
+}
+
+export interface CodeExampleResult extends CodeExample {
+  status:
+    | "passed"
+    | "wrong"
+    | "error"
+    | "timeout"
+    | "memory"
+    | "output"
+    | "crashed"
+    | "not_reached";
+  got: string;
+  error: string;
+}
+
+/** `POST /interviews/{id}/coding/runs`. `not_run` is never the candidate's fault. */
+export interface CodeRun {
+  status: "ran" | "compile_error" | "not_run";
+  /** The compiler's words, when the code didn't start. */
+  error: string;
+  printed: string;
+  examples: CodeExampleResult[];
 }
 
 export interface CodeSubmission {

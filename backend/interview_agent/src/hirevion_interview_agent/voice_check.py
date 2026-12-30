@@ -3,6 +3,7 @@
     uv run hv voice-check                       # the voice as an interview would use it
     uv run hv voice-check --backup              # Deepgram's voice, which takes over from it
     uv run hv voice-check --text "Welcome to your interview."
+    uv run hv voice-check --language hi         # in Hindi, with the voices of that language
 
 It speaks through the interviewer's own code, so it proves the key, the plan, the voice and the
 backup at once, and it says what it used: one short sentence, never more than `LONGEST` characters.
@@ -26,12 +27,16 @@ from pydantic import SecretStr
 
 from hirevion_core.ai.prices import PriceBook
 from hirevion_core.engine.pronunciation import pronounce
+from hirevion_core.interview_languages import CODES, LanguagePack, pack_for
 
 from .settings import AgentSettings
-from .speech import CONNECT, LIVE, Vendors, build_voice, why
+from .speech import CONNECT, ENGLISH, LIVE, Vendors, build_voice, why
 
 LONGEST = 120
-SENTENCE = "Hello, and welcome to your interview. Could you tell me how a connection pool works?"
+SENTENCES = {
+    "en": "Hello, and welcome to your interview. Could you tell me how a connection pool works?",
+    "hi": "नमस्ते, इंटरव्यू में आपका स्वागत है। बताइए, connection pool कैसे काम करता है?",
+}
 
 
 class VoiceOnly(AgentSettings):
@@ -55,7 +60,13 @@ class Checked:
 
 
 async def say(
-    settings: AgentSettings, text: str, out: Path, *, backup: bool = False, at: Vendors = LIVE
+    settings: AgentSettings,
+    text: str,
+    out: Path,
+    *,
+    backup: bool = False,
+    at: Vendors = LIVE,
+    pack: LanguagePack = ENGLISH,
 ) -> Checked:
     """Speaks `text`, respelled as in an interview (ADR-0114), and writes it to `out`; raises when
     neither vendor could."""
@@ -64,7 +75,7 @@ async def say(
     used: list[TTSMetrics] = []
     failures: list[Exception] = []
     async with aiohttp.ClientSession() as http:
-        voice = build_voice(settings, http, at)
+        voice = build_voice(settings, http, at, pack)
         voice.on("metrics_collected", used.append)
         for part in getattr(voice, "_tts_instances", [voice]):
             part.on("error", lambda event: failures.append(event.error))
@@ -73,7 +84,7 @@ async def say(
         sound = bytearray()
         try:
             async with voice.stream(conn_options=CONNECT.tts_conn_options) as stream:
-                stream.push_text(pronounce(text))
+                stream.push_text(pack.speech.prepare(pronounce(text)))
                 stream.end_input()
                 async for piece in stream:
                     first = first if first is not None else perf_counter() - began
@@ -106,16 +117,20 @@ def main() -> None:
     from .agent import repo_env_file
 
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--text", default=SENTENCE)
+    parser.add_argument("--text")
+    parser.add_argument("--language", choices=CODES, default=ENGLISH.code)
     parser.add_argument("--out", type=Path, default=Path(gettempdir()) / "hirevion-voice.wav")
     parser.add_argument("--backup", action="store_true", help="Only the backup vendor speaks.")
     args = parser.parse_args()
-    text = " ".join(str(args.text).split())
+    pack = pack_for(args.language)
+    # Only a text that wasn't given gets the usual one: an empty one is refused below.
+    given = SENTENCES[pack.code] if args.text is None else str(args.text)
+    text = " ".join(given.split())
     if not text or len(pronounce(text)) > LONGEST:
         raise SystemExit(f"Give 1 to {LONGEST} characters: this is a paid service.")
     settings = VoiceOnly(_env_file=repo_env_file())  # type: ignore[call-arg]
     try:
-        checked = asyncio.run(say(settings, text, args.out, backup=args.backup))
+        checked = asyncio.run(say(settings, text, args.out, backup=args.backup, pack=pack))
     except Exception as error:
         raise SystemExit(f"Nobody spoke: {why(error)}.") from None
     if checked.failed is not None:

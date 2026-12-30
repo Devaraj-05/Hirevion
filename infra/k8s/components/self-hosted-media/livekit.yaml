@@ -1,0 +1,204 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: livekit
+  namespace: hirevion-media
+data:
+  # The passwords come from the environment (LIVEKIT_KEYS, REDIS_PASSWORD).
+  livekit.yaml: |
+    port: 7880
+    rtc:
+      tcp_port: 7881
+      udp_port: 7882-7885
+      # It asks the internet for the machine's public address, and tells candidates that one; our
+      # own programs and TURN use the address inside.
+      use_external_ip: true
+      advertise_internal_ip: true
+    redis:
+      address: ${VALKEY_HOST}:10000
+      use_tls: true
+    turn:
+      enabled: true
+      domain: turn.${DOMAIN}
+      udp_port: 3478
+      tls_port: 5349
+      cert_file: /tls/tls.crt
+      key_file: /tls/tls.key
+    room:
+      # Nobody makes a room by knowing a name: the API makes each one.
+      auto_create: ${LIVEKIT_AUTO_CREATE}
+      empty_timeout: 300
+    webhook:
+      api_key: hirevion
+      urls:
+        - https://api.${DOMAIN}/api/v1/livekit/webhook
+    logging:
+      level: info
+      json: true
+    prometheus_port: 6789
+---
+# One per machine: two would want the same ports. A new version starts on a fresh machine and
+# takes the new interviews; the old one stops when its last room closes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: livekit
+  namespace: hirevion-media
+spec:
+  revisionHistoryLimit: 5
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: livekit
+  template:
+    metadata:
+      labels:
+        app: livekit
+        azure.workload.identity/use: "true"
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: livekit
+      nodeSelector:
+        hirevion/for: media
+      tolerations:
+        - { key: hirevion/for, operator: Equal, value: media, effect: NoSchedule }
+      terminationGracePeriodSeconds: 9000
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: livekit
+      containers:
+        - name: livekit
+          image: livekit/livekit-server@sha256:6fd3b7088874c4d119160dd688798dfec852bc014786d392caad15f6f63912a3
+          args: [--config, /etc/livekit/livekit.yaml]
+          ports:
+            - { name: signalling, containerPort: 7880 }
+            - { name: rtc-tcp, containerPort: 7881, hostPort: 7881 }
+            - { name: rtc-0, containerPort: 7882, hostPort: 7882, protocol: UDP }
+            - { name: rtc-1, containerPort: 7883, hostPort: 7883, protocol: UDP }
+            - { name: rtc-2, containerPort: 7884, hostPort: 7884, protocol: UDP }
+            - { name: rtc-3, containerPort: 7885, hostPort: 7885, protocol: UDP }
+            - { name: turn-udp, containerPort: 3478, hostPort: 3478, protocol: UDP }
+            - { name: turn-tls, containerPort: 5349 }
+          env:
+            - name: LIVEKIT_API_KEY
+              valueFrom: { secretKeyRef: { name: livekit-secrets, key: LIVEKIT_API_KEY } }
+            - name: LIVEKIT_API_SECRET
+              valueFrom: { secretKeyRef: { name: livekit-secrets, key: LIVEKIT_API_SECRET } }
+            - name: LIVEKIT_KEYS
+              value: "$(LIVEKIT_API_KEY): $(LIVEKIT_API_SECRET)"
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: livekit-secrets, key: VALKEY_PASSWORD } }
+          readinessProbe:
+            httpGet: { path: /, port: signalling }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: signalling }
+            periodSeconds: 15
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "3", memory: 4Gi }
+            limits: { memory: 12Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: config, mountPath: /etc/livekit, readOnly: true }
+            - { name: tls, mountPath: /tls, readOnly: true }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        - name: config
+          configMap:
+            name: livekit
+        - name: tls
+          secret:
+            secretName: turn-tls
+            defaultMode: 0440
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: livekit
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: livekit
+  namespace: hirevion-media
+spec:
+  selector:
+    app: livekit
+  ports:
+    - { name: signalling, port: 7880, targetPort: signalling }
+---
+# TURN over TLS on port 443, for candidates whose company or college lets nothing else out.
+apiVersion: v1
+kind: Service
+metadata:
+  name: turn
+  namespace: hirevion-media
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-resource-group: ${RESOURCE_GROUP}
+    service.beta.kubernetes.io/azure-pip-name: ${TURN_ADDRESS}
+    service.beta.kubernetes.io/azure-load-balancer-tcp-idle-timeout: "30"
+spec:
+  type: LoadBalancer
+  # Straight to a machine with LiveKit on it, with the caller's own address.
+  externalTrafficPolicy: Local
+  selector:
+    app: livekit
+  ports:
+    - { name: turn-tls, port: 443, targetPort: turn-tls }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: livekit
+  namespace: hirevion-media
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: livekit
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 60 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 1800
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 1800 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: livekit
+  namespace: hirevion-media
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: livekit

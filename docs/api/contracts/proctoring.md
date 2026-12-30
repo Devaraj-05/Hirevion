@@ -102,6 +102,12 @@ Body:
 - **`app_check`:** `null`, or about every ten minutes a number the app must sign and send to `POST /interviews/{id}/app-check` within two minutes ([interview-session.md](interview-session.md), "The app check"). An unanswered one is recorded; it never closes the session.
 - **Missed heartbeats:** the server raises `TELEMETRY_GAP` and the related disconnection events itself, so a client that stops sending heartbeats can't hide.
 
+## From a browser (Q132; ADR-0164)
+
+A page sends what it can see: `APPLICATION_FOCUS_CHANGE` with `details.seen_by: "browser"` (the tab was hidden or lost the keyboard; what the person went to isn't known, and isn't guessed), the camera's events and the phone's. It never sends a process list, a window, an integrity warning or a hidden window, and the server doesn't expect them: no `no_process_list` for a browser.
+
+The recruiter's `GET /proctoring/{interview_id}` says so in `browser`: `null` for the app, else `{ "not_checked": [...] }` with any of `running_apps`, `hidden_windows`, `app_integrity`, `remote_session`, `virtual_machine`, `virtual_devices`, `displays`, `whole_screen`. Show each as "not checked in a browser". It is never a pass and never a warning.
+
 ## Evidence snapshots — `POST /proctoring/evidence-uploads`
 
 - **Body:** `{ "proctor_session_id": "uuid", "kind": "screen | camera", "seq": 41, "content_type": "image/jpeg", "bytes": 84213, "sha256": "…" }`.
@@ -110,6 +116,7 @@ Body:
 
 ## Changes
 
+- 2026-12-23 (audit Q132; ADR-0164): added `browser` with `not_checked` to the recruiter's answer, and `details.seen_by: "browser"` on a focus change.
 - 2026-12-23 (audit Q127; ADR-0115): the heartbeat's answer carries `app_check`. `CLIENT_INTEGRITY_WARNING` and `TELEMETRY_GAP` raised by the server carry `details.reason` when it compared the app's word with what arrived: `app_altered`, `app_replaced`; `app_unanswered`, `events_withheld`, `recording_repeats`, `no_process_list`, `display_not_recorded`. `CANDIDATE_LEFT_VIEW` carries `never_seen: true` when the phone camera never showed anybody. The recruiter's `GET /proctoring/{interview_id}` gains `app_check`.
 - 2026-12-22 (audit Q121 and Q122; ADR-0112): the eye check's points carry `samples` and `spread`; a look away without a good, fresh eye check is acknowledged and not stored; `unmeasured` takes one back; a failed eye check is information. No route or field of the API's own schema changed.
 - 2026-12-22 (audit Q117; ADR-0111): the desktop now sends `UNEXPECTED_WINDOW`; both window events say who published the program and how the window hides; the blocked rules include the known tools.

@@ -35,11 +35,13 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.ai import AiServices
 from hirevion_core.ai.types import AiContext, AiError
+from hirevion_core.coding.kits import want_for_item
 from hirevion_core.coding.languages import supported
 from hirevion_core.engine.context import LibraryQuestion, library_question
 from hirevion_core.engine.guardrails import safe_statement
 from hirevion_core.engine.planner import concept_key, said
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.interview_languages import pack_for
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.lifecycle import By, record_event
 from hirevion_core.interviews.plan import (
@@ -327,6 +329,7 @@ async def judge(
                 {"interview_id": str(desk.owner.id)},
                 desk.draft.inputs.context.job.title,
                 [Asked(wording.text, wording.skill, wording.difficulty, wording.expected_concepts)],
+                desk.draft.inputs.context.language,
             )
             if verdict is not None:
                 checked = "full"
@@ -379,6 +382,12 @@ async def _save(
         plan.edits = [*(plan.edits or []), edit]
     plan.version += 1
     await session.flush()
+    for entry in items:
+        # A coding question in new words needs its own tests; the same words keep theirs.
+        await want_for_item(session, interview.organization_id, entry)
+    held_in = pack_for(interview.locale)
+    if not all(held_in.written_in(str(entry["text"])) for entry in items):
+        await queue_plan(session, interview, action="translate")  # ADR-0161
     await record(
         session,
         actor,
@@ -475,6 +484,12 @@ def changed(entry: dict[str, Any], change: Change) -> dict[str, Any]:
         after["expected_concepts"] = _concepts(change.expected_concepts)
     if change.follow_ups is not None:
         after["follow_up_rules"] = _follow_up_rules(change.follow_ups)
+    if change.text is not None or change.follow_ups is not None:
+        # These are the words now: what they were translated from no longer is (ADR-0161).
+        ref = dict(after["source_ref"] or {})
+        ref.pop("original_text", None)
+        ref.pop("original_follow_ups", None)
+        after["source_ref"] = ref
     return after
 
 

@@ -3,8 +3,9 @@ organisation, and the sweep (every 6 hours) that deletes what has expired.
 
 The classes and their defaults are PRD §84's example. A recording class counts from the end of
 the interview; proctoring events from the event's start; stored report files from when they were
-made. Anything a legal hold covers (the interview, or its candidate) is skipped. Every deletion
-is audited per interview (or per report file) with what went: rows and files.
+made; the photos of an identity check from the comparison (ADR-0162). Anything a legal hold covers
+(the interview, or its candidate) is skipped. Every deletion is audited per interview (or per
+report file) with what went: rows and files.
 
 Audit logs are append-only and hash-chained (`hirevion_core.audit`): the sweep never deletes
 them, and their setting can't go under a year, which is what §84's "1 year+" asks.
@@ -22,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.actor import Actor
@@ -30,8 +31,11 @@ from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Invalid
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.governance.holds import Held, active
+from hirevion_core.identity_check.service import UNCOMPARED_DAYS, delete_photos
 from hirevion_core.models import (
     HelpRequest,
+    IdentityCheck,
+    IdentityPhoto,
     Interview,
     MailDelivery,
     OrganizationSettings,
@@ -42,7 +46,10 @@ from hirevion_core.models import (
     ReportExport,
     WebhookDelivery,
 )
+from hirevion_core.notifications.service import forget_old
+from hirevion_core.protected_details import vault as protected_details
 from hirevion_core.storage.paths import BlobPath
+from hirevion_core.texts.keeping import forget_old as forget_old_texts
 
 CLASSES: dict[str, int] = {
     "screen_recordings": 90,
@@ -51,10 +58,16 @@ CLASSES: dict[str, int] = {
     "proctor_events": 90,
     "interview_reports": 365,
     "help_messages": 180,
+    "identity_photos": 7,
+    # How long somebody who agreed to be kept for future jobs can be found for one (ADR-0144).
+    "future_jobs": 365,
     "audit_logs": 365,
 }
 MIN_DAYS = 1
 MAX_DAYS = 3650
+# The photos that show who took an interview go within days of the comparison, never years
+# (ADR-0162), and after `UNCOMPARED_DAYS` when nobody compares them.
+IDENTITY_MAX_DAYS = 30
 AUDIT_MIN_DAYS = 365
 BATCH = 200
 
@@ -93,8 +106,9 @@ def validate(values: Mapping[str, Any]) -> dict[str, int]:
         if not isinstance(days, int) or isinstance(days, bool):
             raise Invalid("days", "Give whole days", field=key)
         low = AUDIT_MIN_DAYS if key == "audit_logs" else MIN_DAYS
-        if not low <= days <= MAX_DAYS:
-            raise Invalid("days", f"Keep it between {low} and {MAX_DAYS} days", field=key)
+        high = IDENTITY_MAX_DAYS if key == "identity_photos" else MAX_DAYS
+        if not low <= days <= high:
+            raise Invalid("days", f"Keep it between {low} and {high} days", field=key)
         checked[key] = days
     return checked
 
@@ -388,6 +402,9 @@ async def sweep(
     report = SweepReport()
     await _staff_deliveries(session, now - timedelta(days=DELIVERY_DAYS))
     await _webhook_log(session, now - timedelta(days=WEBHOOK_DAYS))
+    await forget_old(session, now)
+    await forget_old_texts(session, now)
+    await protected_details.expire(session, now.date())
     for klass in RECORDING_CLASSES:
         cutoff = now - timedelta(days=policy[klass])
         await _recordings(session, organization_id, klass, cutoff, held, blobs, report)
@@ -410,7 +427,57 @@ async def sweep(
     await _help(
         session, organization_id, now - timedelta(days=policy["help_messages"]), held, report
     )
+    await _identity_photos(
+        session, organization_id, policy["identity_photos"], now, held, blobs, report
+    )
     return report
+
+
+async def _identity_photos(
+    session: AsyncSession,
+    organization_id: UUID,
+    days: int,
+    now: datetime,
+    held: Held,
+    blobs: Blobs,
+    report: SweepReport,
+) -> None:
+    """The photos of a check, `days` after a person compared them, or 30 days after the interview
+    when nobody did. What they recorded stays with the interview."""
+    klass = "identity_photos"
+    over = func.coalesce(Interview.ended_at, Interview.completed_at, Interview.expires_at)
+    due = (
+        exists(select(IdentityPhoto.id).where(IdentityPhoto.check_id == IdentityCheck.id)),
+        or_(
+            IdentityCheck.decided_at < now - timedelta(days=days),
+            and_(
+                IdentityCheck.decided_at.is_(None),
+                over < now - timedelta(days=UNCOMPARED_DAYS),
+            ),
+        ),
+    )
+    report.skipped_for_holds += await _count_held(
+        session,
+        select(func.count())
+        .select_from(IdentityCheck)
+        .join(Interview, Interview.id == IdentityCheck.interview_id)
+        .where(*due),
+        held,
+    )
+    rows = await session.scalars(
+        select(IdentityCheck.interview_id)
+        .join(Interview, Interview.id == IdentityCheck.interview_id)
+        .where(*due, *_free(held))
+        .order_by(IdentityCheck.id)
+        .limit(BATCH)
+    )
+    for interview_id in rows.all():
+        files = await delete_photos(session, interview_id, blobs, now)
+        report.rows[klass] += files
+        report.files[klass] += files
+        await _note(
+            session, organization_id, "interview", interview_id, {"class": klass, "files": files}
+        )
 
 
 async def _help(

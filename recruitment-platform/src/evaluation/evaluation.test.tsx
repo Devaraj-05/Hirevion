@@ -74,6 +74,7 @@ const ACCESS: EvaluationAccess = {
   candidates: false,
   manageCandidates: false,
   release: false,
+  costs: false,
 };
 
 const BACKEND = {
@@ -106,6 +107,9 @@ function finished(
     duration_minutes: 30,
     proctoring_level: "standard",
     third_eye: "optional",
+    language: "en",
+    language_choice: false,
+    browser: false,
     created_at: "2026-12-05T00:00:00Z",
     updated_at: "2026-12-06T05:02:00Z",
     hiring_status: "interview_completed",
@@ -507,6 +511,24 @@ describe("EvaluationOverview: proctoring", () => {
     expect(about).toHaveTextContent("A debugger was attached to the app.");
     expect(about).toHaveTextContent("The program file wasn't the same in every answer.");
     expect(about).toHaveTextContent("5 minutes behind ours");
+  });
+
+  it("says what nobody could check in a browser, and shows none of it as clean (ADR-0164)", async () => {
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2&tab=proctoring");
+    const first = await review.getProctoringEvents("iv-2");
+    vi.mocked(review.getProctoringEvents).mockResolvedValue({
+      ...first,
+      browser: { not_checked: ["running_apps", "app_integrity", "whole_screen"] },
+    });
+    show();
+    const about = await screen.findByRole("region", { name: "Taken in a browser" });
+    const items = within(about).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    for (const item of items) expect(item).toHaveTextContent("Not checked in a browser");
+    expect(items[0]).toHaveTextContent("Which programs were open");
+    // Neither the app's check nor an empty list of programs, which would read as clean.
+    expect(screen.queryByRole("region", { name: "Interview app" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Background apps" })).toBeNull();
   });
 
   it("lists the apps that ran without a window apart: when each started and stopped (C8-29)", async () => {

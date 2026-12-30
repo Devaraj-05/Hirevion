@@ -397,8 +397,8 @@ export function NotesPanel({ id, offset }: { id: string; offset: number }) {
 }
 
 /** The candidate's final code, the AI's review of it and the console's integrity signals (PRD
- * §71 "review code"). The code was typed in a text box and never run, so there are no test
- * results (product-owner decision, ADR-0033). */
+ * §71 "review code"). The code was typed in a text box; how it did on the tests is with the
+ * marks (`CodingReview`, ADR-0141). */
 export function CodePanel({ id }: { id: string }) {
   const t = useTranslations("review.code");
   const coding = useQuery({ queryKey: reportKeys.coding(id), queryFn: () => getCodingReport(id) });

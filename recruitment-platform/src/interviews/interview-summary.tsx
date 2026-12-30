@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { AiLimits } from "@/evaluation/ai-limits";
 import { analyticsKeys, getInterviewAnalytics } from "./analytics-api";
 import { splitDuration } from "./analytics-model";
 import { evaluationKeys, getEvaluation } from "./evaluation-api";
@@ -77,6 +78,7 @@ export function InterviewSummary({
               </span>
             </p>
             <p className="text-muted-foreground text-xs">{t("aiNote")}</p>
+            <AiLimits about="interview" />
           </>
         ) : body?.withheld_reason ? (
           <>

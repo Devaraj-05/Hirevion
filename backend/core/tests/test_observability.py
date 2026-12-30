@@ -2,13 +2,24 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-from hirevion_core.observability import HealthSampler, Signals, StreamFigures
+from hirevion_core.observability import (
+    BackupFigures,
+    HealthSampler,
+    Signals,
+    StreamFigures,
+    backup_figures,
+)
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def collected(reader: InMemoryMetricReader) -> dict[str, list[tuple[dict[str, Any], Any]]]:
@@ -131,6 +142,54 @@ async def test_the_sampler_reports_probes_queues_and_the_outbox(
     assert found["hv.outbox.pending"] == [({}, 7)]
     assert found["hv.outbox.oldest_age"] == [({}, 42.0)]
     assert found["hv.valkey.memory"] == [({}, 1_048_576)]
+
+
+async def test_the_sampler_reports_how_old_the_last_good_backup_is(
+    reader: InMemoryMetricReader,
+) -> None:
+    """From `operations_health()`; without any backup, the data's age stands in (ADR-0139)."""
+    now = datetime(2026, 12, 23, 12, tzinfo=UTC)
+    row = SimpleNamespace(
+        backup_at=None,
+        restore_test_at=now - timedelta(hours=2),
+        restore_test_failed_at=now - timedelta(hours=1),
+        protected_since=now - timedelta(days=2),
+    )
+
+    class Session:
+        async def execute(self, _: object) -> Any:
+            return SimpleNamespace(one=lambda: row)
+
+    async def backups() -> BackupFigures:
+        return await backup_figures(cast("AsyncSession", Session()), now)
+
+    async def none() -> list[StreamFigures]:
+        return []
+
+    async def outbox() -> tuple[int, float]:
+        return 0, 0.0
+
+    async def memory() -> int:
+        return 1
+
+    sampler = HealthSampler(
+        MeterProvider(metric_readers=[reader]).get_meter("hirevion"),
+        probes={},
+        streams=none,
+        outbox=outbox,
+        valkey_memory=memory,
+        backups=backups,
+    )
+    await sampler.sample_once()
+    found = collected(reader)
+    assert found["hv.backup.age"] == [({}, 2 * 86_400)]
+    assert found["hv.restore_test.age"] == [({}, 7_200)]
+    assert found["hv.restore_test.failed"] == [({}, 1)]
+    # A good test after the failure ends it; an installation without data has no age.
+    row.restore_test_failed_at = now - timedelta(hours=3)
+    row.protected_since = None
+    later = await backups()
+    assert (later.restore_test_failed, later.backup_age) == (False, None)
 
 
 async def test_a_failing_figure_leaves_the_others_reported(reader: InMemoryMetricReader) -> None:

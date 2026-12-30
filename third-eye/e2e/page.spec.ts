@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { givePhone, type PhoneOptions, screen } from "./fakes/phone";
 import { PairingService } from "./fakes/service";
@@ -272,4 +273,46 @@ test("the page fits the phone: nothing to scroll sideways", async ({ page }) => 
   await startCamera(page);
   await expect(status(page, "live")).toBeVisible();
   expect(await wider()).toBeLessThanOrEqual(0);
+});
+
+/** WCAG 2.2, levels A and AA (PRD §94), in both themes. No rule is switched off. */
+async function accessible(page: Page, where: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const found = violations.map(
+      (one) =>
+        `${one.id}: ${one.help}: ${one.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
+    );
+    expect.soft(found, `${where}, ${colorScheme}`).toEqual([]);
+  }
+}
+
+test("every state of the page is accessible", async ({ page }) => {
+  const service = new PairingService();
+  await scan(page, service);
+  await accessible(page, "guide");
+  await startCamera(page);
+  await expect(status(page, "live")).toBeVisible();
+  await accessible(page, "live");
+  await wifi(page, service, "off");
+  await expect(status(page, "live")).toBeHidden();
+  await accessible(page, "no network");
+  await wifi(page, service, "on");
+  await expect(status(page, "live")).toBeVisible();
+});
+
+test("a page without a code, and one with an old code, are accessible", async ({ page }) => {
+  const service = new PairingService();
+  await givePhone(page, {});
+  await service.serve(page.context());
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await accessible(page, "no code");
+  await page.goto("about:blank");
+  await page.goto(`/#t=${service.code("expired")}`);
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await accessible(page, "old code");
 });

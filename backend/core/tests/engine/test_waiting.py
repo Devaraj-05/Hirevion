@@ -35,7 +35,7 @@ def test_waiting_stops_the_clock_and_says_so_once() -> None:
     turn = engine.wait_for_help(state, now)
     assert turn is not None and names(turn) == ["help.paused"] and not turn.say
     assert engine.due(state, now)
-    assert engine.tick(state, now).text == phrasing.WAITING_FOR_HELP
+    assert engine.tick(state, now).text == phrasing.of("en").waiting_for_help
     later = now + timedelta(minutes=5)
     assert not engine.due(state, later) and not engine.tick(state, later).say
     assert state.clock.remaining(later) == left
@@ -53,7 +53,7 @@ def test_the_time_comes_back_and_the_question_is_asked_again() -> None:
     turn = engine.carry_on(state, back)
     assert turn.events == [("help.resumed", {"paused_seconds": 240, "why": "ready"})]
     said = engine.tick(state, back)
-    assert said.text == f"{phrasing.HELP_CARRY_ON} {phrasing.once_more(text)}"
+    assert said.text == f"{phrasing.of('en').help_carry_on} {phrasing.of('en').once_more(text)}"
     assert state.clock.remaining(back) == left
     assert state.clock.paused_seconds == 240
     assert state.current is not None and state.current.asked_at == back
@@ -67,7 +67,7 @@ def test_a_wait_ends_by_itself_at_its_limit_and_is_not_had_twice() -> None:
     end = now + timedelta(seconds=waiting.WAIT_SECONDS)
     assert engine.due(state, end)
     turn = engine.tick(state, end)
-    assert turn.text.startswith(phrasing.HELP_TIME_UP)
+    assert turn.text.startswith(phrasing.of("en").help_time_up)
     assert names(turn) == ["help.resumed"] and turn.events[0][1]["why"] == "limit"
     assert engine.wait_for_help(state, end + timedelta(minutes=1)) is None
     assert state.clock.paused_since is None
@@ -143,7 +143,7 @@ def test_saying_that_they_are_ready_carries_on(said: str, ready: bool) -> None:
     later = now + timedelta(minutes=2)
     turn = engine.answer(state, said, later, spoken_at=later)
     assert (state.help is None) is ready
-    assert turn.text.startswith(phrasing.HELP_CARRY_ON) is ready
+    assert turn.text.startswith(phrasing.of("en").help_carry_on) is ready
 
 
 def test_the_controls_do_nothing_while_waiting() -> None:
@@ -170,7 +170,7 @@ def test_a_coding_question_keeps_the_time_it_had() -> None:
     engine.tick(state, now)
     back = now + timedelta(minutes=6)
     engine.carry_on(state, back)
-    assert engine.tick(state, back).text == phrasing.HELP_CARRY_ON
+    assert engine.tick(state, back).text == phrasing.of("en").help_carry_on
     assert state.current.asked_at == asked + timedelta(minutes=6)
 
 
@@ -188,7 +188,7 @@ def test_submitting_code_or_ending_ends_the_wait() -> None:
     engine.wait_for_help(state, now)
     turn = engine.submit_code(state, now + timedelta(minutes=1), language="python", chars=10)
     assert state.help is None and state.help_over is None
-    assert phrasing.HELP_CARRY_ON not in turn.text
+    assert phrasing.of("en").help_carry_on not in turn.text
 
 
 def test_a_restarted_interviewer_goes_on_waiting() -> None:
@@ -198,7 +198,7 @@ def test_a_restarted_interviewer_goes_on_waiting() -> None:
     again = InterviewState.from_json(state.to_json())
     later = now + timedelta(minutes=1)
     assert not engine.resume(again, later, recovered=True).say
-    assert engine.tick(again, later).text == phrasing.WAITING_FOR_HELP
+    assert engine.tick(again, later).text == phrasing.of("en").waiting_for_help
 
 
 def test_a_dropped_connection_ends_the_wait_without_a_word() -> None:

@@ -19,7 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.coding.kits import ready_kit
 from hirevion_core.coding.languages import supported
+from hirevion_core.coding.starters import BadSignature, query_starter, starters
 from hirevion_core.engine.state import AskedQuestion
 from hirevion_core.models import (
     CodingSubmission,
@@ -106,6 +108,21 @@ async def _starter_code(
     return {lang: str(code) for lang, code in starters.items() if lang in languages}
 
 
+async def _from_kit(session: AsyncSession, text: str, languages: Sequence[str]) -> dict[str, str]:
+    """A question without starter code gets the function its tests call, so the candidate knows
+    what it has to be named."""
+    found = await ready_kit(session, text)
+    if found is None:
+        return {}
+    content = found[1]
+    if content.signature is None:
+        return {"sql": query_starter(content.tables)} if "sql" in languages else {}
+    try:
+        return starters(content.signature, languages)
+    except BadSignature:
+        return {}
+
+
 async def coding_question(
     session: AsyncSession, question: AskedQuestion | None
 ) -> CodingQuestion | None:
@@ -113,12 +130,15 @@ async def coding_question(
     if question is None or question.kind != "coding":
         return None
     languages = offered_languages(question.languages)
+    starter_code = await _starter_code(session, question, languages)
+    if not starter_code:
+        starter_code = await _from_kit(session, question.text, languages)
     snapshot = await _latest_snapshot(session, UUID(question.id))
     return CodingQuestion(
         question_id=question.id,
         text=question.text,
         languages=languages,
-        starter_code=await _starter_code(session, question, languages),
+        starter_code=starter_code,
         time_limit_seconds=question.time_limit_seconds,
         asked_at=question.asked_at,
         draft=Draft(snapshot.language, snapshot.content, snapshot.created_at)

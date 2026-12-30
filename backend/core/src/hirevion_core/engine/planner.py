@@ -15,7 +15,7 @@ from typing import Any
 
 from hirevion_core.coding.languages import offer
 from hirevion_core.engine import phrasing
-from hirevion_core.engine.context import InterviewContext, LibraryQuestion
+from hirevion_core.engine.context import InterviewContext, LibraryQuestion, question_key
 from hirevion_core.engine.state import (
     RUNGS,
     InterviewState,
@@ -24,6 +24,7 @@ from hirevion_core.engine.state import (
     SkillState,
     Workspace,
 )
+from hirevion_core.interview_languages import LETTERS, Phrases
 
 RESUME_TYPES = frozenset({"resume_based", "project_based"})
 
@@ -36,13 +37,17 @@ WORKSPACES: dict[str, Workspace] = {"coding": "code"}
 def _from_library(question: LibraryQuestion, skill: str, source: str) -> PoolQuestion:
     coding = question.coding or {}
     return PoolQuestion(
-        key=f"q:{question.question_id}:{question.version}",
+        key=question_key(question),
         skill=skill,
         difficulty=question.difficulty,
         type=question.type,
         text=question.text,
         source="pinned" if source == "pinned" else "library",
-        source_ref={"question_id": str(question.question_id), "version": question.version},
+        source_ref={
+            "question_id": str(question.question_id),
+            "version": question.version,
+            **({"original_text": question.original_text} if question.original_text else {}),
+        },
         topic=question.topic,
         expected_concepts=list(question.expected_concepts),
         rubric=[dict(r) for r in question.rubric],
@@ -64,7 +69,7 @@ def concept_key(concept: str | None) -> str | None:
     """A concept as compared for repeats: case, spacing and punctuation ignored (C8-10)."""
     if not concept:
         return None
-    folded = re.sub(r"[^\w+#]+", " ", concept.casefold()).strip()
+    folded = re.sub(rf"[^{LETTERS}+#]+", " ", concept.casefold()).strip()
     return folded or None
 
 
@@ -148,6 +153,7 @@ class QuestionPlanner:
         allowed = set(context.question_types)
         coding = context.coding
         languages = {str(lang).lower() for lang in coding.get("languages") or []}
+        say = phrasing.of(context.language)
         pool: list[PoolQuestion] = []
         pinned_keys = set()
         for question in context.pinned:
@@ -166,7 +172,7 @@ class QuestionPlanner:
                         skill=hook.skill,
                         difficulty="medium",
                         type=kind if not allowed or kind in allowed else "resume_based",
-                        text=phrasing.resume_question(hook),
+                        text=say.resume_question(hook),
                         source="resume",
                         source_ref={
                             "field": hook.field,
@@ -259,11 +265,11 @@ def _generated_texts(state: InterviewState, skill: SkillState) -> set[str]:
     return {q.text for q in state.pool if _template(q) and q.skill.casefold() == folded}
 
 
-def _templates(skill: SkillState, rung: str, start: int) -> list[tuple[str, int]]:
+def _templates(say: Phrases, skill: SkillState, rung: str, start: int) -> list[tuple[str, int]]:
     """The rung's generated questions for `skill` with their template numbers, from `start`."""
-    count = len(phrasing.GENERATED.get(rung) or phrasing.GENERATED["medium"])
+    count = len(say.generated_for(rung))
     return [
-        (phrasing.generated_question(skill.name, rung, start + k), (start + k) % count)
+        (say.generated_question(skill.name, rung, start + k), (start + k) % count)
         for k in range(count)
     ]
 
@@ -285,6 +291,7 @@ def _ladder(unused: list[PoolQuestion]) -> list[PoolQuestion]:
 def _generated(state: InterviewState, skill: SkillState, rung: str) -> PoolQuestion:
     """A generated question at `rung` not yet asked for `skill`, else at the nearest rung; once
     every one was asked, the rung's next in turn."""
+    say = phrasing.of(state)
     asked = _generated_texts(state, skill)
     number = len(asked)
     index = RUNGS.index(rung) if rung in RUNGS else 1
@@ -293,12 +300,12 @@ def _generated(state: InterviewState, skill: SkillState, rung: str) -> PoolQuest
         (
             (RUNGS[i], text, template)
             for i in by_distance
-            for text, template in _templates(skill, RUNGS[i], number + state.seed)
+            for text, template in _templates(say, skill, RUNGS[i], number + state.seed)
             if text not in asked
         ),
         None,
     )
-    level, text, template = found or (rung, *_templates(skill, rung, number + state.seed)[0])
+    level, text, template = found or (rung, *_templates(say, skill, rung, number + state.seed)[0])
     return PoolQuestion(
         key=f"gen:{skill.name.casefold()}:{number}",
         skill=skill.name,

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { useLanguageName } from "@/candidates/resume-language";
 import { QueryFailed } from "@/data/query-failed";
 import {
   defaultsKey,
@@ -12,6 +13,7 @@ import {
   type InterviewDefaults,
   saveInterviewDefaults,
 } from "@/interviews/api";
+import { INTERVIEW_LANGUAGES } from "@/interviews/assigned-api";
 import { DIMENSIONS } from "@/interviews/evaluation-model";
 import { CODING_LANGUAGES, DIFFICULTIES } from "@/questions/api";
 import { CheckboxSet, FieldGroup, NumberField, SwitchField } from "./fields";
@@ -60,6 +62,7 @@ function SettingsForm({ value }: { value: InterviewDefaults }) {
   const t = useTranslations("settings.interviews");
   const questions = useTranslations("questions");
   const dimensions = useTranslations("interviews.evaluation.dimensions");
+  const languageName = useLanguageName();
   const problems = useAdminProblem();
   const queryClient = useQueryClient();
   const id = useId();
@@ -205,6 +208,24 @@ function SettingsForm({ value }: { value: InterviewDefaults }) {
           onChange={(codingWeight) => set({ codingWeight })}
           hint={weight > 0 ? t("weightHint", { weight, rest: 100 - weight }) : t("weightNone")}
           error={error("codingWeight")}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t("language")} hint={t("languageHint")}>
+        <div className="grid w-60 gap-1.5">
+          <Label htmlFor={`${id}-language`}>{t("languageUsual")}</Label>
+          <NativeSelect
+            id={`${id}-language`}
+            value={draft.language}
+            onChange={(event) => set({ language: event.target.value as Draft["language"] })}
+            options={INTERVIEW_LANGUAGES.map((one) => ({ value: one, label: languageName(one) }))}
+          />
+        </div>
+        <SwitchField
+          label={t("languageChoice")}
+          hint={t("languageChoiceHint")}
+          checked={draft.languageChoice}
+          onChange={(languageChoice) => set({ languageChoice })}
         />
       </SettingsSection>
 

@@ -1,0 +1,74 @@
+# One folder, seen from both namespaces: the recorder writes it, the media worker empties it.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: egress-hirevion-media
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: [nconnect=4, noresvport, actimeo=5]
+  claimRef:
+    namespace: hirevion-media
+    name: egress
+  csi:
+    driver: file.csi.azure.com
+    volumeHandle: egress-hirevion-media
+    volumeAttributes:
+      resourceGroup: ${RESOURCE_GROUP}
+      storageAccount: ${EGRESS_ACCOUNT}
+      shareName: egress
+      protocol: nfs
+      encryptInTransit: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: egress
+  namespace: hirevion-media
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: egress-hirevion-media
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: egress-hirevion
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: [nconnect=4, noresvport, actimeo=5]
+  claimRef:
+    namespace: hirevion
+    name: egress
+  csi:
+    driver: file.csi.azure.com
+    volumeHandle: egress-hirevion
+    volumeAttributes:
+      resourceGroup: ${RESOURCE_GROUP}
+      storageAccount: ${EGRESS_ACCOUNT}
+      shareName: egress
+      protocol: nfs
+      encryptInTransit: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: egress
+  namespace: hirevion
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: egress-hirevion
+  resources:
+    requests:
+      storage: 100Gi

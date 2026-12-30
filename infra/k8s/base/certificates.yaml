@@ -1,0 +1,43 @@
+# The certificate of the edge and of TURN, from a public authority: Front Door checks the edge's
+# name against it. cert-manager renews it a month before it runs out.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${SUPPORT_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - dns01:
+          azureDNS:
+            subscriptionID: ${SUBSCRIPTION_ID}
+            resourceGroupName: ${RESOURCE_GROUP}
+            hostedZoneName: ${DOMAIN}
+            environment: AzurePublicCloud
+            managedIdentity:
+              clientID: ${CLIENT_ID_CERT_MANAGER}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: edge
+  namespace: hirevion
+spec:
+  secretName: edge-tls
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - app.${DOMAIN}
+    - candidate.${DOMAIN}
+    - api.${DOMAIN}
+    - eye.${DOMAIN}
+    - livekit.${DOMAIN}
+    - storage.${DOMAIN}

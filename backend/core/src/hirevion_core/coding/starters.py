@@ -211,7 +211,7 @@ def _nothing(kind: Type) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class _Plan:
+class Plan:
     """A checked signature: names as given, types parsed."""
 
     function: str
@@ -254,7 +254,7 @@ def _records(records: Sequence[Record]) -> list[tuple[str, tuple[tuple[str, Type
     return out
 
 
-def _plan(signature: Signature) -> _Plan:
+def plan_of(signature: Signature) -> Plan:
     records = _records(signature.records)
     known = [name for name, _ in records]
     function = _checked_name(signature.function, "function")
@@ -266,7 +266,7 @@ def _plan(signature: Signature) -> _Plan:
     parameters = _named(signature.parameters, known, "parameter")
     if any(_pascal(name) == _pascal(function) for name, _ in parameters):
         raise BadSignature(f"parameter {function!r} has the function's name")
-    return _Plan(function, tuple(parameters), returns, tuple(records))
+    return Plan(function, tuple(parameters), returns, tuple(records))
 
 
 # Languages
@@ -337,7 +337,7 @@ def _join(parts: Iterable[str]) -> str:
     return "\n".join(parts) + "\n"
 
 
-def _python(plan: _Plan) -> str:
+def _python(plan: Plan) -> str:
     lines: list[str] = []
     if plan.records:
         lines += ["from dataclasses import dataclass", "", ""]
@@ -354,7 +354,7 @@ def _python(plan: _Plan) -> str:
     return _join(lines)
 
 
-def _javascript(plan: _Plan) -> str:
+def _javascript(plan: Plan) -> str:
     lines: list[str] = []
     for name, fields in plan.records:
         shape = ", ".join(f"{_camel(field)}: {_ts(kind)}" for field, kind in fields)
@@ -367,7 +367,7 @@ def _javascript(plan: _Plan) -> str:
     return _join(lines)
 
 
-def _typescript(plan: _Plan) -> str:
+def _typescript(plan: Plan) -> str:
     lines: list[str] = []
     for name, fields in plan.records:
         lines += [f"interface {name} {{"]
@@ -383,7 +383,7 @@ def _typescript(plan: _Plan) -> str:
     return _join(lines)
 
 
-def _java_code(plan: _Plan) -> str:
+def _java_code(plan: Plan) -> str:
     lines = ["import java.util.*;", "", "class Solution {"]
     for name, fields in plan.records:
         given = ", ".join(f"{_java(kind)} {_camel(field)}" for field, kind in fields)
@@ -399,7 +399,7 @@ def _java_code(plan: _Plan) -> str:
     return _join(lines)
 
 
-def _csharp(plan: _Plan) -> str:
+def _csharp(plan: Plan) -> str:
     lines = ["using System;", "using System.Collections.Generic;", ""]
     for name, fields in plan.records:
         given = ", ".join(f"{_cs(kind)} {_property(field)}" for field, kind in fields)
@@ -418,7 +418,7 @@ def _csharp(plan: _Plan) -> str:
     return _join(lines)
 
 
-def _cpp_code(plan: _Plan) -> str:
+def _cpp_code(plan: Plan) -> str:
     lines = ["#include <string>", "#include <unordered_map>", "#include <vector>", ""]
     for name, fields in plan.records:
         lines += [f"struct {name} {{"]
@@ -444,7 +444,7 @@ def _cpp_code(plan: _Plan) -> str:
     return _join([*lines, "}"])
 
 
-def _go_code(plan: _Plan) -> str:
+def _go_code(plan: Plan) -> str:
     lines = ["package solution", ""]
     for name, fields in plan.records:
         lines += [f"type {name} struct {{"]
@@ -462,7 +462,7 @@ def _go_code(plan: _Plan) -> str:
     return _join(lines)
 
 
-_WRITERS: dict[str, Callable[[_Plan], str]] = {
+_WRITERS: dict[str, Callable[[Plan], str]] = {
     "python": _python,
     "javascript": _javascript,
     "typescript": _typescript,
@@ -476,19 +476,50 @@ _WRITERS: dict[str, Callable[[_Plan], str]] = {
 def starters(signature: Signature, languages: Iterable[str]) -> dict[str, str]:
     """The function to complete in each of `languages` (SQL has none: see `query_starter`).
     Raises `BadSignature` when it can't be written in all of them."""
-    plan = _plan(signature)
+    plan = plan_of(signature)
     return {lang: _WRITERS[lang](plan) for lang in languages if lang in _WRITERS}
+
+
+def sql_name(name: str) -> str:
+    """What a table or a column is called in a query."""
+    return "_".join(_words(name))
 
 
 def query_starter(tables: Sequence[Record]) -> str:
     """A query's starter: its tables as comments, then where to write."""
     lines = []
     for table in tables:
-        name = "_".join(_words(_checked_name(table.name, "table")))
+        name = sql_name(_checked_name(table.name, "table"))
         columns = ", ".join(
-            f"{'_'.join(_words(_checked_name(column.name, 'column')))} "
+            f"{sql_name(_checked_name(column.name, 'column'))} "
             f"{re.sub(r'[^A-Za-z0-9 ]', '', column.type).strip().lower() or 'text'}"
             for column in table.fields
         )
         lines.append(f"-- {name}({columns})")
     return _join([*lines, "-- Write your query here"])
+
+
+def function_name(plan: Plan, language: str) -> str:
+    """What the function to complete is called in `language`, as its starter writes it."""
+    if language == "python":
+        return _snake(plan.function)
+    if language == "csharp":
+        return _pascal(plan.function)
+    name = _camel(plan.function)
+    return f"{name}_" if language == "cpp" and name.lower() in _C_NAMES else name
+
+
+def field_name(name: str, language: str) -> str:
+    """What a record's field is called in `language`."""
+    if language == "python":
+        return _snake(name)
+    if language == "csharp":
+        return _property(name)
+    return _pascal(name) if language == "go" else _camel(name)
+
+
+def type_name(kind: Type, language: str) -> str:
+    """How a compiled language writes a type."""
+    if language == "java":
+        return _boxed(kind)
+    return {"csharp": _cs, "cpp": _cpp, "go": _go}[language](kind)

@@ -114,7 +114,11 @@ async def update_profile(
     return organization
 
 
-CANDIDATE_ACCESS_DEFAULTS: dict[str, bool] = {"new_device_otp": True}
+CANDIDATE_ACCESS_DEFAULTS: dict[str, bool] = {
+    "new_device_otp": True,
+    # Recruiters may let an interview be taken in a browser (ADR-0164).
+    "browser_interviews": False,
+}
 
 
 async def candidate_access(session: AsyncSession, actor: Actor) -> dict[str, bool]:

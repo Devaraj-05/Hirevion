@@ -1,0 +1,11 @@
+Hello {{ name }},
+
+{% if repeated %}You had already applied for {{ job }} at {{ organization }}, so your new resume and answers were added to that application.{% else %}{{ organization }} has your application for {{ job }}.{% endif %} People there read it and decide.
+
+{% if new %}To see how it stands, choose a password for the candidate portal. This link works once:{% else %}To see how it stands, sign in to the candidate portal:{% endif %}
+
+{{ link }}
+
+You can also ask there for a copy of your data, or for it to be deleted.
+
+{{ organization }}

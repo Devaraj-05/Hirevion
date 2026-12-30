@@ -3,7 +3,15 @@
 import { isApiProblem } from "@hirevion/api-client";
 import { Badge, type BadgeTone, Button, EmptyState, Skeleton } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, CornerDownRight, FileStack, LoaderCircle } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  CornerDownRight,
+  FileStack,
+  History,
+  LoaderCircle,
+} from "lucide-react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
@@ -346,6 +354,14 @@ export function ResumesTab({
       ) : (
         <p className="text-muted-foreground text-sm">{t("readOnly")}</p>
       )}
+      {canUpload ? (
+        <Button asChild variant="secondary" className="w-fit">
+          <Link href={`/jobs/${jobId}/past-candidates`}>
+            <History className="size-4" aria-hidden />
+            {t("pastCandidates")}
+          </Link>
+        </Button>
+      ) : null}
       {uploads.length > 0 ? (
         <section aria-labelledby={`uploads-${jobId}`} className="grid gap-2">
           <h2 id={`uploads-${jobId}`} className="font-semibold text-[0.9375rem]">

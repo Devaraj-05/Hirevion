@@ -1,0 +1,19 @@
+# cert-manager's own settings (infra/scripts/release.sh installs it).
+crds:
+  enabled: true
+podLabels:
+  azure.workload.identity/use: "true"
+nodeSelector:
+  hirevion/for: general
+webhook:
+  nodeSelector:
+    hirevion/for: general
+cainjector:
+  nodeSelector:
+    hirevion/for: general
+startupapicheck:
+  nodeSelector:
+    hirevion/for: general
+serviceAccount:
+  labels:
+    azure.workload.identity/use: "true"

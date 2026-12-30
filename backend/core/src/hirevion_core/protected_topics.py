@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import re
 
+from hirevion_core import interview_languages
+
 _ABOUT_THE_PERSON = re.compile(
     r"\b(?:male|female|woman|women|boy|girl|gender|sex|young|younger|youth|elderly|"
     r"man(?!-)|men(?!-)|old(?:er)?\s+(?:candidate|applicant|person|worker)|"
@@ -270,4 +272,5 @@ def protected_topic(text: str | None) -> str | None:
     if not text:
         return None
     flat = " ".join(text.replace("\u2019", "'").split())
-    return next((topic for topic, pattern in _COMPILED if pattern.search(flat)), None)
+    found = next((topic for topic, pattern in _COMPILED if pattern.search(flat)), None)
+    return found or interview_languages.protected_topic(flat)

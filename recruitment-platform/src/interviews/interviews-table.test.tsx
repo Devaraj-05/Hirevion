@@ -6,6 +6,7 @@ import { answerMessages } from "@/messages/test-data";
 import * as review from "@/review/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
+import * as defaultsApi from "./api";
 import * as api from "./assigned-api";
 import { InterviewsTable } from "./interviews-table";
 
@@ -27,6 +28,11 @@ vi.mock("./assigned-api", async (importOriginal) => ({
   sendInvitation: vi.fn(),
   rescheduleInterview: vi.fn(),
   cancelInterview: vi.fn(),
+  setInterviewBrowser: vi.fn(),
+}));
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
+  getInterviewDefaults: vi.fn(),
 }));
 vi.mock("@/review/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/review/api")>()),
@@ -51,6 +57,9 @@ function row(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSummar
     duration_minutes: 30,
     proctoring_level: "standard",
     third_eye: "optional",
+    language: "en",
+    language_choice: false,
+    browser: false,
     created_at: "2026-12-06T00:00:00Z",
     updated_at: "2026-12-06T00:00:00Z",
     hiring_status: "interview_invited",
@@ -242,7 +251,14 @@ describe("InterviewsTable", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["See the questions", "Resend invitation", "Reschedule", "Cancel interview"]);
+    ).toEqual([
+      "See the questions",
+      "Resend invitation",
+      "Reschedule",
+      "Change the language",
+      "Allow a browser",
+      "Cancel interview",
+    ]);
     expect(within(menu).getByRole("menuitem", { name: "See the questions" })).toHaveAttribute(
       "href",
       "/interviews/iv-1/questions",
@@ -341,6 +357,40 @@ describe("InterviewsTable", () => {
     await userEvent.type(within(cancel).getByLabelText(/Reason/), "Role filled");
     await userEvent.click(confirm);
     await waitFor(() => expect(api.cancelInterview).toHaveBeenCalledWith("iv-1", "Role filled"));
+  });
+
+  it("lets one candidate use a browser, where the organisation offers it (ADR-0164)", async () => {
+    vi.mocked(api.setInterviewBrowser).mockResolvedValue({} as api.Interview);
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
+      browser_interviews: false,
+    } as defaultsApi.InterviewDefaults);
+    listed([ASHA]);
+    show();
+    const ask = async () => {
+      await userEvent.click(
+        within(await rowOf("Asha Rao")).getByRole("button", { name: "Actions for Asha Rao" }),
+      );
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Allow a browser" }));
+      return screen.findByRole("dialog", { name: "Let this candidate use a browser?" });
+    };
+    const refused = await ask();
+    expect(await within(refused).findByRole("note")).toHaveTextContent("Windows app only");
+    expect(within(refused).getByRole("button", { name: "Allow a browser" })).toBeDisabled();
+    await userEvent.click(within(refused).getByRole("button", { name: "Cancel" }));
+    expect(api.setInterviewBrowser).not.toHaveBeenCalled();
+  });
+
+  it("asks for the Windows app again", async () => {
+    vi.mocked(api.setInterviewBrowser).mockResolvedValue({} as api.Interview);
+    listed([row({ browser: true })]);
+    show();
+    await userEvent.click(
+      within(await rowOf("Asha Rao")).getByRole("button", { name: "Actions for Asha Rao" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Windows app only" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ask for the Windows app again?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Windows app only" }));
+    await waitFor(() => expect(api.setInterviewBrowser).toHaveBeenCalledWith("iv-1", false));
   });
 
   it("says when the job has no interviews yet", async () => {

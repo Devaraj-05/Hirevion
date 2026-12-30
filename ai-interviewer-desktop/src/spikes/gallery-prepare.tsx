@@ -1,10 +1,22 @@
-import type { Briefing, ConsentBody, InterviewSummary, Profile } from "../native/commands";
+import { useState } from "react";
+import { I18nProvider, interviewLocale } from "../i18n/i18n";
+import type {
+  Briefing,
+  ConsentBody,
+  InterviewLanguage,
+  InterviewSummary,
+  Profile,
+} from "../native/commands";
 import { PrepareScreen } from "../screens/prepare";
 import { Shell } from "../screens/shell";
 import notice from "./gallery-notice.json";
 
 /** The page before the interview (`#/gallery?state=prepare`), on a stand-in for the Rust side: the
  * notice is the server's own text for the built-in settings, saved when it last changed. */
+const LANGUAGES: InterviewLanguage[] = [
+  { code: "en", name: "English", own_name: "English" },
+  { code: "hi", name: "Hindi", own_name: "हिन्दी" },
+];
 const BRIEFING: Briefing = {
   instructions: [
     "Find a quiet, well-lit room and close unnecessary applications.",
@@ -17,6 +29,8 @@ const BRIEFING: Briefing = {
   third_eye: "optional",
   app_rules: null,
 };
+/** Kept between renders: the page reads its briefing again when this changes. */
+const nothing = () => undefined;
 const SUMMARY: InterviewSummary = {
   id: "gallery",
   job_title: "Backend Engineer",
@@ -31,11 +45,21 @@ const SUMMARY: InterviewSummary = {
   reconnect_until: null,
 };
 
-function standIn() {
+/** In `code`'s language as far as the app's own words go: the notice stays the saved English. */
+function briefingIn(code: string | undefined): Briefing {
+  const language = LANGUAGES.find((one) => one.code === code) ?? LANGUAGES[0];
+  return { ...BRIEFING, ...(language ? { language } : {}), language_choices: LANGUAGES };
+}
+
+function standIn(first: string | undefined) {
   const host = window as unknown as { __TAURI_INTERNALS__?: unknown };
   host.__TAURI_INTERNALS__ ??= {
-    invoke: async (_command: string, args?: { action?: string; body?: ConsentBody }) => {
-      if (args?.action === "briefing") return BRIEFING;
+    invoke: async (
+      _command: string,
+      args?: { action?: string; body?: Partial<ConsentBody> & { language?: string } },
+    ) => {
+      if (args?.action === "briefing") return briefingIn(first);
+      if (args?.action === "briefing_language") return briefingIn(args.body?.language);
       if (args?.action === "consents") return { id: "consent", complete: true, missing: [] };
       return null;
     },
@@ -43,19 +67,25 @@ function standIn() {
   };
 }
 
+/** `&language=hi` opens it as an interview in Hindi; the page's own choice changes it too. */
 export function PrepareGallery({ profile }: { profile: Profile }) {
-  standIn();
+  const [spoken, setSpoken] = useState<string | null>(null);
+  const asked = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("language");
+  standIn(asked ?? undefined);
   const support = { company: "Acme Talent", email: "talent@acme.example" };
   return (
-    <Shell profile={profile} support={support}>
-      <PrepareScreen
-        interviewId="gallery"
-        summary={SUMMARY}
-        support={support}
-        onStarted={() => undefined}
-        onBack={() => undefined}
-        onError={() => undefined}
-      />
-    </Shell>
+    <I18nProvider locale={interviewLocale(spoken, "en-US")}>
+      <Shell profile={profile} support={support}>
+        <PrepareScreen
+          interviewId="gallery"
+          summary={SUMMARY}
+          support={support}
+          onLanguage={setSpoken}
+          onStarted={() => undefined}
+          onBack={() => undefined}
+          onError={nothing}
+        />
+      </Shell>
+    </I18nProvider>
   );
 }

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from hirevion_core import interview_languages as languages
 from hirevion_core.engine.integrity import fingerprint, look
 from hirevion_core.engine.intents import (
     SHORT_WORDS,
@@ -38,16 +39,11 @@ __all__ = [
 
 QUESTION_MAX = 400
 
-_FORBIDDEN = re.compile(
-    r"\b(score|scores|scored|scoring|rating|rated|grade|graded|marks|rubric|"
-    r"correct answer|right answer|the answer is|you passed|you failed|"
-    r"well done|excellent answer|perfect answer|wrong answer|"
-    r"(?:good|great|nice|strong|solid|impressive|weak|poor|bad|brilliant) (?:answer|job|work|point|"
-    r"start|explanation|response|try)|that'?s (?:right|correct|wrong|great|impressive|incorrect)|"
-    r"you'?re (?:right|correct|wrong)|not quite)\b|\d+\s*(%|/\s*10|out of)",
-    re.IGNORECASE,
-)
 _MARKDOWN = re.compile(r"(\*\*|__|`|^\s*[-*#>]|\[[^\]]*\]\()", re.MULTILINE)
+
+
+def _forbidden(text: str) -> bool:
+    return any(h.forbidden.search(h.fold(text)) for h in languages.hearings(text))
 
 
 def speakable(text: str | None) -> bool:
@@ -63,7 +59,7 @@ def safe_question(text: str | None) -> str | None:
     cleaned = " ".join(text.split()).strip().strip('"').strip()
     if not 8 <= len(cleaned) <= QUESTION_MAX or not cleaned.endswith("?"):
         return None
-    if _MARKDOWN.search(cleaned) or _FORBIDDEN.search(cleaned):
+    if _MARKDOWN.search(cleaned) or _forbidden(cleaned):
         return None
     if mentions_manipulation(cleaned) or not speakable(cleaned):
         return None
@@ -74,7 +70,7 @@ STATEMENT_MAX = 1600
 
 
 # A coding problem may well be about scores, ratings or percentages, so only what would hand
-# out or grade an answer is refused, not `_FORBIDDEN`'s spoken-feedback words.
+# out or grade an answer is refused, not the packs' spoken-feedback words.
 _STATEMENT_FORBIDDEN = re.compile(
     r"\b(rubric|correct answer|right answer|the answer is|model answer|expected answer|"
     r"you passed|you failed|well done|excellent answer|perfect answer|wrong answer)\b",

@@ -180,3 +180,8 @@ async def bounced(
             candidate_id=row.candidate_id,
             detail=detail,
         )
+        if row.candidate_id is not None:
+            # Here and not above: it needs the models of everything, this module those of email.
+            from hirevion_core.notifications.events import email_bounced
+
+            await email_bounced(session, row.organization_id, row.candidate_id, now=now)

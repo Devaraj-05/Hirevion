@@ -6,6 +6,7 @@ something at once:
 - **Before the interview:** an optional purpose is switched off, and the interview can't start on
   the old answer; the app asks again.
 - **After it, for a recording:** its files, and the still pictures of the same kind, are deleted.
+  So are the photos that show who took the interview (ADR-0162), before it as well.
   A legal hold stops that, and the recruiting team is told so a person can answer.
 - **After it, for anything else** (the transcript, the scores, what was noticed): the AI stops
   using it, and the recruiting team gets a request to delete it, which the candidate can follow.
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,8 @@ from hirevion_core.governance.retention import (
     delete_recording,
 )
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.identity_check import service as identity_check
+from hirevion_core.identity_check.rules import PURPOSES as IDENTITY_PURPOSES
 from hirevion_core.interview_session.choices import with_choices
 from hirevion_core.interview_session.preparation import DECIDABLE, latest_consent, note_consent
 from hirevion_core.interviews.lifecycle import By, reference
@@ -141,6 +144,12 @@ async def withdraw(
         recordings = [purpose for purpose in chosen if purpose in TRACKS]
         interview.policy = with_choices(policy, {*policy.get("declined", ()), *recordings})
     else:
+        photos = [purpose for purpose in chosen if purpose in IDENTITY_PURPOSES]
+        if await identity_check.has_photos(session, interview.id, photos):
+            # Taken already, on the page before Start: they go at once, as after an interview.
+            effects = await _after_the_interview(
+                session, account, interview, photos, blobs, ip, user_agent, settings
+            )
         optional = {str(item["purpose"]) for item in before.items if not item.get("required")}
         still = agreed - set(chosen)
         interview.policy = with_choices(policy, optional - still)
@@ -190,15 +199,18 @@ async def _after_the_interview(
 ) -> dict[str, Any]:
     """Deletes what can be deleted now, and asks a person for the rest."""
     held = await candidate_held(session, interview.candidate_id)
-    now = [purpose for purpose in chosen if purpose in TRACKS]
-    by_a_person = [purpose for purpose in chosen if purpose not in TRACKS]
+    now = [purpose for purpose in chosen if purpose in TRACKS or purpose in IDENTITY_PURPOSES]
+    by_a_person = [purpose for purpose in chosen if purpose not in now]
     effects: dict[str, Any] = {}
     if now and (held or blobs is None):
         by_a_person = list(chosen)
         effects["not_deleted"] = "legal-hold" if held else "storage-unavailable"
     elif now and blobs is not None:
         recordings = files = pictures = 0
-        for purpose in now:
+        pictures += await identity_check.delete_photos(
+            session, interview.id, blobs, datetime.now(UTC), identity_check.kinds_of(now)
+        )
+        for purpose in (purpose for purpose in now if purpose in TRACKS):
             tracks, capture = TRACKS[purpose]
             for recording in (
                 await session.scalars(

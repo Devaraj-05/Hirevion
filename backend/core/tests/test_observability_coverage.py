@@ -17,6 +17,9 @@ SOURCE = ROOT / "backend/core/src/hirevion_core/observability.py"
 GRAFANA = ROOT / "infrastructure/local/grafana"
 DASHBOARD = GRAFANA / "hirevion-signals.json"
 ALERTS = GRAFANA / "provisioning/alerting/hirevion-alerts.json"
+OPERATIONS = GRAFANA / "provisioning/alerting/hirevion-operations.json"
+# Sent by `hv alert-test`, not by a service.
+TESTED_BY_HAND = {"hv_alert_test"}
 COMPOSE = ROOT / "infrastructure/local/compose.yaml"
 
 SIGNALS: dict[str, tuple[str, ...]] = {
@@ -105,6 +108,14 @@ def test_alert_rules_read_known_metrics_and_name_a_signal() -> None:
         used = set(re.findall(r"\b(?:hv|http|db)_[a-z_]+", expr))
         bases = {re.sub(r"_(bucket|count|sum)$", "", name) for name in used}
         assert bases <= known, (rule["uid"], bases - known)
+
+
+def test_the_operations_rules_read_known_metrics() -> None:
+    known = emitted() | TESTED_BY_HAND
+    groups = json.loads(OPERATIONS.read_text(encoding="utf-8"))["groups"]
+    for rule in [r for group in groups for r in group["rules"]]:
+        used = set(re.findall(r"\bhv_[a-z_]+", rule["data"][0]["model"]["expr"]))
+        assert used <= known, (rule["uid"], used - known)
 
 
 def test_every_signal_method_is_called_by_the_code() -> None:

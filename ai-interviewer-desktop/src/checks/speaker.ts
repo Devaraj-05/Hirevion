@@ -1,3 +1,4 @@
+import { speakerAdvice } from "./advice";
 import type { CheckResult } from "./types";
 
 export const TEST_TONE_HZ = 1_000;
@@ -56,7 +57,6 @@ export function speakerResult(confirmed: boolean): CheckResult {
     check: "speaker",
     status: "fail",
     value: "test tone not heard",
-    detail:
-      "Check the volume and that the right speakers or headphones are selected in Windows, then play the tone again.",
+    detail: speakerAdvice(),
   };
 }

@@ -1,0 +1,20 @@
+# Development in the cloud: one of everything, on small machines. It exists to try out changes to
+# infra/ itself; the product is developed locally (docs/runbooks/local-dev.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/self-hosted-media
+patches:
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+      - { op: replace, path: /spec/maxReplicas, value: 1 }
+  - target: { kind: Deployment, name: "livekit|egress|collector" }
+    patch: |
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: Deployment, name: "interview-agent|vision-agent|livekit" }
+    patch: |
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 500m }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 1Gi }

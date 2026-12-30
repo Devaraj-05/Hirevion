@@ -1,0 +1,86 @@
+# The virus scanner of uploaded resumes. It keeps its signatures on a disk, so that a new pod is
+# ready in a minute and doesn't download them all again.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clamav
+  namespace: hirevion
+spec:
+  serviceName: clamav
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clamav
+  template:
+    metadata:
+      labels:
+        app: clamav
+    spec:
+      serviceAccountName: clamav
+      automountServiceAccountToken: false
+      nodeSelector:
+        hirevion/for: general
+      securityContext:
+        runAsNonRoot: true
+        # The image's own "clamav" user.
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clamav
+          image: clamav/clamav@sha256:ebec5bc138401b36ae987caa1a3fa3c3b2a21ed3d51f0bfa5852825e663e67b0
+          command: [/init-unprivileged]
+          ports:
+            - { name: clamd, containerPort: 3310 }
+          startupProbe:
+            tcpSocket: { port: clamd }
+            periodSeconds: 10
+            # The first start fetches the signatures, which takes minutes.
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: { port: clamd }
+            periodSeconds: 15
+          livenessProbe:
+            exec:
+              command: [clamdcheck.sh]
+            periodSeconds: 60
+            timeoutSeconds: 20
+            failureThreshold: 5
+          resources:
+            requests: { cpu: 250m, memory: 2Gi }
+            limits: { memory: 4Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: signatures, mountPath: /var/lib/clamav }
+            - { name: tmp, mountPath: /tmp }
+            - { name: tmp, mountPath: /var/log/clamav, subPath: log }
+            - { name: tmp, mountPath: /run/clamav, subPath: run }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: signatures
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: managed-csi
+        resources:
+          requests:
+            storage: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clamav
+  namespace: hirevion
+spec:
+  selector:
+    app: clamav
+  ports:
+    - { name: clamd, port: 3310, targetPort: clamd }

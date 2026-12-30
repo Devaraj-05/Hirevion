@@ -19,6 +19,7 @@ from hirevion_core.identity.bootstrap import (
     create_super_admin,
     seed_emails,
     seed_identity,
+    seed_mfa_emails,
     seed_scim_token,
     seed_sso,
     seed_totp_code,
@@ -110,6 +111,41 @@ async def test_seeding_is_idempotent_and_every_seeded_user_can_sign_in(
                 user_agent=None,
             )
         assert isinstance(result, LoginOk), address
+
+
+async def test_a_second_organisation_for_whoever_tests_the_wall_between_two(
+    app_db: Database, admin_engine: AsyncEngine, valkey: Redis
+) -> None:
+    admin = Database(admin_engine)
+    first = await seed_identity(
+        admin, app_db, password=SEED_PASSWORD, environment="development", settings=SETTINGS
+    )
+    second = await seed_identity(
+        admin,
+        app_db,
+        password=SEED_PASSWORD,
+        environment="development",
+        settings=SETTINGS,
+        second=True,
+    )
+    assert second.organization_id != first.organization_id
+    addresses = seed_emails(second=True)
+    assert len(addresses) == 4 and not set(addresses) & set(seed_emails())
+
+    auth = AuthService(app_db, valkey, policy=PasswordPolicy(NoBreaches()), settings=SETTINGS)
+    for address in addresses:
+        result = await auth.login(address, SEED_PASSWORD, ip=None, user_agent=None)
+        if address.startswith("org-admin@"):
+            assert address in seed_mfa_emails()
+            assert isinstance(result, MfaChallenge) and not result.enrolment, address
+        else:
+            assert isinstance(result, LoginOk), address
+    async with admin_engine.connect() as conn:
+        members = await conn.scalar(
+            text("SELECT count(*) FROM team_members WHERE organization_id = :org"),
+            {"org": second.organization_id},
+        )
+    assert members == 1
 
 
 async def test_seeding_never_runs_in_production(

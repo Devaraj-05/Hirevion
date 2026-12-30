@@ -14,9 +14,14 @@ import { useFormatter, useTranslations } from "next-intl";
 import { type EvaluationBody, evaluationKeys, getEvaluation } from "@/interviews/evaluation-api";
 import { useFlagName } from "@/interviews/flag-names";
 import type { CodingLanguage } from "@/questions/api";
+import {
+  CodingApproaches,
+  CodingTests,
+  CodingVerdicts,
+  type CodingQuestion as Question,
+} from "./coding-verdict";
 
 type Coding = EvaluationBody["coding"];
-type Question = NonNullable<Coding["questions"]>[number];
 
 /** The parts of a coding answer's mark, in the order they're read (Q16). */
 const CRITERIA = [
@@ -30,9 +35,10 @@ const CRITERIA = [
 ] as const;
 
 /**
- * The code's marks (Q16): the total out of 100, the points each part earned with why and the
- * line that shows it, the mistakes found and the inputs followed through the code. The code was
- * read, never run, and it says so.
+ * The coding answer: the verdict with its reason first (Q14), then the total out of 100, how the
+ * code did on the question's tests (Q79), its approach beside the accepted ones (Q13), and the
+ * points each part earned with why and the line that shows it (Q16). It says whether the code was
+ * run or only read.
  */
 export function CodingReview({ id }: { id: string }) {
   const t = useTranslations("evaluation.coding");
@@ -60,6 +66,7 @@ export function CodingReview({ id }: { id: string }) {
           </p>
         ) : (
           <>
+            <CodingVerdicts questions={questions} />
             <Total coding={coding} weight={body?.overall_parts ?? null} />
             {questions.map((question, index) => (
               <QuestionReview
@@ -94,10 +101,18 @@ function Total({ coding, weight }: { coding: Coding; weight: EvaluationBody["ove
       </p>
       <p className="text-muted-foreground text-sm">
         {weight?.coding_counted ? t("counts", { weight: weight.coding_weight }) : t("apart")}{" "}
-        {t("read")}
+        {t(`how.${howJudged(coding)}`)}
       </p>
     </div>
   );
+}
+
+/** Whether the scored code was run on tests, only read, or some of each. */
+function howJudged(coding: Coding): "run" | "mixed" | "read" {
+  const scored = (coding.questions ?? []).filter((question) => question.status === "scored");
+  const ran = scored.filter((question) => question.tests && question.tests.status !== "not_run");
+  if (ran.length === 0) return "read";
+  return ran.length === scored.length ? "run" : "mixed";
 }
 
 function QuestionReview({ question, number }: { question: Question; number: number | null }) {
@@ -121,6 +136,8 @@ function QuestionReview({ question, number }: { question: Question; number: numb
       </div>
       {question.status === "no_code" ? <p>{t("noCode")}</p> : null}
       {question.status === "interrupted" ? <p>{t("interrupted")}</p> : null}
+      <CodingTests question={question} />
+      <CodingApproaches question={question} />
       {question.status === "scored" ? (
         <TableScroll label={t("caption")}>
           <table className="w-full text-left">

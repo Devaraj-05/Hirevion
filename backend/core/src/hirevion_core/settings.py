@@ -46,6 +46,8 @@ class CoreSettings(BaseSettings):
     valkey_host: str = "127.0.0.1"
     valkey_port: int = 6379
     valkey_password: SecretStr = SecretStr("")
+    # A managed Redis speaks TLS only (ADR-0171); the local Valkey doesn't.
+    valkey_tls: bool = False
 
     def database_url(self, role: Role, database: str | None = None) -> str:
         """An asyncpg SQLAlchemy URL for `role` on `database` (default `postgres_db`)."""
@@ -64,7 +66,8 @@ class CoreSettings(BaseSettings):
     def valkey_url(self, database: int = 0) -> str:
         password = self.valkey_password.get_secret_value()
         auth = f":{quote(password, safe='')}@" if password else ""
-        return f"redis://{auth}{self.valkey_host}:{self.valkey_port}/{database}"
+        scheme = "rediss" if self.valkey_tls else "redis"
+        return f"{scheme}://{auth}{self.valkey_host}:{self.valkey_port}/{database}"
 
 
 def load_core_settings() -> CoreSettings:

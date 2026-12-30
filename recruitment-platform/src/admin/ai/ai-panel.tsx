@@ -117,7 +117,11 @@ export function AiPanel() {
               <span>
                 {t("spent", { spent: money(budget.spent_usd), budget: money(budget.budget_usd) })}
               </span>
-              {budget.alert ? <Badge tone="warning">{t("alert")}</Badge> : null}
+              {budget.spent_up ? (
+                <Badge tone="danger">{t("spentUp")}</Badge>
+              ) : budget.alert ? (
+                <Badge tone="warning">{t("alert")}</Badge>
+              ) : null}
             </div>
             <div
               role="img"
@@ -125,10 +129,31 @@ export function AiPanel() {
               className="h-2 rounded-full bg-surface-sunken"
             >
               <div
-                className={`h-2 rounded-full ${budget.alert ? "bg-warning" : "bg-chart-1"}`}
+                className={`h-2 rounded-full ${
+                  budget.spent_up ? "bg-danger" : budget.alert ? "bg-warning" : "bg-chart-1"
+                }`}
                 style={{ width: `${Math.max(1, share * 100)}%` }}
               />
             </div>
+            <p className="text-muted-foreground text-sm">
+              {budget.spent_up ? t("spentUpHint") : t("counts")}{" "}
+              {budget.estimated_usd > 0
+                ? t("ofWhichEstimated", { amount: money(budget.estimated_usd) })
+                : null}
+            </p>
+            {budget.unpriced_calls > 0 ? (
+              <p className="text-danger text-sm">
+                {t("unpricedCalls", {
+                  count: budget.unpriced_calls,
+                  amount: money(budget.assumed_usd),
+                })}
+              </p>
+            ) : null}
+            {budget.without_price.length > 0 ? (
+              <p className="text-danger text-sm">
+                {t("withoutPrice", { models: budget.without_price.join(", ") })}
+              </p>
+            ) : null}
           </div>
           <form
             method="post"
@@ -196,7 +221,18 @@ export function AiPanel() {
                           ? "—"
                           : t("ms", { value: format.number(row.p95_latency_ms) })}
                       </td>
-                      <td className="py-2 pr-3 tabular-nums">{money(row.cost_usd)}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {money(row.cost_usd)}
+                        {row.unpriced_calls > 0 ? (
+                          <span className="block text-danger text-xs">
+                            {t("rowUnpriced", { count: row.unpriced_calls })}
+                          </span>
+                        ) : row.estimated_calls > 0 ? (
+                          <span className="block text-muted-foreground text-xs">
+                            {t("rowEstimated")}
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-2 font-mono text-xs">
                         {[...row.models, ...row.prompt_versions].join(", ")}
                       </td>

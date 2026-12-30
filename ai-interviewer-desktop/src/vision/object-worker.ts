@@ -9,9 +9,9 @@ import { readyModuleFactory } from "./mediapipe-loader";
 // As in face-worker.ts: development loads MediaPipe's WebAssembly from the package, builds from
 // the copy in public/mediapipe.
 const WASM_PATH = import.meta.env.DEV
-  ? "/node_modules/@mediapipe/tasks-vision/wasm"
-  : "/mediapipe/wasm";
-const MODEL_PATH = "/models/efficientdet_lite2.tflite";
+  ? `${import.meta.env.BASE_URL}node_modules/@mediapipe/tasks-vision/wasm`
+  : `${import.meta.env.BASE_URL}mediapipe/wasm`;
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/efficientdet_lite2.tflite`;
 
 /**
  * `labels` picks the classes the detector keeps when it first loads: the placement check's

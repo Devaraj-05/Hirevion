@@ -20,6 +20,14 @@ class Draft(BaseModel):
     saved_at: datetime
 
 
+class CodingExample(BaseModel):
+    """A test the candidate may see and run: what goes in and what should come out, as JSON."""
+
+    name: str
+    args: str
+    expected: str
+
+
 class CodingQuestionBody(BaseModel):
     question_id: UUID
     text: str
@@ -29,6 +37,9 @@ class CodingQuestionBody(BaseModel):
     asked_at: datetime
     draft: Draft | None
     """The last text the console saved (`POST /workspace`), to restore after a restart."""
+    examples: list[CodingExample] = Field(default_factory=list)
+    """The examples `POST /coding/runs` runs the code on; empty when the interview doesn't let
+    the candidate run it, or the question has no checked tests."""
 
 
 class CodingQuestionResponse(BaseModel):
@@ -58,6 +69,32 @@ class SubmissionResponse(BaseModel):
     submission: Submission
     state: SessionState
     """The state already holds the next question; the agent asks it."""
+
+
+class CodeRunBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: UUID
+    language: Language
+    code: str = Field(max_length=300_000)
+
+
+class CodeRunExample(CodingExample):
+    status: Literal[
+        "passed", "wrong", "error", "timeout", "memory", "output", "crashed", "not_reached"
+    ]
+    got: str
+    error: str
+
+
+class CodeRunResponse(BaseModel):
+    """How the code did on the examples. `not_run` is never the candidate's fault."""
+
+    status: Literal["ran", "compile_error", "not_run"]
+    error: str
+    """The compiler's words, when it didn't start."""
+    printed: str
+    examples: list[CodeRunExample]
 
 
 class ConsoleEvent(BaseModel):

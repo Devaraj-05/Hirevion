@@ -44,6 +44,7 @@ AI_MIN_CALLS = 10
 AI_FAILURE_SHARE = 0.2
 # A dead letter keeps the page degraded for a day; after that it's history (still listed).
 DEAD_RECENT = timedelta(hours=24)
+BACKUP_LATE = timedelta(hours=26)  # a daily backup, with two hours to spare
 
 
 class Check(BaseModel):
@@ -159,6 +160,41 @@ def judge(figures: dict[str, Any]) -> list[Check]:
     ]
 
 
+def _ago(at: datetime, now: datetime) -> str:
+    hours = max(0, round((now - at).total_seconds() / 3600))
+    return f"{hours} h ago" if hours < 72 else f"{hours // 24} days ago"
+
+
+def judge_operations(figures: dict[str, Any], now: datetime) -> list[Check]:
+    """AI calls without a price (ADR-0138), and the backups with their tested restore
+    (ADR-0139), from `operations_health()`; pure, as `judge`."""
+    unpriced = int(figures["unpriced_calls_day"])
+    models = ", ".join(figures["unpriced_models"])
+    prices = Check(
+        name="ai_prices",
+        state="degraded" if unpriced else "ok",
+        detail=f"{unpriced} calls without a price in the last day: {models}"
+        if unpriced
+        else "every call has a price",
+    )
+    backed_up, tested = figures["backup_at"], figures["restore_test_at"]
+    failed = figures["restore_test_failed_at"]
+    if backed_up is None:
+        return [prices, Check(name="backups", state="degraded", detail="no backup yet")]
+    late = now - backed_up > BACKUP_LATE
+    broken = tested is None or (failed is not None and failed > tested)
+    detail = f"last good one {_ago(backed_up, now)}, "
+    detail += (
+        "a restore was never tested"
+        if tested is None and failed is None
+        else "the last tested restore failed"
+        if broken or tested is None
+        else f"restore tested {_ago(tested, now)} in {round(figures['restore_test_seconds'])} s"
+    )
+    state: State = "down" if late else "degraded" if broken else "ok"
+    return [prices, Check(name="backups", state=state, detail=detail)]
+
+
 @router.get("/platform/health")
 async def get_platform_health(request: Request, principal: ViewsHealth) -> Health:
     """How the platform's services are doing now; counts only."""
@@ -173,6 +209,13 @@ async def get_platform_health(request: Request, principal: ViewsHealth) -> Healt
 
     async def valkey() -> None:
         await redis.ping()
+
+    operations: dict[str, Any] = {}
+
+    async def database_operations() -> None:
+        async with db.unscoped() as session:
+            row = (await session.execute(text("SELECT * FROM operations_health()"))).mappings()
+            operations.update(row.one())
 
     db_error, db_ms = await _timed("database", database)
     vk_error, vk_ms = await _timed("valkey", valkey)
@@ -210,6 +253,9 @@ async def get_platform_health(request: Request, principal: ViewsHealth) -> Healt
             checks.append(late)
     if not db_error:
         checks.extend(judge(figures))
+        late_error, _ = await _timed("operations", database_operations)
+        if not late_error:
+            checks.extend(judge_operations(operations, datetime.now(UTC)))
     return Health(
         checked_at=datetime.now(UTC),
         state=worst([check.state for check in checks]),

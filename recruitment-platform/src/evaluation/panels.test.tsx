@@ -233,6 +233,49 @@ describe("CodingReview", () => {
               status: "scored",
               score: 7.2,
               points: 72,
+              verdict: {
+                result: "partially_correct",
+                basis: "tests",
+                code: "some_failed",
+                reason: "It passes 3 of 4 tests.",
+                rule: "coding-verdict-v1",
+              },
+              tests: {
+                status: "ran",
+                passed: 3,
+                total: 4,
+                cases: [
+                  { name: "The example", kind: "visible", status: "passed", args: "[[1, 1]]" },
+                  {
+                    name: "Nothing in the list",
+                    kind: "edge",
+                    status: "error",
+                    args: "[[]]",
+                    expected: "null",
+                    error: "IndexError: list index out of range",
+                  },
+                ],
+              },
+              approach: {
+                used: "a set of what was seen",
+                match: "Remember what was seen",
+                valid: true,
+                note: "",
+              },
+              accepted_approaches: [
+                {
+                  name: "Remember what was seen",
+                  how: "Walk once and keep each number in a set.",
+                  time: "O(n)",
+                  space: "O(n)",
+                },
+                {
+                  name: "Sort first",
+                  how: "Sort, then compare neighbours.",
+                  time: "O(n log n)",
+                  space: "O(1)",
+                },
+              ],
               requires: "Return the first repeated number.",
               criteria: {
                 correctness: criterion(8, 35),
@@ -270,8 +313,22 @@ describe("CodingReview", () => {
     renderAdmin(<CodingReview id="iv-1" />);
     expect(await screen.findByText("out of 100")).toBeVisible();
     expect(screen.getByText(/It's 30% of the overall score/)).toBeVisible();
-    // The code isn't run, and the page never suggests that it was.
-    expect(screen.getByText(/The code was read, never run/)).toBeVisible();
+    // The verdict and its reason come before the marks (Q14).
+    const verdict = screen.getByText("Partially correct");
+    expect(verdict.parentElement).toHaveTextContent("It passes 3 of 4 tests.");
+    expect(
+      verdict.compareDocumentPosition(screen.getByText("out of 100")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // How it did on each test, the failed ones first (Q79).
+    expect(screen.getByText(/The code was run on the question's tests/)).toBeVisible();
+    const tests = within(screen.getByRole("table", { name: "How the code did on each test" }));
+    const [, failed] = tests.getAllByRole("row");
+    expect(failed).toHaveTextContent("Nothing in the list");
+    expect(failed).toHaveTextContent("Gave IndexError: list index out of range");
+    // The accepted approaches with their complexity, and the one this code follows (Q13).
+    expect(screen.getByText(/It's the accepted approach “Remember what was seen”/)).toBeVisible();
+    expect(screen.getByText("Time O(n log n), memory O(1)")).toBeVisible();
     const row = screen.getByRole("row", { name: /Correctness/ });
     expect(row).toHaveTextContent("28 of 35");
     expect(row).toHaveTextContent("Line 3:");
@@ -280,6 +337,47 @@ describe("CodingReview", () => {
     expect(screen.getByText("Only unusual inputs go wrong")).toBeVisible();
     await userEvent.click(screen.getByText("1 input followed through the code"));
     expect(screen.getByText("Should give None. Gives IndexError.")).toBeVisible();
+  });
+
+  it("says that code which wasn't run was only read, and that it isn't the candidate's fault", async () => {
+    vi.mocked(evaluationApi.getEvaluation).mockResolvedValue(
+      evaluated({
+        coding: {
+          status: "scored",
+          score: 8,
+          points: 80,
+          questions: [
+            {
+              question_id: "q-9",
+              skill: "Python",
+              language: "python",
+              source: "submitted",
+              status: "scored",
+              score: 8,
+              points: 80,
+              verdict: {
+                result: "correct",
+                basis: "reading",
+                code: "reads_right",
+                reason: "",
+                rule: "coding-verdict-v1",
+              },
+              tests: { status: "not_run", reason: "runner_away" },
+              criteria: { correctness: criterion(8, 35) },
+              summary: "",
+              edge_cases_missed: [],
+              flags: ["coding_not_run"],
+              unsupported: [],
+            },
+          ],
+        } as unknown as evaluationApi.EvaluationBody["coding"],
+      }),
+    );
+    renderAdmin(<CodingReview id="iv-1" />);
+    expect(await screen.findByText("Correct")).toBeVisible();
+    expect(screen.getByText("It wasn't run. Read closely, it solves the task.")).toBeVisible();
+    expect(screen.getByText(/The code was read, not run/)).toBeVisible();
+    expect(screen.getByText(/That says nothing about the candidate/)).toBeVisible();
   });
 
   it("says when nothing was written, and when the coding question wasn't reached", async () => {

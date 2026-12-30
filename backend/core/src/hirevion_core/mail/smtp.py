@@ -89,17 +89,28 @@ def compose(settings: MailSettings, to: str, mail: RenderedMail) -> EmailMessage
     message.set_content(mail.text)
     message.add_alternative(mail.html, subtype="html")
     if mail.calendar:
-        # Attached, not a third form of the text: Outlook would show the event instead of the
-        # email, and with it lose the link the candidate signs in with.
-        method = _METHOD.search(mail.calendar)
-        message.add_attachment(
-            mail.calendar.encode("utf-8"),
-            maintype="text",
-            subtype="calendar",
-            filename="interview.ics",
-            params={"charset": "utf-8", "method": method[1] if method else "PUBLISH"},
-        )
+        _invite(message, mail.calendar)
     return message
+
+
+def _invite(message: EmailMessage, calendar: str) -> None:
+    """The invitation twice, as calendars send it themselves: as another form of the text, which
+    mail programs read for the event (RFC 6047), and as a file to open for those that don't.
+
+    Outlook shows the HTML beside it as the event's text, so nothing in the email is lost; of a
+    `text/calendar` part elsewhere it would show only the event's own description, and with it
+    lose the link the candidate signs in with. The file is `application/ics`, so that it isn't
+    taken for a second invitation."""
+    data = calendar.encode("utf-8")
+    method = _METHOD.search(calendar)
+    message.add_alternative(
+        data,
+        maintype="text",
+        subtype="calendar",
+        cte="base64",
+        params={"charset": "utf-8", "method": method[1] if method else "PUBLISH"},
+    )
+    message.add_attachment(data, maintype="application", subtype="ics", filename="interview.ics")
 
 
 class SmtpSender:

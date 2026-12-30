@@ -37,6 +37,8 @@ class Nudge:
     event: str
     severity: str
     at: str
+    language: str = "en"
+    """The interview's, by its locale: the voice says the same words the screen shows."""
 
     def notice(self) -> dict[str, Any]:
         """The `notice` of `hv.state`."""
@@ -45,7 +47,7 @@ class Nudge:
             "kind": self.kind,
             "event": self.event,
             "severity": self.severity,
-            "text": phrasing.proctor_reminder(self.kind),
+            "text": phrasing.of(self.language).proctor_reminder(self.kind),
             "at": self.at,
         }
 

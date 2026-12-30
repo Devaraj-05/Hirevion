@@ -19,6 +19,7 @@ NAMES = (
     "VALKEY_HOST",
     "VALKEY_PORT",
     "VALKEY_PASSWORD",
+    "VALKEY_TLS",
 )
 
 
@@ -66,6 +67,11 @@ def test_passwords_are_url_encoded(tmp_path: Path) -> None:
 def test_valkey_url_with_and_without_a_password(tmp_path: Path) -> None:
     assert complete(tmp_path).valkey_url() == f"redis://:{'valkey-' + 'v' * 25}@127.0.0.1:6379/0"
     assert complete(tmp_path, VALKEY_PASSWORD="").valkey_url() == "redis://127.0.0.1:6379/0"
+
+
+def test_a_managed_valkey_is_reached_over_tls(tmp_path: Path) -> None:
+    cloud = complete(tmp_path, VALKEY_PASSWORD="", VALKEY_PORT="10000", VALKEY_TLS="true")
+    assert cloud.valkey_url() == "rediss://127.0.0.1:10000/0"
 
 
 def test_missing_passwords_are_named_but_never_shown(tmp_path: Path) -> None:

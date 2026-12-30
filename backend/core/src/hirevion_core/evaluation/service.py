@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -36,6 +36,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.errors import Conflict
 from hirevion_core.ai.types import AiError, LLMService
 from hirevion_core.audit import AuditEntry, AuditService
+from hirevion_core.coding.kits import Approach
+from hirevion_core.coding.sandbox.queue import CodeRunner, NoRunner
+from hirevion_core.coding.testing import Tester, TestReport, untested
 from hirevion_core.db.session import Database
 from hirevion_core.evaluation import registry
 from hirevion_core.evaluation.aggregate import (
@@ -200,6 +203,34 @@ def coding_reviewer_for(
     )
 
 
+async def _run_code(tester: Tester | None, case: CodingCase) -> CodingCase:
+    """The case with how its code did on the question's tests, and the accepted approaches. A
+    runner that is away leaves it "not run", and the evaluation goes on."""
+    if tester is None or not case.code.strip():
+        return case
+    found = await tester.kit(case.text)
+    if found is None or case.language is None:
+        return case
+    tests = await tester.tested(
+        UUID(case.question_id), case.text, language=case.language, code=case.code
+    )
+    return replace(case, tests=tests, approaches=found[0].approaches)
+
+
+def _as_before(review: Mapping[str, Any], case: CodingCase) -> CodingCase:
+    """The case with the test results and approaches an earlier evaluation was given."""
+    if not review.get("tests"):
+        return case
+    return replace(
+        case,
+        tests=TestReport.model_validate(review["tests"]),
+        approaches=[
+            Approach.model_validate({**item, "solution": "-"})
+            for item in review.get("accepted_approaches") or []
+        ],
+    )
+
+
 async def _score_all(
     organization_id: UUID,
     inputs: EvaluationInputs,
@@ -212,6 +243,8 @@ async def _score_all(
     beat: Callable[[], Awaitable[None]],
     *,
     coding_weight: int = 0,
+    tester: Tester | None = None,
+    kept: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> _Scored:
     """The model calls: the questions and the coding questions' code at most `CONCURRENCY` at
     a time, then the synthesis. Any
@@ -228,8 +261,31 @@ async def _score_all(
         return score
 
     async def review(case: CodingCase) -> CodingScore:
+        before = (kept or {}).get(case.question_id)
+        if before is not None:
+            case = _as_before(before, case)
+        elif coding_evaluator.judges:
+            case = await _run_code(tester, case)
+        await beat()
+
+        async def check_repair(code: str) -> TestReport:
+            mended = (before or {}).get("repair") or {}
+            if mended.get("code") == code and mended.get("tests"):
+                return TestReport.model_validate(mended["tests"])
+            if tester is None or case.language is None:
+                return untested("runner_away")
+            return await tester.tested(
+                UUID(case.question_id),
+                case.text,
+                language=case.language,
+                code=code,
+                kind="repaired",
+            )
+
         async with limit:
-            score = await coding_evaluator.evaluate(organization_id, case, refs=refs)
+            score = await coding_evaluator.evaluate(
+                organization_id, case, refs=refs, check_repair=check_repair
+            )
         await beat()
         return score
 
@@ -385,10 +441,16 @@ async def _fail(db: Database, organization_id: UUID, evaluation_id: UUID, error:
 
 
 async def evaluate_interview(
-    db: Database, llm: LLMService, organization_id: UUID, interview_id: UUID
+    db: Database,
+    llm: LLMService,
+    organization_id: UUID,
+    interview_id: UUID,
+    *,
+    runner: CodeRunner | None = None,
 ) -> Evaluation | None:
     """Evaluates a completed interview (idempotent); returns None when there is nothing to
-    evaluate. Raises the provider layer's errors, or `EvaluationBusy`, for the consumer to retry."""
+    evaluate. `runner` runs the code answers (ADR-0141); without one they are only read. Raises
+    the provider layer's errors, or `EvaluationBusy`, for the consumer to retry."""
     async with db.tenant(organization_id) as session:
         interview = await session.get(Interview, interview_id, with_for_update=True)
         if interview is None:
@@ -437,6 +499,7 @@ async def evaluate_interview(
             refs,
             _heartbeat(db, organization_id, evaluation_id),
             coding_weight=inputs.coding_weight,
+            tester=Tester(db, runner or NoRunner(), organization_id, interview_id),
         )
         async with db.tenant(organization_id) as session:
             interview = await session.get_one(Interview, interview_id, with_for_update=True)
@@ -647,6 +710,8 @@ async def rerun_pinned(
             refs,
             _heartbeat(db, organization_id, evaluation_id),
             coding_weight=pinned_coding_weight(pinned),
+            # What the tests gave the first time: a re-run runs nothing again.
+            kept={str(q.get("question_id")): q for q in base_coding.get("questions") or []},
         )
         rerun_overall = scored.aggregate.overall
         models = sorted({s.model for s in scored.scores} - {NO_MODEL})

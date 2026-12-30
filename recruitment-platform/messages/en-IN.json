@@ -18,7 +18,10 @@
       "consent": "Your consent",
       "emails": "Emails from recruiters",
       "times": "Choose your time",
-      "applications": "Your applications"
+      "applications": "Your applications",
+      "futureJobs": "Future jobs",
+      "protectedDetails": "Details for fairness checks",
+      "texts": "Text messages"
     },
     "nav": {
       "label": "Candidate portal",
@@ -30,7 +33,8 @@
       "signOut": "Sign out",
       "signIn": "Sign in",
       "consent": "Consent",
-      "applications": "Applications"
+      "applications": "Applications",
+      "futureJobs": "Future jobs"
     },
     "login": {
       "intro": "Sign in to see your interviews, download the app and make requests.",
@@ -89,7 +93,13 @@
       "calendar": "Add to your calendar:",
       "google": "Google",
       "outlook": "Outlook",
-      "file": "Calendar file"
+      "file": "Calendar file",
+      "inBrowser": "No Windows computer? On a Mac or Linux computer, <link>take it in your browser</link>.",
+      "languageLabel": "Language",
+      "language": {
+        "en": "English",
+        "hi": "Hindi"
+      }
     },
     "countdown": {
       "days": "{n, plural, one {# day} other {# days}}",
@@ -114,7 +124,14 @@
       },
       "helpTitle": "Need help?",
       "help": "If the app won't install or start, make a support request and include what you saw.",
-      "loadFailed": "The download details aren't available right now. Try again in a moment."
+      "loadFailed": "The download details aren't available right now. Try again in a moment.",
+      "windowsTitle": "On Windows",
+      "browserTitle": "On a Mac or Linux computer",
+      "browser": "Some interviews can also be taken in a browser. If yours can, its card under Interviews has a link to it. If it has none, ask the recruiting team.",
+      "browserNeeds": "Use Chrome, Edge, Firefox or Safari 17, up to date. Close other tabs first, and have your camera and microphone ready.",
+      "browserMac": "On a Mac, allow the browser to record the screen when you're asked: System Settings, Privacy & Security, Screen & System Audio Recording. Then close the browser fully and open it again.",
+      "browserLinux": "On Linux, choose the whole screen when your desktop asks what to share.",
+      "phones": "A phone or a tablet won't work for the interview itself."
     },
     "noticesPage": {
       "intro": "Before each interview the app shows exactly what that interview collects, and asks you separately for each purpose.",
@@ -130,7 +147,9 @@
         "coding_activity": "Coding activity: code you write, run and submit",
         "system_telemetry": "Checks of your computer: the window in front, displays and open applications (never keystrokes)",
         "proctoring_events": "What was noticed: for example, your face not being visible",
-        "ai_evaluation": "Scores by AI: your answers scored against the job's criteria, for a person to read"
+        "ai_evaluation": "Scores by AI: your answers scored against the job's criteria, for a person to read",
+        "identity_photo": "Your photo, if the interview asks for one: taken before the interview and compared with three pictures from it by a person, never by software",
+        "identity_document": "A photo of your ID, if the interview asks for one: compared with your photo by a person; you cover its number"
       },
       "policiesTitle": "Policies",
       "contents": "Contents",
@@ -288,7 +307,9 @@
         "coding_activity": "Your code",
         "system_telemetry": "Checks of your computer",
         "proctoring_events": "What was noticed",
-        "ai_evaluation": "Scores by AI"
+        "ai_evaluation": "Scores by AI",
+        "identity_photo": "Your photo",
+        "identity_document": "Photo of your ID"
       }
     },
     "emails": {
@@ -363,6 +384,158 @@
         "interview": "Interview",
         "answered": "Answered"
       }
+    },
+    "futureJobs": {
+      "intro": "Your resume can stay with the company so that it can ask you about later jobs. It is up to you.",
+      "loadFailed": "This page didn't load. Try again in a moment.",
+      "told": {
+        "agreed": "Saved. The company may ask you about future jobs.",
+        "takenBack": "Saved. The company won't look at your resume for other jobs any more.",
+        "applied": "You have applied. You find it under Applications.",
+        "declined": "Thank you. The company knows you're not interested in this job."
+      },
+      "problems": {
+        "changed": "This page was out of date. It is up to date now, so please read it and try again.",
+        "closed": "This job is no longer open.",
+        "limited": "That was too often. Try again in a few minutes.",
+        "unavailable": "That didn't work. Try again in a moment."
+      },
+      "invitations": "Jobs you were asked about",
+      "askedOn": "Asked on {date}",
+      "applyHint": "If you apply, the company looks at the resume you sent before.",
+      "applyTo": "Apply for {job}",
+      "apply": "Apply",
+      "declineTo": "Not interested in {job}",
+      "decline": "Not interested",
+      "keptTitle": "You are kept for future jobs",
+      "askTitle": "Be kept for future jobs",
+      "agreedOn": "You agreed on {date}. It ends by itself on {until}.",
+      "free": "Your applications are not affected, whatever you choose.",
+      "takeBack": "Take back my agreement",
+      "agree": "I agree"
+    },
+    "protectedDetails": {
+      "intro": "If you like, tell the company a few things about yourself so that it can check that its hiring is fair to everybody.",
+      "notAsked": "The company doesn't ask for these details.",
+      "told": {
+        "saved": "Saved. Thank you.",
+        "deleted": "Your answers are deleted."
+      },
+      "kept": "You answered on {date}. Your answers are deleted on {until}.",
+      "delete": "Delete my answers",
+      "questions": {
+        "sex": "Sex",
+        "age_band": "Age",
+        "disability": "Do you have a disability?",
+        "caste_category": "Category",
+        "race_ethnicity": "Race or ethnicity",
+        "veteran": "Are you a protected veteran?"
+      },
+      "answers": {
+        "sex": {
+          "female": "Female",
+          "male": "Male",
+          "another": "Another"
+        },
+        "age_band": {
+          "under_25": "Under 25",
+          "25_34": "25 to 34",
+          "35_44": "35 to 44",
+          "45_54": "45 to 54",
+          "55_or_over": "55 or over"
+        },
+        "disability": {
+          "yes": "Yes",
+          "no": "No"
+        },
+        "caste_category": {
+          "general": "General",
+          "obc": "Other Backward Class (OBC)",
+          "sc": "Scheduled Caste (SC)",
+          "st": "Scheduled Tribe (ST)",
+          "ews": "Economically Weaker Section (EWS)"
+        },
+        "race_ethnicity": {
+          "hispanic_or_latino": "Hispanic or Latino",
+          "white": "White",
+          "black_or_african_american": "Black or African American",
+          "native_hawaiian_or_pacific_islander": "Native Hawaiian or Pacific Islander",
+          "asian": "Asian",
+          "native_american_or_alaska_native": "Native American or Alaska Native",
+          "two_or_more_races": "Two or more races"
+        },
+        "veteran": {
+          "yes": "Yes",
+          "no": "No"
+        }
+      },
+      "declined": "I'd rather not say",
+      "clear": "Clear this answer",
+      "agree": "I agree that the company keeps these answers for {days} days, apart from my application, to check that its hiring is fair. I can take this back here at any time.",
+      "problems": {
+        "agree": "Tick the box if you agree. Without it nothing is saved.",
+        "changed": "The questions have changed. Load the page again and check your answers.",
+        "limited": "That was too often. Try again in a few minutes.",
+        "unavailable": "That didn't work. Try again in a moment."
+      },
+      "save": "Save my answers",
+      "stopped": "The company has stopped asking for these details.",
+      "offerTitle": "Help check that hiring is fair",
+      "offer": "You can give a few details about yourself, if you like. They are kept apart from your application, and nobody who decides about it can see them.",
+      "offerLink": "See the questions"
+    },
+    "texts": {
+      "intro": "You can get a short text when there is news about your interviews. It comes beside the email, never instead of it.",
+      "offerTitle": "Text messages",
+      "offer": "Get a short text by SMS or WhatsApp when there is news about your interviews.",
+      "offerLink": "Turn on text messages",
+      "offerAgreed": "You get texts about your interviews.",
+      "offerChange": "Change or stop them",
+      "notOffered": "The company doesn't send text messages at the moment.",
+      "channels": {
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "getting": "Texts go to {number}.",
+      "since": "You agreed on {date}.",
+      "stop": "Stop them",
+      "number": "Your mobile number",
+      "numberHint": "With the country code, such as +91 98765 43210.",
+      "sendCode": "Send me a code",
+      "code": "The code we sent to {number}",
+      "codeHint": "Six digits. It works for 10 minutes. No texts are sent before you give it.",
+      "confirm": "Turn on texts",
+      "otherNumber": "Use another number, or send a new code",
+      "told": {
+        "agreed": "Done. News about your interviews now comes to your phone too.",
+        "stopped": "Stopped. You get no more texts."
+      },
+      "problems": {
+        "agree": "Tick the box if you agree. Without it nothing is sent.",
+        "number": "This isn't a mobile number we know. Give it with its country code, such as +91 98765 43210.",
+        "notOffered": "The company can't send texts to this number at the moment.",
+        "tooMany": "Three codes were sent already. Try again in an hour.",
+        "wrong": "This isn't the code we sent. Look at the newest text.",
+        "expired": "This code doesn't work any more. Ask for a new one.",
+        "limited": "Too many tries. Wait a while and try again.",
+        "unavailable": "This didn't work. Try again shortly."
+      }
+    },
+    "updates": {
+      "title": "What is new",
+      "new": "New",
+      "more": "Show {count} more",
+      "kinds": {
+        "invited": "You are invited to an interview for {job}.",
+        "reminded": "A reminder of your interview for {job}.",
+        "changed": "The time of your interview for {job} has changed.",
+        "booked": "Your time for the interview for {job} is booked.",
+        "cancelled": "Your interview for {job} was cancelled.",
+        "email": "The company sent you an email about {job}. Look in your inbox.",
+        "help_answered": "Somebody answered your call for help in the interview for {job}.",
+        "request_answered": "Your request was answered.",
+        "report": "The report about your interview for {job} is ready."
+      }
     }
   },
   "routes": {
@@ -405,7 +578,12 @@
     "settingsWebhooks": "Webhooks",
     "notifications": "Notifications",
     "notificationSettings": "How you are told",
-    "settingsCareers": "Careers page"
+    "settingsCareers": "Careers page",
+    "settingsEmailDomain": "Email domain",
+    "jobsCompare": "Compare candidates",
+    "jobsPastCandidates": "Past candidates",
+    "settingsProtectedDetails": "Fairness details",
+    "settingsTexts": "Text messages"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -800,7 +978,8 @@
         "reading": "Reading",
         "failed": "Failed",
         "ranked": "Ranked"
-      }
+      },
+      "pastCandidates": "Find past candidates"
     },
     "archiveConfirm": {
       "title": "Archive {title}?",
@@ -1490,7 +1669,10 @@
       "webhook-address": "Give a whole https:// address, without a user name or password in it.",
       "webhook-host": "This address can't be found on the internet, or leads into a private network.",
       "too-many-webhooks": "There can be at most 20 webhooks. Remove one first.",
-      "webhook-off": "Turn this webhook on first."
+      "webhook-off": "Turn this webhook on first.",
+      "legal-advice-required": "Confirm that legal advice was taken before you switch this on.",
+      "not-switched-on": "Candidates aren't asked for these details. Switch it on in the settings first.",
+      "protected-details-key-missing": "The server has no key for sealing the answers yet."
     },
     "users": {
       "name": "Name",
@@ -1545,7 +1727,9 @@
         "newDeviceOtpHint": "The first time a candidate signs in to the AI Interview app on a computer, they confirm it with a code sent to their email.",
         "saved": "Candidate sign-in setting saved",
         "loadFailed": "The candidate sign-in setting didn't load.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "browserInterviews": "Recruiters may allow a browser",
+        "browserInterviewsHint": "For candidates on a Mac or Linux. Recruiters choose it for one interview at a time. A browser can check much less than the Windows app, and every report says what wasn't checked. If you switch this off, interviews that already allow a browser keep it."
       },
       "interviewBriefing": {
         "title": "Interview briefing",
@@ -1624,7 +1808,9 @@
         "proctor_events": "Proctoring events and evidence",
         "interview_reports": "Stored report files",
         "audit_logs": "Audit log",
-        "help_messages": "Messages sent to support during an interview"
+        "help_messages": "Messages sent to support during an interview",
+        "future_jobs": "Past candidates kept for future jobs",
+        "identity_photos": "Photos of who took an interview, after they were compared"
       },
       "auditNote": "Kept at least a year and never deleted early: the audit log can't be changed.",
       "saved": "Data retention saved",
@@ -1834,7 +2020,15 @@
         "current": "{count, plural, one {# vector, made with {model}.} other {# vectors, all made with {model}.}}",
         "finished": "{count, plural, one {# was} other {# were}} last made again on {when}, for {cost}.",
         "refused": "{count, plural, one {# couldn't be made again: the AI refused its text. It isn't compared with anything.} other {# couldn't be made again: the AI refused their text. They aren't compared with anything.}}"
-      }
+      },
+      "spentUp": "Used up",
+      "spentUpHint": "New AI work waits until next month or a higher budget. Interviews that are running go on.",
+      "counts": "Counts every AI call, and the speech of interviews.",
+      "ofWhichEstimated": "{amount} of it is at estimated prices.",
+      "unpricedCalls": "{count, plural, one {# call has no price.} other {# calls have no price.}} The budget counts {amount} for them, at the highest known price.",
+      "withoutPrice": "Without a price: {models}. Ask whoever runs this installation to add one.",
+      "rowUnpriced": "{count, plural, one {# call without a price} other {# calls without a price}}",
+      "rowEstimated": "Estimated price"
     },
     "usage": {
       "title": "Usage this month",
@@ -2380,7 +2574,9 @@
         "outbox": "Event outbox",
         "ai": "AI calls",
         "dead_letters": "Dead letters",
-        "streams": "Event streams"
+        "streams": "Event streams",
+        "ai_prices": "AI prices",
+        "backups": "Backups"
       },
       "ms": "{value} ms",
       "streamsTitle": "Event streams",
@@ -2696,7 +2892,8 @@
       "anyRound": "Any round",
       "noRound": "In no round",
       "moveToRound": "Move to round…",
-      "email": "Email…"
+      "email": "Email…",
+      "compare": "Compare"
     },
     "evidence": {
       "title": "Why {name} ranks #{rank}",
@@ -3121,7 +3318,12 @@
       "cancelTitle": "Cancel the interview",
       "cancelHint": "The candidate is told, and goes back to the shortlist.",
       "cancelledToast": "Interview cancelled",
-      "replacesChoice": "The new window replaces the time the candidate chose, or was to choose."
+      "replacesChoice": "The new window replaces the time the candidate chose, or was to choose.",
+      "browserAllow": "Allow a browser",
+      "browserStop": "Windows app only",
+      "browserToast": "Saved",
+      "changeLanguage": "Change the language",
+      "languageToast": "The interview's language was changed."
     },
     "evaluation": {
       "title": "Evaluation",
@@ -3241,8 +3443,12 @@
         "late": "Answered after the time was up",
         "off_topic": "Off the question",
         "ai_text_suspected": "Reads like prepared text",
-        "repeated_answer": "Repeats an earlier answer"
-      }
+        "repeated_answer": "Repeats an earlier answer",
+        "coding_not_run": "The code couldn't be run on tests",
+        "coding_tests_and_reading_differ": "The code passes every test, but the review found a mistake in it",
+        "coding_repair_too_large": "The code doesn't run, and mending it takes more than a small repair"
+      },
+      "translation": "English translation:"
     },
     "summary": {
       "label": "Interview summary",
@@ -3341,14 +3547,16 @@
           "medium": "Medium",
           "hard": "Hard"
         },
-        "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box and reviewed after the interview; it's never run.",
+        "hint": "From the question library at this level, or written from the job when the library has none. The code is typed in a text box, run on the question's tests after the interview, and reviewed.",
         "minutesInvalid": "Choose 5 to {max} whole minutes for a {length}-minute interview.",
         "languagesMissing": "Choose at least one language.",
         "allowed": "Only the languages your organisation allows.",
         "weight": "Coding's share of the overall score (%)",
         "weightHint": "The coding answer is {weight}% of the overall score and the spoken answers are {rest}%.",
         "weightNone": "At 0% the coding answer is reviewed and shown, but doesn't change the overall score.",
-        "weightInvalid": "Choose a whole number from 0 to {max}."
+        "weightInvalid": "Choose a whole number from 0 to {max}.",
+        "runExamples": "Let the candidate run their code on the examples",
+        "runExamplesHint": "They see only the question's examples. The other tests are run after the interview."
       },
       "people": "Candidates",
       "leaveOut": "Leave out {name}",
@@ -3367,6 +3575,14 @@
         "newTimes": "New times",
         "offered": "Offered on {date} ({free, plural, one {# place free} other {# places free}})",
         "inviteHint": "Each candidate gets an email with the link to choose their time and how to sign in."
+      },
+      "browser": "A browser is fine too",
+      "browserHint": "For candidates without Windows: they can use Chrome, Edge, Firefox or Safari on a Mac or Linux computer. A browser can't check other open programs, hidden windows or a remote connection. The report says so.",
+      "language": {
+        "label": "Interview language",
+        "hint": "The interviewer speaks {language} and asks the same questions at the same level. Answers are judged by what they say, and quotes in the report have an English translation.",
+        "choice": "The candidate may change the language",
+        "choiceHint": "They can choose English or Hindi in the app until the interview starts."
       }
     },
     "table": {
@@ -3561,6 +3777,55 @@
         "add": "Add question",
         "use": "Use this question",
         "checking": "Checking…"
+      },
+      "tests": {
+        "title": "Tests and accepted approaches",
+        "status": {
+          "none": "No tests",
+          "wanted": "Being written",
+          "checking": "Being checked",
+          "ready": "Ready",
+          "needs_person": "Needs a person"
+        },
+        "statusHint": {
+          "none": "The code will be read, not run.",
+          "wanted": "They're written once for this question. Until they're ready, code is read, not run.",
+          "checking": "The approaches are being run on every test. Until that's done, code is read, not run.",
+          "ready": "Every approach passes every test. The candidate sees only the examples.",
+          "needs_person": "They can't be used yet. Change them, or change the question."
+        },
+        "approaches": "Approaches that solve it",
+        "complexity": "Time {time}, memory {space}",
+        "tests": "{count, plural, one {# test} other {# tests}}",
+        "kinds": {
+          "visible": "Example the candidate sees",
+          "hidden": "Ordinary input",
+          "edge": "Unusual input",
+          "large": "Large input"
+        },
+        "gives": "Given",
+        "wants": "should give",
+        "workedOut": "what the approaches give",
+        "change": "Change them",
+        "changeTitle": "Tests and accepted approaches",
+        "changeHint": "Everyone who is asked this question is judged with these. After you save, the approaches are run on every test before they're used.",
+        "name": "Name",
+        "how": "How it works",
+        "time": "Time, for example O(n)",
+        "space": "Memory, for example O(1)",
+        "solutionPython": "Solution in Python",
+        "solutionSql": "Solution as an SQLite query",
+        "addApproach": "Add an approach",
+        "anyOrder": "The results may be in any order",
+        "kind": "Kind",
+        "args": "What it's given: a JSON list with one value for each parameter",
+        "expected": "What it should give, as JSON. Leave it empty to have the approaches work it out.",
+        "addTest": "Add a test",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "save": "Save and check",
+        "saved": "Saved. They're being checked now.",
+        "failed": "They couldn't be saved. Try again."
       }
     },
     "booking": {
@@ -3625,6 +3890,25 @@
         "noTime": "No time suits",
         "quote": "“{text}”"
       }
+    },
+    "browser": {
+      "allowTitle": "Let this candidate use a browser?",
+      "allowText": "They can then take the interview in a browser on a Mac or Linux computer. A browser can't check other open programs, hidden windows, a remote connection or whether the camera is a program. The report lists these as not checked.",
+      "tell": "The candidate sees it in their portal at once. Send the invitation again to tell them by email.",
+      "allow": "Allow a browser",
+      "stopTitle": "Ask for the Windows app again?",
+      "stopText": "The candidate can then only take this interview in the app for Windows.",
+      "stop": "Windows app only",
+      "cancel": "Cancel",
+      "notOffered": "Your organisation holds interviews in the Windows app only. An admin can change this under Settings, Organisation."
+    },
+    "language": {
+      "title": "Change the interview's language",
+      "text": "The interviewer speaks this language, and the candidate answers in it. The questions are translated, and an approval stays as it is.",
+      "label": "Language",
+      "tell": "The candidate sees the change in the app and their portal. Send the invitation again to tell them by email.",
+      "save": "Change the language",
+      "cancel": "Cancel"
     }
   },
   "evaluation": {
@@ -3867,7 +4151,6 @@
       "outOf": "out of 100",
       "counts": "It's {weight}% of the overall score.",
       "apart": "It isn't part of the overall score.",
-      "read": "The code was read, never run, so nothing here is a test result.",
       "question": "Question {number}",
       "requires": "What the task asks for: {text}",
       "noCode": "No code was written, so it counts 0 of 100.",
@@ -3903,7 +4186,76 @@
       "right": "Right",
       "wrong": "Wrong",
       "gives": "Should give {expected}. Gives {actual}.",
-      "flags": "For your attention: {flags}"
+      "flags": "For your attention: {flags}",
+      "how": {
+        "run": "The code was run on the question's tests, and they decide whether it is correct.",
+        "mixed": "Some of the code was run on tests, which decide whether it is correct. The rest was only read.",
+        "read": "The code was read, not run, so nothing here is a test result."
+      },
+      "verdicts": {
+        "correct": "Correct",
+        "partially_correct": "Partially correct",
+        "incorrect": "Incorrect",
+        "not_enough": "Not enough to judge"
+      },
+      "verdictWhy": {
+        "all_passed": "It passes all {total} tests.",
+        "some_failed": "It passes {passed} of {total} tests.",
+        "most_failed": "It passes only {passed} of {total} tests.",
+        "repaired": "It doesn't run as written. With one small repair it passes {passed} of {total} tests.",
+        "does_not_run": "It doesn't run as written.",
+        "reads_right": "It wasn't run. Read closely, it solves the task.",
+        "reads_partly": "It wasn't run. Read closely, it solves part of the task.",
+        "reads_wrong": "It wasn't run. Read closely, it doesn't solve the task.",
+        "unclear": "It wasn't run, and reading it gave no clear answer. Please look at the code yourself.",
+        "no_code": "Nothing was submitted.",
+        "cut_short": "The interview ended before the candidate could answer it."
+      },
+      "tests": {
+        "title": "Tests",
+        "caption": "How the code did on each test",
+        "doesNotRun": "The code doesn't run as the candidate wrote it.",
+        "renamed": "The function has another name than the task asked for. It was run all the same.",
+        "repairTitle": "With one small repair",
+        "repairNote": "This isn't the candidate's own code. A small slip was mended to see whether the rest works.",
+        "repairCaption": "How the repaired code did on each test",
+        "test": "Test",
+        "result": "Result",
+        "details": "What went in and came out",
+        "given": "Given",
+        "wanted": "Should give",
+        "gave": "Gave",
+        "kinds": {
+          "visible": "Example the candidate saw",
+          "hidden": "Ordinary input",
+          "edge": "Unusual input",
+          "large": "Large input"
+        },
+        "statuses": {
+          "passed": "Passed",
+          "wrong": "Wrong result",
+          "error": "Error",
+          "timeout": "Too slow",
+          "memory": "Too much memory",
+          "output": "Printed too much",
+          "crashed": "Stopped early",
+          "not_reached": "Not tried"
+        },
+        "notRun": {
+          "no_tests": "This question has no checked tests, so the code wasn't run.",
+          "language": "Code in this language can't be run here yet, so it was only read.",
+          "runner_away": "The code couldn't be run at the time. That says nothing about the candidate."
+        }
+      },
+      "approaches": {
+        "title": "Approach",
+        "used": "The candidate's approach: {approach}.",
+        "matches": "It's the accepted approach “{name}”.",
+        "other": "It isn't one of the approaches below, and it's a valid one.",
+        "notValid": "It isn't an approach that solves the task.",
+        "complexity": "Time {time}, memory {space}",
+        "this": "Used here"
+      }
     },
     "feedback": {
       "title": "Feedback for the candidate",
@@ -3978,6 +4330,89 @@
         "below": "Below expectations",
         "left_early": "Left in the first months",
         "not_started": "Never started"
+      }
+    },
+    "identity": {
+      "title": "Who took the interview",
+      "byPeople": "No software compares faces: only people look at these photos.",
+      "states": {
+        "before": "The photos can be compared once the interview has started.",
+        "ready": "Compare the candidate's photos with the pictures from the interview.",
+        "another_way": "There is no full set of photos. Make sure who the candidate is another way, for example on a short video call where they show an ID.",
+        "expired": "The photos were deleted before anyone compared them. Make sure who the candidate is another way.",
+        "compared": "Somebody on your team has compared them.",
+        "off": "This interview didn't ask for photos."
+      },
+      "refusedPhoto": "The candidate said no to the photos. That is their right and says nothing about them.",
+      "refusedDocument": "The candidate said no to a photo of their ID. That is their right and says nothing about them.",
+      "chose": "The candidate asked on {date} to show who they are another way. That says nothing about them.",
+      "open": "{count, plural, one {Open the photo} other {Open the # photos}}",
+      "opening": "Opening the photo…",
+      "failed": "This photo couldn't be opened.",
+      "groups": {
+        "given": "What the candidate gave",
+        "seen": "From the interview's camera"
+      },
+      "none": {
+        "given": "No photo was given.",
+        "seen": "No picture was kept from the interview."
+      },
+      "kinds": {
+        "face": "Photo before the interview",
+        "document": "Photo of an ID",
+        "start": "Near the start",
+        "middle": "In the middle",
+        "end": "Near the end"
+      },
+      "document": "ID: {document}",
+      "documents": {
+        "driving_licence": "driving licence",
+        "voter_id": "voter ID",
+        "pan_card": "PAN card",
+        "passport": "passport",
+        "other": "another ID with a photo",
+        "aadhaar": "Aadhaar card"
+      },
+      "covered": "number covered by the candidate",
+      "question": "Is it the same person?",
+      "outcomes": {
+        "same_person": "Same person",
+        "not_sure": "Not sure",
+        "different_person": "Different person"
+      },
+      "choose": "Choose one of the three answers.",
+      "how": "How did you compare?",
+      "methods": {
+        "photos": "By the photos",
+        "another_way": "Another way"
+      },
+      "noteLabel": "What you saw, or how you made sure",
+      "noteOptional": "Note (optional)",
+      "noteHint": "Hair, glasses, age and light change how people look. Don't write down ID numbers.",
+      "noteMissing": "Write what you saw, or how you made sure.",
+      "nothingFollows": "This is a note for your team. It changes no score and no status, and the candidate isn't told. Talk to the candidate before anyone decides anything.",
+      "save": "Record",
+      "saved": "Recorded",
+      "change": "Record it again",
+      "recorded": "Recorded",
+      "recordedBy": "By {name} on {date}. {method}.",
+      "note": "Note",
+      "deleteBy": "The photos are deleted by {date}, unless a legal hold covers them. Every look at them is in the audit log.",
+      "deletedOn": "The photos were deleted on {date}."
+    },
+    "browser": {
+      "title": "Taken in a browser",
+      "lead": "The candidate used a browser instead of the app for Windows, which was allowed for this interview. A browser can't look at the things below. Nobody checked them: this says nothing for or against the candidate.",
+      "notChecked": "Not checked in a browser",
+      "items": {
+        "running_apps": "Which programs were open",
+        "hidden_windows": "Whether a window was hidden from the recording",
+        "app_integrity": "Whether the interview page was changed",
+        "remote_session": "Whether someone else was connected to the computer",
+        "virtual_machine": "Whether it was a virtual machine",
+        "virtual_devices": "Whether the camera or the microphone was a program",
+        "displays": "Whether there was a second screen",
+        "whole_screen": "Whether the whole screen was shared, not one window"
       }
     }
   },
@@ -4265,7 +4700,10 @@
     "settingsIntegrations": "Jobs and candidates in from your ATS, results back",
     "settingsApiKeys": "Keys your own systems use to read from Hirevion",
     "settingsWebhooks": "Your own systems hear what happens in Hirevion",
-    "settingsCareers": "A public page with your open jobs and a form to apply"
+    "settingsCareers": "A public page with your open jobs and a form to apply",
+    "settingsEmailDomain": "Whether emails you send are recognised as yours, and the DNS records to add",
+    "settingsProtectedDetails": "What candidates may tell you to check that hiring is fair",
+    "settingsTexts": "SMS and WhatsApp messages to candidates who agreed to them"
   },
   "ui": {
     "pipeline": {
@@ -4452,7 +4890,12 @@
         "codingWeight": "Use a whole number from 0 to 50.",
         "rubricRange": "Each weight is a whole number from 0 to 100.",
         "rubric": "The weights must add up to 100. They're {total} now."
-      }
+      },
+      "language": "Interview language",
+      "languageHint": "Each interview can still be set to another language when it is scheduled.",
+      "languageUsual": "New interviews are held in",
+      "languageChoice": "Candidates may change the language",
+      "languageChoiceHint": "They can choose English or Hindi in the app until the interview starts."
     },
     "candidateFeedback": {
       "intro": "What a recruiter in your organisation may share with a candidate after an interview. Nothing is sent on its own: a recruiter reads, edits and approves each one.",
@@ -4705,6 +5148,188 @@
       "saved": "Careers page saved",
       "slugInvalid": "Use 3 to 60 small letters, digits and hyphens, starting and ending with a letter or digit.",
       "urlInvalid": "Give the whole address, starting with https://"
+    },
+    "emailDomain": {
+      "intro": "Gmail, Outlook and others look in DNS for proof that your emails come from you. Without it they go to spam or are refused.",
+      "development": "Emails come from {domain}, a development address. There is nothing to check until a real address is set up on the server.",
+      "protected": "{domain} is protected",
+      "unprotected": "{domain} isn''t protected yet",
+      "unsure": "Not everything about {domain} could be checked",
+      "protectedHint": "SPF, DKIM and DMARC are set up and match the address your emails come from.",
+      "unprotectedHint": "Emails may land in spam. Whoever looks after the domain can add the records below.",
+      "through": "Sent through {provider}",
+      "checkedAt": "Checked {when}",
+      "again": "Check again",
+      "checks": "What was checked",
+      "now": "In DNS now",
+      "add": "Record to add",
+      "name": "Name",
+      "type": "Type",
+      "value": "Value",
+      "copy": "Copy the value for {name}",
+      "copied": "Copied",
+      "copyFailed": "Couldn''t copy. Select the text instead.",
+      "parts": {
+        "from": "Address",
+        "spf": "SPF: which servers may send",
+        "dkim": "DKIM: a signature on every email",
+        "dmarc": "DMARC: what to do with forgeries",
+        "alignment": "Match with the address people see",
+        "mx": "MX: receiving answers",
+        "reverse_dns": "Name of the mail server"
+      },
+      "status": {
+        "good": "Good",
+        "warning": "Could be better",
+        "problem": "Problem",
+        "unknown": "Not known"
+      }
+    },
+    "protectedDetails": {
+      "lead": "Candidates can be asked, of their own free will, for details such as sex or age, so that you can check whether your hiring treats groups alike. Nobody in your organisation can ever see a person's answers, only figures about groups.",
+      "noKey": "The server has no key for sealing the answers yet, so this can't be switched on. Your administrator sets HV_PROTECTED_DETAILS_KEY.",
+      "askTitle": "Asking candidates",
+      "askHint": "They see the questions in their portal, apart from their application. Each one can be left out or answered \"I'd rather not say\".",
+      "enabled": "Ask candidates for these details",
+      "enabledHint": "If you switch it off, no one is asked and the figures are hidden. Answers already given are deleted on their day.",
+      "country": "Country the questions follow",
+      "countries": {
+        "IN": "India",
+        "US": "United States",
+        "other": "Another country"
+      },
+      "questions": "Questions",
+      "questionsHint": "Ask only what you have a use for. Which ones are possible depends on the country.",
+      "questionsMissing": "Choose at least one question.",
+      "adviceTitle": "Legal advice",
+      "adviceHint": "The rules for asking about these details differ by country. Have a lawyer look at it before you ask anybody.",
+      "adviceGiven": "{name} confirmed on {date} that legal advice was taken for {country}.",
+      "someone": "Someone who has left",
+      "adviceConfirm": "I confirm that we took legal advice about asking candidates for these details in {country}.",
+      "adviceMissing": "Confirm this before you switch it on.",
+      "adviceNote": "Who gave the advice, and when (optional)",
+      "rulesTitle": "Limits",
+      "least": "Smallest group shown",
+      "leastHint": "Figures about fewer people than this are hidden.",
+      "days": "Days answers are kept",
+      "daysHint": "Counted from the day a candidate gives them.",
+      "range": "Enter a whole number from {low} to {high}.",
+      "figures": "See the figures",
+      "saved": "Fairness details saved"
+    },
+    "identity": {
+      "title": "Who takes the interview",
+      "lead": "Candidates can take a photo before the interview, and a person on your team compares it with pictures from the interview. No software compares faces. This is for interviews you schedule from now on.",
+      "modes": {
+        "off": "Don't ask for photos",
+        "photo": "A photo of the candidate",
+        "photo_and_id": "A photo of the candidate and one of their ID"
+      },
+      "hints": {
+        "off": "Nothing is collected.",
+        "photo": "One photo before the start and three pictures during the interview. Shows that the same person was there throughout.",
+        "photo_and_id": "Also a photo of an ID with a name and a photo. Candidates are told to cover its number. Ask for this only if you need it."
+      },
+      "aadhaar": "Accept an Aadhaar card with its number covered",
+      "aadhaarHint": "UIDAI asks organisations not to take an Aadhaar card as proof of identity without checking its signed QR code, which isn't done here. Leave this off unless your legal adviser agrees. Other IDs are always offered first.",
+      "noKey": "This server has no key to encrypt the photos, so they can't be asked for. Ask whoever runs the server to set HV_IDENTITY_PHOTOS_KEY.",
+      "save": "Save",
+      "saved": "Saved for new interviews"
+    },
+    "texts": {
+      "lead": "Candidates who agreed in their portal get a short text beside the email: about an invitation, a reminder, a booking, an answer to a call for help, or an email from you. Nobody else is texted, and no text holds a score, a result or a password.",
+      "saved": "Text messages are saved.",
+      "sending": "Sending",
+      "enabled": "Send texts to candidates who agreed",
+      "enabledHint": "Off until a provider is set up. Each text costs money at your provider.",
+      "sms": "SMS through",
+      "whatsapp": "WhatsApp through",
+      "nobody": "Not sent",
+      "providers": {
+        "twilio": "Twilio",
+        "msg91": "MSG91",
+        "meta": "Meta (WhatsApp Cloud API)"
+      },
+      "perDay": "Most texts in 24 hours",
+      "perDayHint": "What is over the limit isn't sent.",
+      "perDayInvalid": "Give a whole number from 0 to 100,000.",
+      "howTo": {
+        "twilio": "Take the Account SID and the Auth Token from the first page of Twilio's console.",
+        "msg91": "Take the Auth Key from MSG91's panel, and register your header and templates there too.",
+        "meta": "Take these from your app in Meta's developer dashboard, under WhatsApp. Use a system user's token, which doesn't expire."
+      },
+      "config": {
+        "company": "Company name in the texts",
+        "twilio_account_sid": "Account SID",
+        "twilio_sms_from": "SMS sender",
+        "twilio_whatsapp_from": "WhatsApp number",
+        "msg91_sender": "Sender (header)",
+        "meta_phone_number_id": "Phone number ID",
+        "dlt_entity_id": "Principal entity ID",
+        "dlt_header": "Header",
+        "currency": "Currency",
+        "sms_price": "Price of one SMS",
+        "whatsapp_price": "Price of one WhatsApp message"
+      },
+      "configHint": {
+        "company": "The same as in the approved texts. Empty: your organisation's name.",
+        "twilio_sms_from": "A number, a Messaging Service SID, or a sender's name.",
+        "twilio_whatsapp_from": "With the country code.",
+        "dlt_entity_id": "19 digits.",
+        "dlt_header": "The six letters registered as your sender.",
+        "currency": "Three letters, such as INR.",
+        "sms_price": "A long text counts as several."
+      },
+      "keys": {
+        "twilio_auth_token": "Auth Token",
+        "msg91_auth_key": "Auth Key",
+        "msg91_report_secret": "Secret for reports",
+        "meta_access_token": "Access token",
+        "meta_app_secret": "App secret",
+        "meta_verify_token": "Verify token"
+      },
+      "keyKept": "Saved. Leave it empty to keep it.",
+      "keyHint": "Never shown again once it is saved.",
+      "reportAddress": "Address for reports",
+      "reportHint": {
+        "twilio": "Enter it as the webhook for incoming messages, so that STOP reaches us. Delivery reports come by themselves.",
+        "msg91": "Enter it as the webhook for delivery reports, with a header named {header} that holds the secret for reports.",
+        "meta": "Enter it as the callback URL with your verify token, and subscribe to \"messages\"."
+      },
+      "india": "India's registration (DLT)",
+      "indiaHint": "India's phone companies only deliver an SMS whose sender and words were registered with them. Without these numbers and a template ID for a text below, nothing goes to Indian numbers.",
+      "textsTitle": "The texts",
+      "textsHint": "Register each one word for word, then enter the ID it got. A text without its approval isn't sent; the email still goes.",
+      "purposes": {
+        "code": "Code that proves a number",
+        "invitation": "Interview invitation",
+        "reminder": "Interview reminder",
+        "booking": "Interview time booked",
+        "change": "Interview changed or cancelled",
+        "help_answered": "Call for help answered",
+        "message": "Email from your team"
+      },
+      "goesNowhere": "Not approved yet",
+      "goesTo": {
+        "india": "SMS in India",
+        "elsewhere": "SMS elsewhere",
+        "whatsapp": "WhatsApp"
+      },
+      "dltText": "Text to register on the DLT platform",
+      "dltId": "DLT template ID",
+      "msg91Text": "Text to enter at MSG91",
+      "msg91Id": "MSG91 template ID",
+      "whatsappText": "Text for the WhatsApp template",
+      "metaName": "Template name",
+      "contentSid": "Content SID",
+      "language": "Template language",
+      "cost": "Cost",
+      "costHint": "Providers tell the price late or never, so enter what yours charges.",
+      "month": "This month: {sent, plural, one {# text} other {# texts}} sent, {failed} failed.",
+      "monthCost": "Cost: {cost}.",
+      "copy": "Copy: {what}",
+      "copied": "Copied.",
+      "copyFailed": "It couldn't be copied. Select it and copy it yourself."
     }
   },
   "scoring": {
@@ -4937,7 +5562,8 @@
       "schedule": "{count, plural, =0 {Schedule} one {Schedule email} other {Schedule # emails}}",
       "sendAll": "{count, plural, one {Send # email} other {Send # emails}}",
       "batch": "Batch {number} of {count}",
-      "nobody": "Nobody could get this email."
+      "nobody": "Nobody could get this email.",
+      "unprotected": "{domain} isn''t set up to prove that emails come from you, so many of these may land in spam. An administrator finds what to do under Settings, Email domain."
     },
     "decide": {
       "people": "Candidates",
@@ -5076,7 +5702,37 @@
       "version": "Version {number}, {when}",
       "removeTitle": "Remove {name}?",
       "removeLead": "It can't be chosen any more. Emails sent with it stay in the record.",
-      "removed": "Text removed."
+      "removed": "Text removed.",
+      "title": "Text messages",
+      "agreed": "The candidate agreed to {channels}.",
+      "stopped": "The candidate gets no more texts. Only they can turn them on again.",
+      "channels": {
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "to": "{channel} to {number}, {when}",
+      "waitsUntil": "Goes out {when}, not at night.",
+      "status": {
+        "waiting": "Waiting",
+        "sending": "Sending",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Failed",
+        "skipped": "Not sent"
+      },
+      "reasons": {
+        "stopped": "The candidate stopped texts.",
+        "too_late": "It would have come too late to be of use.",
+        "limit": "Your organisation's limit for a day was reached.",
+        "not_set_up": "Text messages aren't set up any more.",
+        "template_missing": "This text has no approved template.",
+        "credentials": "The provider refused your organisation's keys.",
+        "refused": "The provider or the phone company refused it.",
+        "unreachable": "The provider couldn't be reached.",
+        "unknown": "The provider's answer got lost. It isn't sent again, so nobody gets it twice.",
+        "keys": "The server couldn't read your organisation's keys."
+      }
     },
     "problems": {
       "unknown-field": "The text has a detail in double braces that we can't fill in. Check its spelling.",
@@ -5093,7 +5749,15 @@
       "same-email": "This is already their address.",
       "email-taken": "Another candidate has this email address.",
       "interview-live": "They are in an interview now. Change the address afterwards.",
-      "not-blocked": "This address isn't marked as failing any more."
+      "not-blocked": "This address isn't marked as failing any more.",
+      "already-contacted": "They were already asked about this job.",
+      "already-applied": "They are already in this job.",
+      "declined": "They said they're not interested in this job.",
+      "no-account": "They have no portal account to answer from. You can add them to the job instead.",
+      "no-address": "They have no working email address.",
+      "email-stopped": "They asked not to get these emails.",
+      "job-not-open": "Open the job first.",
+      "candidate-not-found": "This person can't be contacted any more. They may have taken back their agreement."
     }
   },
   "candidateRequests": {
@@ -5385,5 +6049,364 @@
     "missingText": "Check the address, or go to the company's own website.",
     "failedTitle": "This page can't be shown just now",
     "failedText": "Try again in a few minutes."
+  },
+  "comparison": {
+    "title": "Compare candidates",
+    "back": "Back to the ranking",
+    "forJob": "{job} ({reference})",
+    "caption": "The candidates side by side: one row for each thing compared, one column for each candidate",
+    "compared": "Compared",
+    "candidate": "Candidate {number}",
+    "applied": "Applied {date}",
+    "moveLeft": "Move {name} left",
+    "moveRight": "Move {name} right",
+    "remove": "Take {name} out of the comparison",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkCopiedHint": "Colleagues who open it see what their role allows.",
+    "linkFailed": "The link couldn't be copied. Copy it from the address bar.",
+    "print": "Print",
+    "export": "Download CSV",
+    "markDifferences": "Mark what differs",
+    "different": "Differs",
+    "hideNames": "Hide names",
+    "hideNamesHint": "Quotes and notes may still name them.",
+    "choose": "Choose two to four candidates",
+    "chooseHint": "Tick them in the job's ranking, then choose Compare.",
+    "notFound": "These candidates can't be compared",
+    "notFoundHint": "They may have been moved or deleted, or you may not have access to this job.",
+    "loadFailed": "The comparison didn't load",
+    "loadFailedHint": "Check your connection and try again.",
+    "again": "Try again",
+    "nothing": "Nothing noted",
+    "noRound": "In no round",
+    "notScreened": "Resume not ranked yet",
+    "noInterview": "No interview yet",
+    "parts": {
+      "standing": "Where they stand",
+      "resume": "Resume",
+      "interview": "Interview",
+      "interviewHint": "Scores are out of 10, from the latest interview held.",
+      "people": "What people said"
+    },
+    "rows": {
+      "decision": "Decision",
+      "round": "Round",
+      "resumeScore": "Resume score",
+      "resumeCoverage": "How much could be judged",
+      "mustHaves": "Must-haves",
+      "resumeSkill": "{skill} on the resume",
+      "resumeStrengths": "Strengths on the resume",
+      "resumeConcerns": "Concerns on the resume",
+      "interviewScore": "Interview score",
+      "interviewCoverage": "Share of the skills covered",
+      "communication": "Communication",
+      "coding": "Code",
+      "strengths": "Strengths",
+      "concerns": "Concerns",
+      "quotes": "In their words",
+      "integrity": "Checks during the interview",
+      "recommendations": "Recommendations",
+      "notes": "Notes"
+    },
+    "mustHaves": {
+      "pass": "Met",
+      "fail": "Not met",
+      "needs_review": "Not clear, check it",
+      "confirmed": "(checked by a person)",
+      "overall": {
+        "pass": "All met",
+        "needs_review": "To check",
+        "fail": "Not all met"
+      }
+    },
+    "shown": {
+      "match": "Shown",
+      "partial": "Partly shown",
+      "no_match": "Not shown",
+      "unclear": "Not clear"
+    },
+    "years": "{years, plural, one {# year} other {# years}}",
+    "ofTen": "of 10",
+    "changed": "(changed by a person)",
+    "asked": "{asked, plural, one {# question} other {# questions}}{unanswered, plural, =0 {} other {, # not answered}}",
+    "states": {
+      "withheld": "Withheld: not enough to score",
+      "not_measured": "Not measured",
+      "waiting": "Not evaluated yet",
+      "not_held": "Interview not completed",
+      "hidden": "Hidden until you've scored it"
+    },
+    "withheld": {
+      "low_coverage": "Too little was covered",
+      "required_skill_not_assessed": "A required skill wasn't covered",
+      "too_few_answers": "Too few questions were answered",
+      "other": "Too little to go on"
+    },
+    "openInterview": "Open {reference}",
+    "latestOf": "{count, plural, other {The latest of # interviews}}",
+    "listen": "Listen at {at}",
+    "coding": {
+      "not_asked": "No coding question",
+      "waiting": "Not reviewed yet",
+      "no_code": "No code was given",
+      "interrupted": "Cut short before any code was written",
+      "hidden": "Hidden until you've scored it",
+      "ofHundred": "of 100",
+      "look": "{count, plural, one {Typing on # question is worth a look} other {Typing on # questions is worth a look}}"
+    },
+    "integrity": {
+      "off": "No checks were on",
+      "nothing": "Nothing noted",
+      "noted": "{count, plural, one {# thing noted} other {# things noted}}",
+      "detail": "{confirmed} confirmed by a person, {open} not looked at yet",
+      "aside": "({count} set aside)",
+      "notProof": "A note isn't proof of anything.",
+      "look": "Look at them"
+    },
+    "recommends": "{name}: {what}",
+    "recommendations": {
+      "strong_hire": "Strong yes",
+      "hire": "Yes",
+      "hold": "Not sure",
+      "no_hire": "No",
+      "strong_no_hire": "Strong no"
+    },
+    "rating": "{what} {value} of 5",
+    "ratings": {
+      "technical": "Technical",
+      "communication": "Communication",
+      "role_fit": "Fit for the role"
+    },
+    "decisions": {
+      "under_review": "Under review",
+      "shortlisted": "Shortlisted",
+      "interview_invited": "Interview invited",
+      "interview_started": "Interview started",
+      "interview_completed": "Interview completed",
+      "additional_review": "Additional review",
+      "selected": "Selected",
+      "rejected": "Rejected",
+      "on_hold": "On hold"
+    }
+  },
+  "pastCandidates": {
+    "back": "Back to resumes",
+    "title": "Past candidates for this job",
+    "thisJob": "this job",
+    "lead": "People who applied to your organisation before and agreed to be kept for future jobs. Those closest to {job} come first.",
+    "searching": "Comparing past candidates with the job",
+    "empty": "No past candidates to look at",
+    "emptyHint": "Only people who agreed to be kept for future jobs are looked at, and only while their agreement lasts.",
+    "found": "{total, plural, one {# past candidate can be considered.} other {# past candidates can be considered.}} {shown, plural, one {The closest one is below.} other {The closest # are below.}}",
+    "openFirst": "This job isn't open. Open it before you write to anybody.",
+    "how": "Scores mean the same as in this job's ranking, from the resume they sent before. A part the job wants read by the AI is left out until they are in the job. What was decided earlier doesn't change the score.",
+    "score": "{score} of 100",
+    "eligibility": {
+      "pass": "Must-haves met",
+      "needs_review": "Must-haves to check",
+      "fail": "Not all must-haves met"
+    },
+    "why": "Why they fit",
+    "years": "({years, plural, one {# year} other {# years}})",
+    "partly": "partly shown",
+    "notShown": "Not shown on the resume:",
+    "lastContact": "Last contact",
+    "never": "None",
+    "agreedUntil": "Agreed to be kept until",
+    "earlier": "Applied before",
+    "earlierLine": "{job}, {date}: {decision}",
+    "contact": {
+      "waiting": "Asked, no answer yet",
+      "accepted": "Applied after your email",
+      "declined": "Not interested",
+      "added": "Added to this job"
+    },
+    "invite": "Invite to apply",
+    "inviteName": "Invite {name} to apply",
+    "add": "Add to this job",
+    "addName": "Add {name} to this job",
+    "noEmail": "We can't email them: they have no working address, or they stopped our emails.",
+    "noAccount": "They have no portal account to answer from. You can add them to the job.",
+    "letter": {
+      "invite": {
+        "title": "Invite {name} to apply",
+        "lead": "They get this email and decide in their portal. They join the job only if they say yes.",
+        "send": "Send the invitation",
+        "done": "{name} was invited"
+      },
+      "add": {
+        "title": "Add {name} to this job",
+        "lead": "They get this email first and join the job with the resume they sent before.",
+        "send": "Send and add",
+        "done": "{name} was added to the job"
+      },
+      "subject": "Subject",
+      "text": "Text",
+      "cancel": "Cancel",
+      "unknown": "We can't fill in {names}. Check the spelling.",
+      "fields": "Details in double braces are filled in for them when it is sent."
+    }
+  },
+  "fairness": {
+    "title": "How groups fare",
+    "lead": "From what candidates chose to tell you about themselves. Only organisation admins see this, and only about groups.",
+    "year": "Applied in",
+    "export": "Bias audit CSV",
+    "loading": "Loading the figures",
+    "off": "Candidates aren't asked for these details.",
+    "offLink": "Open the settings",
+    "tooFew": "There is nothing to show yet. Figures appear once at least {least} people who applied in this year have answered.",
+    "standAt": "As things stood on {date}: {people, plural, one {# person} other {# people}} applied.",
+    "answered": "{count, number} of them answered.",
+    "answeredHidden": "How many of them answered is hidden, because it is a small number.",
+    "how": "How to read this",
+    "howRates": "The rate is the share of a group that went on to the next step. The impact ratio compares it with the group that has the highest rate. A ratio under 0.8 is worth looking into: that is the four-fifths rule of the US Uniform Guidelines (29 CFR § 1607.4 D). It is a rule of thumb and proves nothing by itself. The chance test (Fisher's exact test) says how easily a difference that large comes about by luck.",
+    "howHidden": "Groups of fewer than {least} people are hidden. Sometimes a larger group is hidden too, or its rate is given as at most or at least, because the hidden numbers could be worked out from it. The figures change once a month.",
+    "howAudit": "The CSV has the figures New York City asks for in a yearly bias audit (6 RCNY § 5-301). The audit itself has to be done by an independent auditor.",
+    "questions": {
+      "sex": "Sex",
+      "age_band": "Age",
+      "disability": "Disability",
+      "caste_category": "Category",
+      "race_ethnicity": "Race and ethnicity",
+      "veteran": "Protected veteran",
+      "sex_and_race": "Race and ethnicity together with sex"
+    },
+    "groups": {
+      "sex": {
+        "female": "Female",
+        "male": "Male",
+        "another": "Another"
+      },
+      "age_band": {
+        "under_25": "Under 25",
+        "25_34": "25 to 34",
+        "35_44": "35 to 44",
+        "45_54": "45 to 54",
+        "55_or_over": "55 or over"
+      },
+      "disability": {
+        "yes": "With a disability",
+        "no": "Without a disability"
+      },
+      "caste_category": {
+        "general": "General",
+        "obc": "Other Backward Class (OBC)",
+        "sc": "Scheduled Caste (SC)",
+        "st": "Scheduled Tribe (ST)",
+        "ews": "Economically Weaker Section (EWS)"
+      },
+      "race_ethnicity": {
+        "hispanic_or_latino": "Hispanic or Latino",
+        "white": "White",
+        "black_or_african_american": "Black or African American",
+        "native_hawaiian_or_pacific_islander": "Native Hawaiian or Pacific Islander",
+        "asian": "Asian",
+        "native_american_or_alaska_native": "Native American or Alaska Native",
+        "two_or_more_races": "Two or more races"
+      },
+      "veteran": {
+        "yes": "Protected veterans",
+        "no": "Not protected veterans"
+      }
+    },
+    "steps": {
+      "shortlisted": "Resume to shortlist",
+      "interviewed": "Shortlist to interview",
+      "selected": "Interview to selected",
+      "resume_score": "Resume score above the middle",
+      "interview_score": "Interview score above the middle"
+    },
+    "stepPeople": "{went, number} of {people, number} went on.",
+    "median": "The middle score is {value}.",
+    "columns": {
+      "group": "Group",
+      "people": "People",
+      "rate": "Rate",
+      "ratio": "Impact ratio",
+      "finding": "Finding"
+    },
+    "hidden": "Hidden",
+    "atMost": "at most {value}",
+    "atLeast": "at least {value}",
+    "under": "Under {least}, or hidden",
+    "range": "likely {low} to {high}",
+    "lookInto": "Look into it",
+    "within": "Within four fifths",
+    "cantTell": "Can't be said",
+    "notChance": "Hardly luck (p {p})",
+    "maybeChance": "Could be luck (p {p})",
+    "unknown": "{count, plural, =0 {Everybody at this step answered.} one {# more person at this step didn't answer or preferred not to say.} other {# more people at this step didn't answer or preferred not to say.}}",
+    "unknownHidden": "How many didn't answer is hidden, because it is fewer than {least} or would give a small group away.",
+    "gaps": {
+      "resume_score": "Resume scores",
+      "interview_score": "Interview scores",
+      "line": "{group}: {average} on average, {difference} against everybody else (likely {low} to {high}).",
+      "maybeNone": "There may be no difference.",
+      "real": "Hardly luck."
+    }
+  },
+  "costs": {
+    "rate": "1 US dollar = {rate} {code}, on {date}.",
+    "ofWhichEstimated": "of which {amount} at estimated prices",
+    "unpriced": "{count, plural, one {# AI call has no price and isn't in this amount.} other {# AI calls have no price and aren't in this amount.}}",
+    "columns": {
+      "part": "Part",
+      "used": "Used (measured)",
+      "price": "Price",
+      "cost": "Cost",
+      "month": "Month",
+      "job": "Job",
+      "interviews": "Interviews",
+      "average": "Average",
+      "total": "Total",
+      "estimated": "Estimated part"
+    },
+    "parts": {
+      "questions": "Preparing the questions",
+      "conversation": "Following the answers",
+      "voice": "Interviewer's voice",
+      "hearing": "Hearing the candidate",
+      "evaluation": "Evaluation",
+      "call": "Call",
+      "recording": "Recording",
+      "storage": "Keeping the files"
+    },
+    "units": {
+      "tokens": "{amount} tokens",
+      "characters": "{amount} characters",
+      "minutes": "{amount} minutes",
+      "gb_months": "{amount} GB-months"
+    },
+    "basis": {
+      "priced": "Vendor's price",
+      "estimated": "Estimate",
+      "unpriced": "No price"
+    },
+    "interview": {
+      "title": "Cost of this interview",
+      "lead": "What it used, times the price of each part. Only administrators see this.",
+      "none": "Nothing that costs money was used yet.",
+      "how": "What was used is measured. An estimate uses the price of a similar service, not your invoice. Files count for as long as your retention rules keep them. Price list {version}."
+    },
+    "averages": {
+      "title": "Cost of interviews",
+      "lead": "The average cost of a finished interview, for each job and month.",
+      "none": "No finished interview has a cost yet. It is worked out within about ten minutes of its end.",
+      "overall": "{average} on average, over {count, plural, one {# interview} other {# interviews}} in {months} months",
+      "export": "Download every interview (CSV)",
+      "how": "What was used is measured. The estimated part uses the prices of similar services, not your invoices. The page's filters don't apply here."
+    },
+    "currency": {
+      "title": "Currency of interview costs",
+      "lead": "Costs are kept in US dollars. Choose the currency to show them in, and what one US dollar was worth on a day.",
+      "code": "Currency",
+      "rateLabel": "1 US dollar is",
+      "date": "On",
+      "save": "Save",
+      "saved": "Currency saved",
+      "dollars": "Costs are shown in US dollars."
+    }
   }
 }

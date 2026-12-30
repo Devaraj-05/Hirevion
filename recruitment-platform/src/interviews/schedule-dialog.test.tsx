@@ -49,6 +49,9 @@ function made(overrides: Partial<api.InterviewSummary> = {}): api.InterviewSumma
     duration_minutes: 30,
     proctoring_level: "standard",
     third_eye: "optional",
+    language: "en",
+    language_choice: false,
+    browser: false,
     created_at: "2026-12-05T00:00:00Z",
     updated_at: "2026-12-05T00:00:00Z",
     score_hidden: false,
@@ -192,6 +195,7 @@ describe("ScheduleDialog", () => {
             minutes: 10,
             difficulty: "hard",
             weight: 0,
+            run_examples: true,
           },
         }),
       ),
@@ -224,6 +228,63 @@ function defaults(overrides: Partial<defaultsApi.InterviewDefaults> = {}) {
     ...overrides,
   } as defaultsApi.InterviewDefaults;
 }
+
+describe("The interview's language", () => {
+  it("is English until somebody chooses another, and says what Hindi means", async () => {
+    vi.mocked(api.assignInterviews).mockReset().mockResolvedValue({ created: [], skipped: [] });
+    open();
+    const language = await screen.findByLabelText("Interview language");
+    expect(language).toHaveValue("en");
+    await userEvent.selectOptions(language, "Hindi");
+    expect(language).toHaveAccessibleDescription(/The interviewer speaks Hindi/);
+    await userEvent.click(screen.getByLabelText("The candidate may change the language"));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() =>
+      expect(api.assignInterviews).toHaveBeenCalledWith(
+        expect.objectContaining({ language: "hi", language_choice: true }),
+      ),
+    );
+  });
+
+  it("starts from the organisation's usual language", async () => {
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue({
+      duration_minutes: 30,
+      language: "hi",
+      language_choice: true,
+    } as defaultsApi.InterviewDefaults);
+    open();
+    await waitFor(() => expect(screen.getByLabelText("Interview language")).toHaveValue("hi"));
+    expect(screen.getByLabelText("The candidate may change the language")).toBeChecked();
+  });
+});
+
+describe("Taking it in a browser", () => {
+  it("is offered only where the organisation allows it, and is off until chosen", async () => {
+    vi.mocked(api.assignInterviews).mockReset().mockResolvedValue({ created: [], skipped: [] });
+    open();
+    await screen.findByLabelText("Length");
+    expect(screen.queryByLabelText("A browser is fine too")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() => expect(api.assignInterviews).toHaveBeenCalled());
+    expect(vi.mocked(api.assignInterviews).mock.calls[0]?.[0]).not.toHaveProperty("browser");
+  });
+
+  it("says what a browser can't check, and sends the choice", async () => {
+    vi.mocked(api.assignInterviews).mockReset().mockResolvedValue({ created: [], skipped: [] });
+    vi.mocked(defaultsApi.getInterviewDefaults).mockResolvedValue(
+      defaults({ browser_interviews: true }),
+    );
+    open();
+    const browser = await screen.findByLabelText("A browser is fine too");
+    expect(browser).not.toBeChecked();
+    expect(browser).toHaveAccessibleDescription(/can't check other open programs/);
+    await userEvent.click(browser);
+    await userEvent.click(screen.getByRole("button", { name: "Schedule and invite" }));
+    await waitFor(() =>
+      expect(api.assignInterviews).toHaveBeenCalledWith(expect.objectContaining({ browser: true })),
+    );
+  });
+});
 
 describe("The coding question's languages and weight", () => {
   beforeEach(() => {

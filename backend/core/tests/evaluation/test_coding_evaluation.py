@@ -1,5 +1,6 @@
-"""The coding evaluation (SP-16 inside SP-10; PRD §47; ADR-0033): the submitted code is read, never
-run, and scored on seven criteria, each with quotes verified against the code and its lines."""
+"""The coding evaluation (SP-16 inside SP-10; PRD §47; ADR-0033): the submitted code is scored
+on seven criteria, each with quotes verified against the code and its lines, and judged correct,
+partially correct or incorrect, by its tests first (ADR-0142)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ from typing import Any
 import pytest
 
 from hirevion_core.ai.types import ChatMessage
+from hirevion_core.coding.kits import Approach
+from hirevion_core.coding.testing import CaseReport, TestReport
 from hirevion_core.evaluation import registry
 from hirevion_core.evaluation.aggregate import SkillPlan, aggregate
 from hirevion_core.evaluation.coding import (
@@ -23,6 +26,7 @@ from hirevion_core.evaluation.coding import (
     CodingCase,
     CodingEvaluator,
     CodingReply,
+    JudgedCodingReply,
     TracedCodingReply,
     coding_rubric_version,
     coding_slot,
@@ -252,14 +256,24 @@ def test_the_reviewer_must_answer_in_the_order_it_should_work() -> None:
     fields = list(TracedCodingReply.model_fields)
     assert fields[:3] == ["requires", "traces", "defects"]
     assert set(fields[3:]) == set(CodingReply.model_fields)
+    judged = list(JudgedCodingReply.model_fields)
+    assert judged[:4] == ["requires", "traces", "defects", "approach_used"]
+    assert judged.index("repair") < judged.index("correctness")
 
 
 async def test_a_quoted_defect_that_breaks_ordinary_inputs_caps_correctness() -> None:
     defect = {"quote": "return nums[i - 1]", "problem": "Returns the one before.", "breaks": ""}
-    ordinary = await reviewed(traced([{**defect, "breaks": "ordinary"}]))
-    correctness = ordinary.criteria["correctness"]
+    before = await reviewed(
+        traced([{**defect, "breaks": "ordinary"}]), prompt_version="evaluation-coding-v3"
+    )
+    correctness = before.criteria["correctness"]
     assert (correctness.raw_score, correctness.score) == (9.0, DEFECT_CAP)
-    assert "coding_defect" in ordinary.flags and ordinary.criteria["approach"].score == 9.0
+    assert before.criteria["approach"].score == 9.0 and before.verdict is None
+    ordinary = await reviewed(traced([{**defect, "breaks": "ordinary"}]))
+    # The cap holds, and since ADR-0142 the total also stays in the verdict's band.
+    assert ordinary.criteria["correctness"].score <= DEFECT_CAP
+    assert ordinary.verdict.result == "partially_correct" and ordinary.overall <= 6.9
+    assert "coding_defect" in ordinary.flags
     [found] = ordinary.as_json()["defects"]
     assert found == {
         "problem": "Returns the one before.",
@@ -295,6 +309,125 @@ async def test_a_review_that_did_not_trace_two_inputs_is_flagged() -> None:
     # A trace without its steps follows nothing.
     empty = {**trace("[]", edge=True), "steps": " "}
     assert len((await reviewed(traced(traces=[trace("[1]"), empty]))).traces) == 1
+
+
+ACCEPTED = Approach(
+    name="One pass with a map",
+    how="Remember where each number was.",
+    time="O(n)",
+    space="O(n)",
+    key_ideas=["Look before you store"],
+    mistakes=["Using one number twice"],
+    solution="SECRET SOLUTION",
+)
+
+
+def ran(passed: int, total: int) -> TestReport:
+    return TestReport(
+        status="ran",
+        passed=passed,
+        total=total,
+        cases=[
+            CaseReport(
+                name=f"t{n}",
+                kind="hidden",
+                status="passed" if n < passed else "wrong",
+                args="[[1, 2], 3]",
+                expected="[0, 1]",
+                got="[1, 0]" if n >= passed else "[0, 1]",
+            )
+            for n in range(total)
+        ],
+    )
+
+
+async def judged(
+    code: str, tests: TestReport, body: dict[str, Any], **options: Any
+) -> tuple[Any, dict[str, Any]]:
+    """The review of `code` that did so on its tests, and what the model was sent."""
+    llm, _ = offline_llm()
+    sent: list[dict[str, Any]] = []
+
+    def answer(messages: Sequence[ChatMessage]) -> dict[str, Any]:
+        sent.append(json.loads(messages[1]["content"]))
+        return body
+
+    llm.scripted[PURPOSE] = answer
+    given = replace(case(code), tests=tests, approaches=[ACCEPTED])
+    score = await CodingEvaluator(llm).evaluate(ORG, given, refs=REFS, **options)
+    return score, sent[0]
+
+
+async def test_code_that_fails_its_tests_is_never_called_correct() -> None:
+    """The AI gives full marks; the tests lead, in the verdict and in the points."""
+    score, request = await judged(
+        STRONG, ran(1, 4), scripted(correctness=reply(10.0, ["seen = {}"]))
+    )
+    assert score.verdict.as_json()["result"] == "incorrect"
+    assert score.verdict.reason == "It passes only 1 of 4 tests."
+    assert score.overall < 4.0 and score.criteria["correctness"].raw_score == 10.0
+    assert request["tests"]["passed"] == 1 and len(request["tests"]["failed"]) == 3
+    assert request["accepted_approaches"][0]["name"] == "One pass with a map"
+    assert "SECRET SOLUTION" not in json.dumps(request)
+    assert "SECRET SOLUTION" not in json.dumps(score.as_json())
+
+
+async def test_code_that_passes_every_test_is_correct_whatever_the_ai_thinks() -> None:
+    low = {c: reply(2.0, ["seen = {}"]) for c in CRITERIA}
+    score, _ = await judged(STRONG, ran(4, 4), low | {"edge_cases_missed": [], "summary": ""})
+    assert score.verdict.result == "correct" and score.overall >= 7.0
+    assert score.criteria["correctness"].score >= 9.9
+
+
+async def test_a_different_valid_approach_is_accepted_and_an_invented_match_is_not() -> None:
+    body = scripted() | {
+        "approach_used": "Two nested loops",
+        "approach_match": "Something nobody listed",
+        "approach_valid": True,
+        "approach_note": "Every pair is tried.",
+    }
+    score, _ = await judged(NESTED, ran(4, 4), body)
+    assert score.approach == {
+        "used": "Two nested loops",
+        "match": None,
+        "valid": True,
+        "note": "Every pair is tried.",
+    }
+    assert score.verdict.result == "correct"
+    same, _ = await judged(STRONG, ran(4, 4), body | {"approach_match": "one pass with a MAP"})
+    assert same.approach["match"] == "One pass with a map"
+
+
+async def test_a_slip_is_repaired_run_apart_and_marked() -> None:
+    broken = STRONG.replace("def solve(nums, target):", "def solve(nums, target)")
+    failed = TestReport(status="compile_error", error="SyntaxError: expected ':'", total=4)
+    ran_code: list[str] = []
+
+    async def check_repair(code: str) -> TestReport:
+        ran_code.append(code)
+        return ran(4, 4)
+
+    body = scripted() | {"repair": STRONG, "repair_note": "Added the missing colon."}
+    score, request = await judged(broken, failed, body, check_repair=check_repair)
+    assert request["tests"]["ran"] is False
+    assert ran_code == [STRONG.strip("\n")]
+    assert score.verdict.result == "partially_correct" and 4.0 <= score.overall < 7.0
+    assert score.repair["note"] == "Added the missing colon."
+    assert score.tests.status == "compile_error"  # the candidate's own result stays what it was
+    # A repair that rewrites the answer is not run and not believed.
+    ran_code.clear()
+    other, _ = await judged(
+        "def solve(nums target):\n    return\n", failed, body, check_repair=check_repair
+    )
+    assert ran_code == [] and other.repair is None
+    assert "coding_repair_too_large" in other.flags and other.verdict.result == "incorrect"
+
+
+async def test_without_a_run_the_result_says_so_and_never_failed() -> None:
+    body = traced(correctness=reply(9.0, ["while i < len(nums) - 1:"]))
+    score = await reviewed(body)
+    assert score.verdict.basis == "reading" and score.tests.status == "not_run"
+    assert "coding_not_run" in score.flags
 
 
 async def test_an_older_prompt_is_asked_for_the_reply_it_was_written_for() -> None:
@@ -337,7 +470,7 @@ async def test_the_request_is_the_code_as_data_and_says_it_was_never_run() -> No
     [messages] = seen
     system = " ".join(messages[0]["content"].split())
     assert registry.lint(messages[0]["content"], registry.CODING_CLAUSES) == []
-    assert "never been run" in system and "estimate" in system
+    assert "the code was not run" in system and "estimate" in system
     request = json.loads(messages[1]["content"])
     assert set(request) == {
         "question",

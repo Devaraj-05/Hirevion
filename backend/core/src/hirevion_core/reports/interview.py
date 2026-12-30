@@ -66,7 +66,16 @@ def evidence_label(item: dict[str, Any]) -> str:
 
 
 def quote_items(evidence: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    return [(str(item["quote"]), evidence_label(item)) for item in evidence]
+    """The words as they were said, with an English translation marked as one (ADR-0161)."""
+    return [
+        (
+            str(item["quote"]),
+            f"{evidence_label(item)}. English translation: {item['translation']}"
+            if item.get("translation")
+            else evidence_label(item),
+        )
+        for item in evidence
+    ]
 
 
 def _evaluation_note(data: InterviewData) -> str | None:
@@ -362,7 +371,7 @@ def technical_evaluation(data: InterviewData) -> Section:
 
 
 def coding_evaluation(data: InterviewData) -> Section:
-    """The coding question's review (SP-16): the code was read, never run."""
+    """The coding question's review (SP-16): its verdict, the tests and the reading."""
     return b.section("coding_evaluation", "Coding evaluation", coding_blocks(data))
 
 

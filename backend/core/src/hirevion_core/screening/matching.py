@@ -370,7 +370,7 @@ async def _source(
     return owner, record, await build_intelligence(session, record, as_of=as_of)
 
 
-async def _relations(session: AsyncSession, skills: Sequence[JobSkill]) -> Relations:
+async def relations_of(session: AsyncSession, skills: Sequence[JobSkill]) -> Relations:
     """The taxonomy relations (curated and ESCO) that bear on the job's skills."""
     names = sorted({fold(skill.name) for skill in skills})
     ids = sorted({skill.skill_id for skill in skills if skill.skill_id is not None})
@@ -573,7 +573,7 @@ async def match_application(
         if source is None:
             return _unread()
         document, profile, known = source
-        relations = await _relations(session, skills)
+        relations = await relations_of(session, skills)
         names = own_names(candidate, document)
         job_model = await passages.stored_model(session, job_id=job.id, job_version=job.version)
         resume_model = (

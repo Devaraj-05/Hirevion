@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.ai import AiServices
+from hirevion_core.coding.sandbox.queue import CodeRunner
 from hirevion_core.db.session import Database
 from hirevion_core.evaluation.compare import Tolerance
 from hirevion_core.evaluation.service import (
@@ -78,12 +79,17 @@ async def request_evaluation(
 
 
 async def handle_evaluation_event(
-    db: Database, ai: AiServices, organization_id: UUID, payload: dict[str, Any]
+    db: Database,
+    ai: AiServices,
+    organization_id: UUID,
+    payload: dict[str, Any],
+    *,
+    runner: CodeRunner | None = None,
 ) -> None:
     interview_id = UUID(str(payload["interview_id"]))
     action = payload.get("action")
     if action == "evaluate":
-        await evaluate_interview(db, ai.llm, organization_id, interview_id)
+        await evaluate_interview(db, ai.llm, organization_id, interview_id, runner=runner)
     elif action == "rerun":
         requested = UUID(str(payload["requested_by"])) if payload.get("requested_by") else None
         try:

@@ -55,6 +55,7 @@ export function ReconnectScreen({
   interviewId,
   summary,
   support,
+  onLanguage,
   onStarted,
   onBack,
   onError,
@@ -63,6 +64,8 @@ export function ReconnectScreen({
   summary: InterviewSummary | undefined;
   /** Who to write to when an app won't close. */
   support: SupportContact | null;
+  /** The language the interview is held in: the app follows it. */
+  onLanguage: (code: string | null) => void;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
@@ -88,6 +91,7 @@ export function ReconnectScreen({
     setFailure(null);
     try {
       const briefing = await commands.briefing(interviewId);
+      onLanguage(briefing.language?.code ?? null);
       // A test server lets the candidate rejoin with apps open (C8-29).
       if (briefing.app_rules && briefing.open_apps !== "allow") {
         rules.current = briefing.app_rules;
@@ -109,7 +113,7 @@ export function ReconnectScreen({
     } finally {
       setBusy(false);
     }
-  }, [interviewId, onError, onStarted]);
+  }, [interviewId, onError, onLanguage, onStarted]);
 
   /** Looks at the apps again; once they're all closed, rejoins at once. */
   const lookAgain = useCallback(async () => {

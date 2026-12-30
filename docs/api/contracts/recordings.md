@@ -34,7 +34,7 @@ Body:
 ```
 
 - **Containers and codecs:**
-  - screen tracks: `mp4` with `h264`;
+  - screen tracks: `mp4` with `h264`, or `webm` with `vp8` (a browser that can't make the first; ADR-0164);
   - camera and microphone: `webm` with `vp8` or `opus`, or `mp4` with `h264` or `aac`.
 - **`200`:** `{ "segment_id": "uuid", "upload_url": "<write-only SAS for one blob, 15 minutes>", "expires_at": "…", "headers": { "x-ms-blob-type": "BlockBlob", "Content-Type": "video/mp4" } }`.
 - **Limits:** a segment is at most 50,000,000 bytes (`413 segment-too-large`) and at most 60,000 ms long (`422 segment-too-long`); `seq` starts at 0 per track, only ever increases, and may skip numbers (see Recovery).
@@ -77,6 +77,7 @@ Body:
 
 ## Changes
 
+- 2026-12-23 (audit Q132; ADR-0164): a screen track may be `webm` with `vp8`. A browser uploads a segment in blocks (`Put Block`, `Put Block List`) with the same URL, so that it can be slowed down for the voice; the storage's CORS rule allows `x-ms-blob-content-type` for it (`hv storage-init`).
 - 2026-10-09: drafted by lane B.
 - 2026-10-09: reviewed by lane D. Added `expires_at` to the upload-URL answer, and the limits: 50 MB and 60 s per segment, `seq` from 0 per track. A track name the interview doesn't record (for example `camera` when the template records no camera) is `422 track-not-recorded`.
 - 2026-10-11: settled with the desktop recording client (lane B) and built by lane D (D2):

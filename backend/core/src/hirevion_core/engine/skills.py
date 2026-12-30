@@ -10,19 +10,10 @@ from typing import Any
 
 from hirevion_core.engine.context import InterviewContext
 from hirevion_core.engine.state import RUNGS, ResumeHook, SkillState
+from hirevion_core.interview_languages.text import snippet
 from hirevion_core.interviews.templates import allocate
 
-SNIPPET_MAX = 140
 _HOOK_FIELDS = ("projects", "positions", "achievements")
-
-
-def snippet(text: str, limit: int = SNIPPET_MAX) -> str:
-    """`text` on one line, cut at a word boundary to at most `limit` characters."""
-    flat = " ".join(text.split())
-    if len(flat) <= limit:
-        return flat
-    cut = flat[:limit].rsplit(" ", 1)[0].rstrip(",;:-")
-    return f"{cut}…"
 
 
 def mentions(skill: str) -> re.Pattern[str]:

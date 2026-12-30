@@ -1,0 +1,9 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>Hello {{ name }},</p>
+<p>{% if repeated %}You had already applied for <strong>{{ job }}</strong> at {{ organization }}, so your new resume and answers were added to that application.{% else %}{{ organization }} has your application for <strong>{{ job }}</strong>.{% endif %} People there read it and decide.</p>
+<p>{% if new %}To see how it stands, choose a password for the candidate portal. This link works once:{% else %}To see how it stands, sign in to the candidate portal:{% endif %}</p>
+<p><a href="{{ link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">{% if new %}Choose a password{% else %}Open the portal{% endif %}</a></p>
+<p style="font-size:13px;color:#475569">Or paste this link into your browser: {{ link }}</p>
+<p>You can also ask there for a copy of your data, or for it to be deleted.</p>
+{% endblock %}

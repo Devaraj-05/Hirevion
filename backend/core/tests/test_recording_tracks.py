@@ -62,7 +62,8 @@ def test_egress_tracks_sort_after_the_desktops_and_are_never_uploadable() -> Non
     ("track", "container", "codec", "allowed"),
     [
         ("screen-1", "mp4", "h264", True),
-        ("screen-1", "webm", "vp8", False),
+        ("screen-1", "webm", "vp8", True),  # a screen shared from a browser
+        ("screen-1", "webm", "opus", False),
         ("screen-2", "mp4", "aac", False),
         ("camera", "webm", "vp8", True),
         ("camera", "mp4", "h264", True),

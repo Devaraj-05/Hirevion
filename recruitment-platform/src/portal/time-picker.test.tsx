@@ -25,6 +25,7 @@ function times(overrides: Partial<api.PortalTimes> = {}): api.PortalTimes {
     interview_id: "iv-1",
     job_title: "Backend Engineer",
     duration_minutes: 45,
+    language: "en",
     now: "2026-12-23T04:30:00Z",
     timezone: "Asia/Kolkata",
     free: [FIRST, LATE],

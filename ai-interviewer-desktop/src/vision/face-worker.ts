@@ -12,11 +12,11 @@ import type { Delegate, FromWorker, ToWorker } from "./protocol";
 // its WebAssembly loader; development therefore loads it from the package, and builds use the
 // copy that scripts/copy-mediapipe.mjs puts in public/mediapipe.
 const WASM_PATH = import.meta.env.DEV
-  ? "/node_modules/@mediapipe/tasks-vision/wasm"
-  : "/mediapipe/wasm";
-const MODEL_PATH = "/models/blaze_face_short_range.tflite";
+  ? `${import.meta.env.BASE_URL}node_modules/@mediapipe/tasks-vision/wasm`
+  : `${import.meta.env.BASE_URL}mediapipe/wasm`;
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/blaze_face_short_range.tflite`;
 // SP-15b's gaze: MediaPipe's face landmarker with eye blendshapes.
-const LANDMARKER_PATH = "/models/face_landmarker.task";
+const LANDMARKER_PATH = `${import.meta.env.BASE_URL}models/face_landmarker.task`;
 const GAZE_EVERY_MS = 150;
 
 // The DOM typings describe `self` as a Window; in a dedicated worker it is the worker scope.

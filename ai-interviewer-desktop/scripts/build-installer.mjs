@@ -1,6 +1,8 @@
 // Builds the Windows installer(s): `pnpm --filter @hirevion/ai-interviewer-desktop bundle`, or
 // `bundle:local` to try the installer out on a computer without any signing key.
 //
+//   --release                a build for candidates: fails unless every file is signed with a real
+//                            certificate, by HV_SIGN_PUBLISHER and with a timestamp
 //   --local                  reads no .env, signs nothing, makes no update artifacts
 //   --target x64|arm64|all   default x64 (arm64 needs the VS "ARM64 build tools" component)
 //   --no-updater             skip the signed update artifacts (no updater key needed)
@@ -12,12 +14,12 @@
 //                                      %USERPROFILE%\.hirevion\updater-dev.key
 //   TAURI_SIGNING_PRIVATE_KEY_PASSWORD its password
 //   HV_SIGN=0                          skip Authenticode signing (default: sign)
-//   HV_SIGN_THUMBPRINT                 certificate to sign with; default is the self-signed dev
-//                                      certificate, created on demand in CurrentUser\My
-//   HV_SIGN_TIMESTAMP_URL              RFC 3161 timestamp server (production certificates)
+//   HV_SIGN_METHOD and the rest        how to sign: see signing.mjs. Default: HV_SIGN_THUMBPRINT's
+//                                      certificate, else the self-signed development one
 //
-// Authenticode signing happens inside the Tauri bundler, before the updater signature is made,
-// so the minisign signature covers the exact file that ships.
+// Tauri's bundler runs sign-file.mjs for the app, NSIS's plug-ins, the uninstaller and the
+// installer, before the updater signature is made, so the minisign signature covers the exact
+// file that ships.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -34,6 +36,8 @@ import {
   TRIPLES,
 } from "./installer-options.mjs";
 import { authenticodeStatus, versionInfo } from "./powershell.mjs";
+import { signingPlan, tauriSignCommand } from "./signing.mjs";
+import { verifyFiles } from "./verify-signatures.mjs";
 
 const appRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const tauriDir = join(appRoot, "src-tauri");
@@ -57,23 +61,12 @@ function run(command, args, options = {}) {
   if (result.status !== 0) fail(`${command} ${args.slice(0, 2).join(" ")} failed`);
 }
 
-function devCertificateThumbprint() {
-  const result = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      join(appRoot, "scripts", "dev-signing-cert.ps1"),
-    ],
-    { encoding: "utf8" },
-  );
-  const thumbprint = (result.stdout ?? "").trim().split(/\r?\n/).pop();
-  if (result.status !== 0 || !/^[0-9A-Fa-f]{40}$/.test(thumbprint ?? "")) {
-    fail(`couldn't get a signing certificate: ${result.stderr || result.stdout}`);
+function readSigning(options) {
+  try {
+    return signingPlan(process.env, { release: options.release });
+  } catch (wrong) {
+    return fail(wrong.message);
   }
-  return thumbprint;
 }
 
 function describeInstaller(file) {
@@ -117,18 +110,16 @@ if (options.updater) {
   }
 }
 
-let thumbprint = null;
-if (options.local) {
-  console.log("Local build: not signed, and not for candidates.");
-} else if (process.env.HV_SIGN === "0") {
-  console.log("HV_SIGN=0: not signing with Authenticode.");
-} else {
-  thumbprint = process.env.HV_SIGN_THUMBPRINT || devCertificateThumbprint();
-  console.log(`Signing with certificate ${thumbprint}`);
-}
+// Read before the long build: a release that can't be signed stops here, not an hour later.
+const signing = options.local ? null : readSigning(options);
+if (options.local) console.log("Local build: not signed, and not for candidates.");
+else if (!signing) console.log("HV_SIGN=0: not signing with Authenticode.");
+else console.log(`Signing by ${signing.method}${signing.required ? ", required" : ""}`);
+if (signing?.required) process.env.HV_SIGN_REQUIRED = "1"; // sign-file.mjs is as strict
 const override = overrideFor(options, {
-  thumbprint,
-  timestampUrl: process.env.HV_SIGN_TIMESTAMP_URL,
+  signCommand: signing
+    ? tauriSignCommand(process.execPath, join(appRoot, "scripts", "sign-file.mjs"))
+    : null,
 });
 
 mkdirSync(join(tmpdir(), "hirevion-build"), { recursive: true });
@@ -162,3 +153,6 @@ for (const name of targets) {
 
 console.log("\nBuilt:");
 for (const file of built) describeInstaller(file);
+if (signing?.required && !verifyFiles({ ...signing, timestamp: true, paths: built })) {
+  fail("a file isn't signed as a release must be: don't give these to anyone");
+}

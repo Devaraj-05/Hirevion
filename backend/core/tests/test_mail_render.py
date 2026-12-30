@@ -59,6 +59,21 @@ CONTEXTS.update(
         "interview_rescheduled": {**INTERVIEW, "link": INTERVIEW["account_link"]},
         "interview_cancelled": {**INTERVIEW, "forgot_link": INTERVIEW["support_email"]},
         "candidate_code": {"name": "Asha", "code": "042137", "minutes": "10", "link": "042137"},
+        "careers_confirm": {
+            "name": "Asha",
+            "organization": "Acme Talent",
+            "job": "Backend Engineer",
+            "link": "https://candidate.hirevion.localhost/careers/confirm/abc",
+            "hours": "48",
+        },
+        "careers_received": {
+            "name": "Asha",
+            "organization": "Acme Talent",
+            "job": "Backend Engineer",
+            "repeated": "",
+            "new": "yes",
+            "link": "https://candidate.hirevion.localhost/invitation/abc",
+        },
         "candidate_request_received": {
             "name": "Asha",
             "organization": "Acme Talent",
@@ -92,11 +107,30 @@ CONTEXTS.update(
             "when": "during",
             "link": "https://app.hirevion.localhost/interviews?help=def",
         },
+        "notifications": {
+            "name": "Ravi",
+            "count": "2",
+            "first": "Asha Rao asked for help: Backend Engineer",
+            "lines": "https://app.hirevion.localhost/interviews?help=1\tAsha Rao asked for help: "
+            "Backend Engineer\nhttps://app.hirevion.localhost/requests\t<b>R&D</b> asks for help",
+            "more": "3",
+            "all_link": "https://app.hirevion.localhost/notifications",
+            "settings_link": "https://app.hirevion.localhost/notifications/settings",
+            "link": "https://app.hirevion.localhost/requests",
+        },
         "webhook_stopped": {
             "name": "Payroll",
             "host": "hooks.acme.example",
             "because": "failing",
             "link": "https://app.hirevion.localhost/settings/webhooks",
+        },
+        "ai_budget": {
+            "name": "Anita Rao",
+            "percent": "80",
+            "spent": "40.12",
+            "budget": "50.00",
+            "month": "December 2026",
+            "link": "https://app.hirevion.localhost/settings/usage",
         },
     }
 )

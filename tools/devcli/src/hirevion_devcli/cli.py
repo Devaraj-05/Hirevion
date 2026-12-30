@@ -50,6 +50,8 @@ from hirevion_core.settings import load_core_settings
 from hirevion_core.storage.service import ensure_storage, load_storage_settings
 
 from . import doctor as doctor_checks
+from .alert_test import COLLECTOR, MAILPIT, Inbox, listen
+from .alert_test import fire as fire_alert
 from .backup import (
     DEFAULT_FOLDER as BACKUP_FOLDER,
 )
@@ -65,6 +67,9 @@ from .backup import (
     take_backup,
 )
 from .checks import CheckResult
+from .code_runner import IMAGES as CODE_IMAGES
+from .code_runner import build_images, run_runner, unknown
+from .domain_check import run_domain_check
 from .envfile import generate_local_secrets, init_env, parse_env, sync_env
 from .hosts import HOSTS_PATH, ensure_hosts
 from .identity import (
@@ -100,6 +105,7 @@ from .load import (
     route_budgets,
 )
 from .mail_check import describe_smtp, send_test_mail
+from .scheduled_backups import scheduled_command
 from .smoke import run_smoke
 from .stack import ALL_PROFILES, compose_command, select_profiles
 from .throwaway import StackError
@@ -381,7 +387,16 @@ def create_super_admin_command(
 
 
 @app.command("seed-identity")
-def seed_identity_command() -> None:
+def seed_identity_command(
+    second: Annotated[
+        bool,
+        typer.Option(
+            "--second",
+            help="Also create a second organisation with the same roles, to test that neither "
+            "reaches the other.",
+        ),
+    ] = False,
+) -> None:
     """Create the development organisation with one user per role (password: HV_SEED_PASSWORD)."""
     values = _require_env(repo_root())
     environment = os.environ.get("HV_ENVIRONMENT") or values.get("HV_ENVIRONMENT", "development")
@@ -393,15 +408,16 @@ def seed_identity_command() -> None:
         console.print("Set HV_SEED_PASSWORD (15+ characters) in .env, e.g. `uv run hv env-sync`.")
         raise typer.Exit(code=1)
     try:
-        result = asyncio.run(seed(password, environment))
+        created = set(asyncio.run(seed(password, environment)).created)
+        if second:
+            created |= set(asyncio.run(seed(password, environment, second=True)).created)
     except ProductionRefused:
         console.print("Refusing to seed development users in production.")
         raise typer.Exit(code=1) from None
     except Unavailable:
         console.print("Set HV_MFA_KEY in .env (`uv run hv env-sync`), then seed again.")
         raise typer.Exit(code=1) from None
-    created = set(result.created)
-    for email in seed_emails():
+    for email in [*seed_emails(), *(seed_emails(second=True) if second else [])]:
         console.print(f"{email}  {'created' if email in created else 'already there'}")
     console.print("They sign in with the HV_SEED_PASSWORD from .env.")
     console.print(f"Two-step codes for {', '.join(seed_mfa_emails())}: `uv run hv totp <email>`.")
@@ -1452,6 +1468,51 @@ def score_results_command(
         console.print(f"Report: {target}")
 
 
+@app.command("bias-check")
+def bias_check_command(
+    source: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="A CSV with a row per person: 'selected' (yes/no), 'score' or both, 'job' if "
+            "there are several, and the columns to group by. No names, no ids.",
+        ),
+    ],
+    together: Annotated[
+        str | None,
+        typer.Option(help="Also group by these columns at once, such as sex,age_band."),
+    ] = None,
+    report: Annotated[
+        Path | None, typer.Option(help="Write the figures as Markdown: groups only, no person.")
+    ] = None,
+) -> None:
+    """Compare how often groups of people were selected, and their scores, from a file prepared
+    with their consent (docs/legal/eu-ai-act/bias-examination.md). Reads only that file and keeps
+    nothing of it."""
+    from . import group_check
+    from .interview_eval import write_report
+
+    try:
+        dimensions, rows = group_check.read(source)
+        comparisons = [group_check.compare(rows, dimension) for dimension in dimensions]
+        if together is not None:
+            name, crossed = group_check.together(
+                rows, [part.strip().lower() for part in together.split(",") if part.strip()]
+            )
+            comparisons.append(group_check.compare(crossed, name))
+    except (group_check.NotReadable, UnicodeDecodeError) as error:
+        known = isinstance(error, group_check.NotReadable)
+        console.print(escape(str(error)) if known else "The file isn't UTF-8 text.")
+        raise typer.Exit(code=1) from None
+    text = group_check.markdown(comparisons, len(rows))
+    console.print(escape(text))
+    if report is not None:
+        write_report(report if report.is_absolute() else Path.cwd() / report, text)
+        console.print(f"Report: {report}")
+    console.print(f"Nothing was stored. Delete {source.name} once the report has been read.")
+
+
 @app.command("eval-rerun")
 def eval_rerun_command(
     interview_id: Annotated[str, typer.Argument(help="The interview's id.")],
@@ -1543,6 +1604,91 @@ def mail_test(
         console.print(f"Couldn't send through {escape(server)}: {escape(str(error))}")
         raise typer.Exit(code=1) from None
     console.print(f"Sent a test email to {escape(to)} through {escape(server)}.")
+
+
+@app.command("alert-test")
+def alert_test_command(
+    listen_on: Annotated[
+        int | None,
+        typer.Option("--listen", help="Also wait at a webhook server of its own on this port."),
+    ] = None,
+    no_mail: Annotated[
+        bool, typer.Option("--no-mail", help="Don't look in the local Mailpit.")
+    ] = False,
+    mailpit: Annotated[str, typer.Option(help="Mailpit's address.")] = MAILPIT,
+    collector: Annotated[str, typer.Option(help="The OTLP collector's address.")] = COLLECTOR,
+    wait: Annotated[float, typer.Option(help="How long to wait, in seconds.")] = 120.0,
+) -> None:
+    """Fire a test alert through Grafana and wait until it arrives (needs `hv up --obs`)."""
+    inbox = Inbox() if listen_on else None
+    server = listen(listen_on, inbox) if listen_on and inbox is not None else None
+    try:
+        with httpx.Client(timeout=10) as client:
+            outcome = fire_alert(
+                client,
+                collector=collector.rstrip("/"),
+                mailpit=None if no_mail else mailpit.rstrip("/"),
+                inbox=inbox,
+                wait=wait,
+            )
+    except httpx.HTTPError as error:
+        console.print(f"The test alert couldn't be sent or looked for: {escape(str(error))}")
+        raise typer.Exit(code=1) from None
+    finally:
+        if server is not None:
+            server.shutdown()
+    for line in outcome.lines(looked_in_mail=not no_mail, listened=inbox is not None):
+        console.print(escape(line))
+    if not outcome.arrived(looked_in_mail=not no_mail, listened=inbox is not None):
+        raise typer.Exit(code=1)
+
+
+@app.command("domain-check")
+def domain_check_command(
+    domain: Annotated[
+        str | None, typer.Argument(help="Another domain than the one in HV_MAIL_FROM.")
+    ] = None,
+    selector: Annotated[
+        list[str] | None, typer.Option(help="A name a DKIM key is kept under. Give it again.")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="For a script.")] = False,
+) -> None:
+    """Check SPF, DKIM and DMARC of the domain emails come from, and say what to add."""
+    _require_env(repo_root())
+    settings = load_mail_settings()
+    code = run_domain_check(
+        console, settings, domain=domain, selectors=selector or (), as_json=as_json
+    )
+    raise typer.Exit(code=code)
+
+
+@app.command("code-images")
+def code_images_command(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Only these: python, node, java, cpp, go, csharp.")
+    ] = None,
+) -> None:
+    """Build the images candidates' code is run in (ADR-0141): about 1 GB for all of them, and
+    2.3 GB of base images that can be removed afterwards."""
+    wrong = unknown(names or ())
+    if wrong:
+        console.print(
+            f"There is no image called {', '.join(wrong)}. Known: {', '.join(CODE_IMAGES)}."
+        )
+        raise typer.Exit(code=2)
+    docker = shutil.which("docker")
+    if docker is None:
+        console.print("Docker isn't installed, or isn't on the PATH.")
+        raise typer.Exit(code=1)
+    raise typer.Exit(build_images(console, repo_root(), names or CODE_IMAGES, docker=docker))
+
+
+@app.command("code-runner")
+def code_runner_command() -> None:
+    """Run candidates' code in locked-down containers until this is stopped (ADR-0141). Without
+    it everything goes on and every answer says that its code wasn't run."""
+    _require_env(repo_root())
+    raise typer.Exit(run_runner())
 
 
 @app.command("voice-check")
@@ -1796,6 +1942,26 @@ def backup_command(
     console.print(
         "Keep .env apart (a password manager): it isn't in the backup, and holds the keys."
     )
+
+
+@app.command("backups")
+def scheduled_backups(
+    action: Annotated[str, typer.Argument(help="start, stop, list, run, test, check or fetch.")],
+    name: Annotated[str, typer.Argument(help="For fetch: a name `list` gives.")] = "newest",
+    to: Annotated[
+        Path | None, typer.Option(help="For fetch: the new folder (default: a dated one).")
+    ] = None,
+) -> None:
+    """The scheduled, encrypted backups and their tested restores (ADR-0139)."""
+    root = repo_root()
+    _require_env(root)
+    folder = to or root / BACKUP_FOLDER / f"fetched-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+    try:
+        command = scheduled_command(root, action, name, folder)
+    except BackupError as error:
+        console.print(escape(str(error)))
+        raise typer.Exit(code=2) from None
+    raise typer.Exit(code=subprocess.run(command, check=False).returncode)  # noqa: S603
 
 
 def restore_backup(

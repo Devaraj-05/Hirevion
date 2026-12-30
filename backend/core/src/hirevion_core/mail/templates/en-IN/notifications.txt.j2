@@ -1,0 +1,9 @@
+Hello {{ name }},
+
+{% for line in lines.split("\n") %}{% set link, words = line.split("\t", 1) %}- {{ words }}
+  {{ link }}
+{% endfor %}{% if more != "0" %}
+And {{ more }} more: {{ all_link }}
+{% endif %}
+Choose what you hear about, and when:
+{{ settings_link }}

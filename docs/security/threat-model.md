@@ -527,14 +527,16 @@
 - `report_exports` and notes have no retention yet (SP-22), and `recording.viewed` is written per link issue, not per second watched.
 - The draft's wording comes from AI-written statements that the evaluation verified against the transcript; a recruiter who approves without reading can release a sentence they did not check.
 
-## SP-16 Coding answers (no execution)
+## SP-16 Coding answers
 
-By product-owner decision (2026-10-23; ADR-0033) candidate code is **never executed**, so the sandbox the master plan first designed (and its escape risks) does not exist. What remains is text from the candidate that reaches a model and reviewers.
+Since 2026-12-23 (ADR-0141) candidate code is **run in a sandbox**: code written by strangers is the most dangerous input the platform has. It is also text that reaches a model and reviewers.
 
 **Assets:** the candidate's code and drafts; the console's integrity events; the coding scores a recruiter reads.
 
 **Trust boundaries:**
 - the desktop (interview-session token, DPoP) → the coding routes;
+- the API and the workers → the code runner (a queue in Valkey, nothing else);
+- the code runner → the candidate's code (a throwaway container);
 - the candidate's code → the evaluator's model (as JSON data);
 - the stored code → the recruiter's browser and the PDF renderer.
 
@@ -550,12 +552,17 @@ By product-owner decision (2026-10-23; ADR-0033) candidate code is **never execu
 | Information disclosure | Code or signals reach a reader without `reports.interview.view`, or the candidate | The coding report and Candidate 360 interviews need the interview permission and resource scope; the candidate-visible draft says only that the code was reviewed |
 | Information disclosure | Code becomes markup in the web view or PDF | Code is rendered as text (React; Jinja2 autoescape in a `pre` block) |
 | Denial of service | Huge code or event floods | 256 KB per submission; 200 events per batch; 10 submissions and 60 telemetry batches a minute per interview, plus the per-IP limit |
-| Elevation of privilege | Code runs on a server | Nothing runs it: there is no runner, interpreter call or `eval` of candidate code anywhere |
+| Elevation of privilege | Code breaks out of its container | No capabilities, no new privileges, user 65534, read-only root, Docker's seccomp profile, no mounts; only the runner has Docker access, and it has no database, storage or AI key. Production: a machine of its own with gVisor (`HV_RUNNER_RUNTIME=runsc`) |
+| Information disclosure | Code reads secrets, other answers or the right results | Nothing of the host is mounted or passed in; no network; one container per answer; the right results are never sent to the runner. Hostile programs try all of it in `test_code_sandbox.py` |
+| Tampering | Code declares its own tests passed | Results are data, compared outside; only lines with the job's random mark count |
+| Denial of service | A fork bomb, a memory bomb, an endless loop or endless output | Limits on processes, memory, CPU, files, output and time, all kept from outside; 6 runs a minute and 40 a question; the queue holds 200 jobs; without a runner everything goes on as "not run" |
 | Information disclosure | The desktop console collects more than the contract allows | B4a: the console notes that a key went down (never which), a clipboard event's length (the pasted text is measured in the paste event and never kept), focus and blur; the webview names a fixed action and Rust adds the session token and DPoP proof (ADR-0018); the stub backend refuses any event field beyond `kind`, `at` and `chars` |
 | Denial of service | The console floods the API with drafts or events | B4a: a draft at most every 30 s (plus blur and just before the limit) under the server's 30 a minute; events in batches of at most 200 every 10 s, at most 5,000 kept while offline |
 
 **Residual risks:**
-- The review is a model's reading, not a test run: it can call wrong code correct. The UI says the code was never run and that complexity is an estimate; a person decides.
+- A container shares the host's kernel: a kernel flaw could be a way out. gVisor or a virtual machine under the runner is for production, and hasn't been tested yet.
+- The runner uses the platform's Valkey. In production it needs a user of its own limited to `hv:code:*`, or a runner that was broken into could read sessions.
+- Where the code wasn't run, the verdict is a model's reading and can call wrong code correct. The UI says so; a person decides.
 - An injection can still move a criterion within its bounds where a real quote supports it; the gate's injection cases and reviewers' judgement watch for it.
 - Integrity signals can mislead (pasting one's own notes is ordinary); they are worded as signals, never proof.
 - The two new tables have no retention yet (SP-22).
@@ -615,3 +622,33 @@ ElevenLabs speaks and Deepgram listens; each is the other's backup.
 | The voice is used up or switched off by its vendor during interviews | Deepgram speaks from the same sentence on, or the question is asked again. |
 
 **Accepted for now:** ElevenLabs keeps what it processes unless an enterprise plan asks it not to (`HV_ELEVENLABS_ZERO_RETENTION`). The privacy policy says no provider keeps data beyond processing, so real candidates need that agreement first, or `HV_TTS_PROVIDER=deepgram` with `HV_STT_BACKUP=none`.
+
+## Protected details and past candidates (ADR-0143, ADR-0144)
+
+**Assets:** what a candidate says about their sex, age, disability, category or origin; that they said anything at all; `HV_PROTECTED_DETAILS_KEY`; the consent to be kept for future jobs.
+
+| Threat | Mitigation |
+|---|---|
+| Somebody who decides about a candidate learns their answers | No API returns them to anybody but the person. The services' database role can't read the table: it has five functions, and a test tries every role. The answers are sealed, the person is a keyed hash, and the row holds no candidate id. |
+| A copy of the database is stolen | Without the key, which the database never holds, neither the person nor the answers can be read, and all rows are equally long. |
+| Group figures are read before and after one decision, to learn whose group moved | They move once a month at most, and only when at least 10 more people answered, applied or went on. They can't be asked for one job, team or person. |
+| A small group is worked out from the total | A group under the least size is hidden, and another with it when the total would give it away. Rates that would tell say "at most" or "at least". |
+| An admin switches it on where the law forbids the question | Off by default. It needs a confirmation that legal advice was taken, a recent password and an audit entry, and only the country's own questions can be chosen. |
+| A recruiter searches people who never agreed | One rule decides who is found, for the search and for every email or application that follows. The page gives no number of the others. Each search is in the audit log. |
+| Somebody is added to a job behind their back | They are written to in the same step, and it is refused when the email can't reach them. |
+
+**Accepted for now:** whoever holds both the key and the database can work out the answers of a candidate they know. There is no rotation of the key: a new one makes the earlier answers unreadable.
+
+## Who takes the interview, and the signed desktop app (ADR-0162, ADR-0163)
+
+| Threat | What we do |
+|---|---|
+| Somebody else takes the interview | A photo, an ID photo and three stills that a person compares, when the organisation asks for them. The server holds the start until they are there, refused, or another way is chosen. |
+| Faces and IDs leak from the storage | Sealed with a key of their own before they are stored, each to its own id; no storage links; deleted days after the comparison. |
+| A colleague looks out of curiosity | The proctoring permission and the job's own scope are needed, and every picture opened is in the audit log. |
+| An ID number is collected by accident | Covered in the picture before it leaves the computer; an Aadhaar card isn't offered by default and is refused uncovered; nothing reads the ID. |
+| A place or device travels in the picture | What a camera writes beside the picture is removed on arrival. |
+| A wrong "different person" ends an application | It changes nothing by itself: no status, no score, no message. |
+| A changed or fake installer | Signed files, checked for the publisher, a timestamp and Windows' trust before a release leaves the build; the updater's own signature on top. |
+
+**Accepted for now:** a changed app can send any picture as the camera's; the app check (ADR-0115) and the stills beside the recording make that visible, not impossible. A good fake ID passes a person's eye. The app isn't signed with a public certificate until the owner has bought one.

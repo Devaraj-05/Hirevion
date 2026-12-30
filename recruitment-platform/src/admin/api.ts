@@ -159,16 +159,20 @@ export async function updateOrganization(
   return required((await apiClient().PATCH("/api/v1/organization", { body })).data);
 }
 
-/** How candidates sign in to the desktop app (SP-07c): the new-device code. */
+export type CandidateAccess = Schemas["CandidateAccessSettings"];
+
+/** How candidates take their interviews: the new-device code (SP-07c), and whether recruiters
+ * may offer a browser instead of the Windows app (ADR-0164). */
 export async function getCandidateAccess() {
   return required((await apiClient().GET("/api/v1/organization/candidate-access")).data);
 }
 
-export async function saveCandidateAccess(newDeviceOtp: boolean) {
+/** Saves what is sent; the rest stays. */
+export async function saveCandidateAccess(changes: Partial<CandidateAccess>) {
   return required(
     (
       await apiClient().PUT("/api/v1/organization/candidate-access", {
-        body: { new_device_otp: newDeviceOtp },
+        body: changes,
       })
     ).data,
   );

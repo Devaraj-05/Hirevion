@@ -39,7 +39,7 @@ from hirevion_core.engine.context import FaqEntry, InterviewContext
 from hirevion_core.engine.difficulty import DifficultyController
 from hirevion_core.engine.followups import FollowUpGenerator, FollowUpPlan
 from hirevion_core.engine.guardrails import fingerprint, integrity_flags, speakable
-from hirevion_core.engine.intents import KEEPS_OPEN, classify, confirms, words
+from hirevion_core.engine.intents import KEEPS_OPEN, classify, confirms, language_named, words
 from hirevion_core.engine.planner import (
     QuestionPlanner,
     _ladder,
@@ -68,6 +68,7 @@ from hirevion_core.engine.state import (
 )
 from hirevion_core.engine.timing import EXTRA_MINIMUM, FINAL_MINIMUM, RESERVE, TimeController
 from hirevion_core.ids import uuid7
+from hirevion_core.interview_languages import pack_for
 from hirevion_core.protected_topics import about_the_person, protected_topic
 
 FAQ_LIMIT = 3
@@ -166,7 +167,7 @@ def build_state(
             difficulty=str(coding["difficulty"]) if coding.get("difficulty") else None,
         ),
         faq=[{"question": e.question, "answer": e.answer} for e in context.faq],
-        language=str(context.policy.get("language") or "en-IN"),
+        language=context.language,
         stages=[StageMark(stage="start", at=now)],
     )
     state.pool = QuestionPlanner().plan(context, skills, hooks, seed)
@@ -274,14 +275,14 @@ class Orchestrator:
         if state.stage != "start":
             raise EngineError("already-started", "The interview has already begun")
         turn = Turn()
-        turn.say.append(phrasing.greeting(state, state.minutes))
+        turn.say.append(phrasing.of(state).greeting(state, state.minutes))
         self._ask(
             state,
             turn,
             now,
             kind="introduction",
             stage="introduction",
-            text=phrasing.INTRODUCTION,
+            text=phrasing.of(state).introduction,
             source="system",
         )
         return turn
@@ -345,7 +346,7 @@ class Orchestrator:
             self._record(turn, question, text, None, {}, [], late=False)
             self._close(state, turn, question, "answered", now)
             if intent in ("skip", "dont_know"):
-                turn.say.append(phrasing.SKIPPED)
+                turn.say.append(phrasing.of(state).skipped)
             elif not acknowledged:
                 turn.say.append(self._ack(state))
             self._advance(state, turn, now, said=text)
@@ -382,12 +383,15 @@ class Orchestrator:
         skill = state.skill(question.skill)
         leaving = plan is None and skill is not None and self._gives_up(state, turn, skill)
         if intent in ("dont_know", "skip"):
-            settled = phrasing.DONT_KNOW if intent == "dont_know" else phrasing.SKIPPED
-            turn.say.append(settled.split(",")[0] + "." if leaving else settled)
+            say = phrasing.of(state)
+            if intent == "dont_know":
+                turn.say.append(say.dont_know_leaving if leaving else say.dont_know)
+            else:
+                turn.say.append(say.skipped_leaving if leaving else say.skipped)
         elif intent == "silence":
-            turn.say.append(phrasing.NO_ANSWER)
+            turn.say.append(phrasing.of(state).no_answer)
         elif off_topic:
-            turn.say.append(phrasing.OFF_TOPIC)
+            turn.say.append(phrasing.of(state).off_topic)
         elif not acknowledged:
             turn.say.append(self._ack(state))
         if quality == "strong" and question.kind == "main":
@@ -486,17 +490,21 @@ class Orchestrator:
             if intent == "answer" and (
                 faq.has_a_question(text) or (count <= 3 and confirms(text) is True)
             ):
-                return phrasing.GO_AHEAD
+                return phrasing.of(state).go_ahead
             return None
         quietly = state.silence
         if quietly.paused or quietly.step >= len(silence.STEPS):
             greeting = intent in ("hearing", "filler")
             if greeting or (count <= 5 and intent == "answer" and confirms(text) is not None):
-                return phrasing.SILENCE_BACK.format(question=question.text)
+                return phrasing.of(state).silence_back.format(question=question.text)
         elif quietly.step == 1 and count <= 4 and intent == "answer":
             wanted = confirms(text)
             if wanted is not None:
-                return phrasing.repeat(question.text) if wanted else phrasing.MOMENT
+                return (
+                    phrasing.of(state).repeat(question.text)
+                    if wanted
+                    else phrasing.of(state).moment
+                )
         return None
 
     def _reply(
@@ -513,44 +521,44 @@ class Orchestrator:
         if intent == "filler":
             return turn  # a thinking sound: nothing to say to it
         if intent == "repeat":
-            turn.say.append(phrasing.repeat(question.text))
+            turn.say.append(phrasing.of(state).repeat(question.text))
         elif intent == "clarify":
-            turn.say.append(phrasing.clarify(question.text))
+            turn.say.append(phrasing.of(state).clarify(question.text))
         elif intent == "moment":
             state.silence.hold = self.silence_settings.moment
-            turn.say.append(phrasing.MOMENT)
+            turn.say.append(phrasing.of(state).moment)
         elif intent == "hearing":
-            turn.say.append(phrasing.hearing(state.position))
+            turn.say.append(phrasing.of(state).hearing(state.position))
         elif intent == "identity":
-            turn.say.append(phrasing.IDENTITY)
+            turn.say.append(phrasing.of(state).identity)
         elif intent == "time_left":
-            turn.say.append(phrasing.time_left(state.remaining_seconds))
+            turn.say.append(phrasing.of(state).time_left(state.remaining_seconds))
         elif intent == "language":
-            turn.say.append(phrasing.language_reply(state.language))
+            turn.say.append(phrasing.of(state).language_reply(state.language, language_named(text)))
         elif intent == "complaint":
-            turn.say.append(phrasing.COMPLAINT)
+            turn.say.append(phrasing.of(state).complaint)
             turn.events.append(("candidate.complained", {"question_id": question.id}))
         elif intent == "abuse":
             self._abuse(state, turn, question)
         elif intent == "hint" and not final:
             question.hints += 1
-            turn.say.append(phrasing.hint(question.text, question.hints))
+            turn.say.append(phrasing.of(state).hint(question.text, question.hints))
         elif intent == "scope" and not final:
-            turn.say.append(phrasing.SCOPE)
+            turn.say.append(phrasing.of(state).scope)
         elif intent == "feedback" and not final:
-            turn.say.append(phrasing.FEEDBACK)
-            turn.say.append(phrasing.BACK_TO_QUESTION.format(question=question.text))
+            turn.say.append(phrasing.of(state).feedback)
+            turn.say.append(phrasing.of(state).back_to_question.format(question=question.text))
         elif intent == "job_question" and not final:
             self._answer_from_faq(state, turn, text)
             if question.kind != "coding":  # on their screen all along
-                turn.say.append(phrasing.BACK_TO_QUESTION.format(question=question.text))
+                turn.say.append(phrasing.of(state).back_to_question.format(question=question.text))
         else:
             return None
         return turn
 
     def _abuse(self, state: InterviewState, turn: Turn, question: AskedQuestion) -> None:
         state.abuse += 1
-        turn.say.append(phrasing.ABUSE)
+        turn.say.append(phrasing.of(state).abuse)
         if state.abuse >= ABUSE_LIMIT:
             if "abusive_language" not in state.flags:
                 state.flags.append("abusive_language")
@@ -566,10 +574,13 @@ class Orchestrator:
         entries = [FaqEntry(e["question"], e["answer"]) for e in state.faq]
         entry = faq.match(text, entries)
         if entry is not None and speakable(entry.answer):
+            pack = pack_for(state.language)
+            if not pack.written_in(entry.answer):
+                turn.say.append(pack.phrases.faq_lead)
             turn.say.append(entry.answer)
             turn.events.append(("faq.answered", {"faq": entry.question}))
             return entry
-        turn.say.append(phrasing.FAQ_UNKNOWN)
+        turn.say.append(phrasing.of(state).faq_unknown)
         turn.events.append(("faq.unanswered", {"question": text[:500]}))
         turn.candidate_questions.append(text.strip()[:2000])
         return None
@@ -593,7 +604,11 @@ class Orchestrator:
             return turn
         state.stopping = StopRequest(kind=kind, asked_at=now)
         turn.events.append(("stop.requested", {"kind": kind, "question_id": question.id}))
-        turn.say.append(phrasing.UNWELL_CONFIRM if kind == "unwell" else phrasing.STOP_CONFIRM)
+        turn.say.append(
+            phrasing.of(state).unwell_confirm
+            if kind == "unwell"
+            else phrasing.of(state).stop_confirm
+        )
         return turn
 
     def _stopping(
@@ -619,13 +634,13 @@ class Orchestrator:
         if decided is False:
             state.stopping = None
             turn.events.append(("stop.withdrawn", {"question_id": question.id}))
-            turn.say.append(phrasing.CARRY_ON.format(question=question.text))
+            turn.say.append(phrasing.of(state).carry_on.format(question=question.text))
             return turn
         unclear = intent in KEEPS_OPEN | {"silence"} or count <= 3
         if unclear and request.asks < STOP_ASKS:
             request.asks += 1
             request.asked_at = now
-            turn.say.append(phrasing.STOP_ASK_AGAIN)
+            turn.say.append(phrasing.of(state).stop_ask_again)
             return turn
         state.stopping = None
         return None
@@ -674,16 +689,18 @@ class Orchestrator:
                 return self._stop(state, turn, state.stopping, question, now, confirmed=False)
             state.stopping.asks += 1
             state.stopping.asked_at = now
-            turn.say.append(phrasing.STOP_ASK_AGAIN)
+            turn.say.append(phrasing.of(state).stop_ask_again)
         elif step == "nudge":
             turn.say.append(
-                phrasing.SILENCE_FINAL if question.kind == "final" else phrasing.SILENCE_NUDGE
+                phrasing.of(state).silence_final
+                if question.kind == "final"
+                else phrasing.of(state).silence_nudge
             )
         elif step == "repeat":
-            turn.say.append(phrasing.SILENCE_REPEAT.format(question=question.text))
+            turn.say.append(phrasing.of(state).silence_repeat.format(question=question.text))
         elif step == "microphone":
-            turn.say.append(phrasing.SILENCE_MICROPHONE)
-            turn.notice = self._microphone_notice()
+            turn.say.append(phrasing.of(state).silence_microphone)
+            turn.notice = self._microphone_notice(state)
         elif step == "finish":
             self._close(state, turn, question, "answered", now)
             self._complete(state, turn, now, "finished")
@@ -695,20 +712,24 @@ class Orchestrator:
         elif quietly.lost + 1 >= silence.LOST_LIMIT:
             quietly.paused = True
             quietly.at = quiet
-            turn.say.append(phrasing.SILENCE_PAUSE)
-            turn.notice = self._microphone_notice()
+            turn.say.append(phrasing.of(state).silence_pause)
+            turn.notice = self._microphone_notice(state)
         else:
             self._close(state, turn, question, "timed_out", now)
             turn.events.append(("question.no_sound", {"question_id": question.id}))
             state.silence = SilenceState(lost=quietly.lost + 1)
-            turn.say.append(phrasing.SILENCE_LOST)
+            turn.say.append(phrasing.of(state).silence_lost)
             self._advance(state, turn, now)
         return turn
 
     @staticmethod
-    def _microphone_notice() -> dict[str, Any]:
+    def _microphone_notice(state: InterviewState) -> dict[str, Any]:
         """Shown as well as said: someone who can't be heard often can't hear either."""
-        return {"kind": "microphone", "id": str(uuid7()), "text": phrasing.MICROPHONE_NOTICE}
+        return {
+            "kind": "microphone",
+            "id": str(uuid7()),
+            "text": phrasing.of(state).microphone_notice,
+        }
 
     def _late(
         self,
@@ -773,7 +794,7 @@ class Orchestrator:
 
     @staticmethod
     def _ack(state: InterviewState) -> str:
-        return bridges.choose(state, "ack", phrasing.ACKS)
+        return bridges.choose(state, "ack", phrasing.of(state).acks)
 
     def _talking_through(
         self,
@@ -836,7 +857,7 @@ class Orchestrator:
                 {"question_id": question.id, "language": language, "chars": chars},
             )
         )
-        turn.say.append(phrasing.CODING_RECEIVED)
+        turn.say.append(phrasing.of(state).coding_received)
         self._advance(state, turn, now)
         return self._with_notice(state, turn)
 
@@ -852,17 +873,21 @@ class Orchestrator:
         turn = Turn()
         if action == "repeat":
             state.silence = SilenceState(hold=state.silence.hold, lost=state.silence.lost)
-            turn.say.append(phrasing.repeat(question.text))
+            turn.say.append(phrasing.of(state).repeat(question.text))
         elif action == "need_a_moment":
             state.silence = SilenceState(hold=self.silence_settings.moment, lost=state.silence.lost)
-            turn.say.append(phrasing.MOMENT)
+            turn.say.append(phrasing.of(state).moment)
         elif action in ("missed", "go_on", "voice_cut"):
             state.silence = SilenceState(hold=state.silence.hold, lost=state.silence.lost)
             self._give_back(question, lost)
             if action == "go_on":
-                turn.say.append(phrasing.GO_ON)
+                turn.say.append(phrasing.of(state).go_on)
             else:
-                lead = phrasing.MISSED if action == "missed" else phrasing.VOICE_CUT
+                lead = (
+                    phrasing.of(state).missed
+                    if action == "missed"
+                    else phrasing.of(state).voice_cut
+                )
                 turn.say.append(f"{lead} {question.text}")
             turn.events.append(
                 (f"connection.{action}", {"question_id": question.id, "seconds": round(lost, 1)})
@@ -898,7 +923,7 @@ class Orchestrator:
             if question.kind == "final":
                 self._complete(state, turn, now, "finished")
                 return turn
-            turn.say.append(phrasing.TIMED_OUT)
+            turn.say.append(phrasing.of(state).timed_out)
             self._advance(state, turn, now)
         return self._with_notice(state, turn)
 
@@ -912,13 +937,15 @@ class Orchestrator:
             state.help.told = False  # the next tick says that it still waits
             return turn
         state.help_over = None
-        turn.say.append(phrasing.RECOVERED if recovered else phrasing.recap(state))
+        turn.say.append(
+            phrasing.of(state).recovered if recovered else phrasing.of(state).recap(state)
+        )
         if state.current is not None:
             # The question is asked again, so its time limit starts again: time away (or the
             # AI's restart) mustn't count against the candidate.
             state.current.asked_at = now
             state.silence = SilenceState()
-            turn.say.append(phrasing.repeat(state.current.text))
+            turn.say.append(phrasing.of(state).repeat(state.current.text))
         return turn
 
     def finish(self, state: InterviewState, now: datetime, reason: str) -> Turn:
@@ -949,7 +976,7 @@ class Orchestrator:
         kind = state.proctor.pending_notice
         if kind and not state.ended:
             state.proctor.pending_notice = None
-            turn.say.insert(0, phrasing.proctor_reminder(kind))
+            turn.say.insert(0, phrasing.of(state).proctor_reminder(kind))
             turn.notice = {"kind": kind}
         return turn
 
@@ -1070,7 +1097,7 @@ class Orchestrator:
         turn.events.append(
             ("guardrail.flagged", {"question_id": question.id, "kind": "manipulation"})
         )
-        turn.say.append(phrasing.MANIPULATION)
+        turn.say.append(phrasing.of(state).manipulation)
         if question.attempts >= MANIPULATION_LIMIT:
             self._close(state, turn, question, "skipped", now)
             if question.kind == "final":
@@ -1102,7 +1129,9 @@ class Orchestrator:
         if faq.asks(text) or faq.job_topics(text):
             entry = self._answer_from_faq(state, turn, text)
         else:
-            turn.say.append(phrasing.NOTED)  # a remark, not a question: it is in the transcript
+            turn.say.append(
+                phrasing.of(state).noted
+            )  # a remark, not a question: it is in the transcript
         remaining = self.time.remaining(state, now)
         if state.faq_asked >= FAQ_LIMIT or remaining < FINAL_MINIMUM:
             self._complete(state, turn, now, "finished")
@@ -1113,7 +1142,7 @@ class Orchestrator:
             now,
             kind="final",
             stage="final_questions",
-            text=phrasing.faq_more(state.faq_asked),
+            text=phrasing.of(state).faq_more(state.faq_asked),
             source="faq",
             source_ref={"matched": entry.question} if entry else {"matched": None},
         )
@@ -1249,9 +1278,9 @@ class Orchestrator:
                 picked = liked if liked is not None and liked.question is chosen else None
                 term = self._named(state, said, skill, chosen, switching=switching, liked=picked)
                 if after_coding:
-                    turn.say.append(phrasing.MORE_TIME)
+                    turn.say.append(phrasing.of(state).more_time)
                 elif left and switching:
-                    turn.say.append(bridges.choose(state, "leaving", bridges.LEAVING))
+                    turn.say.append(bridges.choose(state, "leaving", phrasing.of(state).leaving))
                 prefix = bridges.lead_in(
                     state,
                     skill.name,
@@ -1299,7 +1328,7 @@ class Orchestrator:
             if coding is not None and limit is not None:
                 state.current_topic = coding.skill
                 allowed = min(limit, coding.time_limit_seconds or limit)
-                turn.say.append(phrasing.coding_intro(max(1, round(allowed / 60))))
+                turn.say.append(phrasing.of(state).coding_intro(max(1, round(allowed / 60))))
                 asked = self._ask(
                     state,
                     turn,
@@ -1331,7 +1360,7 @@ class Orchestrator:
                 now,
                 kind="final",
                 stage="final_questions",
-                text=phrasing.FINAL_QUESTIONS,
+                text=phrasing.of(state).final_questions,
                 source="system",
             )
             return
@@ -1374,6 +1403,6 @@ class Orchestrator:
         state.stopping = None
         state.ended_reason = reason
         state.enter("completion", now)
-        turn.say.append(phrasing.closing(state, reason))
+        turn.say.append(phrasing.of(state).closing(state, reason))
         turn.completed = reason
         state.enter("evaluation", now)

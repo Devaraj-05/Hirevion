@@ -137,6 +137,14 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/questions/{question_id}": (("questions.view",), False),
     "PUT /api/v1/questions/{question_id}": (("questions.manage",), False),
     "GET /api/v1/questions/{question_id}/versions": (("questions.view",), False),
+    # C9 (Q13, Q79): a coding question's tests and accepted approaches.
+    "GET /api/v1/questions/{question_id}/coding-tests": (("questions.view",), False),
+    "POST /api/v1/questions/{question_id}/coding-tests": (("questions.manage",), False),
+    "PUT /api/v1/coding-tests/{kit_id}": (("questions.manage",), False),
+    "GET /api/v1/interviews/{interview_id}/question-plan/coding-tests": (
+        ("interviews.view",),
+        False,
+    ),
     "POST /api/v1/questions/{question_id}/approve": (("questions.manage",), False),
     "POST /api/v1/questions/{question_id}/archive": (("questions.manage",), False),
     "POST /api/v1/questions/{question_id}/restore": (("questions.manage",), False),
@@ -203,6 +211,8 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/interviews/{interview_id}/invitation": (("interviews.manage",), False),
     "POST /api/v1/interviews/{interview_id}/reschedule": (("interviews.manage",), False),
     "POST /api/v1/interviews/{interview_id}/cancel": (("interviews.manage",), False),
+    "PUT /api/v1/interviews/{interview_id}/language": (("interviews.manage",), False),
+    "PUT /api/v1/interviews/{interview_id}/browser": (("interviews.manage",), False),
     "PUT /api/v1/interviews/{interview_id}/reviewers": (("interviews.manage",), False),
     "GET /api/v1/interviews/{interview_id}/transcript": (("interviews.view",), False),
     "PATCH /api/v1/interviews/{interview_id}/candidate-questions/{question_id}": (
@@ -252,6 +262,17 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/candidates/{candidate_id}/data-export": (("candidates.requests.manage",), False),
     "POST /api/v1/candidates/{candidate_id}/erase": (("admin.retention.manage",), True),
     # D5-2 SP-22: the proctoring policy editor and the platform's app catalogue.
+    "GET /api/v1/organization/identity-check": (("admin.proctoring.manage",), False),
+    "PUT /api/v1/organization/identity-check": (("admin.proctoring.manage",), False),
+    "GET /api/v1/interviews/{interview_id}/identity-check": (("reports.proctoring.view",), False),
+    "GET /api/v1/interviews/{interview_id}/identity-check/photos/{photo_id}": (
+        ("reports.proctoring.view",),
+        False,
+    ),
+    "POST /api/v1/interviews/{interview_id}/identity-check/decision": (
+        ("interviews.manage",),
+        False,
+    ),
     "GET /api/v1/organization/proctoring-policy": (("admin.proctoring.manage",), False),
     "PUT /api/v1/organization/proctoring-policy": (("admin.proctoring.manage",), False),
     "GET /api/v1/organization/app-rules": (("admin.proctoring.manage",), False),
@@ -289,6 +310,18 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
         False,
     ),
     # D6-1 SP-20: API keys.
+    "GET /api/v1/mail/domain-check": (("admin.organization.manage",), False),
+    "GET /api/v1/mail/domain-check/summary": (("candidates.manage",), False),
+    "GET /api/v1/organization/text-messages": (("admin.integrations.manage",), False),
+    "PUT /api/v1/organization/text-messages": (("admin.integrations.manage",), True),
+    "GET /api/v1/applications/{application_id}/texts": (("candidates.view",), False),
+    "GET /api/v1/notifications": (("notifications.view",), False),
+    "GET /api/v1/notifications/unread-count": (("notifications.view",), False),
+    "POST /api/v1/notifications/read-all": (("notifications.view",), False),
+    "GET /api/v1/notifications/settings": (("notifications.view",), False),
+    "PUT /api/v1/notifications/settings": (("notifications.view",), False),
+    "PATCH /api/v1/notifications/{notification_id}": (("notifications.view",), False),
+    "DELETE /api/v1/notifications/{notification_id}": (("notifications.view",), False),
     "GET /api/v1/organization/webhooks": (("admin.webhooks.manage",), False),
     "POST /api/v1/organization/webhooks": (("admin.webhooks.manage",), True),
     "PATCH /api/v1/organization/webhooks/{webhook_id}": (("admin.webhooks.manage",), True),
@@ -313,6 +346,23 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     # D5-4b SP-22: branding.
     "GET /api/v1/organization/branding": (("admin.branding.manage",), False),
     "PUT /api/v1/organization/branding": (("admin.branding.manage",), False),
+    # Q84: candidates side by side; its CSV also needs reports.export (checked inside).
+    "GET /api/v1/jobs/{job_id}/comparison": (("candidates.view",), False),
+    "GET /api/v1/jobs/{job_id}/comparison/export": (("candidates.view",), True),
+    # Q102: past candidates who agreed to be kept for future jobs (ADR-0144).
+    "GET /api/v1/jobs/{job_id}/past-candidates": (("candidates.manage",), False),
+    "POST /api/v1/jobs/{job_id}/past-candidates/invite": (("candidates.manage",), False),
+    "POST /api/v1/jobs/{job_id}/past-candidates/add": (("candidates.manage",), False),
+    # Q95: protected details, as figures about groups only (ADR-0143).
+    "GET /api/v1/organization/protected-details": (("admin.organization.manage",), False),
+    "PUT /api/v1/organization/protected-details": (("admin.organization.manage",), True),
+    "GET /api/v1/analytics/group-figures": (("admin.organization.manage",), False),
+    "GET /api/v1/analytics/group-figures/audit": (("admin.organization.manage",), True),
+    "GET /api/v1/organization/careers": (("admin.organization.manage",), False),
+    "PUT /api/v1/organization/careers": (("admin.organization.manage",), False),
+    "GET /api/v1/jobs/{job_id}/posting": (("jobs.view",), False),
+    "PUT /api/v1/jobs/{job_id}/posting": (("jobs.create",), False),
+    "GET /api/v1/applications/{application_id}/sent-forms": (("candidates.view",), False),
     "PUT /api/v1/organization/branding/logo": (("admin.branding.manage",), False),
     "DELETE /api/v1/organization/branding/logo": (("admin.branding.manage",), False),
     # D4-1 SP-19: two-step sign-in, and who must use it.
@@ -350,6 +400,10 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "GET /api/v1/organization/ai": (("admin.ai.manage",), False),
     "PUT /api/v1/organization/ai": (("admin.ai.manage",), False),
     "GET /api/v1/organization/usage": (("admin.usage.view",), False),
+    "GET /api/v1/interviews/{interview_id}/cost": (("admin.usage.view",), False),
+    "GET /api/v1/organization/costs": (("admin.usage.view",), False),
+    "GET /api/v1/organization/costs/export": (("admin.usage.view",), False),
+    "PUT /api/v1/organization/costs/currency": (("admin.ai.manage",), False),
     "GET /api/v1/platform/ai": (("platform.ai.manage",), False),
     "GET /api/v1/platform/organizations/{organization_id}/quotas": (
         ("platform.organizations.manage",),

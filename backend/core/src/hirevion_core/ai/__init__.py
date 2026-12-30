@@ -6,7 +6,8 @@
 
 Profiles: `dev` (OpenRouter for screening, NVIDIA Nemotron for interviews, Deepgram for speech;
 ADR-0034), `production` (OpenAI + Deepgram), `mock` (no network).
-Every call is budget-checked and recorded in `ai_invocations` with its usage and cost.
+Every call is budget-checked and recorded in `ai_invocations` with its usage and cost
+(`ai/budget.py`, `ai/prices.py`).
 """
 
 from __future__ import annotations
@@ -85,7 +86,7 @@ class AiServices:
 
 def build_ai(settings: AiSettings, db: Database, prices: PriceBook | None = None) -> AiServices:
     """The services for `settings.profile`, recording through `db` (the app role)."""
-    recorder = Recorder(db, prices or PriceBook.load(), settings)
+    recorder = Recorder(db, prices or PriceBook.of(settings), settings)
     if settings.profile == "mock":
         llm = MockLLM(recorder, settings)
         if settings.mock_scripts is not None:

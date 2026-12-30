@@ -396,7 +396,12 @@ async def test_the_coding_report_shows_the_code_every_submission_the_review_and_
         (s["key"], s["status"]) for s in doc["sections"]
     ]
     blocks = sections["assessment"]["blocks"]
-    assert "never run" in blocks[0]["text"]
+    # This question has no checked tests: the report says the code was only read, and why.
+    assert "It wasn't run" in blocks[0]["text"]
+    assert any("no checked tests" in str(b.get("text")) for b in blocks)
+    assert any(
+        str(b.get("text")).startswith("Question ") and "read closely" in b["text"] for b in blocks
+    )
     criteria = next(b for b in blocks if b["type"] == "table")
     assert [row[0] for row in criteria["rows"]][3] == "Time complexity (estimated)"
     assert criteria["caption"].startswith("Points for question ")

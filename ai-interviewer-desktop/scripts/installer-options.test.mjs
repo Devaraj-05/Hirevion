@@ -10,17 +10,19 @@ import {
   parseArgs,
   TRIPLES,
 } from "./installer-options.mjs";
+import { tauriSignCommand } from "./signing.mjs";
 
 const app = join(import.meta.dirname, "..");
 const config = JSON.parse(readFileSync(join(app, "src-tauri", "tauri.conf.json"), "utf8"));
 
 describe("the installer's options", () => {
   it("makes a signed release for x64 unless told otherwise", () => {
-    expect(parseArgs([])).toEqual({ target: "x64", updater: true, local: false });
+    expect(parseArgs([])).toEqual({ target: "x64", updater: true, local: false, release: false });
     expect(parseArgs(["--", "--target", "all", "--no-updater"])).toEqual({
       target: "all",
       updater: false,
       local: false,
+      release: false,
     });
     expect(() => parseArgs(["--target", "mips"])).toThrow("--target is x64, arm64 or all");
     expect(() => parseArgs(["--sign"])).toThrow("unknown option --sign");
@@ -30,25 +32,28 @@ describe("the installer's options", () => {
     const options = parseArgs(["--local"]);
     expect(options.updater).toBe(false);
     // Even with a certificate at hand.
-    expect(overrideFor(options, { thumbprint: "AB".repeat(20) })).toEqual({
+    expect(overrideFor(options, { signCommand: { cmd: "node", args: ["%1"] } })).toEqual({
       bundle: { createUpdaterArtifacts: false, windows: {} },
     });
   });
 
-  it("signs a release with the certificate and its timestamp server", () => {
-    const signed = overrideFor(parseArgs([]), {
-      thumbprint: "AB".repeat(20),
-      timestampUrl: "http://timestamp.example",
-    });
-    expect(signed).toEqual({
+  it("signs every file of a release through our own script", () => {
+    const signCommand = tauriSignCommand("C:\\Program Files\\node.exe", "D:\\a b\\sign-file.mjs");
+    expect(overrideFor(parseArgs(["--release"]), { signCommand })).toEqual({
       bundle: {
         windows: {
-          certificateThumbprint: "AB".repeat(20),
-          digestAlgorithm: "sha256",
-          timestampUrl: "http://timestamp.example",
+          signCommand: {
+            cmd: "C:\\Program Files\\node.exe",
+            args: ["D:\\a b\\sign-file.mjs", "%1"],
+          },
         },
       },
     });
+  });
+
+  it("has no release that is local or can't be updated", () => {
+    expect(() => parseArgs(["--local", "--release"])).toThrow("--local or --release");
+    expect(() => parseArgs(["--release", "--no-updater"])).toThrow("update files");
   });
 
   it("looks where cargo was told to build", () => {

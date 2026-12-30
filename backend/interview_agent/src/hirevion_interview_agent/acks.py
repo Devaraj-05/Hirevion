@@ -19,10 +19,6 @@ from hirevion_core.engine.guardrails import classify
 
 log = logging.getLogger(__name__)
 
-# Neutral: the interviewer notes that it heard the answer, never whether it was correct
-# ("Right." told the owner his answer was right, 2026-11-21).
-ACKNOWLEDGEMENTS = ("Thank you.", "Okay, thank you.", "Thanks.", "Noted.")
-
 
 def acknowledges(text: str) -> bool:
     """Whether `text` gets an acknowledgement: only an answer does. A request ("repeat that", "I
@@ -31,7 +27,8 @@ def acknowledges(text: str) -> bool:
 
 
 class Acknowledgements:
-    def __init__(self, phrases: Sequence[str] = ACKNOWLEDGEMENTS) -> None:
+    def __init__(self, phrases: Sequence[str]) -> None:
+        """`phrases`: the pack's `acknowledgements`, in the interview's language (ADR-0161)."""
         self.phrases = tuple(phrases)
         self._audio: dict[str, list[rtc.AudioFrame]] = {}
 

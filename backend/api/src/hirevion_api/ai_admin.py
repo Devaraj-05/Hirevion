@@ -46,6 +46,10 @@ class Purpose(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    estimated_calls: int
+    """Calls whose price is an estimate: the vendor publishes none."""
+    unpriced_calls: int
+    """Calls nobody has a price for: they are not in the cost."""
     models: list[str]
     prompt_versions: list[str]
 
@@ -54,8 +58,16 @@ class Budget(BaseModel):
     budget_usd: float
     set_by_platform: bool
     spent_usd: float
+    """Everything that counts: the calls' costs, and `assumed_usd` for those without a price."""
     alert_percent: int
     alert: bool
+    spent_up: bool
+    """New AI work waits. A running interview goes on."""
+    estimated_usd: float
+    unpriced_calls: int
+    assumed_usd: float
+    without_price: list[str]
+    """Models this deployment uses that nobody gave a price (HV_AI_PRICES)."""
 
 
 class AiConfiguration(BaseModel):

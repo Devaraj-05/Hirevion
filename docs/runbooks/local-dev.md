@@ -252,6 +252,7 @@ How it is put together is in [ADR-0012](../architecture/adr/0012-web-app-archite
   | `HV_API_INTERNAL_URL` | `http://127.0.0.1:8000` | Where the server asks the API for the session |
   | `HV_WEB_RECRUITER_HOSTS` | `app.hirevion.localhost,localhost,127.0.0.1,::1` | Hosts served the recruiter app |
   | `HV_WEB_PORTAL_HOSTS` | `candidate.hirevion.localhost` | Hosts served the candidate portal |
+  | `HV_LIVEKIT_PUBLIC_URL` | `wss://livekit.hirevion.localhost` under `next dev`, none otherwise | The media server that the CSP of `/interview/` allows (interviews in a browser) |
   | `HV_STORAGE_PUBLIC_ORIGIN` | `https://storage.hirevion.localhost` under `next dev`, none otherwise | Storage origin the recruiter app's CSP allows for evidence pictures; `http://127.0.0.1:10000` with the API's `STORAGE_PUBLIC_ENDPOINT` below |
 
 - **Tests.**
@@ -598,6 +599,19 @@ How it works is in [ADR-0021](../architecture/adr/0021-candidate-desktop-auth.md
 - **Trying the API by hand:** every request needs a DPoP proof signed by a P-256 key (see `backend/api/tests/test_candidate_auth_api.py`'s `Desktop` class for a complete client).
 - **Stuck candidate:** `uv run hv reset-limits` clears lockouts; a reused refresh token revokes the device's sign-in (they sign in again).
 
+### Interviews in a browser (Q132)
+
+How it works is in [ADR-0164](../architecture/adr/0164-interviews-in-a-browser.md).
+
+1. `pnpm --filter @hirevion/ai-interviewer-desktop build:browser` builds the page into `recruitment-platform/public/interview/` (git-ignored; the web image builds its own). Build it again after a change; without it `/interview/` is a 404.
+2. `uv run hv storage-init` once more: the page uploads in blocks, which needs one more header in the storage's CORS rule. Reload Caddy after a pull that changed the Caddyfile: `docker compose restart caddy` in `infrastructure/local`.
+3. Set `HV_LIVEKIT_PUBLIC_URL` for the web app too (the address the API gives to candidates): the page's CSP allows only that media server.
+4. Settings → Organisation: allow interviews in a browser. Then choose it when scheduling, or on the job's Interviews tab for one that hasn't started.
+5. Open `https://candidate.hirevion.localhost/interview/` and sign in as the candidate. Over `http://` it won't work: the cookies are `__Host-` cookies.
+
+- **While changing the page:** `pnpm --filter @hirevion/ai-interviewer-desktop dev:browser` serves it on `http://127.0.0.1:1421/interview/` with the API behind `/api`.
+- **Tests:** `pnpm --filter @hirevion/ai-interviewer-desktop exec playwright test -c playwright.browser.config.ts` runs an interview with a made-up camera and a made-up server in Chromium and Firefox.
+
 ### Candidate portal
 
 How it works is in [ADR-0022](../architecture/adr/0022-candidate-portal.md).
@@ -656,14 +670,18 @@ How it works is in [ADR-0031](../architecture/adr/0031-evaluation-and-governance
 
 ### Coding answers (SP-16)
 
-How it works is in [ADR-0033](../architecture/adr/0033-coding-answers-without-execution.md); the desktop's calls are `docs/api/contracts/coding.md`. **Nothing is executed:** by product-owner decision (2026-10-23) there is no sandbox, Run or test cases. The candidate types the answer in a plain text box, labels its language and submits it; the AI reviews the code after the interview by reading it.
+How it works is in [ADR-0033](../architecture/adr/0033-coding-answers-without-execution.md); the desktop's calls are `docs/api/contracts/coding.md`. The candidate types the answer in a plain text box, may run it on the question's examples and submits it. After the interview it is run on every test in a sandbox ([ADR-0141](../architecture/adr/0141-candidates-code-is-run-in-a-sandbox.md)), gets a verdict ([ADR-0142](../architecture/adr/0142-accepted-approaches-and-a-verdict.md)) and is reviewed by the AI.
+
+- **Running code here:** `uv run hv code-images` once (Docker; about 1 GB, and 2.3 GB of base images that can be removed afterwards), then `uv run hv code-runner` in a terminal of its own. Without it everything works and says "not run".
+- **A question's tests and accepted approaches** are written by the worker (`coding.kits` on the outbox) when a coding question is approved or planned, and need the runner to be proven. See and change them on the interview's questions page. They are in `coding_kits`; every run is in `coding_runs`.
+- **Tests that need Docker:** `uv run pytest backend/core/tests/test_code_sandbox.py backend/core/tests/test_code_languages.py`. They are skipped without the images.
 
 - **Turning it on:** a template's Coding setting (enabled, languages, minutes) plus at least one approved library question of type Coding for one of the interview's skills, with its languages (and optional starter code). The AI asks it after the skill ladder when the time allows; otherwise the interview records `coding.skipped`.
 - **Feed it without the desktop:** `uv run hv interview-sim` against an interview whose template has coding: when the coding question opens, the simulator saves a draft, sends the console's events and submits each persona's code (`hirevion_interview_simulator.coding`). In tests, `seed_interview(..., coding=True)` makes such an interview.
 - **What is stored:** `coding_submissions` (every submission and every draft kept at the time limit, with SHA-256; the latest is the final code) and `coding_telemetry` (typing, paste, copy, cut, focus, blur; clipboard lengths only). Both are insert-only. Drafts stay in `workspace_snapshots`.
 - **The review:** the evaluation run (worker) makes one extra strong-model call per coding question, `evaluation.coding`, with prompt `evaluation-coding-v1` and rubric `coding-v1`; its calls are in `ai_invocations` like the others. The result is `evaluations.summary->'coding'`: each question's seven criteria, each with quotes and the code's line numbers, and the mean beside the overall score. Read it on the interview's evaluation card, the coding report (`/reports/coding/<id>`), the review workspace's code panel and the Candidate 360 Coding tab.
 - **Changing the coding prompt:** add `evaluation/prompts/evaluation-coding-v2.md` (or a rubric), then `uv run hv eval-interviews --coding-prompt-version evaluation-coding-v2`; the gate runs the coding set (`evaluation/eval_set/coding_cases.json`) with `coding_` metrics beside the answers'. When it passes, point `ACTIVE_CODING_PROMPT` at it and run `--update-baseline`.
-- **Live events:** `CODE_SUBMITTED` appears on `hv:rt:interview:<id>` with the question, language and length; `CODE_RUN` never does.
+- **Live events:** `CODE_SUBMITTED` appears on `hv:rt:interview:<id>` with the question, language and length; `CODE_RUN` isn't sent.
 - **Tests on a busy PC:** your own `HV_TEST_DATABASE` and `HV_TEST_VALKEY_DB`, as above.
 
 ### Proctoring (engine and live view)
@@ -735,6 +753,7 @@ How it works is in [ADR-0018](../architecture/adr/0018-desktop-device-keys-and-t
 - **Before the candidate sign-in API exists (SP-07c),** `HV_DESKTOP_STUB=1` makes a debug build answer from canned data:
   - any email works with the password `stub`;
   - an email starting `new` asks for the code `123456`;
+  - `HV_DESKTOP_STUB_IDENTITY=1` also asks for the candidate's photo and ID photo (ADR-0162), so the step can be tried without a server;
   - `HV_DESKTOP_STUB_NATIVE=1` also makes the native system checks (CPU, memory, disk, displays, privacy, Media Foundation, screen capture) pass without touching the machine; the end-to-end test sets it.
 - **The device key** lives in the TPM when there's one (`Hirevion Device Key v1`). `cargo test -p hv-security -- --ignored` checks it on real hardware.
 - **The refresh token** is DPAPI-encrypted in `%LOCALAPPDATA%\com.hirevion.interview\vault`. Signing out deletes it.
@@ -758,11 +777,11 @@ How it works is in [ADR-0019](../architecture/adr/0019-desktop-packaging-and-upd
 
 | What | Where it goes | Without it |
 |---|---|---|
-| A code-signing certificate (OV) in the owner's name, from a public certificate authority | the Windows certificate store of the build computer; its thumbprint in `HV_SIGN_THUMBPRINT`, the authority's timestamp address in `HV_SIGN_TIMESTAMP_URL` | SmartScreen warns every candidate about an unknown publisher |
+| A code-signing certificate (OV) in the owner's name, from a public certificate authority | on a hardware token or in a cloud HSM; the settings are in [desktop-signing.md](desktop-signing.md) | SmartScreen warns every candidate about an unknown publisher |
 | A production updater key pair, made once by the owner (`tauri signer generate`, as under "Sign") and kept with a backup outside the repository | the private key in `TAURI_SIGNING_PRIVATE_KEY`, its password in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the public key in `plugins.updater.pubkey` in `tauri.conf.json` | no installed app can be updated. If the private key is lost after a release, those installs can never update again |
 | The production API address | `HV_API_URL` | the app talks to the development server |
 
-Then `bundle` instead of `bundle:local`. Neither key may ever be committed or sent to anyone.
+Then `bundle:release` instead of `bundle:local`: it stops before the build when the certificate, the publisher's name or the timestamp server is missing. Neither key may ever be committed or sent to anyone.
 
 **Build the installers**
 
@@ -782,7 +801,7 @@ Then `bundle` instead of `bundle:local`. Neither key may ever be committed or se
 **Sign**
 
 - **Authenticode (development):** the script creates a self-signed certificate on demand in `Cert:\CurrentUser\My` ("Hirevion Dev Code Signing") and signs the app and installer with it. Windows doesn't trust it; it only proves the step works. It is never exported or committed. `HV_SIGN=0` skips signing.
-- **Authenticode (production, later):** buy an OV code-signing certificate, then set `HV_SIGN_THUMBPRINT` to its thumbprint (it must be in your certificate store) and `HV_SIGN_TIMESTAMP_URL` to the CA's RFC 3161 timestamp server. SmartScreen reputation builds with downloads; an EV certificate no longer skips it.
+- **Authenticode (production):** `bundle:release`, with the certificate's settings; which certificate to buy, the settings and the checks are in [desktop-signing.md](desktop-signing.md).
 - **Updates (development key):** the key pair lives outside the repo. To make one:
   - `pnpm --filter @hirevion/ai-interviewer-desktop exec tauri signer generate -w %USERPROFILE%\.hirevion\updater-dev.key`;
   - put the password in the root `.env` as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`;

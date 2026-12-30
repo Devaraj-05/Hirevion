@@ -10,6 +10,9 @@ type Schemas = components["schemas"];
 type BookingOffer = Schemas["BookingOffer"];
 export type Interview = Schemas["InterviewResponse"];
 export type InterviewSummary = Schemas["InterviewSummary"];
+/** What an interview can be held in (ADR-0161). */
+export type InterviewLanguage = InterviewSummary["language"];
+export const INTERVIEW_LANGUAGES = ["en", "hi"] as const satisfies readonly InterviewLanguage[];
 export type InterviewStatus = Interview["status"];
 export type InterviewEvent = Schemas["InterviewEventResponse"];
 export type BulkResult = Schemas["BulkInterviewResult"];
@@ -93,6 +96,10 @@ export interface AssignInput {
   /** The interview's length, 15 to 90 minutes (C8-25); absent: the template's. */
   duration_minutes?: number;
   reviewer_ids?: string[];
+  /** The language it is held in, and whether the candidate may change it before the start;
+   * absent: the template's (ADR-0161). */
+  language?: InterviewLanguage;
+  language_choice?: boolean;
   invite: boolean;
   /** The coding question as the recruiter set it (C8-11); null: the template's. */
   coding?: CodingChoice | null;
@@ -150,6 +157,33 @@ export async function setInterviewReviewers(id: string, reviewerIds: string[]): 
       await apiClient().PUT("/api/v1/interviews/{interview_id}/reviewers", {
         params: one(id),
         body: { reviewer_ids: reviewerIds },
+      })
+    ).data,
+  );
+}
+
+/** Holds an interview that hasn't started in another language (ADR-0161). */
+export async function setInterviewLanguage(
+  id: string,
+  language: InterviewLanguage,
+): Promise<Interview> {
+  return required(
+    (
+      await apiClient().PUT("/api/v1/interviews/{interview_id}/language", {
+        params: one(id),
+        body: { language },
+      })
+    ).data,
+  );
+}
+
+/** Whether an interview that hasn't started may be taken in a browser (ADR-0164). */
+export async function setInterviewBrowser(id: string, allowed: boolean): Promise<Interview> {
+  return required(
+    (
+      await apiClient().PUT("/api/v1/interviews/{interview_id}/browser", {
+        params: one(id),
+        body: { allowed },
       })
     ).data,
   );

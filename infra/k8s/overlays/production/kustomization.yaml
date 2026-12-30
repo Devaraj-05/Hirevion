@@ -1,0 +1,12 @@
+# Production. The base is written for it; the numbers that go with the machines are in
+# infra/terraform/environments/production.tfvars.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/self-hosted-media
+patches:
+  - target: { kind: Deployment, name: worker }
+    patch: |
+      - { op: add, path: /spec/replicas, value: 2 }

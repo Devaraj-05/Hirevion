@@ -1,0 +1,6 @@
+{
+  "SUPPORT_EMAIL": "support@hirevion.example",
+  "SMTP_HOST": "smtp.example.com",
+  "SMTP_USERNAME": "set-me",
+  "MAIL_FROM": "Hirevion <no-reply@hirevion.example>"
+}

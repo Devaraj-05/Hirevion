@@ -32,6 +32,7 @@ from hirevion_core.identity.grants import load_grants
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interviews import assignment
 from hirevion_core.interviews.lifecycle import By, record_event, reference
+from hirevion_core.locales import resolve_locale
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.models import (
     Candidate,
@@ -46,7 +47,9 @@ from hirevion_core.models import (
     UserRole,
 )
 from hirevion_core.models.help import HELP_REASONS
+from hirevion_core.notifications.events import help_requested
 from hirevion_core.settings import repo_env_file
+from hirevion_core.texts.service import text_candidate
 
 log = logging.getLogger(__name__)
 
@@ -331,6 +334,7 @@ async def reply(
     await _add(session, request, "team", written, actor.user_id, now)
     if request.answered_at is None:
         request.answered_at = now
+        await _text(session, request, now)
     await session.flush()
     await record(
         session,
@@ -339,6 +343,25 @@ async def reply(
         "interview",
         request.interview_id,
         details={"request_id": str(request.id), "characters": len(written)},
+    )
+
+
+async def _text(session: AsyncSession, request: HelpRequest, now: datetime) -> None:
+    """They may have walked away from the computer: a text says that somebody answered, not what
+    (ADR-0153). Once for each request."""
+    interview = await session.get_one(Interview, request.interview_id)
+    await text_candidate(
+        session,
+        interview.organization_id,
+        interview.candidate_id,
+        "help_answered",
+        {},
+        locale=resolve_locale(interview.locale),
+        timezone=interview.timezone,
+        application_id=interview.application_id,
+        interview_id=interview.id,
+        useless_after=now + timedelta(hours=1),
+        now=now,
     )
 
 
@@ -468,19 +491,21 @@ async def helpers(session: AsyncSession, interview: Interview) -> list[User]:
 async def _tell(
     session: AsyncSession, interview: Interview, request: HelpRequest, settings: IdentitySettings
 ) -> None:
-    """One email to each helper and to the organisation's support address: who asks, about what,
-    and where to answer. What the candidate wrote stays in the app."""
+    """One email to each helper who wants one (ADR-0152) and to the organisation's support
+    address: who asks, about what, and where to answer. What the candidate wrote stays in the
+    app."""
     organization = await session.get_one(Organization, interview.organization_id)
     candidate = await session.get_one(Candidate, interview.candidate_id)
     job = await session.get_one(Job, interview.job_id)
+    people = await helpers(session, interview)
+    emailed = await help_requested(session, interview, [user.id for user in people], request.id)
     to = {
-        user.email.casefold(): (user.email, user.locale)
-        for user in await helpers(session, interview)
+        user.email.casefold(): (user.email, user.locale) for user in people if user.id in emailed
     }
     if organization.support_email:
         address = organization.support_email
         to.setdefault(address.casefold(), (address, organization.default_locale))
-    if not to:
+    if not to and not people:
         log.warning("Interview %s: nobody can be told that help is needed", interview.id)
     origin = settings.web_origin.rstrip("/")
     for email, locale in to.values():

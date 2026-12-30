@@ -22,6 +22,38 @@ export function authenticodeStatus(file) {
   return (result.stdout ?? "").trim();
 }
 
+/**
+ * A file's signature in full: Windows' verdict, who signed, whether a timestamp is on it, and what
+ * is wrong with the certificate's chain by .NET's own names (`UntrustedRoot`, `NotTimeValid`...),
+ * which are the same in every language of Windows. The chain is built at the time of signing when
+ * there is a timestamp, and asks no revocation server.
+ */
+export function inspectSignature(file) {
+  const result = powershell(
+    [
+      "$ErrorActionPreference = 'Stop'",
+      "$s = Get-AuthenticodeSignature -LiteralPath $env:HV_ARG_FILE",
+      "$faults = @()",
+      "if ($s.SignerCertificate) {",
+      "  $c = New-Object System.Security.Cryptography.X509Certificates.X509Chain",
+      "  $c.ChainPolicy.RevocationMode = 'NoCheck'",
+      "  [void]$c.Build($s.SignerCertificate)",
+      "  $faults = @($c.ChainStatus | ForEach-Object { [string]$_.Status })",
+      "  if ($s.TimeStamperCertificate) { $faults = @($faults | Where-Object { $_ -ne 'NotTimeValid' }) }",
+      "}",
+      "@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject;",
+      "   thumbprint = [string]$s.SignerCertificate.Thumbprint;",
+      "   timestamped = [bool]$s.TimeStamperCertificate; chain = $faults } | ConvertTo-Json -Compress",
+    ].join("\n"),
+    { FILE: file },
+  );
+  if (result.status !== 0) {
+    throw new Error(`couldn't read the signature of ${file}: ${(result.stderr ?? "").trim()}`);
+  }
+  const read = JSON.parse(result.stdout);
+  return { ...read, chain: [read.chain ?? []].flat() };
+}
+
 /** The product name and version written into a program or an installer. */
 export function versionInfo(file) {
   const result = powershell(

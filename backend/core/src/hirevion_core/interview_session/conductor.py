@@ -54,6 +54,8 @@ from hirevion_core.engine.orchestrator import Control, EngineError, Orchestrator
 from hirevion_core.engine.planner import merge_plan
 from hirevion_core.engine.silence import SilenceSettings
 from hirevion_core.engine.state import AskedQuestion, InterviewState
+from hirevion_core.identity_check import rules as identity_rules
+from hirevion_core.identity_check import service as identity_check
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.attempts import TAKEN
 from hirevion_core.interview_session.briefing import (
@@ -71,6 +73,7 @@ from hirevion_core.interview_session.media import (
 )
 from hirevion_core.interview_session.preparation import latest_consent
 from hirevion_core.interview_session.transcripts import segment
+from hirevion_core.interviews import browser
 from hirevion_core.interviews.lifecycle import By, record_event, transition
 from hirevion_core.interviews.plan import ensure_plan, queue_plan, wants_top_up
 from hirevion_core.models import (
@@ -179,6 +182,8 @@ class SessionView:
     candidate (ADR-0116)."""
     records: tuple[str, ...] = ()
     """What the desktop records: `screen`, `camera`, `mic` (ADR-0128)."""
+    identity_stills: bool = False
+    """The desktop sends three stills for the person who compares them (ADR-0162)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +266,7 @@ def session_view(
         notice=notice,
         waiting_until=helped.until if helped is not None else None,
         records=tuple(kind(track) for track in expected_tracks(policy)),
+        identity_stills=identity_rules.mode_of(policy) != identity_rules.OFF,
     )
 
 
@@ -615,10 +621,12 @@ class Conductor:
         token_expires_at: datetime,
         by: By,
         device_jkt: str | None = None,
+        client: str = "app",
     ) -> StartResult:
         """Starts the interview, or resumes it. A resume may leave out the check and consent
         (they were given at the first start), so a reconnect fits its window; `device_jkt` is the
-        session token's DPoP key, which a `same_device` policy holds the interview to (C8-9)."""
+        session token's DPoP key, which a `same_device` policy holds the interview to (C8-9).
+        `client` is the token's: a browser begins only an interview that allows it (ADR-0164)."""
         now = self._clock()
         if self._media is not None:
             # The room first: with the media server down nothing is committed, so the interview
@@ -631,9 +639,12 @@ class Conductor:
             async with self._db.tenant(organization_id) as session:
                 interview, row = await self._load(session, interview_id, lock=True)
                 self._check_startable(interview, row, now, device_jkt)
+                browser.require_allowed(interview.policy, client)
                 first = interview.status == "invited"
                 if first or system_check_id is not None or consent_id is not None:
                     await self._check_ready(session, interview, system_check_id, consent_id)
+                if first:
+                    await identity_check.require_done(session, interview)
                 if third_eye_mode(interview.policy) == "required" and not await third_eye_paired(
                     session, interview
                 ):
@@ -644,7 +655,7 @@ class Conductor:
                     if system_check_id is None or consent_id is None:  # `_check_ready` refused it
                         raise Conflict("checks-incomplete", "Complete the system check first")
                     row, state = await self._first_start(
-                        session, interview, by, now, system_check_id, consent_id, device_jkt
+                        session, interview, by, now, system_check_id, consent_id, device_jkt, client
                     )
                     seq = row.state_seq
                 else:
@@ -664,6 +675,10 @@ class Conductor:
                             )
                         row.reconnects += 1
                     row.connected_at = now
+                    if browser.is_browser(client) and not browser.is_browser(row.client):
+                        # Begun in the app, gone on with in a browser (no `same_device` rule).
+                        row.client = client
+                        row.not_checked = await self._not_checked(session, row.system_check_id)
                     seq = await self._apply(
                         session,
                         interview,
@@ -767,6 +782,7 @@ class Conductor:
         system_check_id: UUID,
         consent_id: UUID,
         device_jkt: str | None = None,
+        client: str = "app",
     ) -> tuple[InterviewSession, InterviewState]:
         context = await ContextBuilder().build(session, interview)
         if not context.plan:
@@ -787,6 +803,10 @@ class Conductor:
             consent_id=consent_id,
             connected_at=now,
             device_jkt=device_jkt,
+            client=client,
+            not_checked=await self._not_checked(session, system_check_id)
+            if browser.is_browser(client)
+            else [],
         )
         session.add(row)
         await session.flush()
@@ -795,6 +815,12 @@ class Conductor:
             session, interview, row, state, Turn(), now, by=by, expected_seq=0
         )
         return row, state
+
+    @staticmethod
+    async def _not_checked(session: AsyncSession, system_check_id: UUID | None) -> list[str]:
+        """What a browser couldn't look at (ADR-0164), by the check this start rests on."""
+        check = await session.get(SystemCheckResult, system_check_id) if system_check_id else None
+        return browser.not_checked(check.results if check is not None else [])
 
     async def _resume(
         self,
@@ -956,7 +982,11 @@ class Conductor:
                 if self._engine.needs_analysis(state, text, spoken_at, unheard=speech.unheard):
                     analysed, around = await asyncio.gather(
                         self._analyzer.analyze(
-                            interview.organization_id, interview.id, question, text
+                            interview.organization_id,
+                            interview.id,
+                            question,
+                            text,
+                            state.language,
                         ),
                         self._around(interview, question),
                     )
@@ -977,6 +1007,7 @@ class Conductor:
                         text,
                         plan,
                         within=pace.follow_up_seconds(thought),
+                        language=state.language,
                     )
                     if plan is not None
                     else None

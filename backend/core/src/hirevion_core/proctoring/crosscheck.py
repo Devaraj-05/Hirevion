@@ -130,6 +130,9 @@ class Told:
     screens: int
     """How many different screens are in the recording."""
     camera_repeats: bool
+    in_browser: bool = False
+    """A page can't list programs and shares one screen, and says so (ADR-0164): neither is
+    something it keeps from us."""
 
 
 def story(told: Told) -> list[Finding]:
@@ -140,7 +143,7 @@ def story(told: Told) -> list[Finding]:
         found.append(Finding(GAP, "events_withheld", about))
     if told.camera_repeats:
         found.append(Finding(GAP, "recording_repeats", {"track": "camera"}))
-    if told.open_for < SETTLED:
+    if told.open_for < SETTLED or told.in_browser:
         return found
     if "processes" in told.checks and not told.process_list:
         found.append(Finding(GAP, "no_process_list"))
@@ -156,6 +159,8 @@ async def compare(
     body: Mapping[str, Any],
     state: dict[str, Any],
     now: datetime,
+    *,
+    in_browser: bool = False,
 ) -> list[Finding]:
     """`story` of this heartbeat, for the interview's own rows. Every sixth heartbeat is enough."""
     held: dict[str, Any] = dict(state.get("story") or {})
@@ -199,6 +204,7 @@ async def compare(
         displays=displays if now - since >= SETTLED else 1,
         screens=int(screens or 0),
         camera_repeats=repeats is not None,
+        in_browser=in_browser,
     )
     return _once(state, story(told))
 

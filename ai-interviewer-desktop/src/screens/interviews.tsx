@@ -261,6 +261,9 @@ function InterviewAction({
   if (offer === "elsewhere") {
     return <p className="font-medium text-muted-foreground">{t("elsewhere")}</p>;
   }
+  if (offer === "needs-app") {
+    return <p className="font-medium text-muted-foreground">{t("needsApp")}</p>;
+  }
   if (offer === "choose") {
     return <p className="font-medium">{t("chooseFirst")}</p>;
   }

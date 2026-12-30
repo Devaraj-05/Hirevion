@@ -1,0 +1,177 @@
+# The front door inside the cloud. Azure Front Door sends every public host here over its private
+# link; this decides which host reaches what, exactly as infrastructure/local/caddy/Caddyfile does
+# on a developer's PC (infra/tests/test_edge.py compares the two).
+{
+	admin off
+	persist_config off
+	auto_https off
+	log {
+		format json
+	}
+	servers {
+		# The peers are the load balancer and, before it, the private link: private addresses only.
+		trusted_proxies static private_ranges
+		# Front Door writes this header itself. X-Forwarded-For and X-Azure-ClientIP can be made up
+		# by the sender, and the API's rate limits count on the real address.
+		client_ip_headers X-Azure-SocketIP
+	}
+}
+
+(tls) {
+	tls /tls/tls.crt /tls/tls.key {
+		protocols tls1.2 tls1.3
+	}
+	# Only our own Front Door: another customer's could be pointed at the same private link.
+	@stranger not header X-Azure-FDID {$FRONT_DOOR_ID}
+	respond @stranger 403
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+(api) {
+	reverse_proxy {$API_UPSTREAM} {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_up -X-Azure-FDID
+	}
+}
+
+(web) {
+	reverse_proxy {$WEB_UPSTREAM} {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_up -X-Azure-FDID
+	}
+}
+
+# Signalling only; sound and pictures go straight to the media servers (UDP).
+(livekit) {
+	reverse_proxy {$LIVEKIT_UPSTREAM} {
+		header_up X-Forwarded-For {client_ip}
+		# An interview outlives a rolling update of this program.
+		stream_close_delay 5m
+	}
+}
+
+https://{$APP_HOST}:8443 {
+	import tls
+	handle /api/* {
+		import api
+	}
+	handle {
+		import web
+	}
+}
+
+# The candidate portal (ADR-0022) reaches only the portal's own API routes.
+https://{$CANDIDATE_HOST}:8443 {
+	import tls
+	handle /api/v1/portal/* {
+		import api
+	}
+	# The organisation's logo (ADR-0060): public by its hash.
+	handle /api/v1/branding/logos/* {
+		import api
+	}
+	# "No more of these" at the foot of a recruiter's email (ADR-0121): a signed link, no session.
+	handle /api/v1/mail/preferences/* {
+		import api
+	}
+	# The organisations' careers pages (ADR-0151): open jobs, and the application form.
+	handle /api/v1/careers/* {
+		import api
+	}
+	handle /api/* {
+		# An interview taken in a browser (ADR-0164): exactly the routes its page calls. Inside this
+		# block, because Caddy would order a matcher of its own after the path /api/*.
+		@interview path_regexp ^/api/v1/(time|candidate-auth/(me|browser/(login|refresh|logout|otp/(verify|resend))|interviews/[0-9a-f-]+/session-token)|interviews/[0-9a-f-]+/(briefing(/language)?|system-checks|network-check/(upload|room)|consents|identity-photos|identity-other-way|accommodations|start|session|workspace|complete|coding(/(runs|submissions|telemetry))?|help(/(messages|close|continue))?)|recordings/(segments(/[0-9a-f-]+/ack)?|interviews/[0-9a-f-]+/segments)|proctoring/(session|events|heartbeat|evidence-uploads)|third-eye/pairings(/[0-9a-f-]+(/(preview|placement))?)?)$
+		handle @interview {
+			import api
+		}
+		respond 404
+	}
+	handle {
+		import web
+	}
+}
+
+# The desktop program, and what other systems call: webhooks, SCIM, single sign-on.
+https://{$API_HOST}:8443 {
+	import tls
+	handle {
+		import api
+	}
+}
+
+# The third eye's page (SP-13). LiveKit's signalling and the phone's two API calls share its
+# origin; no other API route is reachable from it.
+https://{$EYE_HOST}:8443 {
+	import tls
+	handle /api/v1/third-eye/redeem {
+		import api
+	}
+	handle /api/v1/third-eye/rejoin {
+		import api
+	}
+	handle /api/v1/branding/logos/* {
+		import api
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle /rtc* {
+		import livekit
+	}
+	handle {
+		root * /srv/third-eye
+		header Cache-Control "no-cache"
+		@built path /assets/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+https://{$LIVEKIT_HOST}:8443 {
+	import tls
+	handle {
+		import livekit
+	}
+}
+
+# Resumes, recordings and reports, by links that the API signed for one file and a few minutes. The
+# storage account has no public address, so browsers and the desktop reach it here, as they do
+# locally; the account itself checks the signature.
+https://{$STORAGE_HOST}:8443 {
+	import tls
+	@signed {
+		method GET HEAD PUT OPTIONS
+		path /{$STORAGE_CONTAINER}/*
+		query sig=*
+	}
+	handle @signed {
+		reverse_proxy https://{$STORAGE_UPSTREAM} {
+			header_up Host {$STORAGE_UPSTREAM}
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Azure-FDID
+			header_down -Server
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Kubernetes' and the load balancer's health checks; it has no route to the outside.
+http://:8080 {
+	handle /healthz {
+		respond "ok" 200
+	}
+	handle {
+		respond 404
+	}
+}

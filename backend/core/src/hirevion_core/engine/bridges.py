@@ -14,8 +14,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
+from hirevion_core.engine import phrasing
 from hirevion_core.engine.meaning import plain
 from hirevion_core.engine.state import InterviewState
+from hirevion_core.interview_languages import gloss
 from hirevion_core.protected_topics import about_the_person, protected_topic
 
 TERM_WORDS = 4
@@ -175,7 +177,7 @@ def _sayable(text: str) -> bool:
 
 def mentioned(state: InterviewState, text: str) -> list[Term]:
     """The terms from our own lists that `text` names, in the order they were said."""
-    flat = plain(text)
+    flat = plain(gloss(text))
     skills = [(s.name.casefold(), Term(s.name, True)) for s in state.skills]
     concepts = [(q.concept.casefold(), Term(q.concept)) for q in state.pool if q.concept]
     found: list[tuple[int, int, Term]] = []
@@ -195,43 +197,6 @@ def mentioned(state: InterviewState, text: str) -> list[Term]:
         names.add(term.text.casefold())
         end = stop
     return chosen
-
-
-# {term} is one of ours; {skill} is where the interview goes next. None says how an answer was.
-FIRST = ("Let's begin with {skill}.", "Let's start with {skill}.")
-SWITCH = (
-    "Now let's move on to {skill}.",
-    "Let's turn to {skill}.",
-    "Next, I'd like to talk about {skill}.",
-    "Let's go to {skill} now.",
-)
-SWITCH_MENTIONED = (
-    "You mentioned {term}. Let's go there next.",
-    "You brought up {term}, so let's talk about {skill}.",
-    "Since you mentioned {term}, let's turn to {skill}.",
-)
-PICK_UP = (
-    "You mentioned {term}. Let's look at that.",
-    "Picking up on {term}.",
-    "You brought up {term}, so here's a question on it.",
-    "Let's stay with {term} for a moment.",
-)
-SAME = ("", "Here's another one on {skill}.", "", "Staying with {skill}.", "", "Let's keep going.")
-EASIER = (
-    "Let's try a different one on {skill}.",
-    "Here's another way into {skill}.",
-    "Let's look at {skill} from another side.",
-)
-"""Before an easier question. It isn't called easier: that would say how the last one went."""
-LEAVING = (
-    "Let's leave that topic there.",
-    "We'll leave that one there.",
-    "That's enough on that topic for now.",
-)
-COMING_BACK = (
-    "Let's come back to {skill} for a moment.",
-    "I'd like to go back to {skill} briefly.",
-)
 
 
 def choose(state: InterviewState, kind: str, options: Sequence[str]) -> str:
@@ -263,21 +228,22 @@ def lead_in(
     coming_back: bool = False,
 ) -> str:
     """The sentence before the next main question; empty when none is needed."""
+    say = phrasing.of(state)
     if first:
-        text = choose(state, "first", FIRST)
+        text = choose(state, "first", say.first)
     elif coming_back:
-        text = choose(state, "coming_back", COMING_BACK)
+        text = choose(state, "coming_back", say.coming_back)
     elif easier and not switching:
-        text = choose(state, "easier", EASIER)
+        text = choose(state, "easier", say.easier)
     elif switching and term is not None:
-        text = choose(state, "switch_mentioned", SWITCH_MENTIONED)
+        text = choose(state, "switch_mentioned", say.switch_mentioned)
         if term.text.casefold() == skill.casefold():
-            text = SWITCH_MENTIONED[0]
+            text = say.switch_mentioned[0]
     elif switching:
-        text = choose(state, "switch", SWITCH)
+        text = choose(state, "switch", say.switch)
     elif term is not None:
-        text = choose(state, "pick_up", PICK_UP)
+        text = choose(state, "pick_up", say.pick_up)
     else:
-        text = choose(state, "same", SAME)
-    said = text.format(skill=skill, term=term.text if term else skill)
+        text = choose(state, "same", say.same)
+    said = text.format(skill=skill, term=say.term(term.text) if term else skill)
     return said if protected_topic(said) is None else ""

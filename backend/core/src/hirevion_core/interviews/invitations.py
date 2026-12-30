@@ -27,15 +27,21 @@ from hirevion_core.candidate_access.accounts import (
     issue_candidate_token,
 )
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.interview_languages import pack_for
+from hirevion_core.interviews.browser import allowed, browser_page
 from hirevion_core.interviews.calendar import add_links, calendar_file, for_candidate
 from hirevion_core.interviews.computer_requirements import (
     THIRD_EYE_REQUIREMENT,
     system_requirements,
 )
+from hirevion_core.interviews.language import may_choose
+from hirevion_core.locales import resolve_locale
 from hirevion_core.mail.render import MailTemplate
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.models import Candidate, Interview, Invitation, Job, Organization
+from hirevion_core.texts.service import text_candidate
+from hirevion_core.texts.wording import Purpose
 
 Kind = Literal["invitation", "reminder", "reschedule", "cancellation", "booking"]
 Reminder = Literal["opens", "closes", "new_times"]
@@ -99,6 +105,32 @@ def format_window_end(interview: Interview) -> str:
     return f"{end} {zone or interview.timezone}"
 
 
+def _said_in_text(
+    interview: Interview, kind: Kind, reminder: Reminder, change: Change
+) -> tuple[Purpose, str]:
+    """Which text goes beside the email, and its "when": a few words, because approved texts hold
+    no more than thirty characters in one place (ADR-0153)."""
+
+    def day(moment: datetime) -> str:
+        local = moment.astimezone(ZoneInfo(interview.timezone))
+        month = _MONTHS[local.month - 1]
+        date = f"{month} {local.day}" if interview.locale == "en-US" else f"{local.day} {month}"
+        return f"{date}, {_clock(local)} {local.tzname() or ''}".rstrip()
+
+    if kind == "invitation":
+        return "invitation", ""
+    if kind == "booking" and change != "cancelled":
+        return "booking", day(interview.starts_at)
+    if kind == "reminder" and reminder != "new_times":
+        if interview.awaits_time:
+            return "reminder", f"book by {day(interview.expires_at)}"
+        if reminder == "closes":
+            return "reminder", f"until {day(interview.expires_at)}"
+        start = day(interview.starts_at)
+        return "reminder", start if interview.booked_at is not None else f"from {start}"
+    return "change", ""
+
+
 def recorded(policy: dict[str, Any]) -> str:
     """What the interview records, in words: "your screen, camera and microphone"."""
     recording = policy.get("recording", {})
@@ -135,11 +167,19 @@ def contents(
     """PRD §25's eight contents, as stored on the invitation and rendered into the email.
     `company` is the name candidates see (ADR-0060), the organisation's own by default."""
     portal = settings.candidate_origin.rstrip("/")
+    held_in = pack_for(interview.locale)
     written = format_time if interview.booked_at is not None else format_window
     return {
         "company": company or organization.name,
         "job": job.title,
         "duration_minutes": interview.duration_minutes,
+        "language": {
+            "code": held_in.code,
+            "name": held_in.name,
+            # In the language itself, for whoever reads that more easily; none for English.
+            "note": held_in.phrases.invitation,
+            "choice": may_choose(interview),
+        },
         "window": {
             "starts_at": interview.starts_at.isoformat(),
             "expires_at": interview.expires_at.isoformat(),
@@ -161,6 +201,8 @@ def contents(
                 "sign in",
             ],
         },
+        # Only where the recruiter allows it (ADR-0164), for a candidate without Windows.
+        "browser": {"link": browser_page(settings)} if allowed(interview.policy) else None,
         "system_requirements": requirements(interview.policy),
         "privacy_notice": {"recorded": recorded(interview.policy), "notices": f"{portal}/notices"},
         "support": {
@@ -185,14 +227,16 @@ async def send(
     """Emails the candidate about `interview` (through the outbox, so only if the transaction
     commits) and records what was sent. Creates the candidate's account on the first one.
 
-    A calendar file goes with every email that says something new about when it is (ADR-0122);
-    `change` is what the candidate did with their time, for a `booking`."""
+    A calendar invitation goes with every email about an interview that has a time, a reminder
+    too (ADR-0122); `change` is what the candidate did with their time, for a `booking`."""
     candidate = await session.get_one(Candidate, interview.candidate_id)
     job = await session.get_one(Job, interview.job_id)
     organization = await session.get_one(Organization, interview.organization_id)
     if not candidate.email:
         raise Invalid("no-email", "The candidate has no email address", field="candidate")
-    account = await ensure_account(session, candidate, locale=interview.locale)
+    # The email and the portal are in the languages the website has; the interview may be in one
+    # more (ADR-0161), which the email then says.
+    account = await ensure_account(session, candidate, locale=resolve_locale(interview.locale))
     if interview.candidate_account_id != account.id:
         interview.candidate_account_id = account.id
     portal = settings.candidate_origin.rstrip("/")
@@ -217,9 +261,17 @@ async def send(
         interview, organization, job, settings, (await brand(session, organization.id)).name
     )
     company = details["company"]
-    event = for_candidate(interview, company=company, job=job.title, portal=portal)
+    event = for_candidate(
+        interview,
+        company=company,
+        job=job.title,
+        portal=portal,
+        needs=details["system_requirements"],
+    )
     gone = kind == "cancellation" or (kind == "booking" and change == "cancelled")
-    timed = kind != "reminder" and not interview.awaits_time
+    # A reminder's is the same event with the same number: it changes nothing for those who have
+    # it, and is there for those who didn't take the first.
+    timed = not interview.awaits_time
     links = add_links(event) if timed and not gone else None
     mail = load_mail_settings()
     delivery_id = await queue_mail(
@@ -238,13 +290,17 @@ async def send(
         organization_id=interview.organization_id,
         template=_TEMPLATES[kind],
         to=account.email,
-        locale=interview.locale,
+        locale=resolve_locale(interview.locale),
         context={
             "name": candidate.name,
             "email": account.email,
             "organization": details["company"],
             "job": details["job"],
             "duration": str(details["duration_minutes"]),
+            "language": details["language"]["name"],
+            "language_code": details["language"]["code"],
+            "language_note": details["language"]["note"],
+            "language_choice": "yes" if details["language"]["choice"] else "",
             "window": details["window"]["text"],
             "when": details["window"]["kind"],
             "choose_by": format_window_end(interview),
@@ -253,6 +309,7 @@ async def send(
             "outlook_link": links.outlook if links else "",
             "change": change,
             "download_link": details["desktop_instructions"]["download"],
+            "browser_link": details["browser"]["link"] if details["browser"] else "",
             "requirements": "\n".join(details["system_requirements"]),
             "recorded": details["privacy_notice"]["recorded"],
             "notices_link": details["privacy_notice"]["notices"],
@@ -270,7 +327,7 @@ async def send(
         interview_id=interview.id,
         kind=kind,
         sent_to=account.email,
-        locale=interview.locale,
+        locale=resolve_locale(interview.locale),
         contents={
             **details,
             **({"reminder": reminder} if kind == "reminder" else {}),
@@ -281,4 +338,18 @@ async def send(
     )
     session.add(invitation)
     await session.flush()
+    purpose, when = _said_in_text(interview, kind, reminder, change)
+    await text_candidate(
+        session,
+        interview.organization_id,
+        candidate.id,
+        purpose,
+        {"job": job.title, "when": when},
+        locale=resolve_locale(interview.locale),
+        timezone=interview.timezone,
+        application_id=interview.application_id,
+        interview_id=interview.id,
+        useless_after=interview.expires_at,
+        now=now,
+    )
     return invitation

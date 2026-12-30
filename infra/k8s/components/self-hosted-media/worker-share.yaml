@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: hirevion
+spec:
+  template:
+    spec:
+      securityContext:
+        # The recorder's own user, whose files it takes over and deletes.
+        runAsUser: 1001
+      containers:
+        - name: worker
+          volumeMounts:
+            - { name: egress, mountPath: /egress }
+      volumes:
+        - name: egress
+          persistentVolumeClaim:
+            claimName: egress

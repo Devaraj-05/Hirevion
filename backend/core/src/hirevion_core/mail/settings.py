@@ -33,6 +33,11 @@ class MailSettings(BaseSettings):
     # Where failed deliveries are returned to: a mailbox of its own, read over POP3 below.
     # Empty: the address emails are sent from.
     mail_bounce_address: str = ""
+    # Checking the sending domain (ADR-0154), `hv domain-check`: the names its DKIM keys are kept
+    # under, when the provider makes them up (Amazon SES), and the domain the provider puts in
+    # Return-Path instead of the address above (SES: the custom MAIL FROM domain).
+    mail_dkim_selectors: str = ""
+    mail_return_path_domain: str = ""
     # Who reports deliveries and bounces to /api/v1/mail/events/<provider>.
     mail_events: Literal["none", "ses", "sendgrid"] = "none"
     # SendGrid's "signed event webhook": its public key (base64), not a secret.

@@ -29,6 +29,7 @@ class CandidateDevice(IdMixin, TenantMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("account_id", "jkt"),
+        CheckConstraint("client IN ('app', 'browser')", name="client"),
         ForeignKeyConstraint(
             ["organization_id", "account_id"],
             ["candidate_accounts.organization_id", "candidate_accounts.id"],
@@ -40,6 +41,8 @@ class CandidateDevice(IdMixin, TenantMixin, Base):
     jkt: Mapped[str] = mapped_column(Text)
     public_jwk: Mapped[dict[str, Any]] = mapped_column(JSONB)
     name: Mapped[str] = mapped_column(Text, server_default="")
+    client: Mapped[str] = mapped_column(Text, server_default="app")
+    """`app` or `browser` (ADR-0164), for good: a browser's key never becomes the app's."""
     app: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     verified_at: Mapped[datetime | None]
     first_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())

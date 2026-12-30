@@ -51,17 +51,31 @@ from hirevion_core.models import (
     RecordingSegment,
     ReportExport,
 )
+from hirevion_core.protected_details import service as protected_details
 from hirevion_core.storage.paths import BlobPath
 
 BUNDLE_VERSION = 1
 # Columns never exported: secrets and machine-only data.
 SECRET_COLUMNS = frozenset(
-    {"password_hash", "token_hash", "device_hash", "secret", "public_key", "embedding", "otp_hash"}
+    {
+        *("password_hash", "token_hash", "device_hash", "secret", "public_key", "embedding"),
+        *("otp_hash", "sealed"),
+    }
 )
 # Tables that hold no data about the person (only ids and machine state), are made from the others
 # (the search's words), or are the audit log, which the organisation must keep (PRD §97) and which
-# names no personal details.
-NOT_PERSONAL = frozenset({"outbox_events", "idempotency_keys", "audit_logs", "candidate_search"})
+# names no personal details. What an interview cost the organisation is about the organisation, and
+# a notification to its staff holds only ids (ADR-0152); it goes with the candidate all the same.
+NOT_PERSONAL = frozenset(
+    {
+        "outbox_events",
+        "idempotency_keys",
+        "audit_logs",
+        "candidate_search",
+        "interview_costs",
+        "notifications",
+    }
+)
 # How a table ties to the candidate, in order of preference.
 LINKS = ("candidate_id", "application_id", "interview_id", "account_id")
 
@@ -222,6 +236,8 @@ async def export_bundle(
         "omitted": {
             "columns": [*sorted(SECRET_COLUMNS), "*_hash"],
             "tables": sorted(NOT_PERSONAL),
+            # Whether there are any isn't said to who makes this copy (ADR-0143).
+            "protected_details": "Shown only to the candidate, in their portal",
         },
     }
 
@@ -285,6 +301,8 @@ async def erase(
         )
     ).all()
     await session.execute(delete(Candidate).where(Candidate.id == candidate_id))
+    # Kept apart, under a key made from the person's id: nothing cascades there (ADR-0143).
+    await protected_details.forget(session, org, candidate_id)
     if written:
         await session.execute(
             delete(MessageBatch).where(

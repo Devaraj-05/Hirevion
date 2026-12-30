@@ -22,6 +22,9 @@ class EvaluationEvidence(BaseModel):
     start_ms: int
     end_ms: int
     question_id: UUID | None
+    translation: str | None = None
+    """What the quote says in English, by the AI, when it isn't in English (ADR-0161). Show it as
+    a translation: the quote is the evidence."""
 
 
 class EvaluationDimension(BaseModel):
@@ -144,6 +147,73 @@ class CodingDefect(CodingEvidence):
     or `none` does but the code is unsafe or wasteful."""
 
 
+class CodingVerdict(BaseModel):
+    """Correct, partially correct or incorrect, by one stated rule (ADR-0142)."""
+
+    result: Literal["correct", "partially_correct", "incorrect", "not_enough"]
+    basis: Literal["tests", "reading", "none"]
+    """The tests decide when the code was run; else the AI's reading does."""
+    code: str
+    """Which of the rule's cases it was."""
+    reason: str
+    rule: str
+
+
+class CodingTestResult(BaseModel):
+    name: str
+    kind: Literal["visible", "hidden", "edge", "large"]
+    status: Literal[
+        "passed", "wrong", "error", "timeout", "memory", "output", "crashed", "not_reached"
+    ]
+    args: str = ""
+    """What it was given, what it should give and what it gave, as text, cut to a length."""
+    expected: str = ""
+    got: str = ""
+    error: str = ""
+
+
+class CodingTestResults(BaseModel):
+    """How the code did in the sandbox (ADR-0141)."""
+
+    status: Literal["ran", "compile_error", "not_run"]
+    reason: str = ""
+    """Why it wasn't run: `no_tests`, `runner_away`, `busy`, `language` or `runner_error`."""
+    error: str = ""
+    cases: list[CodingTestResult] = Field(default_factory=list)
+    passed: int = 0
+    total: int = 0
+    printed: str = ""
+    renamed: bool = False
+    """The function had another name than the one asked for; it was run all the same."""
+
+
+class CodingAcceptedApproach(BaseModel):
+    name: str
+    how: str
+    time: str
+    space: str
+    key_ideas: list[str] = Field(default_factory=list)
+    mistakes: list[str] = Field(default_factory=list)
+
+
+class CodingApproachUsed(BaseModel):
+    """The candidate's approach beside the question's accepted ones."""
+
+    used: str
+    match: str | None
+    """The accepted approach it follows; null when it is another one."""
+    valid: bool
+    note: str
+
+
+class CodingRepair(BaseModel):
+    """Code that didn't start, with the one small slip mended. Not the candidate's own code."""
+
+    code: str
+    note: str
+    tests: CodingTestResults | None = None
+
+
 class CodingQuestionEvaluation(BaseModel):
     question_id: str
     skill: str | None
@@ -157,6 +227,14 @@ class CodingQuestionEvaluation(BaseModel):
     score: float | None
     points: float | None = None
     """Out of 100; the criteria's points add up to it."""
+    verdict: CodingVerdict | None = None
+    """Null for an evaluation from before there was one."""
+    tests: CodingTestResults | None = None
+    approach: CodingApproachUsed | None = None
+    accepted_approaches: list[CodingAcceptedApproach] = Field(default_factory=list)
+    repair: CodingRepair | None = None
+    read_score: float | None = None
+    """The reviewer's score from reading alone, before the tests and the verdict's rule."""
     requires: str = ""
     """What the reviewer understood the task to require, stated before scoring."""
     traces: list[CodingTrace] = Field(default_factory=list)
@@ -170,8 +248,8 @@ class CodingQuestionEvaluation(BaseModel):
 
 
 class EvaluationCoding(BaseModel):
-    """The coding questions' review (SP-16, PRD §47): the code was read, never run. An evaluation
-    from before SP-16 has `status: pending` and `source: sp-16`."""
+    """The coding questions' review (SP-16, PRD §47): run on the question's tests where it can be,
+    and read. An evaluation from before SP-16 has `status: pending` and `source: sp-16`."""
 
     status: str
     score: float | None

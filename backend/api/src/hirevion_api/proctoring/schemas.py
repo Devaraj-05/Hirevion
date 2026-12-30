@@ -242,12 +242,34 @@ class AppCheckSummary(BaseModel):
     last_at: datetime
 
 
+NotCheckedItem = Literal[
+    "running_apps",
+    "hidden_windows",
+    "app_integrity",
+    "remote_session",
+    "virtual_machine",
+    "virtual_devices",
+    "displays",
+    "whole_screen",
+]
+
+
+class BrowserSession(BaseModel):
+    """The interview was taken in a browser (ADR-0164): what nobody could look at because of it.
+    None of these is a pass."""
+
+    not_checked: list[NotCheckedItem]
+
+
 class ProctoringReport(BaseModel):
     """What PRD §68's proctoring report is built from: every event, dismissed ones included."""
 
     interview_id: UUID
     session: SessionSummary | None
     app_check: AppCheckSummary | None = Field(None, description="None: never asked.")
+    browser: BrowserSession | None = Field(
+        None, description="Taken in a browser, with what wasn't checked; null: in the app."
+    )
     status: ProctoringStatus | None
     counts: Counts
     events: list[ProctorEventItem]

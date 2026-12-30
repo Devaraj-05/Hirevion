@@ -1,0 +1,95 @@
+# LiveKit's recorder: it writes each interview's sound and the third eye's picture to the shared
+# folder, from where the media worker takes them to the object storage.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress
+  namespace: hirevion-media
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: egress
+  template:
+    metadata:
+      labels:
+        app: egress
+        azure.workload.identity/use: "true"
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: egress
+      nodeSelector:
+        hirevion/for: agents
+      tolerations:
+        - { key: hirevion/for, operator: Equal, value: agents, effect: NoSchedule }
+      # It finishes the recordings it has begun.
+      terminationGracePeriodSeconds: 9000
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+      containers:
+        - name: egress
+          image: livekit/egress@sha256:ac244a40268ce1dd1510fbff6eb529609ec68aceff1602343f79be8ca08c355b
+          env:
+            - name: LIVEKIT_API_KEY
+              valueFrom: { secretKeyRef: { name: egress-secrets, key: LIVEKIT_API_KEY } }
+            - name: LIVEKIT_API_SECRET
+              valueFrom: { secretKeyRef: { name: egress-secrets, key: LIVEKIT_API_SECRET } }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: egress-secrets, key: VALKEY_PASSWORD } }
+            - name: EGRESS_CONFIG_BODY
+              value: |
+                api_key: "$(LIVEKIT_API_KEY)"
+                api_secret: "$(LIVEKIT_API_SECRET)"
+                ws_url: ws://livekit:7880
+                health_port: 9090
+                redis:
+                  address: ${VALKEY_HOST}:10000
+                  password: "$(REDIS_PASSWORD)"
+                  use_tls: true
+                log_level: info
+          ports:
+            - { name: health, containerPort: 9090 }
+          readinessProbe:
+            httpGet: { path: /, port: health }
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "1", memory: 1Gi }
+            limits: { memory: 4Gi }
+          securityContext:
+            capabilities:
+              add: [SYS_ADMIN]
+          volumeMounts:
+            - { name: share, mountPath: /out }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        - name: share
+          persistentVolumeClaim:
+            claimName: egress
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: egress
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: egress
+  namespace: hirevion-media
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: egress

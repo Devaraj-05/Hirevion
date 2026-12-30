@@ -1,0 +1,120 @@
+# The front door inside the cluster (infra/images/edge/Caddyfile). Front Door reaches it over a
+# private link that Azure makes from the annotations of its Service; it has no public address.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  namespace: hirevion
+spec:
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: edge
+  template:
+    metadata:
+      labels:
+        app: edge
+    spec:
+      serviceAccountName: edge
+      automountServiceAccountToken: false
+      nodeSelector:
+        hirevion/for: general
+      # LiveKit's signalling runs through here: a client whose line is cut connects again by
+      # itself within a second or two, and the sound goes on meanwhile.
+      terminationGracePeriodSeconds: 330
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: edge
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: edge
+      containers:
+        - name: edge
+          image: ${REGISTRY}/hirevion-edge:${VERSION}
+          ports:
+            - { name: https, containerPort: 8443 }
+            - { name: health, containerPort: 8080 }
+          envFrom:
+            - configMapRef:
+                name: edge
+          readinessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 15
+            failureThreshold: 4
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 15
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: tls, mountPath: /tls, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: tls
+          secret:
+            secretName: edge-tls
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  namespace: hirevion
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-internal-subnet: edge
+    service.beta.kubernetes.io/azure-pls-create: "true"
+    # infra/terraform/edge.tf looks for this name.
+    service.beta.kubernetes.io/azure-pls-name: hirevion-edge
+    service.beta.kubernetes.io/azure-pls-ip-configuration-subnet: edge
+    service.beta.kubernetes.io/azure-pls-ip-configuration-ip-address-count: "2"
+    # Front Door asks from a subscription of Microsoft's, so anybody may ask; a person says yes.
+    service.beta.kubernetes.io/azure-pls-visibility: "*"
+spec:
+  type: LoadBalancer
+  selector:
+    app: edge
+  ports:
+    - { name: https, port: 443, targetPort: https }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: edge

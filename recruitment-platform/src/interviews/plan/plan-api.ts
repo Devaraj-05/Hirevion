@@ -150,6 +150,38 @@ export function bySkill(
   return [...groups].map(([skill, list]) => ({ skill, questions: list }));
 }
 
+/** What the interview's coding question is judged with (Q13, Q79): its tests, each run in the
+ * sandbox, and the approaches that solve it. One set for everyone who is asked the same words. */
+export type CodingTests = Schemas["CodingTestsResponse"];
+export type CodingApproach = Schemas["CodingApproach"];
+export type CodingTest = Schemas["CodingTest"];
+export const TEST_KINDS = ["visible", "hidden", "edge", "large"] as const;
+export const codingTestsKey = (id: string) => [...planKey(id), "coding-tests"] as const;
+
+export async function getCodingTests(id: string): Promise<CodingTests> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/interviews/{interview_id}/question-plan/coding-tests", {
+        params: one(id),
+      })
+    ).data,
+  );
+}
+
+export async function saveCodingTests(
+  kitId: string,
+  body: Schemas["CodingTestsBody"],
+): Promise<CodingTests> {
+  return required(
+    (
+      await apiClient().PUT("/api/v1/coding-tests/{kit_id}", {
+        params: { path: { kit_id: kitId } },
+        body,
+      })
+    ).data,
+  );
+}
+
 /** A skill's keys with one question moved a place up or down, or null at the end. */
 export function moved(
   questions: readonly PlannedQuestion[],

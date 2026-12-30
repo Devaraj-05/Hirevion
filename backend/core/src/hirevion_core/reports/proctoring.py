@@ -25,6 +25,7 @@ from hirevion_core.reports.labels import (
     SOURCE_LABELS,
     app_check_words,
     event_name,
+    not_checked_words,
 )
 from hirevion_core.reports.timeline import track_label
 
@@ -44,6 +45,7 @@ SECTION_KEYS = (
     "evidence",
     "reviewer_notes",
 )
+NOT_IN_BROWSER = "Not checked in a browser"
 STATE_LABELS = {"up": "Working", "down": "Down", "unknown": "Not observed"}
 NO_SCORE = (
     "This report has no single score for cheating or honesty, on purpose. It lists what the "
@@ -206,8 +208,18 @@ def session_summary(data: InterviewData) -> Section:
                 ("Last heartbeat", b.when(proctor.last_heartbeat_at, tz)),
                 ("Checks switched on", ", ".join(policy.get("checks", [])) or "None"),
                 ("Accommodations", ", ".join(policy.get("accommodations", [])) or "None"),
-                ("Interview app version", proctor.app_version),
-                ("Is it the app we released?", app_check_words(data.app_check)),
+                *(
+                    [
+                        ("Taken in", "A browser"),
+                        ("Browser", proctor.app_version),
+                        ("What this leaves open", not_checked_words(data.not_checked)),
+                    ]
+                    if data.not_checked is not None
+                    else [
+                        ("Interview app version", proctor.app_version),
+                        ("Is it the app we released?", app_check_words(data.app_check)),
+                    ]
+                ),
                 ("Times monitoring data was missing", str(gaps)),
                 ("Times the session was interrupted", str(interruptions)),
                 ("Events recorded", str(len(data.events))),
@@ -257,7 +269,10 @@ def device_checks(data: InterviewData) -> Section:
             b.facts(
                 [
                     ("Checked", b.when(check.created_at, data.timezone)),
-                    ("Interview app version", check.app_version),
+                    (
+                        "Interview app version" if data.not_checked is None else "Browser",
+                        check.app_version,
+                    ),
                     ("Operating system", check.os),
                     ("Required checks passed", "Yes" if check.passed else "No"),
                     ("Required checks that failed", ", ".join(check.failed_mandatory) or "None"),
@@ -269,7 +284,9 @@ def device_checks(data: InterviewData) -> Section:
                 [
                     [
                         b.label(str(item.get("check", ""))),
-                        b.label(str(item.get("status", ""))),
+                        NOT_IN_BROWSER
+                        if data.not_checked is not None and item.get("status") == "skipped"
+                        else b.label(str(item.get("status", ""))),
                         str(item["value"]) if item.get("value") is not None else None,
                     ]
                     for item in check.results
@@ -305,7 +322,21 @@ def screen_status(data: InterviewData) -> Section:
         "screen",
         "screen_status",
         ("screen-",),
-        extra=[("Displays connected", str(displays) if displays is not None else None)],
+        extra=[
+            (
+                "Displays connected",
+                NOT_IN_BROWSER
+                if "displays" in (data.not_checked or ())
+                else str(displays)
+                if displays is not None
+                else None,
+            ),
+            *(
+                [("The whole screen was shared", NOT_IN_BROWSER)]
+                if "whole_screen" in (data.not_checked or ())
+                else []
+            ),
+        ],
     )
 
 
@@ -337,7 +368,10 @@ def application_events(data: InterviewData) -> Section:
         data,
         "application_events",
         "Application events",
-        "The candidate stayed in the interview application throughout.",
+        "The candidate stayed in the interview application throughout."
+        if data.not_checked is None
+        else "The candidate wasn't seen leaving the interview's page. The interview was taken in a "
+        "browser, which can't see other programs or their windows.",
     )
 
 
@@ -346,7 +380,10 @@ def process_events(data: InterviewData) -> Section:
         data,
         "process_events",
         "Process events",
-        "No blocked applications or unusual processes were seen.",
+        "No blocked applications or unusual processes were seen."
+        if data.not_checked is None
+        else "Not checked: the interview was taken in a browser, which can't see what else is "
+        "open. This says nothing about the candidate.",
     )
 
 

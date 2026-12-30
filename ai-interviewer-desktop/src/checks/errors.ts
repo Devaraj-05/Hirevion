@@ -1,18 +1,14 @@
+import { blockedAdvice } from "./advice";
 import type { CheckResult } from "./types";
 
 export type MediaDevice = "camera" | "microphone";
-
-const PRIVACY_SETTINGS: Record<MediaDevice, string> = {
-  camera: "ms-settings:privacy-webcam",
-  microphone: "ms-settings:privacy-microphone",
-};
 
 /** What a failed `getUserMedia` means for the candidate, by the DOMException's name. */
 export function describeMediaError(error: unknown, device: MediaDevice): string {
   switch (property(error, "name")) {
     case "NotAllowedError":
     case "SecurityError":
-      return `Access to the ${device} is blocked. Allow it in Windows Settings (${PRIVACY_SETTINGS[device]}), then check again.`;
+      return blockedAdvice(device);
     case "NotFoundError":
     case "OverconstrainedError":
       return `No ${device} was found. Connect one, then check again.`;

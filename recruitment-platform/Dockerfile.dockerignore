@@ -1,0 +1,22 @@
+# Build context for recruitment-platform/Dockerfile (allow-list).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/
+!recruitment-platform/
+!ai-interviewer-desktop/
+ai-interviewer-desktop/src-tauri
+ai-interviewer-desktop/e2e
+ai-interviewer-desktop/scripts/*
+!ai-interviewer-desktop/scripts/copy-mediapipe.mjs
+ai-interviewer-desktop/public/mediapipe
+recruitment-platform/public/interview
+**/node_modules
+**/.next
+**/dist
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+recruitment-platform/e2e
+**/.env*

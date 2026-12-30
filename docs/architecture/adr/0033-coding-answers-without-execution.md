@@ -1,6 +1,6 @@
 # ADR-0033: Coding answers in a text console, reviewed by AI after the interview, never executed
 
-- **Status:** Accepted
+- **Status:** Accepted; the "never executed" part is superseded by [ADR-0141](0141-candidates-code-is-run-in-a-sandbox.md)
 - **Date:** 2026-10-23
 - **Sub-project:** SP-16 (C6, server side; B4 builds the desktop console)
 

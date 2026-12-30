@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { can, type Session } from "@/auth/permissions";
 import { HelpDesk } from "@/help/help-desk";
+import { NotificationBell } from "@/notifications/bell";
 import { OrganizationMark } from "./brand-mark";
 import { CandidateSearch } from "./candidate-search";
 import { Sidebar } from "./sidebar";
@@ -31,6 +32,7 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // A development session has no account behind it: there is nobody it could find.
   const searches = session.source !== "dev" && can(session, "candidates.view");
+  const isTold = session.source !== "dev" && can(session, "notifications.view");
 
   return (
     <div className="flex min-h-dvh">
@@ -40,6 +42,11 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-separator border-r bg-sidebar md:flex">
         <div className="flex h-16 items-center gap-2.5 px-5 font-semibold text-[1.0625rem] tracking-tight">
           <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
+          {isTold ? (
+            <span className="ml-auto">
+              <NotificationBell />
+            </span>
+          ) : null}
         </div>
         {searches ? (
           <div className="px-3 pb-1">
@@ -71,11 +78,10 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
           <span className="flex items-center gap-2 font-semibold tracking-tight">
             <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
           </span>
-          {searches ? (
-            <span className="ml-auto">
-              <CandidateSearch compact />
-            </span>
-          ) : null}
+          <span className="ml-auto flex items-center gap-1">
+            {searches ? <CandidateSearch compact /> : null}
+            {isTold ? <NotificationBell /> : null}
+          </span>
         </header>
         {/* A development session has no account behind it, so nobody can ask it for help. */}
         {session.source !== "dev" && can(session, "interviews.manage") ? <HelpDesk /> : null}

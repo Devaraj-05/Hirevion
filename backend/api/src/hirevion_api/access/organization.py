@@ -54,7 +54,8 @@ async def update_organization(
 async def get_candidate_access(
     request: Request, principal: ManagesOrganization
 ) -> CandidateAccessSettings:
-    """How candidates sign in to the desktop app: whether a new device needs an emailed code."""
+    """How candidates take their interviews: whether a new device needs an emailed code, and
+    whether a browser may be offered instead of the Windows app (ADR-0164)."""
     async with own_tenant(request, principal) as session:
         return CandidateAccessSettings(**await candidate_access(session, principal.actor(request)))
 
@@ -64,5 +65,8 @@ async def update_candidate_access(
     body: CandidateAccessSettings, request: Request, principal: ManagesOrganization
 ) -> CandidateAccessSettings:
     async with own_tenant(request, principal) as session:
-        saved = await save_candidate_access(session, principal.actor(request), body.model_dump())
+        # What isn't sent stays as it is.
+        saved = await save_candidate_access(
+            session, principal.actor(request), body.model_dump(exclude_unset=True)
+        )
         return CandidateAccessSettings(**saved)

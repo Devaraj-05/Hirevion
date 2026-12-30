@@ -1,0 +1,50 @@
+# How the alerts travel (ADR-0139): grouped by alert, so one fault is one message; a critical one
+# goes out in seconds and is repeated every hour while it lasts, the others every four hours.
+apiVersion: 1
+contactPoints:
+  # The always-firing rule's address: the platform itself, or an outside "dead-man's switch".
+  - orgId: 1
+    name: Hirevion heartbeat
+    receivers:
+      - uid: hirevion-heartbeat
+        type: webhook
+        disableResolveMessage: true
+        settings:
+          url: ${HV_ALERT_HEARTBEAT_URL}
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: ${HV_ALERT_HEARTBEAT_TOKEN}
+templates:
+  - orgId: 1
+    name: hirevion
+    template: |
+      {{ define "hirevion.subject" }}[{{ if eq .Status "resolved" }}solved{{ else }}{{ .CommonLabels.severity }}{{ end }}] {{ .CommonLabels.alertname }}{{ if gt (len .Alerts) 1 }} ({{ len .Alerts }}){{ end }}{{ end }}
+      {{ define "hirevion.message" }}{{ range .Alerts }}{{ if eq .Status "resolved" }}Solved: {{ end }}{{ .Annotations.summary }}
+      Severity: {{ .Labels.severity }}. Area: {{ .Labels.signal }}.{{ if .Labels.run }} Test {{ .Labels.run }}.{{ end }}
+      Since: {{ .StartsAt.Format "2 Jan 2006 15:04 MST" }}
+      What to do: {{ .Annotations.runbook_url }}
+      {{ end }}{{ end }}
+policies:
+  - orgId: 1
+    receiver: Hirevion
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+    routes:
+      - receiver: Hirevion heartbeat
+        object_matchers: [[purpose, "=", heartbeat]]
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 1m
+      - receiver: Hirevion
+        object_matchers: [[purpose, "=", test]]
+        group_by: [alertname, run]
+        group_wait: 0s
+        group_interval: 10s
+        repeat_interval: 1h
+      - receiver: Hirevion
+        object_matchers: [[severity, "=", critical]]
+        group_wait: 10s
+        group_interval: 2m
+        repeat_interval: 1h

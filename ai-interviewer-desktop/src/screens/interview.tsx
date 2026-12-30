@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
 import { measuredUpload } from "../checks/measure-network";
 import { useLiveHelp } from "../help/provider";
+import { useStills } from "../identity/use-stills";
 import { type AudioRoom, isPhoneCamera, playInterviewerAudio } from "../interview/audio";
 import { reconcile } from "../interview/countdown";
 import { endInterview } from "../interview/ending";
@@ -128,6 +129,10 @@ export function InterviewScreen({
   const [gap, setGap] = useState(0);
   const [phone, setPhone] = useState<LiveThirdEye | null>(null);
   const room = useRef<Room | null>(null);
+  // The camera in use, for the three stills of an identity check (ADR-0162).
+  const cameraTrack = useRef<MediaStreamTrack | null>(null);
+  const readCamera = useCallback(() => cameraTrack.current, []);
+  useStills(interviewId, state, remaining, readCamera);
   const speaker = useRef<HTMLDivElement>(null);
   const speaking = useRef(false);
   speaking.current = state.voice === "speaking";
@@ -284,6 +289,7 @@ export function InterviewScreen({
   const openShown = useCallback(async (): Promise<LocalTracks> => {
     const tracks = await openLocalTracks();
     if (tracks.camera) setCamera(mediaSource(tracks.camera));
+    cameraTrack.current = tracks.camera;
     setMicrophone(tracks.mic);
     return tracks;
   }, []);
@@ -497,6 +503,7 @@ export function InterviewScreen({
         setUnheard(!heard);
         const published = next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
         setCamera(published ?? null);
+        cameraTrack.current = livekitTracks(next).camera;
         setMicrophone(livekitTracks(next).mic);
         // The same camera and microphone tracks go to the face module and the recorder.
         void services.current?.start(async () => livekitTracks(next));

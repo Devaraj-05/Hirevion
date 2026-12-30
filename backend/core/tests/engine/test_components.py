@@ -580,8 +580,9 @@ def test_every_event_that_can_be_critical_has_its_own_reminder() -> None:
     critical |= {event for event, (_, top) in rules.DEFAULT_TIERS.items() if top is not None}
     critical |= set(rules.DEFAULT_ESCALATION["events"])
     critical |= {"BLOCKED_PROCESS_DETECTED", "SECONDARY_SCREEN_DETECTED"}
-    generic = phrasing.proctor_reminder("no-such-kind")
-    missing = sorted(e for e in critical if phrasing.proctor_reminder(e.lower()) == generic)
+    generic = phrasing.of("en").proctor_reminder("no-such-kind")
+    say = phrasing.of("en")
+    missing = sorted(e for e in critical if say.proctor_reminder(e.lower()) == generic)
     assert missing == []
 
 
@@ -628,13 +629,13 @@ def test_final_questions_are_answered_only_from_the_faq() -> None:
 
 def test_the_engine_acknowledgements_never_judge_the_answer() -> None:
     judging = {"right", "correct", "good", "great", "exactly", "perfect", "nice", "excellent"}
-    for phrase in phrasing.ACKS:
+    for phrase in phrasing.of("en").acks:
         words = {word.strip(".,!").casefold() for word in phrase.split()}
         assert not words & judging, phrase
 
 
 def test_the_greeting_warns_that_the_interview_is_monitored() -> None:
-    text = phrasing.greeting(make_state(), 30)
+    text = phrasing.of("en").greeting(make_state(), 30)
     assert "monitored" in text and "recorded" in text
     assert "reported to the hiring team" in text
     # What is recorded depends on the interview's policy (screen, phone…), which the terms list:
@@ -645,7 +646,7 @@ def test_the_greeting_warns_that_the_interview_is_monitored() -> None:
 def test_the_closing_never_asks_the_candidate_to_wait_for_uploads() -> None:
     state = make_state()
     for reason in ("time_up", "finished"):
-        text = phrasing.closing(state, reason).casefold()
+        text = phrasing.of("en").closing(state, reason).casefold()
         assert "upload" not in text and "keep the app open" not in text
         # The desktop is still finishing while this plays; its last page says when to close.
         assert "close the app" not in text

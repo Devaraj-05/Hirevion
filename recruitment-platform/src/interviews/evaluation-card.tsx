@@ -69,6 +69,12 @@ function Quotes({ items }: { items: EvaluationEvidence[] }) {
             <span className="tabular-nums">{clock(item.start_ms)}</span>
           )}
           {` “${item.quote}”`}
+          {/* The words are the evidence; the translation is there to read them (ADR-0161). */}
+          {item.translation ? (
+            <span className="block">
+              {t("translation")} <q lang="en">{item.translation}</q>
+            </span>
+          ) : null}
         </li>
       ))}
     </ul>

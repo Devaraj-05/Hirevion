@@ -265,6 +265,27 @@ describe("EvaluationCard", () => {
     expect(screen.queryByRole("button", { name: "Repeat with pinned versions" })).toBeNull();
   });
 
+  it("puts the English beside what was said in Hindi, and says that it is a translation", async () => {
+    const said = {
+      ...EVIDENCE,
+      quote: "असली plan देखने के लिए मैं EXPLAIN ANALYZE चलाता हूँ",
+      translation: "To see the real plan I run EXPLAIN ANALYZE",
+    };
+    vi.mocked(api.getEvaluation).mockResolvedValue({
+      ...READY,
+      evaluation: {
+        ...BODY,
+        strengths: [
+          { text: "Reads query plans.", skill: "PostgreSQL", evidence: [said], supported: true },
+        ],
+      },
+    });
+    renderAdmin(<EvaluationCard id="iv-1" canRerun={false} />);
+    const words = await screen.findByText(/असली plan देखने/);
+    expect(words).toHaveTextContent("English translation: To see the real plan I run EXPLAIN");
+    expect(words.querySelector("q")).toHaveAttribute("lang", "en");
+  });
+
   it("says when the interview isn't evaluated yet", async () => {
     vi.mocked(api.getEvaluation).mockResolvedValue({
       interview_id: "iv-1",

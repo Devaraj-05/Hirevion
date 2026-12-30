@@ -1,0 +1,16 @@
+# Our own media servers (livekit_mode = "self_hosted"): voice and pictures of interviews stay on
+# these machines, in the region. Without this component LiveKit Cloud does the work.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - livekit.yaml
+  - egress.yaml
+  - egress-share.yaml
+patches:
+  # The media worker picks up what LiveKit's recorder wrote.
+  - path: worker-share.yaml
+    target:
+      kind: Deployment
+      name: worker

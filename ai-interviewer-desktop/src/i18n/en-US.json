@@ -76,6 +76,7 @@
     "rejoin": "Rejoin interview",
     "rejoinWithin": "Rejoin within {time}",
     "elsewhere": "In progress on another device",
+    "needsApp": "Take this one in the Windows app. Your invitation has the link.",
     "lead": "{count, plural, =0 {Hello, {name}.} one {Hello, {name}. This interview is assigned to you.} other {Hello, {name}. These interviews are assigned to you.}}",
     "emptyTitle": "No interviews right now",
     "expect": "What to expect",
@@ -193,6 +194,7 @@
     "unknown": "Something went wrong. Try again.",
     "interview-already-taken": "You've already taken this interview.",
     "interview-other-device": "This interview was started on another device.",
+    "browser-not-allowed": "None of your interviews can be taken in a browser. Use the Windows app from your invitation, or ask the hiring company.",
     "help-closed": "That request is closed. Ask again to start a new one.",
     "time-not-chosen": "Choose a time for this interview first, on the candidate site."
   },
@@ -241,7 +243,9 @@
       "coding_activity": "Your code",
       "system_telemetry": "Checks of this computer",
       "proctoring_events": "What was noticed",
-      "ai_evaluation": "Scores by AI"
+      "ai_evaluation": "Scores by AI",
+      "identity_photo": "Your photo",
+      "identity_document": "Photo of your ID"
     },
     "choicesTitle": "Your own choice",
     "choicesLead": "Leave a box empty to say no. You still take the interview, nothing is scored lower for it, and it isn't recorded.",
@@ -249,7 +253,9 @@
       "audio": "Record the voices",
       "video": "Record my camera",
       "screen": "Record my screen",
-      "third_eye": "Use my phone as a second camera"
+      "third_eye": "Use my phone as a second camera",
+      "identity_photo": "Take my photo, for a person to compare",
+      "identity_document": "Take a photo of my ID, for a person to compare"
     },
     "rightsTitle": "Your data afterwards",
     "kept": "The company deletes the recordings {recordings, plural, one {# day} other {# days}} after the interview, and the report file {report, plural, one {# day} other {# days}} after it is made, unless the law or a legal case needs them longer. The transcript and the scores stay with your application until the company deletes them, or you ask it to.",
@@ -406,7 +412,31 @@
       "unknown": "Your code wasn't sent. Try again.",
       "closed": "This question isn't open for code right now. Try again in a moment."
     },
-    "howTo": "Write your code here and explain it aloud as you go. It isn't run; it's saved as you type."
+    "howTo": "Write your code here and explain it aloud as you go. It's saved as you type.",
+    "howToRun": "Write your code here and explain it aloud as you go. You can run it on the examples before you submit.",
+    "run": {
+      "start": "Run the examples",
+      "running": "Running…",
+      "outcome": {
+        "all": "{total, plural, one {Your code gives the right result for the example.} other {Your code gives the right result for all # examples.}} More inputs are tried after you submit.",
+        "some": "Your code gives the right result for {passed} of {total} examples.",
+        "stopped": "Your code didn't start.",
+        "away": "The code couldn't be run just now. This doesn't count against you: go on, and submit when you're ready."
+      },
+      "right": "right",
+      "notRight": "not right yet",
+      "given": "Given",
+      "wanted": "Should give",
+      "gave": "Gives",
+      "printed": "Your code printed",
+      "why": {
+        "timeout": "It took too long and was stopped.",
+        "memory": "It used too much memory and was stopped.",
+        "output": "It printed too much and was stopped.",
+        "crashed": "It stopped before giving a result.",
+        "not_reached": "This one wasn't tried, because earlier ones were stopped."
+      }
+    }
   },
   "drafts": {
     "idle": "Not saved yet",
@@ -496,6 +526,12 @@
       },
       "skipped": "Going without a phone"
     },
+    "language": {
+      "title": "Interview language",
+      "lead": "The interviewer speaks this language, and you answer in it. Technical words can stay in English. You can choose until you continue from this page.",
+      "failed": "The language couldn't be changed. Check your connection and try again.",
+      "fixed": "The language can't be changed any more."
+    },
     "startErrors": {
       "third-eye-required": "Your phone's camera isn't connected yet. Set it up above.",
       "media-unavailable": "The interview service is busy. Try again in a moment.",
@@ -507,7 +543,8 @@
       "unknown": "The interview couldn't start. Try again.",
       "interview-already-taken": "You've already taken this interview.",
       "interview-other-device": "This interview was started on another device.",
-      "apps-open": "Close the apps listed above, then press Start interview again."
+      "apps-open": "Close the apps listed above, then press Start interview again.",
+      "identity-check-missing": "Take your photo first, or choose to show who you are another way."
     },
     "eyes": {
       "title": "Eye check",
@@ -546,7 +583,71 @@
     "loading": "Loading your interview…",
     "steps": "Steps before the interview",
     "readyTitle": "You're ready to start",
-    "readyLead": "The interview fills the screen, and the interviewer greets you first. Press Start interview when you want to begin."
+    "readyLead": "The interview fills the screen, and the interviewer greets you first. Press Start interview when you want to begin.",
+    "identity": {
+      "title": "Your photo",
+      "lead": "A person at the company compares these photos with the interview, to see that it was you. No software compares faces.",
+      "summary": "Taken",
+      "summaryOther": "A person will check another way",
+      "already": "Your photos have arrived. You don't need to take them again.",
+      "continue": "Continue",
+      "faceTitle": "A photo of your face",
+      "documentTitle": "A photo of your ID",
+      "face": {
+        "light": "Sit facing a window or a lamp, with the light in front of you.",
+        "look": "Look at the camera, with your whole face in the picture and nobody else.",
+        "wear": "Glasses, a head covering or a hearing aid you always wear can stay on."
+      },
+      "document": {
+        "hold": "Hold the ID flat and close to the camera, so it fills most of the picture.",
+        "show": "The photo and the name on it must be easy to see. Tilt it a little if a lamp shines on it.",
+        "cover": "The company doesn't need the number on it. You can cover it after you take the photo.",
+        "noAadhaar": "Please don't show an Aadhaar card here. Use another ID, or choose the other way below."
+      },
+      "which": "Which ID are you showing?",
+      "documents": {
+        "driving_licence": "Driver's license",
+        "voter_id": "Voter ID",
+        "pan_card": "PAN card",
+        "passport": "Passport",
+        "other": "Another ID with a photo",
+        "aadhaar": "Aadhaar card, number covered"
+      },
+      "open": "Open the camera",
+      "opening": "Opening the camera…",
+      "tryAgain": "Try again",
+      "blocked": "The camera didn't open. Close other apps that use it, check that this app may use the camera in Windows Settings, and try again.",
+      "previewFace": "Your camera",
+      "previewDocument": "Your camera, showing your ID",
+      "take": "Take the photo",
+      "takenFace": "The photo of you",
+      "takenDocument": "The photo of your ID",
+      "good": "This photo is clear.",
+      "use": "Use this photo",
+      "useAnyway": "Use it anyway",
+      "again": "Take it again",
+      "mustCover": "Cover the Aadhaar number and the QR code before you go on.",
+      "issues": {
+        "blurred": "The photo is blurred. Hold still, and move back a little if the camera can't focus.",
+        "too_bright": "The photo is too bright. Turn away from strong light.",
+        "glare": "Light is shining on the ID. Tilt it a little.",
+        "too_dark": "The photo is too dark. Add light in front of the ID."
+      },
+      "problems": {
+        "noPicture": "The camera gave no picture. Wait a moment and try again.",
+        "notSent": "That didn't reach the company. Check your connection and try again.",
+        "cover": "Cover the number on the ID first, then send it."
+      },
+      "covers": {
+        "how": "Drag across the number and any QR code to cover them. With the keyboard: add a cover, move it with the arrow keys, change its size with Shift and the arrow keys, and remove it with Delete. What you cover is removed from the photo before it is sent.",
+        "add": "Add a cover",
+        "undo": "Remove the last cover",
+        "box": "Cover {n}"
+      },
+      "otherTitle": "Can't or don't want to take a photo?",
+      "otherText": "You still take your interview now. A person at the company makes sure who you are another way, for example on a short call. Nothing is scored lower for it.",
+      "other": "Show who I am another way"
+    }
   },
   "reconnect": {
     "title": "Rejoin your interview",

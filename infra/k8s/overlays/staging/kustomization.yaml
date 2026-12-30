@@ -1,0 +1,16 @@
+# Staging: the same parts as production, so that a release is really tried out, and one of each
+# where production has two for safety.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/self-hosted-media
+patches:
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+      - { op: replace, path: /spec/maxReplicas, value: 2 }
+  - target: { kind: Deployment, name: "livekit|egress|collector" }
+    patch: |
+      - { op: replace, path: /spec/replicas, value: 1 }

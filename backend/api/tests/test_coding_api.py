@@ -1,5 +1,5 @@
 """The coding console over HTTP (SP-16; `docs/api/contracts/coding.md`): the desktop fetches the
-coding question, saves and submits code that is never run, and sends integrity events; the
+coding question, runs its examples, saves and submits code, and sends integrity events; the
 interview moves on after the submission or the time limit; the evaluation reviews the code; the
 coding report and Candidate 360 show it."""
 
@@ -21,13 +21,21 @@ from hirevion_api.app import create_app
 from hirevion_api.settings import ApiSettings
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.settings import AiSettings
+from hirevion_core.coding.kits import kit_for, want_kit
+from hirevion_core.coding.sandbox.jobs import CaseResult, Job, RunResult
 from hirevion_core.db.session import Database
 from hirevion_core.evaluation.offline import offline_llm
 from hirevion_core.evaluation.service import evaluate_interview
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.interview_session import realtime
 from hirevion_core.interview_session.media import FakeMedia
-from hirevion_core.models import CodingSubmission, CodingTelemetry, InterviewAnswer
+from hirevion_core.models import (
+    CodingRun,
+    CodingSubmission,
+    CodingTelemetry,
+    Interview,
+    InterviewAnswer,
+)
 from hirevion_interview_simulator.client import DesktopClient
 from hirevion_interview_simulator.coding import CODING_QUESTION
 from hirevion_interview_simulator.personas import persona
@@ -53,6 +61,39 @@ GOOD = (
     "        seen[value] = index\n"
     "    return []\n"
 )
+
+
+KIT: dict[str, Any] = {
+    "signature": {
+        "function": "solve",
+        "parameters": [
+            {"name": "nums", "type": "list<int>"},
+            {"name": "target", "type": "int"},
+        ],
+        "returns": "list<int>",
+    },
+    "approaches": [
+        {"name": "Map", "how": "One pass.", "time": "O(n)", "space": "O(n)", "solution": GOOD}
+    ],
+    "cases": [
+        {"name": "A pair", "kind": "visible", "args": [[2, 7], 9], "expected": [0, 1]},
+        {"name": "Hidden one", "kind": "hidden", "args": [[1, 1], 2], "expected": [0, 1]},
+    ],
+}
+
+
+class Runs:
+    """A runner that gives one result for everything; it keeps what it was sent."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+        self.jobs: list[Job] = []
+
+    async def run(self, job: Job, *, wait: float) -> RunResult:
+        self.jobs.append(job)
+        return RunResult(
+            status="ran", cases=[CaseResult(status="ok", value=self.value, ms=1) for _ in job.cases]
+        )
 
 
 @pytest.fixture
@@ -224,6 +265,57 @@ async def test_the_console_gets_the_question_saves_submits_and_moves_on(
     assert "CODE_SUBMITTED" in events_seen
 
 
+async def test_the_candidate_runs_the_examples_and_sees_nothing_of_the_other_tests(
+    paced: Any,
+    interviewer_for: Any,
+    client: AsyncClient,
+    api: FastAPI,
+    app_db: Database,
+    admin_engine: AsyncEngine,
+    make_organization: MakeOrganization,
+    make_user: Any,
+) -> None:
+    seed, _ = await seeded(admin_engine, app_db, make_organization, make_user)
+    async with app_db.tenant(seed.organization_id) as session:
+        await want_kit(session, seed.organization_id, CODING_QUESTION, languages=["python"])
+        kit = await kit_for(session, CODING_QUESTION)
+        assert kit is not None
+        kit.content, kit.status, kit.version = KIT, "ready", 1
+    desktop = await desktop_for(client, seed)
+    iv = str(seed.interview_id)
+    question = (await to_coding(desktop, iv, interviewer_for(seed)))["question"]
+    view = (await desktop.interview("GET", iv, "coding")).json()["question"]
+    assert view["examples"] == [{"name": "A pair", "args": "[[2, 7], 9]", "expected": "[0, 1]"}]
+
+    body = {"question_id": question["id"], "language": "python", "code": GOOD}
+    # No runner here: it says so, and nothing about the interview changes.
+    away = await desktop.interview("POST", iv, "coding/runs", body)
+    assert away.status_code == 200 and away.json()["status"] == "not_run", away.text
+
+    api.state.code_runner = runner = Runs([0, 1])
+    ran = (await desktop.interview("POST", iv, "coding/runs", body)).json()
+    assert ran["status"] == "ran" and [e["status"] for e in ran["examples"]] == ["passed"]
+    assert [job.cases for job in runner.jobs] == [[[[2, 7], 9]]] and runner.jobs[0].urgent
+    api.state.code_runner = Runs([])
+    wrong = (await desktop.interview("POST", iv, "coding/runs", body)).json()
+    assert wrong["examples"][0]["status"] == "wrong" and wrong["examples"][0]["got"] == "[]"
+    assert "Hidden" not in str(ran) + str(wrong) + str(view)
+
+    refused = await desktop.interview("POST", iv, "coding/runs", {**body, "language": "sql"})
+    assert refused.status_code == 422 and refused.json()["code"] == "language-not-offered"
+    async with app_db.tenant(seed.organization_id) as session:
+        kinds = (await session.scalars(select(CodingRun.kind))).all()
+        assert list(kinds) == ["examples"] * 3
+        # An organisation that doesn't want code run in its interviews turns it off.
+        interview = await session.get_one(Interview, seed.interview_id)
+        coding = {**(interview.policy.get("coding") or {}), "run_examples": False}
+        interview.policy = {**interview.policy, "coding": coding}
+    view = (await desktop.interview("GET", iv, "coding")).json()["question"]
+    assert view["examples"] == []
+    off = await desktop.interview("POST", iv, "coding/runs", body)
+    assert off.status_code == 409 and off.json()["code"] == "examples-off"
+
+
 async def test_the_time_limit_keeps_the_last_saved_text_as_the_final_code(
     paced: Any,
     interviewer_for: Any,
@@ -280,7 +372,7 @@ async def test_every_persona_with_coding_finishes_and_the_code_is_reviewed(
     [reviewed] = coding["questions"]
     assert reviewed["criteria"]["time_complexity"]["estimated"] is True
     assert all(c["evidence"] for c in reviewed["criteria"].values())
-    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v3"
+    assert evaluation.pinned["coding_prompt_version"] == "evaluation-coding-v4"
 
     browser = await signed_in(seed.organization_id, recruiter)
     api_view = (await browser.get(f"/api/v1/interviews/{seed.interview_id}/evaluation")).json()[

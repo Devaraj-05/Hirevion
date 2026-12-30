@@ -28,6 +28,7 @@
 - Recruiters see on the job's Interviews tab how the times fill up, who still has to choose and who can't.
 - A candidate who never chooses is reminded like anyone else, and the interview expires when no time is left.
 - An entry a candidate added by a link or by hand isn't moved or removed by us; only entries made from the emailed file follow a change. The email says the new time in words in any case.
+- Since [ADR-0152](0152-a-notification-centre.md) the calendar entry is also a form of the message itself, in reminders too, so Gmail and Outlook show it as an invitation.
 - Calendar programs differ in how they show an attached file. The file follows RFC 5545 and 5546 and is tested as text; it has not been opened in real Outlook and Google accounts yet.
 - An ATS can't offer times through the public API yet; it still sets a window.
 

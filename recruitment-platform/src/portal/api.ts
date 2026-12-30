@@ -141,6 +141,156 @@ export async function withdrawConsent(
   }
 }
 
+export type FutureJobs = components["schemas"]["FutureJobsResponse"];
+export type FutureJobsResult =
+  | { ok: true; state: FutureJobs }
+  | { ok: false; reason: "changed" | "closed" | "limited" | "unavailable" };
+
+function futureJobsProblem(error: unknown): FutureJobsResult {
+  if (!isApiProblem(error)) return { ok: false, reason: "unavailable" };
+  if (error.status === 429) return { ok: false, reason: "limited" };
+  if (error.code === "notice-changed") return { ok: false, reason: "changed" };
+  return {
+    ok: false,
+    reason: error.status === 409 || error.status === 404 ? "closed" : "unavailable",
+  };
+}
+
+/** Agrees to being kept for future jobs, in the words of `notice`; null takes it back. */
+export async function changeFutureJobs(notice: string | null): Promise<FutureJobsResult> {
+  try {
+    const { data } =
+      notice === null
+        ? await portalClient().DELETE("/api/v1/portal/future-jobs")
+        : await portalClient().PUT("/api/v1/portal/future-jobs", {
+            body: { notice_version: notice },
+          });
+    return data ? { ok: true, state: data } : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    return futureJobsProblem(error);
+  }
+}
+
+/** Answers a job the company asked them about: yes applies with the resume it has. */
+export async function replyToInvitation(id: string, accept: boolean): Promise<FutureJobsResult> {
+  try {
+    const { data } = await portalClient().POST(
+      "/api/v1/portal/future-jobs/invitations/{invitation_id}/reply",
+      { params: { path: { invitation_id: id } }, body: { accept } },
+    );
+    return data ? { ok: true, state: data } : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    return futureJobsProblem(error);
+  }
+}
+
+export type ProtectedDetails = components["schemas"]["OwnProtectedDetails"];
+type ProtectedAnswers = components["schemas"]["OwnProtectedDetailsUpdate"]["answers"];
+/** The company changed what it asks, or how it explains it, since the page was opened. */
+const CHANGED: readonly string[] = ["notice-changed", "not-asked", "unknown-answer"];
+
+/** Keeps the candidate's own protected details (ADR-0143), in place of any from before. */
+export async function saveProtectedDetails(
+  answers: Record<string, string | null>,
+  notice: string,
+): Promise<
+  | { ok: true; details: ProtectedDetails }
+  | { ok: false; reason: "changed" | "limited" | "unavailable" }
+> {
+  try {
+    const { data } = await portalClient().PUT("/api/v1/portal/protected-details", {
+      body: { answers: answers as ProtectedAnswers, agreed: true, notice_version: notice },
+    });
+    return data ? { ok: true, details: data } : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    if (isApiProblem(error) && error.status === 429) return { ok: false, reason: "limited" };
+    if (isApiProblem(error) && CHANGED.includes(error.code)) {
+      return { ok: false, reason: "changed" };
+    }
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+export async function deleteProtectedDetails(): Promise<"ok" | "limited" | "unavailable"> {
+  try {
+    await portalClient().DELETE("/api/v1/portal/protected-details");
+    return "ok";
+  } catch (error) {
+    return isApiProblem(error) && error.status === 429 ? "limited" : "unavailable";
+  }
+}
+
+/** They have the news up to then in front of them. Nothing is said when it fails: it is new again
+ * next time. */
+export async function sawUpdates(until: string): Promise<void> {
+  try {
+    await portalClient().POST("/api/v1/portal/updates/seen", { body: { until } });
+  } catch {
+    // Not worth a word.
+  }
+}
+
+export type TextAgreement = components["schemas"]["TextAgreement"];
+export type TextChannel = TextAgreement["channel"];
+export type TextProblem =
+  | "number"
+  | "notOffered"
+  | "tooMany"
+  | "wrong"
+  | "expired"
+  | "limited"
+  | "unavailable";
+export type TextResult =
+  | { ok: true; channels: TextAgreement[] }
+  | { ok: false; reason: TextProblem };
+
+const TEXT_PROBLEMS: Record<string, TextProblem> = {
+  "invalid-number": "number",
+  "validation-failed": "number",
+  "texts-not-offered": "notOffered",
+  "too-many-codes": "tooMany",
+  "wrong-code": "wrong",
+  "code-expired": "expired",
+};
+
+async function textAnswer(call: Promise<{ data?: TextAgreement[] }>): Promise<TextResult> {
+  try {
+    const { data } = await call;
+    return data ? { ok: true, channels: data } : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    if (!isApiProblem(error)) return { ok: false, reason: "unavailable" };
+    if (error.status === 429) return { ok: false, reason: "limited" };
+    return { ok: false, reason: TEXT_PROBLEMS[error.code] ?? "unavailable" };
+  }
+}
+
+/** The candidate agrees to texts to this number (ADR-0153); a code goes there first. */
+export function agreeToTexts(channel: TextChannel, number: string): Promise<TextResult> {
+  return textAnswer(
+    portalClient().POST("/api/v1/portal/text-messages/{channel}", {
+      params: { path: { channel } },
+      body: { number, agreed: true },
+    }),
+  );
+}
+
+export function confirmTexts(channel: TextChannel, code: string): Promise<TextResult> {
+  return textAnswer(
+    portalClient().POST("/api/v1/portal/text-messages/{channel}/confirm", {
+      params: { path: { channel } },
+      body: { code },
+    }),
+  );
+}
+
+export function stopTexts(channel: TextChannel): Promise<TextResult> {
+  return textAnswer(
+    portalClient().DELETE("/api/v1/portal/text-messages/{channel}", {
+      params: { path: { channel } },
+    }),
+  );
+}
+
 export type PortalTimes = components["schemas"]["PortalTimes"];
 export type TimesResult =
   | { ok: true; times: PortalTimes }

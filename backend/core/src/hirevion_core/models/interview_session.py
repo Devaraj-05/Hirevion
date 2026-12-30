@@ -80,7 +80,7 @@ class SystemCheckResult(IdMixin, TenantMixin, Base):
 
 CONSENT_KINDS = ("given", "withdrawn")
 CONSENT_BASES = ("per_purpose", "combined")
-CONSENT_CHANNELS = ("desktop", "portal")
+CONSENT_CHANNELS = ("desktop", "portal", "browser")
 
 
 class Consent(IdMixin, TenantMixin, Base):
@@ -154,6 +154,7 @@ class InterviewSession(TenantMixin, TimestampMixin, Base):
         _interview_fk(),
         CheckConstraint(_in("mode", ANSWER_MODES), name="mode"),
         CheckConstraint("paused_seconds >= 0", name="paused_seconds"),
+        CheckConstraint("client IN ('app', 'browser')", name="client"),
     )
 
     interview_id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -175,6 +176,13 @@ class InterviewSession(TenantMixin, TimestampMixin, Base):
     device_jkt: Mapped[str | None] = mapped_column(Text)
     """The thumbprint of the DPoP key that started the interview: under a `same_device` policy
     only that laptop may rejoin it (C8-9)."""
+    client: Mapped[str] = mapped_column(Text, server_default="app")
+    """What it was taken in: `app`, or `browser` as soon as any part of it was (ADR-0164)."""
+    not_checked: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=sql_text("'{}'::text[]")
+    )
+    """What nobody could look at because it was taken in a browser (`interviews/browser.py`),
+    written by the server when it starts."""
 
 
 PLAN_STATUSES = ("pending", "ready", "failed")
@@ -229,6 +237,11 @@ class InterviewQuestionPlan(TenantMixin, TimestampMixin, Base):
     model: Mapped[str | None] = mapped_column(Text)
     prompt_version: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+    translations: Mapped[dict[str, dict[str, Any]]] = mapped_column(
+        JSONB, server_default=sql_text("'{}'::jsonb")
+    )
+    """People's own questions (the template's, the library's) in the language of an interview that
+    isn't held in theirs, by `q:<id>:<version>` (ADR-0161)."""
     edits: Mapped[list[PlanEdit]] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"))
     """Assign a new list to add one (`plan.edits = [*plan.edits, edit]`): a change made inside
     the list isn't noticed."""

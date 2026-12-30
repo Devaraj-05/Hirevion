@@ -55,14 +55,14 @@
           ],
           "for": "2m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "critical",
             "signal": "Database"
           },
           "annotations": {
             "summary": "{{ $labels.target }} didn't answer its probe for 2 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-store-down"
           }
         },
         {
@@ -113,14 +113,14 @@
           ],
           "for": "10m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "API latency"
           },
           "annotations": {
             "summary": "The API's p95 has been over its 200 ms budget for 10 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-api-latency"
           }
         },
         {
@@ -171,14 +171,14 @@
           ],
           "for": "5m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "API latency"
           },
           "annotations": {
             "summary": "More than 5 server errors in 5 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-api-errors"
           }
         },
         {
@@ -229,14 +229,14 @@
           ],
           "for": "10m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "AI latency"
           },
           "annotations": {
             "summary": "AI calls' p95 has been over 4 s for 10 minutes (PRD §100: 2-4 s).",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-ai-latency"
           }
         },
         {
@@ -287,14 +287,14 @@
           ],
           "for": "10m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "STT latency"
           },
           "annotations": {
             "summary": "The transcript lags more than 1 s at p95.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-stt-latency"
           }
         },
         {
@@ -345,14 +345,14 @@
           ],
           "for": "10m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "TTS latency"
           },
           "annotations": {
             "summary": "TTS first byte over 1 s at p95.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-tts-latency"
           }
         },
         {
@@ -403,14 +403,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "WebRTC health"
           },
           "annotations": {
             "summary": "More than 5 candidates left their call in 15 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-webrtc-drops"
           }
         },
         {
@@ -461,14 +461,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Recording health"
           },
           "annotations": {
             "summary": "More than 3 recording tracks stalled in 15 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-recording-gaps"
           }
         },
         {
@@ -519,14 +519,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Upload failures"
           },
           "annotations": {
             "summary": "More than 5 uploads failed in 15 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-upload-failures"
           }
         },
         {
@@ -577,14 +577,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Interview completion"
           },
           "annotations": {
             "summary": "Over 20% of interviews ended in the last day were abandoned.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-interviews-abandoned"
           }
         },
         {
@@ -635,14 +635,14 @@
           ],
           "for": "5m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Worker queues"
           },
           "annotations": {
             "summary": "An event has waited over a minute to be published.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-outbox-stuck"
           }
         },
         {
@@ -693,14 +693,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Worker queues"
           },
           "annotations": {
             "summary": "Events went to a dead-letter stream in the last 15 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-dead-letters"
           }
         },
         {
@@ -751,14 +751,14 @@
           ],
           "for": "10m",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Redis"
           },
           "annotations": {
             "summary": "Valkey uses over 512 MB.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-valkey-memory"
           }
         },
         {
@@ -809,14 +809,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Desktop crash rate"
           },
           "annotations": {
             "summary": "Over 5% of interviews in the last day had to be rejoined by the desktop.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-desktop-crashes"
           }
         },
         {
@@ -867,14 +867,14 @@
           ],
           "for": "0s",
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "KeepLast",
           "labels": {
             "severity": "warning",
             "signal": "Proctoring engine health"
           },
           "annotations": {
             "summary": "The proctoring engine failed a step in the last 15 minutes.",
-            "runbook_url": "docs/runbooks/observability.md"
+            "runbook_url": "docs/runbooks/observability.md#hv-proctoring-errors"
           }
         }
       ]

@@ -76,7 +76,7 @@ An application "reaches" each stage. Stages are mostly reached in order; a candi
 
 ## Adverse impact
 
-Selection rate per group: applications that reached the shortlist over screened applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 (the four-fifths rule) is flagged for a person to look into; groups under 5 screened applications aren't compared. Hirevion collects no protected characteristics, so the groups are the application's source and the candidate's stated location.
+Selection rate per group: applications that reached the shortlist over screened applications. Impact ratio: a group's rate over the highest group's. A ratio under 0.8 (the four-fifths rule) is flagged for a person to look into; groups under 5 screened applications aren't compared. The groups here are the application's source and the candidate's stated location. Details the law protects are never used here: where an organisation asks for them, their figures are apart, for organisation admins (ADR-0143).
 
 ## Do the resume scores match what happened later? (ADR-0133)
 

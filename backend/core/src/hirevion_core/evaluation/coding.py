@@ -1,7 +1,9 @@
-"""The coding evaluation (PRD §47; SP-16 inside SP-10; ADR-0033): after the interview, the code a
-candidate submitted for each coding question is read by a model, never run.
+"""The coding evaluation (PRD §47; SP-16 inside SP-10; ADR-0033, ADR-0142): after the interview, the
+code a candidate submitted for each coding question is run on the question's tests
+(`coding.testing`) and read by a model that is told how it did. `coding.verdict` then says correct,
+partially correct or incorrect by a stated rule, and the score lies in the verdict's band.
 
-One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v3`,
+One strong-tier call per coding question (`evaluation.coding`, prompt `evaluation-coding-v4`,
 rubric `coding-v1`). The reviewer first says what the task requires, traces at least two concrete
 inputs through the code (one of them an edge case) and lists the defects it found with the exact
 line of each; only then does it score seven criteria from 0 to 10: correctness of the logic,
@@ -21,8 +23,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 from uuid import UUID
 
@@ -30,6 +32,10 @@ from pydantic import BaseModel, Field
 
 from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
+from hirevion_core.coding import verdict as rule
+from hirevion_core.coding.kits import Approach
+from hirevion_core.coding.testing import TestReport, untested
+from hirevion_core.coding.verdict import Verdict
 from hirevion_core.engine.guardrails import mentions_manipulation
 from hirevion_core.evaluation import mockgrader, registry
 from hirevion_core.evaluation.speech import SPEECH_STYLE_FLAG, without_speech_style
@@ -211,6 +217,19 @@ class TracedCodingReply(CodingReply, _Traced):
     keeps the order)."""
 
 
+class _Compared(BaseModel):
+    approach_used: str = ""
+    approach_match: str = ""
+    approach_valid: bool = True
+    approach_note: str = ""
+    repair: str = ""
+    repair_note: str = ""
+
+
+class JudgedCodingReply(CodingReply, _Compared, _Traced):
+    """From `evaluation-coding-v4`: the trace, then the approach and the repair, then the scores."""
+
+
 @dataclass(frozen=True, slots=True)
 class CodingCase:
     """One coding question and the code that answers it (its final submission)."""
@@ -229,6 +248,10 @@ class CodingCase:
     """What the candidate said while they coded (ADR-0104)."""
     excused: Excuse | None = None
     """Why having no code isn't counted against the candidate (`unanswered.coding_excuse`)."""
+    tests: TestReport = field(default_factory=lambda: untested("no_tests"))
+    """How the code did on the question's tests (ADR-0141)."""
+    approaches: Sequence[Approach] = ()
+    """The question's accepted approaches (ADR-0142)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,9 +334,36 @@ class CodingScore:
     requires: str = ""
     traces: list[Trace] = field(default_factory=list)
     defects: list[Defect] = field(default_factory=list)
+    verdict: Verdict | None = None
+    """None only for a re-run of an evaluation from before there was one."""
+    tests: TestReport | None = None
+    approach: dict[str, Any] | None = None
+    accepted: list[dict[str, Any]] = field(default_factory=list)
+    repair: dict[str, Any] | None = None
+    read_overall: float | None = None
+    """The score from reading alone, before the tests and the verdict had their say."""
+
+    @property
+    def as_read(self) -> float:
+        """What the reviewer made of the code: the eval gate measures the reviewer, so it looks
+        at this and not at what the rule made of it."""
+        return self.overall if self.read_overall is None else self.read_overall
+
+    def _judged(self) -> dict[str, Any]:
+        if self.verdict is None:
+            return {}
+        return {
+            "verdict": self.verdict.as_json(),
+            "tests": self.tests.model_dump(mode="json") if self.tests else None,
+            "approach": self.approach,
+            "accepted_approaches": self.accepted,
+            "repair": self.repair,
+            "read_score": self.read_overall,
+        }
 
     def as_json(self) -> dict[str, Any]:
         return {
+            **self._judged(),
             "question_id": self.question_id,
             "skill": self.skill,
             "language": self.language,
@@ -334,6 +384,30 @@ class CodingScore:
         }
 
 
+TESTS_TOLD = 8
+"""How many failed tests the reviewer is shown."""
+
+
+def _tests_told(report: TestReport) -> dict[str, Any]:
+    if report.status == "compile_error":
+        return {"ran": False, "error": report.error[:1_000], "passed": 0, "total": report.total}
+    failed = [case for case in report.cases if case.status != "passed"]
+    return {
+        "ran": True,
+        "passed": report.passed,
+        "total": report.total,
+        "failed": [
+            {
+                "kind": case.kind,
+                "input": case.args,
+                "expected": case.expected,
+                "result": case.got or case.error or case.status,
+            }
+            for case in failed[:TESTS_TOLD]
+        ],
+    }
+
+
 def build_request(case: CodingCase) -> dict[str, Any]:
     """What the model sees: data only, in a fixed shape (also what the input digest covers)."""
     request: dict[str, Any] = {
@@ -349,6 +423,21 @@ def build_request(case: CodingCase) -> dict[str, Any]:
     if case.explanation.strip():
         # Only when there is one, so an interview from before ADR-0104 keeps its input digest.
         request["explanation"] = case.explanation[:EXPLANATION_MAX]
+    # The same for the tests and the approaches (ADR-0142).
+    if case.tests.status != "not_run":
+        request["tests"] = _tests_told(case.tests)
+    if case.approaches:
+        request["accepted_approaches"] = [
+            {
+                "name": item.name,
+                "how": item.how,
+                "time": item.time,
+                "space": item.space,
+                "key_ideas": item.key_ideas,
+                "mistakes": item.mistakes,
+            }
+            for item in case.approaches
+        ]
     return request
 
 
@@ -404,6 +493,27 @@ def _defects(reply: _Traced, quotes: CodeQuotes) -> tuple[list[Defect], bool]:
     return found, unproven
 
 
+CheckRepair = Callable[[str], Awaitable[TestReport]]
+"""Runs a repaired version of the code on the question's tests."""
+
+
+def _accepted(case: CodingCase) -> list[dict[str, Any]]:
+    """The accepted approaches as the review shows them; their solutions stay with the kit."""
+    return [item.model_dump(exclude={"solution"}) for item in case.approaches]
+
+
+def _approach(reply: _Compared, case: CodingCase) -> dict[str, Any]:
+    """Which accepted approach the code follows. A name that isn't one of them is no match."""
+    names = {item.name.casefold(): item for item in case.approaches}
+    match = names.get(_text(reply.approach_match, 120).casefold())
+    return {
+        "used": _text(reply.approach_used, 160),
+        "match": match.name if match else None,
+        "valid": reply.approach_valid or match is not None,
+        "note": _text(reply.approach_note, 400),
+    }
+
+
 class CodingEvaluator:
     """Scores one coding question's code. The prompt and rubric default to the versions in force;
     a pinned re-run passes the names an evaluation recorded."""
@@ -427,15 +537,24 @@ class CodingEvaluator:
         self.rubric_version = coding_rubric_version(rubric_base, self.weights)
         self.evaluation_version = evaluation_version
         self.traced = prompt_version not in registry.UNTRACED_CODING_PROMPTS
+        self.judges = prompt_version not in registry.NO_VERDICT_CODING_PROMPTS
+        """Whether its answers get a verdict, from the tests first (ADR-0142)."""
         self.system = registry.system_message(
             prompt_text if prompt_text is not None else registry.load_prompt(prompt_version),
             rubric_text if rubric_text is not None else registry.load_rubric(rubric_base),
         )
 
     async def evaluate(
-        self, organization_id: UUID, case: CodingCase, *, refs: Mapping[str, str]
+        self,
+        organization_id: UUID,
+        case: CodingCase,
+        *,
+        refs: Mapping[str, str],
+        check_repair: CheckRepair | None = None,
     ) -> CodingScore:
         """Raises the provider layer's errors as they are; the caller decides what to retry."""
+        if not self.judges:
+            case = replace(case, tests=untested("no_tests"), approaches=())
         flags = [] if case.source == "submitted" else [f"code_{case.source}"]
         if not case.code.strip():
             excused = case.excused is not None
@@ -452,6 +571,8 @@ class CodingEvaluator:
                 rubric_version=self.rubric_version,
                 weights=dict(self.weights),
                 flags=[*flags, "coding_interrupted" if excused else "coding_not_answered"],
+                verdict=(rule.CUT_SHORT if excused else rule.NO_CODE) if self.judges else None,
+                accepted=_accepted(case),
             )
         request = build_request(case)
         input_digest = _digest(request)
@@ -468,14 +589,16 @@ class CodingEvaluator:
             input_refs={**refs, "question": case.question_id, "input_sha256": input_digest},
         )
         # A model from before the trace is asked for the reply its prompt describes.
-        schema: type[CodingReply] = TracedCodingReply if self.traced else CodingReply
+        schema: type[CodingReply] = (
+            JudgedCodingReply if self.judges else TracedCodingReply if self.traced else CodingReply
+        )
         result = await self._llm.complete(context, messages, schema, tier="strong")
         reply = result.value
         quotes = CodeQuotes(request["code"])
         traces: list[Trace] = []
         defects: list[Defect] = []
         unproven = False
-        if isinstance(reply, TracedCodingReply):
+        if isinstance(reply, _Traced):
             traces = _traces(reply)
             defects, unproven = _defects(reply, quotes)
         breaks_ordinary = any(defect.breaks == "ordinary" for defect in defects)
@@ -492,11 +615,11 @@ class CodingEvaluator:
             item: CriterionReply = getattr(reply, name)
             evidence = quotes.verify(item.quotes)
             supported = bool(evidence)
-            score = item.score if supported else min(item.score, UNSUPPORTED_CAP)
+            value = item.score if supported else min(item.score, UNSUPPORTED_CAP)
             if name == "correctness" and breaks_ordinary:
-                score = min(score, DEFECT_CAP)
+                value = min(value, DEFECT_CAP)
             criteria[name] = CriterionScore(
-                score=round(score, 1),
+                score=round(value, 1),
                 raw_score=round(item.score, 1),
                 supported=supported,
                 evidence=evidence,
@@ -521,7 +644,7 @@ class CodingEvaluator:
             flags.append(SPEECH_STYLE_FLAG)
         if mentions_manipulation(case.code):
             flags.append("manipulation_attempt")
-        return CodingScore(
+        score = CodingScore(
             question_id=case.question_id,
             skill=case.skill,
             language=case.language,
@@ -541,9 +664,68 @@ class CodingEvaluator:
             unsupported=unsupported,
             model=result.model,
             input_digest=input_digest,
-            requires=_text(reply.requires, 600) if isinstance(reply, TracedCodingReply) else "",
+            requires=_text(reply.requires, 600) if isinstance(reply, _Traced) else "",
             traces=traces,
             defects=defects,
+        )
+        if not isinstance(reply, JudgedCodingReply):
+            return score
+        return await self._judged(score, reply, case, check_repair)
+
+    async def _judged(
+        self,
+        score: CodingScore,
+        reply: JudgedCodingReply,
+        case: CodingCase,
+        check_repair: CheckRepair | None,
+    ) -> CodingScore:
+        """The review with its verdict, and its score in the verdict's band."""
+        tests = case.tests
+        repair: dict[str, Any] | None = None
+        repaired: TestReport | None = None
+        mended = reply.repair.strip("\n")
+        flags = list(score.flags)
+        if tests.status == "compile_error" and mended.strip():
+            if rule.small(case.code, mended):
+                repaired = await check_repair(mended) if check_repair is not None else None
+                repair = {
+                    "code": mended[:CODE_MAX],
+                    "note": _text(reply.repair_note, 300),
+                    "tests": repaired.model_dump(mode="json") if repaired else None,
+                }
+            else:
+                flags.append("coding_repair_too_large")
+        breaks_ordinary = any(defect.breaks == "ordinary" for defect in score.defects)
+        found = rule.decide(
+            tests=tests,
+            correctness=score.criteria["correctness"].score,
+            breaks_ordinary=breaks_ordinary,
+            traced_right=rule.traced_right(score.traces),
+            supported=score.criteria["correctness"].supported,
+            repaired=repaired,
+        )
+        if found.result == "correct" and found.basis == "tests" and breaks_ordinary:
+            # The tests lead, but someone should look at what the reader saw.
+            flags.append("coding_tests_and_reading_differ")
+        if tests.status == "not_run":
+            flags.append("coding_not_run")
+        given = {name: item.score for name, item in score.criteria.items()}
+        fitted = rule.fit(rule.lifted(given, tests), self.weights, found.result)
+        criteria = {
+            name: replace(item, score=round(fitted[name], 1))
+            for name, item in score.criteria.items()
+        }
+        return replace(
+            score,
+            criteria=criteria,
+            overall=round(weighted({n: c.score for n, c in criteria.items()}, self.weights), 2),
+            flags=flags,
+            verdict=found,
+            tests=tests,
+            approach=_approach(reply, case),
+            accepted=_accepted(case),
+            repair=repair,
+            read_overall=score.overall,
         )
 
 

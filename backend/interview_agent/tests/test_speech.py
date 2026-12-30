@@ -23,6 +23,7 @@ from livekit import rtc
 from livekit.agents import APIConnectionError, APIStatusError, APITimeoutError, stt, tts
 
 from hirevion_core.ai.prices import PriceBook
+from hirevion_core.interview_languages import PACKS
 from hirevion_interview_agent import speech, voice_check
 from hirevion_interview_agent.settings import AgentSettings
 from hirevion_interview_agent.speech import (
@@ -47,6 +48,7 @@ class FakeVendors:
     def __init__(self) -> None:
         self.voice: str | None = None
         self.aura: str | None = None
+        self.flux: str | None = None
         self.nova: str | None = None
         self.scribe: str | None = None
         self.said: list[tuple[str, str]] = []
@@ -57,6 +59,7 @@ class FakeVendors:
             "/v1/text-to-speech/{voice}/multi-stream-input", self._elevenlabs_voice
         )
         self.app.router.add_get("/v1/speak", self._deepgram_voice)
+        self.app.router.add_get("/v2/speak", self._deepgram_flux)
         self.app.router.add_get("/v1/listen", self._deepgram_hearing)
         self.app.router.add_get("/v1/speech-to-text/realtime", self._elevenlabs_hearing)
 
@@ -113,6 +116,28 @@ class FakeVendors:
                     await socket.send_bytes(SECOND)
                 words.clear()
                 await socket.send_json({"type": "Flushed"})
+            else:
+                break
+        return socket
+
+    async def _deepgram_flux(self, request: web.Request) -> web.WebSocketResponse:
+        self._note("flux", request)
+        self._at_the_door(self.flux)
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        words: list[str] = []
+        async for message in socket:
+            if message.type != aiohttp.WSMsgType.TEXT:
+                break
+            data = json.loads(message.data)
+            if data["type"] == "Speak":
+                words.append(data["text"].strip())
+            elif data["type"] == "Flush":
+                self.said.append(("flux", " ".join(words)))
+                words.clear()
+                await socket.send_bytes(SECOND)
+                await socket.send_json({"type": "Flushed", "speech_id": "s"})
+                await socket.send_json({"type": "SpeechMetadata", "speech_id": "s"})
             else:
                 break
         return socket
@@ -385,6 +410,79 @@ def test_no_backup_without_its_key_or_when_it_is_switched_off() -> None:
         assert not isinstance(ears, stt.FallbackAdapter)
 
 
+# An interview in Hindi (ADR-0161)
+
+HINDI = PACKS["hi"]
+HINDI_QUESTION = "व्यस्त service में connection pool से क्या मदद मिलती है?"
+
+
+async def test_the_same_voice_speaks_hindi(vendors: Any) -> None:
+    fake, at = vendors
+    async with aiohttp.ClientSession() as http:
+        voice = build_voice(settings_with(), http, at, HINDI)
+        assert await speak(voice, HINDI_QUESTION) > 0.5
+        await voice.aclose()
+    assert {vendor for vendor, _ in fake.said} == {"elevenlabs"}
+    assert " ".join(text for _, text in fake.said) == HINDI_QUESTION
+    assert fake.queries["voice"]["language_code"] == "hi"
+    assert fake.queries["voice"]["model_id"] == "eleven_flash_v2_5"
+
+
+async def test_a_voice_that_knows_hindi_takes_over_in_hindi(vendors: Any) -> None:
+    fake, at = vendors
+    fake.voice = "down"
+    async with aiohttp.ClientSession() as http:
+        voice = build_voice(settings_with(), http, at, HINDI)
+        assert await speak(voice, HINDI_QUESTION) > 0.5
+        await voice.aclose()
+    # Aura has no Hindi voice: an English one would read the letters it knows and skip the rest.
+    assert "aura" not in fake.queries
+    assert fake.queries["flux"]["model"] == "flux-divya-hi"
+    assert fake.queries["flux"]["mip_opt_out"] == "true"
+    assert ("flux", HINDI_QUESTION) in fake.said
+
+
+async def test_hindi_with_english_words_in_it_is_expected_of_both_recognisers(
+    vendors: Any,
+) -> None:
+    fake, at = vendors
+    async with aiohttp.ClientSession() as http:
+        ears = build_hearing(settings_with(), ["Kubernetes"], http, at, HINDI)
+        await listen(ears)
+        await ears.aclose()
+        asked = fake.queries["nova"]
+        assert asked["language"] == "multi" and asked["model"] == "nova-3"
+        assert asked["endpointing"] == "100" and asked["keyterm"] == "Kubernetes"
+        fake.nova = "down"
+        ears = build_hearing(settings_with(), [], http, at, HINDI)
+        [event] = await listen(ears)
+        await ears.aclose()
+    assert event.alternatives[0].text == "hello again"
+    assert fake.queries["scribe"]["language_code"] == "hi"
+
+
+async def test_an_english_interview_asks_for_what_it_did_before(vendors: Any) -> None:
+    fake, at = vendors
+    async with aiohttp.ClientSession() as http:
+        voice = build_voice(settings_with(), http, at, PACKS["en"])
+        ears = build_hearing(settings_with(), [], http, at, PACKS["en"])
+        await speak(voice)
+        await listen(ears)
+        await ears.aclose()
+        await voice.aclose()
+    assert fake.queries["voice"]["language_code"] == "en"
+    assert fake.queries["nova"]["language"] == "en" and "flux" not in fake.queries
+
+
+def test_every_language_has_prices_for_what_it_uses() -> None:
+    prices = PriceBook.load()
+    for pack in PACKS.values():
+        live = "multi-live" if pack.speech.hearing_language == "multi" else "live"
+        heard = prices.cost(f"nova-3-{live}", seconds=Decimal(60))
+        spoken = prices.cost(pack.speech.backup_voice or "aura-2-thalia-en", characters=1000)
+        assert heard and spoken, pack.code
+
+
 # What went wrong, in words
 
 
@@ -477,5 +575,10 @@ async def test_the_voice_check_writes_what_it_heard_and_what_it_used(
 @pytest.mark.parametrize("text", ["", "x" * (voice_check.LONGEST + 1)])
 def test_the_voice_check_never_says_much(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
     monkeypatch.setattr("sys.argv", ["voice-check", "--text", text])
+
+    async def never(*_: Any, **__: Any) -> None:
+        raise AssertionError("a refused text must never reach a vendor")
+
+    monkeypatch.setattr(voice_check, "say", never)
     with pytest.raises(SystemExit, match="paid service"):
         voice_check.main()

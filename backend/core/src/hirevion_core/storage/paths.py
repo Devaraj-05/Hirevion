@@ -2,7 +2,9 @@
 
     {organization_id}/jobs/{job_id}/{file}
     {organization_id}/candidates/{candidate_id}/{file}
-    {organization_id}/interviews/{interview_id}/{screen|camera|audio|third-eye|evidence|transcript|report}/{file}
+    {organization_id}/interviews/{interview_id}/{artifact}/{file}
+
+where the artifact is one of `InterviewArtifact` (`identity` holds only encrypted pictures).
 
 Build paths only with these helpers: they validate every part, so no caller-supplied text can
 climb out of its organisation's prefix.
@@ -17,7 +19,7 @@ from typing import Literal, get_args
 from uuid import UUID
 
 InterviewArtifact = Literal[
-    "screen", "camera", "audio", "third-eye", "evidence", "transcript", "report"
+    "screen", "camera", "audio", "third-eye", "evidence", "transcript", "report", "identity"
 ]
 _ARTIFACTS = frozenset(get_args(InterviewArtifact))
 _FILENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")

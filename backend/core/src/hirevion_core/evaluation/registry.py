@@ -33,12 +33,15 @@ ACTIVE_SYNTHESIS_PROMPT = "evaluation-synthesis-v2"
 ACTIVE_RUBRIC = "dimensions-v2"
 # The coding question (SP-16, ADR-0033): the code is read, never run, and scored on its own
 # criteria with fixed weights (`evaluation.coding.WEIGHTS`). v3 (ADR-0107): the reviewer traces
-# inputs and lists defects before it scores.
-ACTIVE_CODING_PROMPT = "evaluation-coding-v3"
+# inputs and lists defects before it scores. v4 (ADR-0141, ADR-0142): it is told how the code did
+# on the tests and which approaches are accepted, and the verdict and its score follow the tests.
+ACTIVE_CODING_PROMPT = "evaluation-coding-v4"
 ACTIVE_CODING_RUBRIC = "coding-v1"
 # Coding prompts from before the trace: a pinned re-run asks them for the reply they were
 # written for.
 UNTRACED_CODING_PROMPTS = frozenset({"evaluation-coding-v1", "evaluation-coding-v2"})
+# And those from before the verdict: their re-run gives the scores they gave.
+NO_VERDICT_CODING_PROMPTS = UNTRACED_CODING_PROMPTS | {"evaluation-coding-v3"}
 # Names the aggregation rules (skill, communication and overall scores, caps, weights); it
 # changes whenever that arithmetic does. A pinned re-run refuses a version it can't reproduce.
 # v2 (ADR-0107): an unanswered question counts 0, too little coverage gives no overall score,

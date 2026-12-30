@@ -4,7 +4,7 @@ a new event can't silently vanish from the proctoring report."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from hirevion_core.models import ProctorEvent
@@ -214,6 +214,25 @@ def app_check_words(summary: Mapping[str, Any] | None) -> str:
         words.append("its program file changed between two answers")
     asked = summary["checks"]
     return f"{'; '.join(words)} (asked {asked} time{'' if asked == 1 else 's'})"
+
+
+# An interview taken in a browser (ADR-0164).
+NOT_CHECKED_LABELS = {
+    "running_apps": "which programs were open",
+    "hidden_windows": "whether a window was hidden from the recording",
+    "app_integrity": "whether the page was changed",
+    "remote_session": "whether someone else was connected to the computer",
+    "virtual_machine": "whether it was a virtual machine",
+    "virtual_devices": "whether the camera or microphone was a program",
+    "displays": "whether there was a second screen",
+    "whole_screen": "whether the whole screen was shared",
+}
+
+
+def not_checked_words(items: Iterable[str]) -> str:
+    """What a browser couldn't look at, in one line. It never reads as a pass."""
+    named = [NOT_CHECKED_LABELS[item] for item in items if item in NOT_CHECKED_LABELS]
+    return f"Not checked in a browser: {'; '.join(named)}"
 
 
 # The evaluation's words (ADR-0107).

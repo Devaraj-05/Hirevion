@@ -13,7 +13,8 @@ from fastapi import Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_api.candidate_auth.deps import InterviewSession, where
-from hirevion_api.deps import get_db, get_redis
+from hirevion_api.deps import get_db, get_redis, get_storage
+from hirevion_api.identity_check import asked_body
 from hirevion_api.interview_session.schemas import (
     AccommodationBody,
     AccommodationCreated,
@@ -21,6 +22,8 @@ from hirevion_api.interview_session.schemas import (
     AppChallenge,
     AppCheckBody,
     AppCheckResponse,
+    BriefingLanguage,
+    BriefingLanguageBody,
     BriefingResponse,
     CompleteBody,
     CompleteResponse,
@@ -45,6 +48,8 @@ from hirevion_api.ratelimit import enforce, rate_limited
 from hirevion_api.routing import api_router
 from hirevion_core.candidate_portal.notices import current_policies
 from hirevion_core.desktop import app_check
+from hirevion_core.identity_check import service as identity_check
+from hirevion_core.interview_languages import LanguagePack, pack_for
 from hirevion_core.interview_session import preparation
 from hirevion_core.interview_session.attempts import TAKEN, attempt_of
 from hirevion_core.interview_session.briefing import briefing
@@ -52,6 +57,8 @@ from hirevion_core.interview_session.conductor import Conductor, MediaUnavailabl
 from hirevion_core.interview_session.media import MediaControl
 from hirevion_core.interview_session.open_apps import load_open_apps_settings, open_apps_policy
 from hirevion_core.interview_session.preparation import CheckReport, ConsentAnswer
+from hirevion_core.interviews import browser
+from hirevion_core.interviews.language import change_language, choices
 from hirevion_core.interviews.lifecycle import By
 from hirevion_core.interviews.plan import ensure_plan
 from hirevion_core.models import Interview
@@ -107,6 +114,7 @@ def state_body(view: SessionView) -> SessionState:
         remaining_seconds=view.remaining_seconds,
         third_eye=view.third_eye,  # type: ignore[arg-type]
         records=list(view.records),  # type: ignore[arg-type]
+        identity_stills=view.identity_stills,
         workspace=view.workspace,  # type: ignore[arg-type]
         question=QuestionState(
             id=UUID(question.id),
@@ -168,9 +176,41 @@ async def interview_briefing(
     async with get_db(request).tenant(principal.organization_id) as session:
         interview = await _load_open(session, request, interview_id, principal)
         await ensure_plan(session, interview)  # lost or failed: asked for again (C8-10)
-        result = await briefing(
-            session, interview, open_apps=open_apps_policy(load_open_apps_settings())
+        return await _briefing(session, interview, principal.claims.client)
+
+
+@router.put(
+    "/interviews/{interview_id}/briefing/language",
+    dependencies=[Depends(rate_limited(PREPARATION_BY_IP))],
+)
+async def choose_interview_language(
+    interview_id: UUID, body: BriefingLanguageBody, request: Request, principal: InterviewSession
+) -> BriefingResponse:
+    """The candidate asks for the interview in another language, before it starts and only where
+    the recruiter allows it (ADR-0161). The answer is the briefing in that language."""
+    async with get_db(request).tenant(principal.organization_id) as session:
+        await _load_open(session, request, interview_id, principal)
+        interview = await session.get_one(
+            Interview, interview_id, with_for_update=True, populate_existing=True
         )
+        await change_language(session, interview, body.language, _by(request, principal))
+        return await _briefing(session, interview, principal.claims.client)
+
+
+def _language(pack: LanguagePack) -> BriefingLanguage:
+    return BriefingLanguage(code=pack.code, name=pack.name, own_name=pack.own_name)  # type: ignore[arg-type]
+
+
+async def _briefing(
+    session: AsyncSession, interview: Interview, client: str = "app"
+) -> BriefingResponse:
+    result = await briefing(
+        session,
+        interview,
+        open_apps=open_apps_policy(load_open_apps_settings()),
+        client=client,
+    )
+    identity = asked_body(await identity_check.asked_of(session, interview))
     return BriefingResponse(
         instructions=result.instructions,
         mandatory_checks=result.mandatory_checks,
@@ -190,9 +230,12 @@ async def interview_briefing(
         ),
         accommodations=AccommodationsSummary(requested=result.requested, approved=result.approved),
         third_eye=result.third_eye,  # type: ignore[arg-type]
+        language=_language(pack_for(interview.locale)),
+        language_choices=[_language(pack) for pack in choices(interview)],
         duration_minutes=result.duration_minutes,
         support_email=result.support_email,
         kept_days=KeptDays(**result.kept_days),
+        identity_check=identity,
         app_rules=result.app_rules,
         open_apps=result.open_apps,
     )
@@ -215,6 +258,7 @@ async def record_system_check(
             app_version=body.app_version,
             os=body.os,
             results=[CheckReport(r.check, r.status, r.value, r.detail) for r in body.results],
+            client=principal.claims.client,
         )
         return SystemCheckResponse(
             id=row.id, passed=row.passed, failed_mandatory=row.failed_mandatory
@@ -285,6 +329,16 @@ async def record_consents(
     place = where(request)
     async with get_db(request).tenant(principal.organization_id) as session:
         interview = await _load_open(session, request, interview_id, principal)
+        # A photo taken before they said no to it goes at once (ADR-0162).
+        refused = [i.purpose for i in body.items if not i.accepted]
+        if await identity_check.has_photos(session, interview.id, refused):
+            await identity_check.delete_photos(
+                session,
+                interview.id,
+                cast(identity_check.Deletes, get_storage(request)),
+                datetime.now(UTC),
+                identity_check.kinds_of(refused),
+            )
         row = await preparation.record_consent(
             session,
             interview,
@@ -292,6 +346,7 @@ async def record_consents(
             answers=[ConsentAnswer(i.purpose, i.accepted) for i in body.items],
             ip=place["ip"],
             user_agent=place["user_agent"],
+            client=principal.claims.client,
         )
         return ConsentResponse(id=row.id, complete=row.complete, missing=row.missing)
 
@@ -321,7 +376,8 @@ async def start_interview(
     the LiveKit room and a participant token that can do nothing else."""
     if media(request) is None:
         raise ProblemError(503, "media-unavailable", "The interview service isn't available")
-    if _app_policy() == "require":
+    # A browser has no app to check: `start` lets it in only where the recruiter said so.
+    if _app_policy() == "require" and not browser.is_browser(principal.claims.client):
         async with get_db(request).tenant(principal.organization_id) as session:
             interview = await _load(session, interview_id)
             await app_check.require_verified(
@@ -337,6 +393,7 @@ async def start_interview(
             token_expires_at=principal.claims.expires_at,
             by=_by(request, principal),
             device_jkt=principal.claims.jkt,
+            client=principal.claims.client,
         )
     except MediaUnavailable as error:
         raise ProblemError(

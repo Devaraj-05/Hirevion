@@ -7,6 +7,9 @@ emailed one-time code first when the organisation asks for one. A signed-in devi
 access token and a rotating refresh token, both bound to its key; using a spent refresh token
 revokes the whole family.
 
+A browser (ADR-0164) signs in the same way, as a client of its own: it has no app version to be
+current, and it gets a token only for an interview that may be taken in a browser.
+
 Refusals are `Refusal`s carrying the contract's status and code. Some must still write before
 they're raised (a failed code attempt counts, a reused refresh token revokes its family), so
 those writes commit first and the refusal is raised after.
@@ -17,7 +20,7 @@ from __future__ import annotations
 import hmac
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -55,6 +58,7 @@ from hirevion_core.interview_session.attempts import (
     attempt_of,
     window_end,
 )
+from hirevion_core.interviews import browser
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.models import (
     Candidate,
@@ -104,6 +108,8 @@ class AppInfo:
     channel: str = "stable"
     os: str = ""
     arch: str = "x64"
+    client: str = "app"
+    """`app` or `browser`: which routes were used, never what the caller says of itself."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +124,8 @@ class InterviewView:
     proctoring_level: str
     coding: bool
     attempt: str = "available"
-    """What the candidate may do now (C8-9): available, not_open, reconnect or elsewhere."""
+    """What the candidate may do now (C8-9): available, not_open, reconnect or elsewhere; in a
+    browser also needs_app, for an interview that can only be taken in the app (ADR-0164)."""
     reconnect_until: datetime | None = None
     choose_time_at: str | None = None
     """Where they choose its time first, in the portal (ADR-0122); the window is then how long
@@ -205,6 +212,10 @@ def app_version_from(user_agent: str | None) -> str | None:
     return match.group(1) if match else None
 
 
+def _client_of(otp: CandidateOtp) -> str:
+    return str((otp.context.get("app") or {}).get("client", "app"))
+
+
 def _view(
     interview: Interview, job: Job, attempt: AttemptView | None = None, portal: str = ""
 ) -> InterviewView:
@@ -237,6 +248,7 @@ async def interview_views(
     jkt: str | None,
     now: datetime,
     portal: str,
+    client: str = "app",
 ) -> list[InterviewView]:
     """The candidate's interviews with what they may do with each (C8-9); a used attempt isn't
     listed, as a taken interview isn't."""
@@ -250,8 +262,12 @@ async def interview_views(
     views = []
     for interview, job in pairs:
         attempt = attempt_of(interview, rows.get(interview.id), jkt=jkt, now=now)
-        if attempt.state not in ("used", "expired"):
-            views.append(_view(interview, job, attempt, portal))
+        if attempt.state in ("used", "expired"):
+            continue
+        view = _view(interview, job, attempt, portal)
+        if browser.is_browser(client) and not browser.allowed(interview.policy):
+            view = replace(view, attempt="needs_app", reconnect_until=None)
+        views.append(view)
     return views
 
 
@@ -301,6 +317,22 @@ async def evaluate(session: AsyncSession, account: CandidateAccount, now: dateti
     return result
 
 
+def _hold_to_client(evaluation: _Evaluation, client: str) -> None:
+    """Refuses a browser's sign-in when none of the interviews may be taken in one, so that the
+    candidate learns it before the consent and the checks."""
+    if (
+        browser.is_browser(client)
+        and evaluation.eligible
+        and not any(browser.allowed(interview.policy) for interview, _ in evaluation.eligible)
+    ):
+        evaluation.eligible = []
+        evaluation.refusal = _needs_app()
+
+
+def _needs_app() -> Refusal:
+    return Refusal(403, "browser-not-allowed", "This interview needs the app for Windows")
+
+
 class CandidateAuthService:
     def __init__(
         self,
@@ -331,7 +363,8 @@ class CandidateAuthService:
         ip: str | None,
         user_agent: str | None,
     ) -> SignedIn | OtpRequired:
-        await self._require_current(app.version, app.channel)
+        if not browser.is_browser(app.client):
+            await self._require_current(app.version, app.channel)
         email = email.strip()
         lockout_key = candidate_lockout_key(email)
         locked = await self._lockout.retry_after(lockout_key)
@@ -371,6 +404,7 @@ class CandidateAuthService:
             async with self._db.tenant(row.organization_id) as session:
                 account = await session.get_one(CandidateAccount, row.account_id)
                 evaluation = await evaluate(session, account, now)
+                _hold_to_client(evaluation, app.client)
             if evaluation.eligible:
                 soonest = evaluation.eligible[0][0].starts_at
                 if chosen is None or soonest < chosen[1].eligible[0][0].starts_at:
@@ -409,6 +443,7 @@ class CandidateAuthService:
         *,
         ip: str | None,
         user_agent: str | None,
+        client: str = "app",
     ) -> SignedIn:
         found = await self._challenge(challenge_id)
         if found is None:
@@ -425,7 +460,7 @@ class CandidateAuthService:
                 raise Refusal(410, "otp-expired", "This code has expired; sign in again")
             if otp.attempts >= self._settings.candidate_otp_attempts:
                 raise Refusal(429, "otp-attempts-exceeded", "Too many wrong codes; sign in again")
-            if not hmac.compare_digest(otp.jkt, proof.jkt):
+            if not hmac.compare_digest(otp.jkt, proof.jkt) or _client_of(otp) != client:
                 raise Refusal(401, "dpop-invalid", "Request refused")
             if not hmac.compare_digest(otp.code_hash, self._signer.otp_hash(otp.id, code.strip())):
                 otp.attempts += 1
@@ -444,6 +479,7 @@ class CandidateAuthService:
                 otp.used_at = now
                 app = AppInfo(**otp.context.get("app", {"version": "0.0.0"}))
                 evaluation = await evaluate(session, account, now)
+                _hold_to_client(evaluation, app.client)
                 if not evaluation.eligible:
                     refusal = evaluation.refusal
                 else:
@@ -527,7 +563,13 @@ class CandidateAuthService:
     # Tokens
 
     async def refresh(
-        self, token: str, proof: Proof, *, ip: str | None, user_agent: str | None
+        self,
+        token: str,
+        proof: Proof,
+        *,
+        ip: str | None,
+        user_agent: str | None,
+        client: str = "app",
     ) -> Refreshed:
         version = app_version_from(user_agent)
         found = await self._refresh_row(token)
@@ -544,7 +586,7 @@ class CandidateAuthService:
             if row is None or row.revoked_at is not None or row.family_expires_at <= now:
                 raise Refusal(401, "refresh-invalid", "Sign in again")
             device = await session.get_one(CandidateDevice, row.device_id)
-            if not hmac.compare_digest(device.jkt, proof.jkt):
+            if not hmac.compare_digest(device.jkt, proof.jkt) or device.client != client:
                 raise Refusal(401, "dpop-invalid", "Request refused")
             if row.used_at is not None:
                 await self._revoke_family(session, row.family_id, now)
@@ -564,9 +606,10 @@ class CandidateAuthService:
                 # The app's own version (User-Agent), else what the device last reported.
                 running = version or str(device.app.get("version", "0.0.0"))
                 channel = str(device.app.get("channel", "stable"))
-                outdated = await releases.is_outdated(session, running, channel)
-                if outdated is not None:
-                    raise _update_required(outdated)
+                if not browser.is_browser(client):
+                    outdated = await releases.is_outdated(session, running, channel)
+                    if outdated is not None:
+                        raise _update_required(outdated)
                 if version is not None and version != device.app.get("version"):
                     device.app = {**device.app, "version": version}
                 row.used_at = now
@@ -590,6 +633,7 @@ class CandidateAuthService:
                     scope="candidate",
                     expires_at=now + self._settings.access_ttl,
                     now=now,
+                    client=device.client,
                 )
                 await self._record(
                     session,
@@ -651,6 +695,7 @@ class CandidateAuthService:
                 jkt=claims.jkt,
                 now=now,
                 portal=self._identity.candidate_origin,
+                client=claims.client,
             )
         return Profile(candidate, organization, views)
 
@@ -693,6 +738,8 @@ class CandidateAuthService:
                     "This interview can't be started now",
                     interview_status=interview.status,
                 )
+            if browser.is_browser(claims.client) and not browser.allowed(interview.policy):
+                raise _needs_app()
             if interview.awaits_time:
                 raise Refusal(409, "time-not-chosen", "Choose a time for the interview first")
             if now < interview.starts_at:
@@ -768,6 +815,7 @@ class CandidateAuthService:
             expires_at=expires_at,
             now=now,
             interview_id=interview.id,
+            client=claims.client,
         )
         await self._record(
             session,
@@ -776,7 +824,11 @@ class CandidateAuthService:
             "candidate.session_token.issued",
             ip,
             user_agent,
-            {"interview_id": str(interview.id), **({} if attempt else {"for": "uploads"})},
+            {
+                "interview_id": str(interview.id),
+                **({} if attempt else {"for": "uploads"}),
+                **({"client": claims.client} if browser.is_browser(claims.client) else {}),
+            },
         )
         # An ended interview can't be taken: "not_open" is what its view says.
         view = _view(interview, job, attempt or AttemptView("not_open"))
@@ -815,6 +867,8 @@ class CandidateAuthService:
         now: datetime,
     ) -> CandidateDevice:
         details = {"version": app.version, "channel": app.channel, "os": app.os, "arch": app.arch}
+        if device is not None and device.client != app.client:
+            raise Refusal(401, "dpop-invalid", "Request refused")
         if device is None:
             device = CandidateDevice(
                 organization_id=account.organization_id,
@@ -822,6 +876,7 @@ class CandidateAuthService:
                 jkt=proof.jkt,
                 public_jwk=dict(proof.jwk),
                 name=name.strip()[:100],
+                client=app.client,
                 app=details,
                 verified_at=now,
                 first_seen_at=now,
@@ -844,7 +899,7 @@ class CandidateAuthService:
                 "candidate.device.registered",
                 None,
                 None,
-                {"device_id": str(device.id), "name": device.name},
+                {"device_id": str(device.id), "name": device.name, "client": device.client},
             )
         else:
             if device.revoked_at is not None:
@@ -886,6 +941,7 @@ class CandidateAuthService:
             scope="candidate",
             expires_at=now + self._settings.access_ttl,
             now=now,
+            client=device.client,
         )
         candidate, organization = await self._views(session, account)
         views = await interview_views(
@@ -894,6 +950,7 @@ class CandidateAuthService:
             jkt=device.jkt,
             now=now,
             portal=self._identity.candidate_origin,
+            client=device.client,
         )
         return SignedIn(
             access_token=access,
@@ -948,6 +1005,7 @@ class CandidateAuthService:
                         "channel": app.channel,
                         "os": app.os,
                         "arch": app.arch,
+                        "client": app.client,
                     },
                     "device_name": device_name.strip()[:100],
                 },

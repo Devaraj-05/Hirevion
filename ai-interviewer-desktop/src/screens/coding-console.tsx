@@ -25,6 +25,7 @@ import {
 } from "../interview/coding";
 import { formatClock } from "../interview/session";
 import {
+  type CodeRun,
   type CodingQuestion,
   commands,
   type InterviewState,
@@ -33,6 +34,7 @@ import {
 import { recordingCommands } from "../recording/native";
 import { Button, Notice, Spinner } from "../ui/kit";
 import { DraftStatus } from "./draft-status";
+import { ExampleResults } from "./example-results";
 import { ErrorText } from "./shell";
 
 /** In the question's last seconds the draft is saved every second, and once more at zero:
@@ -67,9 +69,9 @@ function lineNumbers(code: string): string {
 
 /**
  * PRD §45, ADR-0033: the coding question's console, the one place in the interview where the
- * candidate types (ADR-0104); they talk it through at the same time. Plain text (nothing is run),
- * the language as a label, the code saved as a draft while the candidate types, and one
- * Submit. Its integrity events note typing, clipboard lengths and focus, never keys or text.
+ * candidate types (ADR-0104); they talk it through at the same time. Plain text with a language,
+ * the code saved as a draft while the candidate types, a run on the question's examples when the
+ * interview has it (ADR-0141), and one Submit. No completion, no debugger, no highlighting. Its integrity events note typing, clipboard lengths and focus, never keys or text.
  */
 export function CodingConsole({
   interviewId,
@@ -103,6 +105,8 @@ export function CodingConsole({
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [lastRun, setLastRun] = useState<CodeRun | null>(null);
   const [error, setError] = useState<SubmitError | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const offset = useRef(0);
@@ -279,6 +283,28 @@ export function CodingConsole({
     remember(next, replaced);
   }
 
+  /** The examples only; the code stays as it is, and what comes back is shown, not kept. */
+  async function runExamples() {
+    if (question === null) return;
+    setRunning(true);
+    setLastRun(null);
+    setError(null);
+    try {
+      setLastRun(await commands.runCode(interviewId, question.question_id, language, content));
+    } catch (failure) {
+      const code = submitError(failure);
+      if (code === "question-not-current" || code === "not-a-coding-question") {
+        setError(code);
+        closed.current();
+      } else {
+        // The server or the way to it: the same words as a sandbox that is away.
+        setLastRun({ status: "not_run", error: "", printed: "", examples: [] });
+      }
+    } finally {
+      setRunning(false);
+    }
+  }
+
   async function submit() {
     if (question === null) return;
     setSubmitting(true);
@@ -339,7 +365,9 @@ export function CodingConsole({
             options={question.languages.map((value) => ({ value, label: languageName(value) }))}
           />
         </div>
-        <p className="console-hint min-w-0 flex-1 basis-64">{t("howTo")}</p>
+        <p className="console-hint min-w-0 flex-1 basis-64">
+          {t(question.examples?.length ? "howToRun" : "howTo")}
+        </p>
         {/* The interview has its own clock in the bar: this one says whose time it is. */}
         {secondsLeft !== null ? (
           <p className="console-clock">
@@ -391,6 +419,7 @@ export function CodingConsole({
         ) : null}
         {tooLarge ? <ErrorText>{t("errors.code-too-large")}</ErrorText> : null}
         {error ? <ErrorText>{t(`errors.${error}`)}</ErrorText> : null}
+        {lastRun ? <ExampleResults run={lastRun} /> : null}
         {confirming ? (
           <>
             <p className="w-full font-medium">{t("submitWarning")}</p>
@@ -406,6 +435,15 @@ export function CodingConsole({
             <Button disabled={!canSubmit} onClick={() => setConfirming(true)}>
               {t("submit")}
             </Button>
+            {question.examples?.length ? (
+              <Button
+                variant="secondary"
+                disabled={!canSubmit || running}
+                onClick={() => void runExamples()}
+              >
+                {running ? t("run.running") : t("run.start")}
+              </Button>
+            ) : null}
             <DraftStatus id={`${id}-status`} status={status} />
           </>
         )}

@@ -48,6 +48,9 @@ from hirevion_core.models import (
 
 SEED_ORGANIZATION_SLUG = "acme-dev"
 SEED_ORGANIZATION_NAME = "Acme Talent (dev)"
+# A second one with the same roles, for whoever tests that neither reaches the other (Q151).
+SEED_SECOND_SLUG = "globex-dev"
+SEED_SECOND_NAME = "Globex Hiring (dev)"
 SEED_DEPARTMENT = "Engineering"
 SEED_TEAM = "Platform hiring"
 SEED_SUPER_ADMIN_EMAIL = "super@hirevion.example.test"
@@ -81,18 +84,20 @@ class SeedResult:
     created: list[str]
 
 
-def seed_email(role: str) -> str:
-    return f"{role.replace('_', '-')}@acme.example.test"
+def seed_email(role: str, *, second: bool = False) -> str:
+    return f"{role.replace('_', '-')}@{'globex' if second else 'acme'}.example.test"
 
 
-def seed_emails() -> list[str]:
-    """Every seeded account: one per organisation role, then the platform super admin."""
-    return [seed_email(role) for role in ORGANIZATION_ROLES] + [SEED_SUPER_ADMIN_EMAIL]
+def seed_emails(*, second: bool = False) -> list[str]:
+    """Every seeded account: one per organisation role, then the platform super admin; or those
+    of the second organisation."""
+    people = [seed_email(role, second=second) for role in ORGANIZATION_ROLES]
+    return people if second else [*people, SEED_SUPER_ADMIN_EMAIL]
 
 
 def seed_mfa_emails() -> list[str]:
     """The seeded accounts that have two-step sign-in (`hv totp` prints their codes)."""
-    return [seed_email("org_admin"), SEED_SUPER_ADMIN_EMAIL]
+    return [seed_email("org_admin"), SEED_SUPER_ADMIN_EMAIL, seed_email("org_admin", second=True)]
 
 
 async def _exists(db: Database, email: str) -> bool:
@@ -183,26 +188,32 @@ async def seed_identity(
     password: str,
     environment: str,
     settings: IdentitySettings | None = None,
+    second: bool = False,
 ) -> SeedResult:
-    """Creates what's missing of the development organisation and its users. `admin` (the
-    migration role) creates the organisation, which the application role can't. With
-    `settings` (and its `HV_MFA_KEY`), the seeded admins get two-step sign-in, as admins must
+    """Creates what's missing of the development organisation and its users, or of the `second`
+    one. `admin` (the migration role) creates the organisation, which the application role can't.
+    With `settings` (and its `HV_MFA_KEY`), the seeded admins get two-step sign-in, as admins must
     have it (ADR-0086)."""
     if environment == "production":
         raise ProductionRefused
+    slug = SEED_SECOND_SLUG if second else SEED_ORGANIZATION_SLUG
     async with admin.unscoped() as session:
         organization_id = await session.scalar(
-            select(Organization.id).where(Organization.slug == SEED_ORGANIZATION_SLUG)
+            select(Organization.id).where(Organization.slug == slug)
         )
         if organization_id is None:
-            organization = Organization(name=SEED_ORGANIZATION_NAME, slug=SEED_ORGANIZATION_SLUG)
+            name = SEED_SECOND_NAME if second else SEED_ORGANIZATION_NAME
+            organization = Organization(name=name, slug=slug)
             session.add(organization)
             await session.flush()
             organization_id = organization.id
         await ensure_system_roles(session, organization_id)
 
-    accounts = [(organization_id, role, seed_email(role)) for role in ORGANIZATION_ROLES]
-    accounts.append((PLATFORM_ORGANIZATION_ID, "super_admin", SEED_SUPER_ADMIN_EMAIL))
+    accounts = [
+        (organization_id, role, seed_email(role, second=second)) for role in ORGANIZATION_ROLES
+    ]
+    if not second:
+        accounts.append((PLATFORM_ORGANIZATION_ID, "super_admin", SEED_SUPER_ADMIN_EMAIL))
     password_hash = hash_password(password)
     now = datetime.now(UTC)
     created: list[str] = []
@@ -229,11 +240,13 @@ async def seed_identity(
             if role in SEED_MFA_ROLES:
                 await _enrol_seeded_admin(db, settings, email, password, now)
     async with db.tenant(organization_id) as session:
-        await _seed_structure(session, organization_id)
+        await _seed_structure(session, organization_id, seed_email("recruiter", second=second))
     return SeedResult(organization_id=organization_id, created=created)
 
 
-async def _seed_structure(session: AsyncSession, organization_id: UUID) -> None:
+async def _seed_structure(
+    session: AsyncSession, organization_id: UUID, recruiter_email: str
+) -> None:
     """A department and a team holding the seeded recruiter, so the admin pages and the team
     limit have something to show (ADR-0014)."""
     department = await session.scalar(
@@ -246,7 +259,7 @@ async def _seed_structure(session: AsyncSession, organization_id: UUID) -> None:
     )
     session.add(team)
     await session.flush()
-    recruiter = await session.scalar(select(User.id).where(User.email == seed_email("recruiter")))
+    recruiter = await session.scalar(select(User.id).where(User.email == recruiter_email))
     if recruiter is not None and await session.get(TeamMember, (team.id, recruiter)) is None:
         session.add(TeamMember(organization_id=organization_id, team_id=team.id, user_id=recruiter))
 

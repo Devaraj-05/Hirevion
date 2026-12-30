@@ -10,6 +10,7 @@ import { CommandPalette } from "./command-palette";
 import { Dialog, DialogContent, DialogTrigger } from "./dialog";
 import { Form, FormField } from "./form";
 import { Input } from "./input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./menus";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 
 const schema = z.object({ email: z.email("Enter a valid email address") });
@@ -205,5 +206,79 @@ describe("Tabs", () => {
     expect(details).toBeDefined();
     // Radix renders a kept panel without `hidden`; the class keeps it off screen (Tailwind).
     expect(details?.className).toContain("data-[state=inactive]:hidden");
+  });
+});
+
+describe("Dialog without a trigger", () => {
+  /** Opened from state, as most dialogs in the apps are. */
+  function Opened({ removes = false }: { removes?: boolean }) {
+    const [open, setOpen] = useState(false);
+    const [there, setThere] = useState(true);
+    return (
+      <main tabIndex={-1}>
+        {there ? (
+          <Button onClick={() => setOpen(true)}>Delete</Button>
+        ) : (
+          <p>Nothing is left here.</p>
+        )}
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent title="Delete it?" closeLabel="Close">
+            <Button
+              autoFocus
+              onClick={() => {
+                if (removes) setThere(false);
+                setOpen(false);
+              }}
+            >
+              Yes
+            </Button>
+          </DialogContent>
+        </Dialog>
+      </main>
+    );
+  }
+
+  it("gives the focus back to the button that opened it", async () => {
+    const user = userEvent.setup();
+    render(<Opened />);
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("button", { name: "Yes" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
+  });
+
+  it("gives it to the page's content when that button is gone", async () => {
+    const user = userEvent.setup();
+    render(<Opened removes />);
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    expect(screen.getByText("Nothing is left here.")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
+  it("gives it to the button of the menu it was chosen from", async () => {
+    const user = userEvent.setup();
+    function FromMenu() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger>More</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => setOpen(true)}>Rename</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent title="Rename" closeLabel="Close" />
+          </Dialog>
+        </>
+      );
+    }
+    render(<FromMenu />);
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+    expect(screen.getByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
   });
 });

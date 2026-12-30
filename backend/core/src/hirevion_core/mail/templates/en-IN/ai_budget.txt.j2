@@ -1,0 +1,12 @@
+Hello {{ name }},
+
+{% if percent == "100" %}Your organisation has used its AI budget for {{ month }}: ${{ spent }} of ${{ budget }}.
+
+New AI work waits: reading and scoring resumes, preparing questions and evaluating interviews. Nothing is lost. It goes on by itself when the budget is raised or a new month begins.
+
+An interview that is running is never cut short.{% else %}Your organisation has used {{ percent }}% of its AI budget for {{ month }}: ${{ spent }} of ${{ budget }}.
+
+When all of it is used, new AI work waits. An interview that is running is never cut short.{% endif %}
+
+See what it was used for:
+{{ link }}

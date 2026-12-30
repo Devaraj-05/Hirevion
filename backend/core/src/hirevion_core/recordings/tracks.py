@@ -28,7 +28,8 @@ MAX_SEGMENT_MS = 60_000
 MAX_SEQ = 10_000
 
 _FORMATS: dict[TrackKind, frozenset[tuple[str, str]]] = {
-    "screen": frozenset({("mp4", "h264")}),
+    # The app records H.264; most browsers record a shared screen as WebM (ADR-0164).
+    "screen": frozenset({("mp4", "h264"), ("webm", "vp8")}),
     "camera": frozenset({("webm", "vp8"), ("webm", "opus"), ("mp4", "h264"), ("mp4", "aac")}),
     "mic": frozenset({("webm", "vp8"), ("webm", "opus"), ("mp4", "h264"), ("mp4", "aac")}),
 }

@@ -21,8 +21,10 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const links = session
     ? [
         { href: "/", label: nav("interviews") },
+        { href: "/applications", label: nav("applications") },
         { href: "/download", label: nav("download") },
         { href: "/consent", label: nav("consent") },
+        { href: "/future-jobs", label: nav("futureJobs") },
         { href: "/requests", label: nav("requests") },
         { href: "/report", label: nav("report") },
         { href: "/notices", label: nav("notices") },

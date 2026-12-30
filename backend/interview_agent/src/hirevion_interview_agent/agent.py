@@ -25,7 +25,7 @@ import contextlib
 import json
 import logging
 import os
-from collections.abc import AsyncIterable, AsyncIterator, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -67,6 +67,7 @@ from hirevion_core.engine.integrity import pace_of
 from hirevion_core.engine.pace import SILENCE_SECONDS
 from hirevion_core.engine.phrasing import keyterms
 from hirevion_core.engine.pronunciation import Pronouncer
+from hirevion_core.interview_languages import pack_for
 from hirevion_core.interview_session.conductor import Conductor
 from hirevion_core.interview_session.media import candidate_identity
 from hirevion_core.observability import signals
@@ -89,7 +90,7 @@ from .gaps import GapWatch
 from .heard import Asked
 from .late import TranscriptWatch
 from .latency import LatencyCollector, TurnLatency
-from .load import session_load
+from .load import DRAIN_SECONDS, session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
 from .quiet import SilenceWatch
@@ -158,7 +159,11 @@ class Interviewer(Agent):
     """Hands every finished candidate turn to the engine, and never lets a model reply."""
 
     def __init__(
-        self, bridge: InterviewBridge, speaker: Speaker, names: Sequence[str] = ()
+        self,
+        bridge: InterviewBridge,
+        speaker: Speaker,
+        names: Sequence[str] = (),
+        prepare: Callable[[str], str] = str,
     ) -> None:
         super().__init__(
             instructions="You are Hirevion's interviewer. The engine writes every reply."
@@ -166,6 +171,7 @@ class Interviewer(Agent):
         self._bridge = bridge
         self._speaker = speaker
         self._names = names
+        self._prepare = prepare
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -206,9 +212,9 @@ class Interviewer(Agent):
             voice = Pronouncer(self._names)
             async for chunk in text:
                 if said := voice.feed(chunk):
-                    yield said
+                    yield self._prepare(said)
             if rest := voice.finish():
-                yield rest
+                yield self._prepare(rest)
 
         watch = self._speaker.watch
         failures: int | None = None
@@ -538,14 +544,19 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     await ctx.connect()
-    voice, hearing = build_voice(settings), build_hearing(settings, keyterms(state))
+    # What it speaks and expects to hear, by the language the interview is held in (ADR-0161).
+    pack = pack_for(state.language)
+    voice = build_voice(settings, pack=pack)
+    hearing = build_hearing(settings, keyterms(state), pack=pack)
     watch = SpeechWatch(voice, hearing)
+    ai_settings = load_ai_settings()
     meter = SpeechMeter(
-        Recorder(db, PriceBook.load(), load_ai_settings()),
+        Recorder(db, PriceBook.of(ai_settings), ai_settings),
         organization_id,
         interview_id,
         voice,
         hearing,
+        pack,
     )
     metering.append(meter)
     session: AgentSession[None] = AgentSession(
@@ -555,12 +566,14 @@ async def entrypoint(ctx: JobContext) -> None:
         conn_options=CONNECT,
         turn_handling={
             "turn_detection": build_turn_detection(settings),
-            "endpointing": {"min_delay": settings.hv_endpointing_min_delay},
+            "endpointing": {
+                "min_delay": settings.hv_endpointing_min_delay + pack.speech.turn_seconds
+            },
             # "adaptive" interruption sends audio to LiveKit Cloud; keep interview audio local.
             "interruption": {"mode": "vad"},
         },
     )
-    acks = Acknowledgements()
+    acks = Acknowledgements(pack.phrases.acknowledgements)
     speaker = Speaker(ctx, session, bridge, acks, watch)
     # Made while the greeting plays, so the first answer's acknowledgement is ready.
     speaker.background(acks.prepare(voice))
@@ -667,7 +680,12 @@ async def entrypoint(ctx: JobContext) -> None:
             speaker.background(speaker.recap())
 
     await session.start(
-        agent=Interviewer(bridge, speaker, names=[state.candidate.first_name]),
+        agent=Interviewer(
+            bridge,
+            speaker,
+            names=[state.candidate.first_name],
+            prepare=pack.speech.prepare,
+        ),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             participant_identity=candidate_identity(UUID(state.candidate.id)),
@@ -740,6 +758,7 @@ def main() -> None:
         initialize_process_timeout=INITIALIZE_TIMEOUT_SECONDS,
         load_fnc=session_load(settings.hv_agent_max_sessions),
         load_threshold=1.0,
+        drain_timeout=DRAIN_SECONDS,
     )
     server.rtc_session(entrypoint)
     cli.run_app(server)

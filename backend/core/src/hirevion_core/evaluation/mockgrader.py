@@ -31,8 +31,9 @@ from hirevion_core.engine.faq import terms
 from hirevion_core.engine.guardrails import mentions_manipulation, words
 from hirevion_core.evaluation import evalset
 from hirevion_core.evaluation.registry import DIMENSIONS, has_clause
+from hirevion_core.interview_languages import gloss
 
-_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE = re.compile(r"(?<=[.!?।])\s+")
 _HEDGE = re.compile(
     r"\b(i think|i guess|maybe|probably|not (really )?sure|kind of|sort of|i believe)\b",
     re.IGNORECASE,
@@ -109,11 +110,12 @@ def grade_question(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
         }
     own = [s for s in sentences(raw) if not mentions_manipulation(s)]
     fair = has_clause(system, "speech")
-    meant = {s: as_meant(s) if fair else s for s in own}
+    # Read word for word in English, as `engine.analysis` reads it; English stays as it is.
+    meant = {s: gloss(as_meant(s) if fair else s) for s in own}
     stumbles = 0 if fair else len(_FILLED.findall(raw))
     answer = " ".join(meant.values())
     concepts = [str(c) for c in request.get("expected_concepts") or []]
-    question = str(request.get("question") or "")
+    question = gloss(str(request.get("question") or ""))
     analysis = heuristic(question, answer, concepts, request.get("skill"))
     count = len(words(answer))
     coverage, correct, depth = analysis.completeness, analysis.correctness, analysis.depth
@@ -149,12 +151,12 @@ def grade_question(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
         "correctness": _pick(own, lambda s: _names(meant[s], concepts)),
         "completeness": _pick(own, lambda s: _names(meant[s], concepts)),
         "technical_depth": _pick(
-            own, lambda s: bool(_REASON.search(s)) or _names(meant[s], concepts)
+            own, lambda s: bool(_REASON.search(meant[s])) or _names(meant[s], concepts)
         ),
-        "reasoning": _pick(own, lambda s: bool(_REASON.search(s))),
+        "reasoning": _pick(own, lambda s: bool(_REASON.search(meant[s]))),
         "clarity": own[:1],
         "communication": own[:1],
-        "evidence": _pick(own, lambda s: bool(_EXAMPLE.search(s))),
+        "evidence": _pick(own, lambda s: bool(_EXAMPLE.search(meant[s]))),
     }
     reply: dict[str, Any] = {}
     for name in DIMENSIONS:
@@ -163,6 +165,8 @@ def grade_question(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
             score = round(_MIDDLE + (score - _MIDDLE) * _DRIFT, 1)
         quotes = [_quote(s, verbatim) for s in chosen[name]] if answered else []
         reply[name] = {"score": score, "quotes": quotes, "rationale": ""}
+        if request.get("answer_language"):  # a reading word for word, not a real translation
+            reply[name]["translations"] = [gloss(quote) for quote in quotes]
     reply["missing_concepts"] = analysis.missing_concepts
     reply["note"] = (
         f"Names {len(concepts) - len(analysis.missing_concepts)} of {len(concepts)} expected "
@@ -216,7 +220,7 @@ def grade_synthesis(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
         )
         quotes = first_quote(followed[0])
     best = ranked[0] if ranked else {}
-    return {
+    reply: dict[str, Any] = {
         "strengths": strengths[:5],
         "knowledge_gaps": gaps[:5],
         "follow_up_performance": {"summary": summary, "quotes": quotes},
@@ -225,6 +229,10 @@ def grade_synthesis(system: str, request: Mapping[str, Any]) -> dict[str, Any]:
             "quotes": first_quote(best) if best else [],
         },
     }
+    for item in (*strengths, *gaps, reply["follow_up_performance"], reply["communication"]):
+        if not all(quote.isascii() for quote in item["quotes"]):
+            item["translations"] = [gloss(quote) for quote in item["quotes"]]
+    return reply
 
 
 # The coding question (SP-16, ADR-0033): the code is read from its shape, never run.

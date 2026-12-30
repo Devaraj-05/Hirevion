@@ -1,0 +1,10 @@
+# Only what the backup image is built from.
+*
+!pyproject.toml
+!uv.lock
+!tools/*/pyproject.toml
+!backend/*/pyproject.toml
+!backend/core/src
+!backend/migrations
+**/__pycache__
+**/.env*

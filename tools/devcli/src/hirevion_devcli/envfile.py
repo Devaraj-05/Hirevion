@@ -26,6 +26,8 @@ GENERATED_KEYS: dict[str, int] = {
     "GLITCHTIP_SECRET_KEY": 50,
     # The password of the development users `hv seed-identity` creates (15+ characters).
     "HV_SEED_PASSWORD": 24,
+    # What Grafana shows the API with the alerting's heartbeat (ADR-0139).
+    "HV_ALERT_HEARTBEAT_TOKEN": 32,
 }
 # Values that must be standard base64: number of random bytes. Azure storage keys, and the
 # AES-256 keys that seal two-step sign-in secrets (D4-1, ADR-0086), single sign-on client secrets
@@ -35,7 +37,10 @@ GENERATED_BASE64_KEYS: dict[str, int] = {
     "HV_MFA_KEY": 32,
     "HV_SSO_KEY": 32,
     "HV_MAIL_KEY": 32,
+    "HV_PROTECTED_DETAILS_KEY": 32,
     "HV_INTEGRATIONS_KEY": 32,
+    "HV_IDENTITY_PHOTOS_KEY": 32,
+    "HV_BACKUP_KEY": 32,
 }
 # Signing keys: base64 PKCS #8 P-256 private keys (the candidate tokens' key, ADR-0021).
 GENERATED_SIGNING_KEYS: tuple[str, ...] = ("HV_CANDIDATE_TOKEN_KEY",)

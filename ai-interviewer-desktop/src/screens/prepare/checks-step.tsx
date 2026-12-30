@@ -24,14 +24,6 @@ import { bringIntoView, ResultLine } from "./step";
 
 type Phase = "running" | "speaker" | "submitting" | "apps" | "failed" | "error";
 
-async function nativeResults(): Promise<CheckResult[]> {
-  const [native, capture] = await Promise.all([
-    commands.nativeChecks(),
-    commands.screenCaptureProbe(),
-  ]);
-  return [...native, capture];
-}
-
 const network = (interviewId: string): Promise<CheckResult> =>
   checkNetwork(interviewId, {
     roundTrip: commands.apiRoundTrip,
@@ -133,7 +125,7 @@ export function ChecksStep({
     looking.current = { at: Date.now(), look: lookAtApps(appRules) };
     const info = await commands.appInfo().catch(() => null);
     appVersion.current = info?.version ?? "unknown";
-    const native = nativeResults();
+    const native = commands.nativeChecks();
     // Beside the camera and the microphone, neither of which uses the connection.
     const connection = network(interviewId);
     const web: CheckResult[] = [webview2Result(navigator.userAgent)];
@@ -144,9 +136,12 @@ export function ChecksStep({
     setListening(false);
     setResults([...web]);
     setConnecting(true);
+    // Once the microphone has been heard: in a browser this is a question to the candidate
+    // (ADR-0164), who can't answer it while speaking.
+    const capture = commands.screenCaptureProbe();
     web.push(await connection);
     setConnecting(false);
-    const all = [...(await native), ...web];
+    const all = [...(await native), await capture, ...web];
     setResults(all);
     setPhase("speaker");
   }

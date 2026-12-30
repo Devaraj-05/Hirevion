@@ -201,12 +201,74 @@ services:
       - "127.0.0.1:3001:3000"
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+    # Who hears about an alert (ADR-0139): Mailpit unless .env says otherwise. HV_ALERT_ROUTE is
+    # email, webhook or both; an address the route needs must be set, or Grafana won't start.
+    environment:
+      GF_SERVER_ROOT_URL: ${HV_ALERT_GRAFANA_URL:-http://127.0.0.1:3001/}
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${HV_ALERT_SMTP_HOST:-mailpit:1025}
+      GF_SMTP_USER: ${HV_ALERT_SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${HV_ALERT_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${HV_ALERT_SMTP_FROM:-alerts@hirevion.localhost}
+      GF_SMTP_FROM_NAME: Hirevion alerts
+      GF_SMTP_STARTTLS_POLICY: ${HV_ALERT_SMTP_STARTTLS:-OpportunisticStartTLS}
+      HV_ALERT_EMAIL_TO: ${HV_ALERT_EMAIL_TO:-operator@hirevion.localhost}
+      HV_ALERT_WEBHOOK_URL: ${HV_ALERT_WEBHOOK_URL:-}
+      HV_ALERT_WEBHOOK_TOKEN: ${HV_ALERT_WEBHOOK_TOKEN:-none}
+      HV_ALERT_HEARTBEAT_URL: ${HV_ALERT_HEARTBEAT_URL:-http://host.docker.internal:8000/api/v1/alerts/heartbeat}
+      HV_ALERT_HEARTBEAT_TOKEN: ${HV_ALERT_HEARTBEAT_TOKEN:-none}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - lgtm-data:/data
-      # The PRD section 96 dashboard and its alert rules (ADR-0069).
+      # The PRD section 96 dashboard and its alert rules (ADR-0069), the operations' rules and
+      # where alerts go (ADR-0139).
       - ./grafana/hirevion-signals.json:/otel-lgtm/hirevion/hirevion-signals.json:ro
       - ./grafana/provisioning/dashboards/hirevion.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/hirevion.yaml:ro
       - ./grafana/provisioning/alerting/hirevion-alerts.json:/otel-lgtm/grafana/conf/provisioning/alerting/hirevion-alerts.json:ro
+      - ./grafana/provisioning/alerting/hirevion-operations.json:/otel-lgtm/grafana/conf/provisioning/alerting/hirevion-operations.json:ro
+      - ./grafana/provisioning/alerting/hirevion-routing.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/hirevion-routing.yaml:ro
+      - ./grafana/contacts/${HV_ALERT_ROUTE:-email}.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/hirevion-contacts.yaml:ro
+    restart: unless-stopped
+
+  # Encrypted backups every day, each restored into a scratch database and checked (ADR-0139).
+  # Off until `hv backups start`; HV_BACKUP_HOST_FOLDER should be on another disk or machine.
+  backups:
+    build:
+      context: ../..
+      dockerfile: infrastructure/backup/Dockerfile
+    image: hirevion-backup
+    profiles: [backup]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set in .env}
+      POSTGRES_RELAY_PASSWORD: ${POSTGRES_RELAY_PASSWORD:?set in .env}
+      AZURE_STORAGE_ACCOUNT: ${AZURE_STORAGE_ACCOUNT}
+      AZURE_STORAGE_KEY: ${AZURE_STORAGE_KEY}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:-hirevion}
+      AZURE_STORAGE_ENDPOINT: http://azurite:10000/${AZURE_STORAGE_ACCOUNT}
+      HV_BACKUP_KEY: ${HV_BACKUP_KEY:-}
+      HV_BACKUP_AT: ${HV_BACKUP_AT:-20:30}
+      HV_BACKUP_KEEP_DAILY: ${HV_BACKUP_KEEP_DAILY:-7}
+      HV_BACKUP_KEEP_WEEKLY: ${HV_BACKUP_KEEP_WEEKLY:-4}
+      HV_BACKUP_KEEP_MONTHLY: ${HV_BACKUP_KEEP_MONTHLY:-3}
+      HV_BACKUP_TEST_EVERY_DAYS: ${HV_BACKUP_TEST_EVERY_DAYS:-1}
+      HV_BACKUP_TEST_POSTGRES_HOST: ${HV_BACKUP_TEST_POSTGRES_HOST:-}
+      HV_BACKUP_AZURE_ACCOUNT: ${HV_BACKUP_AZURE_ACCOUNT:-}
+      HV_BACKUP_AZURE_KEY: ${HV_BACKUP_AZURE_KEY:-}
+      HV_BACKUP_AZURE_ENDPOINT: ${HV_BACKUP_AZURE_ENDPOINT:-}
+    volumes:
+      - ${HV_BACKUP_HOST_FOLDER:-./data/backups/scheduled}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+    # A backup that is stopped halfway isn't one; it is taken again after the start.
+    stop_grace_period: 1m
     restart: unless-stopped
 
   glitchtip:

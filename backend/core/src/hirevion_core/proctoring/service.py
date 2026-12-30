@@ -27,7 +27,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.db.session import Database
-from hirevion_core.models import Interview, ProctorEvent, ProctorEvidence, ProctorSession
+from hirevion_core.interviews.browser import is_browser
+from hirevion_core.models import (
+    Interview,
+    InterviewSession,
+    ProctorEvent,
+    ProctorEvidence,
+    ProctorSession,
+)
 from hirevion_core.observability import signals
 from hirevion_core.proctoring import crosscheck, evidence, gaze, observed
 from hirevion_core.proctoring.aggregator import SeqTracker, merge_episode, subtract_windows
@@ -533,10 +540,15 @@ class ProctorEngine:
                 for channel in ("camera", "mic", "screen", "third_eye"):
                     vote = heartbeat_vote(channel, body.get(channel))
                     observed.vote(state, channel, "heartbeat", vote, now)
-                nonce, found = await crosscheck.app(
-                    session, self._redis, interview, state, jkt=jkt, now=now
+                in_browser = await self._in_browser(session, interview_id)
+                found: list[crosscheck.Finding] = []
+                if not in_browser:  # a page is no app of ours to question (ADR-0164)
+                    nonce, found = await crosscheck.app(
+                        session, self._redis, interview, state, jkt=jkt, now=now
+                    )
+                found += await crosscheck.compare(
+                    session, proctor, body, state, now, in_browser=in_browser
                 )
-                found += await crosscheck.compare(session, proctor, body, state, now)
                 proctor.observed = state
                 await self._found(session, proctor, pending, found, now)
                 look = self._next_look(proctor, state, now)
@@ -553,6 +565,13 @@ class ProctorEngine:
             ]
         await finish(self._redis, organization_id, interview_id, pending, after)
         return HeartbeatAck(now, missing, snapshots, nonce)
+
+    @staticmethod
+    async def _in_browser(session: AsyncSession, interview_id: UUID) -> bool:
+        client = await session.scalar(
+            select(InterviewSession.client).where(InterviewSession.interview_id == interview_id)
+        )
+        return is_browser(client)
 
     @staticmethod
     async def _found(

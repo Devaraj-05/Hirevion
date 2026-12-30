@@ -10,6 +10,7 @@ import {
 } from "@hirevion/ui";
 import { ChevronDown, ChevronUp, Ellipsis, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import type { CodingLanguage, QuestionType } from "@/questions/api";
 import { levelOf, type PlannedQuestion } from "./plan-api";
 
@@ -30,10 +31,13 @@ export interface QuestionActions {
 export function QuestionItem({
   question,
   actions,
+  tests,
   replacing = false,
 }: {
   question: PlannedQuestion;
   actions?: QuestionActions;
+  /** A coding question's tests and accepted approaches. */
+  tests?: ReactNode;
   /** Another question is being written in its place. */
   replacing?: boolean;
 }) {
@@ -79,6 +83,7 @@ export function QuestionItem({
           );
         })}
         <Details question={question} />
+        {tests}
       </div>
       {actions ? (
         <div className="flex items-start gap-0.5">

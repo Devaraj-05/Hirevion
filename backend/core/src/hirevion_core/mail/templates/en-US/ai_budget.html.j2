@@ -1,0 +1,13 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>Hello {{ name }},</p>
+{% if percent == "100" %}
+<p>Your organization has used its AI budget for {{ month }}: ${{ spent }} of ${{ budget }}.</p>
+<p>New AI work waits: reading and scoring resumes, preparing questions and evaluating interviews. Nothing is lost. It goes on by itself when the budget is raised or a new month begins.</p>
+<p>An interview that is running is never cut short.</p>
+{% else %}
+<p>Your organization has used {{ percent }}% of its AI budget for {{ month }}: ${{ spent }} of ${{ budget }}.</p>
+<p>When all of it is used, new AI work waits. An interview that is running is never cut short.</p>
+{% endif %}
+<p><a href="{{ link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">See what it was used for</a></p>
+{% endblock %}

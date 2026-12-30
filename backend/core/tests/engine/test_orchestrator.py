@@ -170,12 +170,12 @@ def test_a_gap_in_the_connection_costs_the_candidate_nothing() -> None:
     heard = list(state.answer_quality)
 
     turn = engine.control(state, "missed", NOW, lost=7.2)
-    assert turn.text == f"{phrasing.MISSED} {question.text}"
+    assert turn.text == f"{phrasing.of('en').missed} {question.text}"
     assert question.time_limit_seconds == allowed + 8
     turn = engine.control(state, "voice_cut", NOW)
-    assert turn.text == f"{phrasing.VOICE_CUT} {question.text}"
+    assert turn.text == f"{phrasing.of('en').voice_cut} {question.text}"
     turn = engine.control(state, "go_on", NOW, lost=9999)
-    assert turn.text == phrasing.GO_ON and question.text not in turn.text
+    assert turn.text == phrasing.of("en").go_on and question.text not in turn.text
     # The report comes from the candidate's computer: it can't buy time without end.
     assert question.time_limit_seconds == allowed + GIVEN_BACK_SECONDS
     engine.control(state, "go_on", NOW, lost=50)
@@ -193,7 +193,7 @@ def test_a_clarification_request_repeats_the_question_and_keeps_it_open() -> Non
     question = state.current
     assert question is not None
     turn = engine.answer(state, "Could you clarify the question?", NOW + timedelta(seconds=20))
-    assert turn.say == [phrasing.clarify(question.text)]
+    assert turn.say == [phrasing.of("en").clarify(question.text)]
     assert turn.closed == [] and turn.answer is None and state.current is question
 
 
@@ -223,7 +223,7 @@ def test_asking_how_it_is_going_is_refused_kindly_and_leaves_no_flag() -> None:
     assert main is not None
     for said in ("How did I do?", "Was that right?", "What's my score?"):
         turn = step(engine, state, said, NOW)
-        assert turn.say[0] == phrasing.FEEDBACK and main.text in turn.text
+        assert turn.say[0] == phrasing.of("en").feedback and main.text in turn.text
         assert state.current is main and turn.answer is None and turn.closed == []
     assert state.flags == [] and main.attempts == 0
 
@@ -416,7 +416,7 @@ def test_the_ai_asks_for_code_and_a_spoken_explanation() -> None:
     question = state.current
     assert question is not None and question.workspace == "code"
     assert state.coding.status == "active" and state.coding.question_id == question.id
-    intro = phrasing.coding_intro(10)
+    intro = phrasing.of("en").coding_intro(10)
     assert "code area" in intro and "talk me through" in intro and "Submit code" in intro
     assert "run" not in intro.replace("won't be run", "")
 
@@ -434,7 +434,7 @@ def test_a_submission_closes_the_coding_question_and_the_interview_moves_on() ->
     assert state.coding.status == "done" and state.coding.ended == "submitted"
     assert state.coding.submissions == 1
     assert turn.asked is not None and turn.asked.kind == "final"
-    assert phrasing.CODING_RECEIVED in turn.text
+    assert phrasing.of("en").coding_received in turn.text
 
 
 def test_only_the_open_coding_question_takes_a_submission() -> None:
@@ -579,7 +579,7 @@ def test_the_coding_question_follows_the_recruiters_level_and_says_where_it_is()
     assert state.coding.difficulty == "hard"
     chosen = pick_coding(state)
     assert chosen is not None and chosen.text == "Design an LRU cache."
-    intro = phrasing.coding_intro(12)
+    intro = phrasing.of("en").coding_intro(12)
     assert "on your screen" in intro and "12 minutes" in intro
     assert "won't be run" in intro
 

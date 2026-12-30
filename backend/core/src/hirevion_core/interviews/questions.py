@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.coding.kits import want_kit
 from hirevion_core.db.search import like_escape
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import Question, QuestionVersion
@@ -217,7 +218,27 @@ async def _version(
     )
     session.add(version)
     await session.flush()
+    if question.status == "approved":  # a draft may never be asked
+        await want_version_kit(session, version)
     return version
+
+
+async def want_version_kit(session: AsyncSession, version: QuestionVersion) -> bool:
+    """Asks for a coding question's tests and accepted approaches (ADR-0142); True when they
+    weren't asked for before."""
+    if version.type != "coding":
+        return False
+    coding = version.coding or {}
+    return await want_kit(
+        session,
+        version.organization_id,
+        version.text,
+        skill=version.skill_name,
+        level=version.difficulty,
+        languages=coding.get("languages") or [],
+        starter_code=coding.get("starter_code"),
+        concepts=[str(concept) for concept in version.expected_concepts or []],
+    )
 
 
 async def create_question(
@@ -310,6 +331,7 @@ async def approve(
         question.status = "approved"
         question.approved_by, question.approved_at = actor.user_id, datetime.now(UTC)
         question.approved_version = question.current_version
+        await want_version_kit(session, await current_version(session, question))
         await record(
             session,
             actor,

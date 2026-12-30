@@ -1,7 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { ConsentCard } from "@/portal/consent-card";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
+import { ProtectedDetailsLink } from "@/portal/protected-details-link";
 import { getPortalConsents, requirePortalSession } from "@/portal/server";
+import { TextMessagesLink } from "@/portal/text-messages-link";
 
 export const generateMetadata = portalMetadata("consent");
 
@@ -29,6 +31,8 @@ export default async function PortalConsentPage() {
           ))}
         </ul>
       )}
+      <TextMessagesLink />
+      <ProtectedDetailsLink />
     </>
   );
 }

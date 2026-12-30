@@ -28,7 +28,11 @@ MailTemplate = Literal[
     "help_requested",
     "no_time_suits",
     "candidate_message",
+    "careers_confirm",
+    "careers_received",
     "webhook_stopped",
+    "notifications",
+    "ai_budget",
 ]
 MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "reset_password",
@@ -46,7 +50,11 @@ MAIL_TEMPLATES: tuple[MailTemplate, ...] = (
     "help_requested",
     "no_time_suits",
     "candidate_message",
+    "careers_confirm",
+    "careers_received",
     "webhook_stopped",
+    "notifications",
+    "ai_budget",
 )
 
 LOCALES = SHIPPED_LOCALES

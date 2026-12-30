@@ -38,7 +38,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   });
 
-  it("has no command palette, notification bell or sidebar toggle any more", () => {
+  it("has no command palette or sidebar toggle, and no bell where nobody can be told", () => {
     renderShell();
     expect(screen.queryByRole("button", { name: /Search pages/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();

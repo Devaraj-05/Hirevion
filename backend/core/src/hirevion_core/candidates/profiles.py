@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.ai.vectors import StoredVector, keep
 from hirevion_core.audit import AuditEntry, AuditService
 from hirevion_core.candidates import search
-from hirevion_core.candidates.dedupe import match
+from hirevion_core.candidates.dedupe import Match, match
 from hirevion_core.candidates.resumes import resume_skills
 from hirevion_core.documents.pii import normalise_phone
 from hirevion_core.documents.resume import ResumeResult
@@ -105,6 +105,12 @@ async def ensure_application(
             application.stage = "parsed"
 
 
+def _noted_duplicate(candidate: Candidate) -> UUID | None:
+    """Who the record was already noted to be a possible duplicate of."""
+    noted = (candidate.flags or {}).get("possible_duplicate_of")
+    return UUID(str(noted)) if noted else None
+
+
 async def build(
     session: AsyncSession,
     document: Document,
@@ -121,7 +127,16 @@ async def build(
     # matches anyone (every "resume.pdf" would be the same person).
     stand_in = PurePath(document.filename or "").stem or "Unnamed candidate"
     await one_at_a_time(session, document.organization_id)
-    found = await match(session, email=email, phone=phone, name=parsed_name)
+    # Someone who applied from the careers page confirmed their address before the resume was read
+    # (ADR-0151). The resume adds to their record; what is printed on it doesn't choose whose
+    # record that is, or anyone could write into another person's by sending in their name.
+    known = await session.get(Candidate, document.candidate_id) if document.candidate_id else None
+    if known is not None:
+        found = Match(known, "confirmed_email", _noted_duplicate(known))
+        email = known.email
+        parsed_name, phone = known.name, known.phone or phone
+    else:
+        found = await match(session, email=email, phone=phone, name=parsed_name)
     candidate_flags = {**flags}
     if found.possible_duplicate_of is not None:
         candidate_flags["possible_duplicate_of"] = str(found.possible_duplicate_of)

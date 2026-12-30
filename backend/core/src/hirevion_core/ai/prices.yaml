@@ -1,10 +1,17 @@
 # USD list prices (pay-as-you-go / Standard tier) for the models Hirevion is configured to use.
-# Every entry names the page it was read from and when. Re-check before trusting the cost model;
-# a model that isn't listed records cost_usd = NULL rather than a guess.
+# Every entry names the page it was read from and when. Re-check before trusting the cost model.
+# A model that isn't listed has no cost: its calls are shown as "no price", raise a warning, and
+# count against the budget at the dearest rates in this file (ADR-0138).
+#
+# `estimated: true` marks a price that isn't the vendor's own for the way we call it; `basis` says
+# where it comes from. A deployment sets its own prices, from its invoices, with HV_AI_PRICES.
+# `version` is written beside every cost: change it whenever a price here changes.
 #
 # Fields: input_per_million_tokens, output_per_million_tokens, per_minute (audio),
 # per_thousand_characters (speech). A key may end in "*" to price a family of models, and
 # "periods" lists prices that change on a date (each period applies up to its "until" date).
+
+version: "2026-12-23"
 
 models:
   gemini-3.1-flash-lite:
@@ -28,9 +35,32 @@ models:
     retrieved: 2026-09-29
     input_per_million_tokens: "0.20"  # text
 
+  # NVIDIA's hosted Nemotron (build.nvidia.com) publishes no price per token. These are what
+  # OpenRouter asks for the same models, so they are estimates, not what NVIDIA will bill.
+  nvidia/nemotron-3.5-lightning-30b-a3b:
+    source: https://openrouter.ai/api/v1/models
+    retrieved: 2026-12-23
+    estimated: true
+    basis: OpenRouter's price for nvidia/nemotron-3.5-lightning; NVIDIA publishes none
+    input_per_million_tokens: "0.025"
+    output_per_million_tokens: "0.10"
+
+  nvidia/nemotron-3.5-super-vl-120b-a12b:
+    source: https://openrouter.ai/api/v1/models
+    retrieved: 2026-12-23
+    estimated: true
+    basis: OpenRouter's price for nvidia/nemotron-3.5-super-vl; NVIDIA publishes none
+    input_per_million_tokens: "0.15"
+    output_per_million_tokens: "0.47"
+
+  nvidia/nemotron-3.5-embed-1b:
+    source: https://openrouter.ai/api/v1/embeddings/models
+    retrieved: 2026-12-23
+    estimated: true
+    basis: OpenRouter's price for the same model; NVIDIA publishes none
+    input_per_million_tokens: "0.015"
+
   # OpenRouter (the dev profile's screening route, ADR-0034), from its public model list.
-  # NVIDIA's hosted Nemotron (build.nvidia.com) publishes no per-token price, so its calls
-  # record cost_usd = NULL.
   openai/gpt-5.4-nano:
     source: https://openrouter.ai/api/v1/models
     retrieved: 2026-11-14
@@ -65,6 +95,13 @@ models:
     retrieved: 2026-12-22
     per_minute: "0.0081"
 
+  # The same for an interview held in Hindi, where English and Hindi are heard at once (ADR-0161):
+  # streaming, multilingual, with the two add-ons (0.0058 + 0.0020 + 0.0013).
+  nova-3-multi-live:
+    source: https://deepgram.com/pricing
+    retrieved: 2026-12-23
+    per_minute: "0.0091"
+
   # ElevenLabs (ADR-0113): the interviewer's voice, and the hearing's backup (0.22 an hour).
   # The owner's plan includes credits; these are the list prices once they are used.
   eleven_flash_v2_5:
@@ -81,3 +118,36 @@ models:
     source: https://deepgram.com/pricing
     retrieved: 2026-09-29
     per_thousand_characters: "0.030"
+
+  # Deepgram's voices for Hindi, the backup of an interview held in it.
+  flux-*:
+    source: https://deepgram.com/pricing
+    retrieved: 2026-12-23
+    per_thousand_characters: "0.045"
+
+# What an interview uses besides AI. Hirevion runs LiveKit and the interviewer itself, so these are
+# estimates: what the same minutes and gigabytes cost at a hosted service.
+services:
+  call.participant_minute:
+    source: https://livekit.com/pricing
+    retrieved: 2026-12-23
+    basis: LiveKit Cloud (Ship), WebRTC participant minutes
+    usd: "0.0005"
+
+  call.interviewer_minute:
+    source: https://livekit.com/pricing
+    retrieved: 2026-12-23
+    basis: LiveKit Cloud (Ship), agent session minutes
+    usd: "0.01"
+
+  call.recording_minute:
+    source: https://livekit.com/pricing
+    retrieved: 2026-12-23
+    basis: LiveKit Cloud (Ship), audio-only recording minutes
+    usd: "0.005"
+
+  storage.gb_month:
+    source: https://prices.azure.com/api/retail/prices
+    retrieved: 2026-12-23
+    basis: Azure Blob Storage, Central India, hot, locally redundant
+    usd: "0.02"

@@ -107,7 +107,7 @@ def test_asking_to_stop_is_confirmed_once_and_then_ends_kindly() -> None:
     question = state.current
     assert question is not None
     turn = engine.answer(state, "I want to stop now", NOW + timedelta(seconds=20))
-    assert turn.say == [phrasing.STOP_CONFIRM]
+    assert turn.say == [phrasing.of("en").stop_confirm]
     assert state.current is question and turn.closed == [] and turn.answer is None
     turn = engine.answer(state, "Yes please", NOW + timedelta(seconds=30))
     assert turn.completed == "candidate_ended" == state.ended_reason
@@ -156,7 +156,7 @@ def test_a_mumble_after_the_confirmation_is_asked_again_and_never_taken_for_yes(
     engine = started(state)
     engine.answer(state, "I want to stop", NOW)
     turn = engine.answer(state, "Okay", NOW)
-    assert turn.say == [phrasing.STOP_ASK_AGAIN] and not state.ended
+    assert turn.say == [phrasing.of("en").stop_ask_again] and not state.ended
 
 
 def test_going_quiet_after_asking_to_stop_ends_it_as_asked() -> None:
@@ -164,7 +164,8 @@ def test_going_quiet_after_asking_to_stop_ends_it_as_asked() -> None:
     engine = started(state)
     engine.answer(state, "I have to leave now", NOW)
     assert engine.silence(state, 5, NOW).say == []
-    assert engine.silence(state, SECONDS.stop_confirm, NOW).say == [phrasing.STOP_ASK_AGAIN]
+    again = phrasing.of("en").stop_ask_again
+    assert engine.silence(state, SECONDS.stop_confirm, NOW).say == [again]
     turn = engine.silence(state, SECONDS.stop_give_up, NOW)
     assert turn.completed == "candidate_ended"
     assert events([turn], "stop.confirmed")[0]["confirmed"] is False
@@ -208,7 +209,7 @@ def test_stopping_works_while_coding_but_talking_to_the_code_does_not() -> None:
     assert engine.answer(state, "okay stop", now).say == []
     assert engine.silence_after(state) is None  # writing code is quiet work
     turn = engine.answer(state, "I want to end the interview", now)
-    assert turn.say == [phrasing.STOP_CONFIRM]
+    assert turn.say == [phrasing.of("en").stop_confirm]
     assert not state.ended
     engine.answer(state, "yes that works now I think", now)  # said to the code
     assert not state.ended
@@ -242,15 +243,15 @@ def test_silence_is_met_step_by_step_and_then_the_interview_ends_kindly() -> Non
     assert question is not None
     heard = walk(engine, state, 400)
     said = [(at, turn.text) for at, turn in heard]
-    assert said[0] == (SECONDS.nudge, phrasing.SILENCE_NUDGE)
+    assert said[0] == (SECONDS.nudge, phrasing.of("en").silence_nudge)
     assert said[1][0] == SECONDS.repeat and question.text in said[1][1]
-    assert said[2] == (SECONDS.microphone, phrasing.SILENCE_MICROPHONE)
+    assert said[2] == (SECONDS.microphone, phrasing.of("en").silence_microphone)
     lost = heard[3]
     assert lost[0] == SECONDS.give_up and (question.id, "timed_out") in lost[1].closed
     assert lost[1].asked is not None  # on to the next question
     # The second in a row isn't closed: one longer wait, for the microphone.
     pause = heard[7]
-    assert pause[1].text == phrasing.SILENCE_PAUSE and pause[1].closed == []
+    assert pause[1].text == phrasing.of("en").silence_pause and pause[1].closed == []
     end = heard[8]
     assert end[0] == SECONDS.give_up + SECONDS.pause
     assert end[1].completed == "technical" and "sound problem" in end[1].text
@@ -284,7 +285,7 @@ def test_the_introduction_has_the_same_steps() -> None:
     engine = Orchestrator()
     engine.begin(state, NOW)
     heard = walk(engine, state, SECONDS.give_up)
-    assert [turn.text for _, turn in heard][:1] == [phrasing.SILENCE_NUDGE]
+    assert [turn.text for _, turn in heard][:1] == [phrasing.of("en").silence_nudge]
     assert state.current is not None and state.current.kind == "main"
 
 
@@ -308,11 +309,11 @@ def test_a_short_reply_to_a_prompt_answers_the_prompt_not_the_question() -> None
     turn = engine.answer(state, "Yes please", NOW)
     assert question.text in turn.text and state.current is question
     engine.silence(state, SECONDS.nudge, NOW)
-    assert engine.answer(state, "No, thanks", NOW).say == [phrasing.MOMENT]
+    assert engine.answer(state, "No, thanks", NOW).say == [phrasing.of("en").moment]
     for quiet in (SECONDS.nudge, SECONDS.repeat, SECONDS.microphone):
         engine.silence(state, quiet, NOW)
     turn = engine.answer(state, "Hello?", NOW)
-    assert turn.text == phrasing.SILENCE_BACK.format(question=question.text)
+    assert turn.text == phrasing.of("en").silence_back.format(question=question.text)
     assert state.current is question
 
 
@@ -322,7 +323,7 @@ def test_silence_at_the_final_questions_just_finishes() -> None:
     while state.current is not None and state.current.kind != "final":
         engine.answer(state, ANSWER, NOW, analysed=judged("strong"))
     heard = walk(engine, state, 60)
-    assert heard[0][1].say == [phrasing.SILENCE_FINAL]
+    assert heard[0][1].say == [phrasing.of("en").silence_final]
     assert heard[1][0] == SECONDS.final and state.ended_reason == "finished"
 
 
@@ -470,9 +471,9 @@ def test_at_the_end_yes_and_thanks_are_not_questions() -> None:
         engine.answer(state, ANSWER, NOW, analysed=judged("strong"))
     question = state.current
     turn = engine.answer(state, "Yes, I have a question", NOW)
-    assert turn.say == [phrasing.GO_AHEAD] and state.current is question
+    assert turn.say == [phrasing.of("en").go_ahead] and state.current is question
     turn = engine.answer(state, "I also ran a small bakery's website last year", NOW)
-    assert turn.candidate_questions == [] and phrasing.NOTED in turn.text
+    assert turn.candidate_questions == [] and phrasing.of("en").noted in turn.text
     turn = engine.answer(state, "Okay, thank you so much", NOW)
     assert turn.completed == "finished"
 
@@ -587,7 +588,7 @@ def test_one_easier_question_comes_before_a_skill_is_left() -> None:
     last = turns[-1]
     assert events([last], "skill.dropped") and last.asked is not None
     assert last.asked.skill != first
-    assert any(line in last.text for line in bridges.LEAVING)
+    assert any(line in last.text for line in phrasing.of("en").leaving)
     assert not JUDGING.search(last.text.replace(last.asked.text, ""))
 
 
@@ -767,7 +768,7 @@ def test_a_request_is_a_request_however_late_it_arrives() -> None:
     engine = started(state)
     engine.answer(state, ANSWER, NOW + timedelta(seconds=60), analysed=judged("weak"))
     turn = engine.answer(state, "I want to stop now", NOW + timedelta(seconds=61), spoken_at=NOW)
-    assert turn.say == [phrasing.STOP_CONFIRM]
+    assert turn.say == [phrasing.of("en").stop_confirm]
 
 
 # Integrity (Q66)
@@ -862,5 +863,5 @@ def test_time_left_after_an_early_submission_goes_back_to_the_skills() -> None:
     assert after.count("main") >= 3 and after[-1] == "final"
     assert end - NOW >= timedelta(minutes=26)
     [submitted] = [t for t in turns if events([t], "coding.submitted")]
-    assert phrasing.MORE_TIME in submitted.text
+    assert phrasing.of("en").more_time in submitted.text
     assert state.ended_reason == "finished"

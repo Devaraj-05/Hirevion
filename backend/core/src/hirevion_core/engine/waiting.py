@@ -101,12 +101,13 @@ def say(state: InterviewState, turn: Turn, now: datetime) -> None:
     if state.help is not None:
         if not state.help.told:
             state.help.told = True
-            turn.say.append(phrasing.WAITING_FOR_HELP)
+            turn.say.append(phrasing.of(state).waiting_for_help)
         return
     why, state.help_over = state.help_over, None
     if why is None:
         return
-    turn.say.append(phrasing.HELP_TIME_UP if why == "limit" else phrasing.HELP_CARRY_ON)
+    say = phrasing.of(state)
+    turn.say.append(say.help_time_up if why == "limit" else say.help_carry_on)
     question = state.current
     state.silence = SilenceState()
     if question is None:
@@ -114,7 +115,7 @@ def say(state: InterviewState, turn: Turn, now: datetime) -> None:
     if question.kind == "coding":
         return  # it stands on the screen, and its time went on from where it stopped
     question.asked_at = now
-    turn.say.append(phrasing.once_more(question.text))
+    turn.say.append(say.once_more(question.text))
 
 
 def heard(state: InterviewState, text: str, spoken_at: datetime | None, now: datetime) -> Heard:

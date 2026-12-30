@@ -27,5 +27,13 @@ export default async function InterviewQuestionsPage({
     );
   }
   const { id } = await params;
-  return <InterviewQuestions id={id} access={{ library: can(session, "questions.view") }} />;
+  return (
+    <InterviewQuestions
+      id={id}
+      access={{
+        library: can(session, "questions.view"),
+        tests: can(session, "questions.manage"),
+      }}
+    />
+  );
 }

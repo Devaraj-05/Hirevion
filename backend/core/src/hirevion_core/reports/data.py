@@ -19,6 +19,7 @@ from hirevion_core.desktop import app_check
 from hirevion_core.hiring import inputs, scores
 from hirevion_core.hiring.scores import ScoreView
 from hirevion_core.interview_session.transcripts import segments as load_segments
+from hirevion_core.interviews.browser import is_browser
 from hirevion_core.models import (
     Application,
     ApplicationStatusHistory,
@@ -86,6 +87,8 @@ class InterviewData:
     """The coding console's integrity events, in time order (SP-16)."""
     app_check: dict[str, Any] | None = None
     """Whether the interview app was the one we released (`desktop.app_check.summary`)."""
+    not_checked: tuple[str, ...] | None = None
+    """What a browser couldn't look at (ADR-0164); None: it was taken in the app."""
     scores_hidden: bool = False
     """The reader is scoring this interview blind (ADR-0107), so the evaluation was left out."""
 
@@ -242,6 +245,7 @@ async def load_interview_data(
         ),
         proctor=proctor,
         app_check=app_check.summary(await app_check.checks(session, interview.id)),
+        not_checked=tuple(run.not_checked) if run is not None and is_browser(run.client) else None,
         events=events,
         reviews=latest_review,
         all_reviews=reviews_all,

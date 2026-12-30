@@ -99,7 +99,7 @@ async def test_the_interview_waits_and_goes_on_with_all_its_time(
     left, question = view.remaining_seconds, view.question
     assert await cond.wait_for_help(org, scene.interview_id, by=CANDIDATE)
     said = await cond.tick(org, scene.interview_id, by=AGENT)
-    assert said is not None and said.say == phrasing.WAITING_FOR_HELP
+    assert said is not None and said.say == phrasing.of("en").waiting_for_help
     assert said.view.voice == "paused" and said.view.silence_after is None
     assert said.view.waiting_until == clock.now() + timedelta(seconds=600)
 
@@ -121,7 +121,7 @@ async def test_the_interview_waits_and_goes_on_with_all_its_time(
     assert await cond.carry_on(org, scene.interview_id, by=CANDIDATE)
     assert not await cond.carry_on(org, scene.interview_id, by=CANDIDATE)
     back = await cond.tick(org, scene.interview_id, by=AGENT)
-    assert back is not None and back.say.startswith(phrasing.HELP_CARRY_ON)
+    assert back is not None and back.say.startswith(phrasing.of("en").help_carry_on)
     assert question is not None and question.text in back.say
     assert back.view.remaining_seconds == left and back.view.waiting_until is None
     async with app_db.tenant(org) as session:
@@ -145,7 +145,8 @@ async def test_saying_that_they_are_ready_is_enough(
     result = await cond.answer(
         org, scene.interview_id, None, "Okay, I'm ready, let's continue.", by=CANDIDATE
     )
-    assert result.say.startswith(phrasing.HELP_CARRY_ON) and result.view.waiting_until is None
+    assert result.say.startswith(phrasing.of("en").help_carry_on)
+    assert result.view.waiting_until is None
 
 
 async def test_a_recruiter_adds_time_and_a_dropped_connection_ends_the_wait(

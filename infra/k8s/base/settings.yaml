@@ -1,0 +1,96 @@
+# What the services read from their environment, apart from secrets. The API, the workers and the
+# agents share it, so they can't disagree about an address.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: hirevion
+data:
+  HV_ENVIRONMENT: ${HV_ENVIRONMENT}
+
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: hirevion
+  # Only the migrations have the administrator's and only the worker the relay's password; the
+  # settings class asks every service for all of them. A service's own secrets replace these.
+  POSTGRES_USER: not-given-to-this-service
+  POSTGRES_PASSWORD: not-given-to-this-service
+  POSTGRES_RELAY_PASSWORD: not-given-to-this-service
+  # The server's name is checked against the public authorities: nobody in between can pose as it.
+  PGSSLMODE: verify-full
+  PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+  VALKEY_HOST: ${VALKEY_HOST}
+  VALKEY_PORT: "10000"
+  VALKEY_TLS: "true"
+  AZURE_STORAGE_ACCOUNT: ${STORAGE_ACCOUNT}
+  AZURE_STORAGE_CONTAINER: ${STORAGE_CONTAINER}
+  AZURE_STORAGE_ENDPOINT: https://${STORAGE_HOST}
+  STORAGE_PUBLIC_ENDPOINT: https://storage.${DOMAIN}
+
+  HV_WEB_ORIGIN: https://app.${DOMAIN}
+  HV_CANDIDATE_ORIGIN: https://candidate.${DOMAIN}
+  HV_CANDIDATE_TOKEN_ISSUER: https://api.${DOMAIN}
+  HV_THIRD_EYE_URL: https://eye.${DOMAIN}
+  HV_SUPPORT_EMAIL: ${SUPPORT_EMAIL}
+  HV_SAML_SP_ENTITY_ID: https://app.${DOMAIN}
+  HV_WEBAUTHN_RP_ID: app.${DOMAIN}
+
+  LIVEKIT_URL: ${LIVEKIT_URL}
+  HV_LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL}
+  HV_EGRESS_OUTPUT: ${EGRESS_OUTPUT}
+  HV_EGRESS_LOCAL_DIR: /egress
+  HV_EGRESS_CONTAINER_DIR: /out
+
+  HV_AI_PROFILE: production
+  HV_CLAMAV_HOST: clamav
+  HV_CLAMAV_PORT: "3310"
+  HV_SMTP_HOST: ${SMTP_HOST}
+  HV_SMTP_PORT: "587"
+  HV_SMTP_STARTTLS: "true"
+  HV_SMTP_USERNAME: ${SMTP_USERNAME}
+  HV_MAIL_FROM: ${MAIL_FROM}
+
+  HV_API_RUN_WORKERS: "false"
+  HV_API_DOCS_ENABLED: "false"
+  HV_API_ALLOWED_HOSTS: app.${DOMAIN},candidate.${DOMAIN},api.${DOMAIN},eye.${DOMAIN},api
+  HV_API_ALLOWED_ORIGINS: https://app.${DOMAIN}
+  HV_API_PORTAL_ORIGINS: https://candidate.${DOMAIN}
+  # The edge's pods, which pass on the address Front Door saw.
+  HV_API_TRUSTED_PROXIES: ${POD_RANGE}
+
+  OTEL_SDK_DISABLED: "false"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web
+  namespace: hirevion
+data:
+  HV_ENVIRONMENT: ${HV_ENVIRONMENT}
+  HV_API_INTERNAL_URL: http://api:8000
+  HV_WEB_RECRUITER_HOSTS: app.${DOMAIN}
+  HV_WEB_PORTAL_HOSTS: candidate.${DOMAIN}
+  HV_WEB_ORIGIN: https://app.${DOMAIN}
+  HV_CANDIDATE_ORIGIN: https://candidate.${DOMAIN}
+  HV_STORAGE_PUBLIC_ORIGIN: https://storage.${DOMAIN}
+  HV_LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edge
+  namespace: hirevion
+data:
+  FRONT_DOOR_ID: ${FRONT_DOOR_ID}
+  APP_HOST: app.${DOMAIN}
+  CANDIDATE_HOST: candidate.${DOMAIN}
+  API_HOST: api.${DOMAIN}
+  EYE_HOST: eye.${DOMAIN}
+  LIVEKIT_HOST: livekit.${DOMAIN}
+  STORAGE_HOST: storage.${DOMAIN}
+  API_UPSTREAM: api:8000
+  WEB_UPSTREAM: web:3000
+  LIVEKIT_UPSTREAM: ${LIVEKIT_UPSTREAM}
+  STORAGE_UPSTREAM: ${STORAGE_HOST}
+  STORAGE_CONTAINER: ${STORAGE_CONTAINER}

@@ -17,6 +17,8 @@ export const THIRD_EYE_MODES = ["off", "optional", "required"] as const;
 export const TRACKS = ["screen", "camera", "audio"] as const;
 
 export interface Draft {
+  language: InterviewDefaults["language"];
+  languageChoice: boolean;
   duration: string;
   count: string;
   difficulty: Record<Difficulty, string>;
@@ -50,6 +52,8 @@ export function draftOf(defaults: InterviewDefaults): Draft {
   );
   const allowed = inOrder(defaults.allowed_coding_languages);
   return {
+    language: defaults.language,
+    languageChoice: defaults.language_choice,
     duration: String(defaults.duration_minutes),
     count: String(defaults.question_count),
     difficulty: Object.fromEntries(
@@ -145,6 +149,8 @@ export function problemsOf(draft: Draft): Partial<Record<Field, Problem>> {
 
 function bodyOf(draft: Draft): Required<Omit<InterviewDefaultsUpdate, "use_jd">> {
   return {
+    language: draft.language,
+    language_choice: draft.languageChoice,
     duration_minutes: Number(draft.duration),
     question_count: Number(draft.count),
     difficulty: Object.fromEntries(

@@ -55,9 +55,10 @@ class CandidateInterview(BaseModel):
     third_eye: Literal["off", "optional", "required"]
     proctoring_level: Literal["off", "basic", "standard", "strict"]
     coding: bool
-    attempt: Literal["available", "not_open", "reconnect", "elsewhere"] = "available"
+    attempt: Literal["available", "not_open", "reconnect", "elsewhere", "needs_app"] = "available"
     """What the candidate may do now (one attempt, C8-9): start, wait for the window, rejoin
-    once from the laptop that started, or nothing because another laptop started it."""
+    once from the laptop that started, or nothing because another laptop started it. In a browser
+    also `needs_app`: this one can only be taken in the app for Windows (ADR-0164)."""
     reconnect_until: datetime | None = None
     """While interrupted: when the one reconnect's window closes."""
     choose_time_at: str | None = None

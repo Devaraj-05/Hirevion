@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
+    false,
     func,
     true,
 )
@@ -148,6 +149,7 @@ class InterviewTemplateVersion(Base):
         CheckConstraint("question_count BETWEEN 1 AND 50", name="count"),
         CheckConstraint(_in("proctoring_level", PROCTORING_LEVELS), name="proctoring"),
         CheckConstraint(_in("third_eye", THIRD_EYE_MODES), name="third_eye"),
+        CheckConstraint("language ~ '^[a-z]{2,3}$'", name="language"),
     )
 
     organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
@@ -171,6 +173,10 @@ class InterviewTemplateVersion(Base):
     coding: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     proctoring_level: Mapped[str] = mapped_column(Text, server_default="standard")
     third_eye: Mapped[str] = mapped_column(Text, server_default="optional")
+    # The language its interviews are held in, and whether the candidate may ask for another one
+    # before the start (ADR-0161).
+    language: Mapped[str] = mapped_column(Text, server_default="en")
+    language_choice: Mapped[bool] = mapped_column(Boolean, server_default=false())
     recording: Mapped[dict[str, bool]] = mapped_column(
         JSONB, server_default=sql_text("'{}'::jsonb")
     )
@@ -225,6 +231,11 @@ class OrganizationSettings(Base):
     # Coding (C9): `languages` are the ones the organisation allows, of
     # `models.coding.CODING_LANGUAGES`; missing means all of them.
     coding: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
+    # Whether candidates take a photo, or a photo and an ID, before the interview (ADR-0162):
+    # `mode` (`off`, `photo`, `photo_and_id`) and `accept_aadhaar`.
+    identity_check: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=sql_text("'{}'::jsonb")
+    )
     # The rounds a new job starts with (ADR-0124): [{name, kind, instructions}].
     hiring_rounds: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=sql_text("'[]'::jsonb")

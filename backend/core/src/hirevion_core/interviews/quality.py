@@ -32,6 +32,7 @@ from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, AiError, ChatMessage, LLMService
 from hirevion_core.engine.guardrails import safe_question, words
 from hirevion_core.engine.planner import concept_key, said
+from hirevion_core.interview_languages import DEFAULT, gloss, pack_for, pack_of_text
 from hirevion_core.interviews.generation import prompt_block
 from hirevion_core.protected_topics import protected_topic
 
@@ -80,6 +81,7 @@ MESSAGES: dict[str, str] = {
     "quote": "It quotes something the resume doesn't say",
     "type": "It isn't a kind of question an interview asks",
     "concept": "It doesn't say what it tests",
+    "language": "It isn't in the language of the interview",
     "no_expected_points": "It is a new question now: say what a strong answer covers, so the "
     "answer can be scored",
 }
@@ -167,7 +169,7 @@ _SECRET = re.compile(
     r"\b(?:salary|pay)\s+(?:band|range|budget)\s+(?:for|of)\s+(?:this|the)\s+(?:role|job)\b",
     re.IGNORECASE,
 )
-_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE = re.compile(r"(?<=[.!?।])\s+")
 
 
 def _word_set(text: str) -> frozenset[str]:
@@ -205,7 +207,7 @@ def _stem(word: str) -> str:
 
 
 def _content(text: str) -> set[str]:
-    return {_stem(w) for w in re.findall(r"[a-z0-9+#]+", text.lower()) if w not in _STOP}
+    return {_stem(w) for w in re.findall(r"[a-z0-9+#]+", gloss(text).lower()) if w not in _STOP}
 
 
 def gives_answer(text: str, concepts: Iterable[str], skill: str = "") -> bool:
@@ -234,6 +236,9 @@ def _yes_no(text: str) -> bool:
     """Whether "yes" or "no" answers it: it opens with a verb ("Would you…"), whatever scene is
     set before the comma, and never goes on to ask how, why or what."""
     asked = _asked(text)
+    closed = pack_of_text(text).closed_question
+    if closed is not None:
+        return bool(closed.search(asked))
     if _WHETHER.search(asked):
         return True
     opened = _CLOSED.search(asked)
@@ -372,6 +377,7 @@ async def _one_batch(
     refs: Mapping[str, str],
     job_title: str,
     questions: Sequence[Asked],
+    language: str = DEFAULT,
 ) -> list[list[Problem] | None]:
     """Each question's problems in one call; None for one the critic didn't answer for."""
     context = AiContext(
@@ -381,7 +387,7 @@ async def _one_batch(
         input_refs=dict(refs),
     )
     messages: list[ChatMessage] = [
-        {"role": "system", "content": _PROMPT},
+        {"role": "system", "content": _PROMPT + pack_for(language).prompts.critic},
         {"role": "user", "content": critic_message(job_title, questions)},
     ]
     try:
@@ -406,13 +412,14 @@ async def criticise(
     refs: Mapping[str, str],
     job_title: str,
     questions: Sequence[Asked],
+    language: str = DEFAULT,
 ) -> list[list[Problem] | None]:
     """The critic's problems per question, in order: empty when it found none, None when it said
     nothing about that question (unreachable, or left out of its reply)."""
     out: list[list[Problem] | None] = []
     for start in range(0, len(questions), CRITIC_BATCH):
         batch = questions[start : start + CRITIC_BATCH]
-        out += await _one_batch(llm, organization_id, refs, job_title, batch)
+        out += await _one_batch(llm, organization_id, refs, job_title, batch, language)
     return out
 
 

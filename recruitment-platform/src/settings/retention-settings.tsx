@@ -39,7 +39,9 @@ import { SettingsSection } from "./settings-section";
 
 type RetentionClass = (typeof RETENTION_CLASSES)[number];
 const LOWEST: Partial<Record<RetentionClass, number>> = { audit_logs: 365 };
-const MOST = 3650;
+// The photos of who took an interview are kept for days, never years (ADR-0162).
+const HIGHEST: Partial<Record<RetentionClass, number>> = { identity_photos: 30 };
+const mostOf = (key: RetentionClass) => HIGHEST[key] ?? 3650;
 const FOUND_MAX = 8;
 
 /** Settings > Data retention (D5-1 SP-22; PRD §84): how long each class of data is kept, and the
@@ -74,7 +76,7 @@ function Policy({ value }: { value: RetentionPolicy }) {
 
   const wrong = (key: RetentionClass) => {
     const days = Number(draft[key]);
-    return !/^\d+$/.test(draft[key].trim()) || days < (LOWEST[key] ?? 1) || days > MOST;
+    return !/^\d+$/.test(draft[key].trim()) || days < (LOWEST[key] ?? 1) || days > mostOf(key);
   };
   const changed = RETENTION_CLASSES.some((key) => draft[key].trim() !== String(saved[key]));
   const anyWrong = RETENTION_CLASSES.some(wrong);
@@ -118,10 +120,12 @@ function Policy({ value }: { value: RetentionPolicy }) {
               key={key}
               label={t("inDays", { what: t(`classes.${key}`) })}
               min={LOWEST[key] ?? 1}
-              max={MOST}
+              max={mostOf(key)}
               value={draft[key]}
               {...(key === "audit_logs" ? { hint: t("auditNote") } : {})}
-              error={wrong(key) ? t("range", { low: LOWEST[key] ?? 1, high: MOST }) : undefined}
+              error={
+                wrong(key) ? t("range", { low: LOWEST[key] ?? 1, high: mostOf(key) }) : undefined
+              }
               onChange={(days) => setDraft((now) => ({ ...now, [key]: days }))}
             />
           ))}

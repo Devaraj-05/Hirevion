@@ -7,6 +7,8 @@ export const DISCLOSURES = [
   "audio",
   "video",
   "third_eye",
+  "identity_photo",
+  "identity_document",
   "transcript",
   "coding_activity",
   "system_telemetry",

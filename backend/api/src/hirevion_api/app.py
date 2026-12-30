@@ -18,21 +18,26 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from hirevion_api import (
     ai_admin,
+    alerts,
     analytics,
     api_keys,
     audit_logs,
     branding,
     clock,
+    costs,
     dashboard,
     governance,
     health,
     integrations,
+    mail_domain,
+    notifications,
     organization_security,
     organization_sso,
     platform_admin,
     proctoring_admin,
     public_api,
     scim,
+    text_messages,
     webhooks,
 )
 from hirevion_api.access.errors import install_access_handlers
@@ -47,13 +52,20 @@ from hirevion_api.auth.passkey_routes import router as passkey_router
 from hirevion_api.auth.router import router as auth_router
 from hirevion_api.auth.sso_routes import router as sso_router
 from hirevion_api.candidate360.routes import router as candidate360_router
+from hirevion_api.candidate_auth.browser import router as browser_auth_router
 from hirevion_api.candidate_auth.routes import router as candidate_auth_router
 from hirevion_api.candidates.routes import router as candidates_router
+from hirevion_api.careers.recruiter import router as careers_team_router
+from hirevion_api.careers.routes import router as careers_router
+from hirevion_api.coding.kits import router as coding_tests_router
 from hirevion_api.coding.routes import router as coding_router
+from hirevion_api.comparison import router as comparison_router
 from hirevion_api.desktop_admin import router as desktop_admin_router
 from hirevion_api.evaluation.routes import router as evaluation_router
 from hirevion_api.evaluation.sheets import router as score_sheets_router
 from hirevion_api.idempotency import install_idempotency_handler
+from hirevion_api.identity_check import candidate_router as identity_candidate_router
+from hirevion_api.identity_check import team_router as identity_team_router
 from hirevion_api.interview_session.help import candidate_router as help_candidate_router
 from hirevion_api.interview_session.help import team_router as help_team_router
 from hirevion_api.interview_session.live import router as interview_live_router
@@ -77,15 +89,20 @@ from hirevion_api.middleware import (
     TraceStateGuard,
     UnhandledErrorMiddleware,
 )
+from hirevion_api.past_candidates import portal_router as portal_future_jobs_router
+from hirevion_api.past_candidates import router as past_candidates_router
 from hirevion_api.portal.booking import router as portal_booking_router
 from hirevion_api.portal.consent import router as portal_consent_router
 from hirevion_api.portal.consent import team_router as interview_consent_router
 from hirevion_api.portal.recruiter import router as candidate_requests_router
 from hirevion_api.portal.routes import router as portal_router
+from hirevion_api.portal.updates import router as portal_updates_router
 from hirevion_api.problems import install_problem_handlers
 from hirevion_api.proctoring.live import router as proctoring_live_router
 from hirevion_api.proctoring.recruiter import router as proctoring_recruiter_router
 from hirevion_api.proctoring.routes import router as proctoring_router
+from hirevion_api.protected_details import portal_router as portal_protected_details_router
+from hirevion_api.protected_details import router as protected_details_router
 from hirevion_api.ratelimit import RateLimitMiddleware
 from hirevion_api.recordings.desktop import router as recordings_desktop_router
 from hirevion_api.recordings.recruiter import router as recordings_recruiter_router
@@ -97,6 +114,7 @@ from hirevion_api.settings import ApiSettings, load_api_settings
 from hirevion_api.third_eye.routes import router as third_eye_router
 from hirevion_core.ai import AiServices, build_ai
 from hirevion_core.ai.settings import load_ai_settings
+from hirevion_core.alerting import load_alert_settings
 from hirevion_core.candidate_access.tokens import (
     CandidateAuthSettings,
     TokenSigner,
@@ -117,6 +135,7 @@ from hirevion_core.identity.settings import IdentitySettings, load_identity_sett
 from hirevion_core.identity.sso_config import dns_txt
 from hirevion_core.integrations.crypto import IntegrationSettings
 from hirevion_core.interview_session.media import MediaControl, build_media
+from hirevion_core.mail.domain_check import DomainChecker, SystemDns
 from hirevion_core.mail.runner import run_workers
 from hirevion_core.mail.settings import load_mail_settings
 from hirevion_core.ratelimit import RateRule
@@ -133,6 +152,8 @@ CANDIDATE_PASSWORD_MIN = 12
 # Routes that take file uploads, and so a larger body: a description, or a resume or ZIP of them.
 DESCRIPTION_UPLOAD = re.compile(rf"{API_PREFIX}/jobs/[^/]+/jd")
 RESUME_UPLOAD = re.compile(rf"{API_PREFIX}/jobs/[^/]+/resumes")
+# One resume, from anyone (ADR-0151).
+CAREERS_UPLOAD = re.compile(rf"{API_PREFIX}/careers/[^/]+/jobs/[^/]+/applications")
 # The desktop's upload measurement: random bytes, counted and dropped (ADR-0110).
 NETWORK_CHECK_UPLOAD = re.compile(rf"{API_PREFIX}/interviews/[^/]+/network-check/upload")
 
@@ -225,6 +246,8 @@ def create_app(
     app.state.identity = identity_settings
     # Emails to candidates and the reports about them (ADR-0121); tests replace both.
     app.state.mail = load_mail_settings()
+    app.state.mail_domain = DomainChecker(app.state.mail, SystemDns())
+    app.state.alerts = load_alert_settings()
     app.state.aws_pages = AwsPages()
     # ATS integrations (ADR-0064): the credentials key, and a transport tests can replace.
     app.state.integrations = IntegrationSettings()
@@ -265,8 +288,11 @@ def create_app(
     app.include_router(jobs_router)
     app.include_router(rounds_router)
     app.include_router(candidates_router)
+    app.include_router(careers_team_router)
+    app.include_router(careers_router)
     app.include_router(messages_router)
     app.include_router(mail_reports_router)
+    app.include_router(mail_domain.router)
     app.include_router(screening_router)
     app.include_router(interviews_router)
     app.include_router(assigned_interviews_router)
@@ -276,6 +302,8 @@ def create_app(
     app.include_router(governance.router)
     app.include_router(proctoring_admin.router)
     app.include_router(ai_admin.router)
+    app.include_router(costs.router)
+    app.include_router(alerts.router)
     app.include_router(audit_logs.router)
     app.include_router(branding.router)
     app.include_router(organization_security.router)
@@ -286,12 +314,17 @@ def create_app(
     app.include_router(scim.router)
     app.include_router(integrations.router)
     app.include_router(webhooks.router)
+    app.include_router(notifications.router)
+    app.include_router(text_messages.router)
     app.include_router(candidate_auth_router)
+    app.include_router(browser_auth_router)
     app.include_router(desktop_admin_router)
     app.include_router(interview_session_router)
     app.include_router(network_check_router)
     app.include_router(help_candidate_router)
     app.include_router(help_team_router)
+    app.include_router(identity_candidate_router)
+    app.include_router(identity_team_router)
     app.include_router(interview_recruiter_router)
     app.include_router(evaluation_router)
     app.include_router(score_sheets_router)
@@ -306,13 +339,20 @@ def create_app(
     app.include_router(portal_router)
     app.include_router(portal_booking_router)
     app.include_router(portal_consent_router)
+    app.include_router(portal_updates_router)
+    app.include_router(portal_future_jobs_router)
+    app.include_router(portal_protected_details_router)
     app.include_router(interview_consent_router)
     app.include_router(candidate_requests_router)
     app.include_router(third_eye_router)
     app.include_router(reports_router)
     app.include_router(review_router)
     app.include_router(candidate360_router)
+    app.include_router(comparison_router)
+    app.include_router(past_candidates_router)
+    app.include_router(protected_details_router)
     app.include_router(coding_router)
+    app.include_router(coding_tests_router)
     if telemetry is not None and telemetry.enabled:
         FastAPIInstrumentor.instrument_app(
             app,
@@ -337,6 +377,7 @@ def create_app(
         upload_limits=[
             (DESCRIPTION_UPLOAD, settings.max_upload_bytes),
             (RESUME_UPLOAD, settings.max_archive_upload_bytes),
+            (CAREERS_UPLOAD, settings.max_upload_bytes),
             (NETWORK_CHECK_UPLOAD, NETWORK_CHECK_BYTES),
         ],
     )

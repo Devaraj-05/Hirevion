@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { assertSafeEnvironment } from "./src/config/environment";
@@ -10,6 +11,10 @@ const nextConfig: NextConfig = {
   // `next dev` only: Caddy serves the app on these hosts, and Next blocks its dev assets
   // (hot reload, chunks) for origins it doesn't know.
   allowedDevOrigins: ["app.hirevion.localhost", "candidate.hirevion.localhost"],
+  // The container image (Dockerfile) takes only what the server needs, traced from the workspace.
+  ...(process.env.HV_STANDALONE === "true"
+    ? { output: "standalone" as const, outputFileTracingRoot: path.resolve("..") }
+    : {}),
   poweredByHeader: false,
   reactStrictMode: true,
   // proxy.ts rewrites each host onto its own route tree. Without this, the proxy sees its URL on a

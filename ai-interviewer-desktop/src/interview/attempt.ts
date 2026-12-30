@@ -6,7 +6,7 @@ import type { InterviewSummary, Profile } from "../native/commands";
  */
 
 /** What the interviews list offers for an interview. */
-export type Offer = "start" | "rejoin" | "wait" | "choose" | "elsewhere";
+export type Offer = "start" | "rejoin" | "wait" | "choose" | "elsewhere" | "needs-app";
 
 /** The interview the candidate may rejoin now, if any (the one reconnect). */
 export function rejoinable(profile: Profile): InterviewSummary | undefined {
@@ -34,6 +34,9 @@ export function offerFor(interview: InterviewSummary, nowMs: number): Offer {
       return "rejoin";
     case "elsewhere":
       return "elsewhere";
+    case "needs_app":
+      // Signed in from a browser, and this one is held in the Windows app only (ADR-0164).
+      return "needs-app";
     case "not_open":
       // Its time is the candidate's to choose first (ADR-0122).
       return interview.choose_time_at ? "choose" : "wait";

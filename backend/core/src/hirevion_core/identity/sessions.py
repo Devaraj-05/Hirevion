@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.db.session import Database
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.models import WebSession
+from hirevion_core.notifications.events import signed_in
 
 # last_seen_at is written at most this often, so a busy session isn't a write per request.
 LAST_SEEN_RESOLUTION = timedelta(seconds=60)
@@ -74,6 +75,7 @@ async def create_session(
     )
     session.add(row)
     await session.flush()
+    await signed_in(session, row, now=now)
     return token, csrf, row
 
 

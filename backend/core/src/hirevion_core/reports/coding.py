@@ -1,10 +1,11 @@
 """The coding report (PRD §47, §48; SP-16, ADR-0033): each coding question, the final code and every
 submission, the AI's review of the code with its evidence, and the console's integrity signals.
 
-The code was typed in a plain text console and never run: there are no test results or measured
-times. The review read the code; its complexity figures are estimates, and the integrity signals
-are for a reviewer to weigh, never proof. The result is out of 100: each criterion's points are
-worked out from its score and weight when the report is made (`evaluation.points`, ADR-0107).
+The code was typed in a plain text console and run on the question's tests in a sandbox where
+those exist (ADR-0141); each question says whether it was. Its verdict comes first (ADR-0142).
+The complexity figures are estimates from reading, and the integrity signals are for a reviewer to
+weigh, never proof. The result is out of 100: each criterion's points are worked out from its
+score and weight when the report is made (`evaluation.points`, ADR-0107).
 """
 
 from __future__ import annotations
@@ -23,11 +24,21 @@ from hirevion_core.reports import blocks as b
 from hirevion_core.reports.blocks import Block, Document, Section
 from hirevion_core.reports.data import InterviewData
 
-METHOD = (
-    "The candidate typed the code in a plain text box and submitted it. It was never run: there "
-    "are no test results. The AI reviewed it after the interview by reading it and following "
-    "example inputs through it, and every score cites lines of the code. Time and space "
-    "complexity are the reviewer's estimates."
+WROTE = "The candidate typed the code in a plain text box and submitted it. "
+READ = (
+    "The AI also read it after the interview and followed example inputs through it, and every "
+    "score cites lines of the code. Time and space complexity are the reviewer's estimates."
+)
+RUN = (
+    "The code was run on the question's tests in a closed sandbox, and those tests decide whether "
+    "it is correct. "
+)
+RUN_PARTLY = (
+    "Where a question has checked tests, the code was run on them in a closed sandbox, and those "
+    "tests decide whether it is correct. The other code wasn't run; there, reading it decides. "
+)
+NOT_RUN = (
+    "It wasn't run, so there are no test results, and reading it decides whether it is correct. "
 )
 SIGNALS_NOTE = (
     "Integrity signals describe what happened in the code box. They are for a reviewer to weigh, "
@@ -58,6 +69,35 @@ BREAKS_LABELS = {
     "edge": "Unusual inputs only",
     "none": "Nothing yet, but it is unsafe or wasteful",
 }
+METHOD = WROTE + RUN_PARTLY + READ
+"""Over several interviews; one interview's own report says it exactly (`method`)."""
+VERDICT_LABELS = {
+    "correct": "Correct",
+    "partially_correct": "Partially correct",
+    "incorrect": "Incorrect",
+    "not_enough": "Not enough to judge",
+}
+KIND_LABELS = {
+    "visible": "Example",
+    "hidden": "Ordinary",
+    "edge": "Edge case",
+    "large": "Large input",
+}
+STATUS_LABELS = {
+    "passed": "Passed",
+    "wrong": "Wrong result",
+    "error": "Stopped with an error",
+    "timeout": "Took too long",
+    "memory": "Used too much memory",
+    "output": "Printed too much",
+    "crashed": "Stopped before a result",
+    "not_reached": "Not tried, after earlier stops",
+}
+NOT_RUN_REASONS = {
+    "no_tests": "This question has no checked tests, so the code wasn't run.",
+    "language": "Code in this language can't be run here, so it was only read.",
+}
+NOT_RUN_ELSE = "The code couldn't be run at the time. That says nothing about the candidate."
 CUT_SHORT = "The interview ended before the candidate could answer, so it isn't scored."
 
 
@@ -80,6 +120,21 @@ def review(data: InterviewData) -> Mapping[str, Any]:
         return {}
     slot = (data.evaluation.summary or {}).get("coding")
     return with_points(slot) if slot else {}
+
+
+def method(data: InterviewData) -> str:
+    """How the code was judged, true for this very interview."""
+    judged = [q for q in review(data).get("questions") or [] if q.get("status") == "scored"]
+    ran = [q for q in judged if (q.get("tests") or {}).get("status") in ("ran", "compile_error")]
+    how = NOT_RUN if not ran else RUN if len(ran) == len(judged) else RUN_PARTLY
+    return WROTE + how + READ
+
+
+def verdict_line(item: Mapping[str, Any]) -> str | None:
+    """ "Correct. It passes all 8 tests."; None for an evaluation from before there was one."""
+    verdict = item.get("verdict") or {}
+    label = VERDICT_LABELS.get(str(verdict.get("result")))
+    return f"{label}. {verdict.get('reason') or ''}".strip() if label else None
 
 
 def reviews_by_question(data: InterviewData) -> dict[str, Mapping[str, Any]]:
@@ -121,6 +176,9 @@ def question_line(item: Mapping[str, Any]) -> str | None:
         return None
     time = ((item.get("criteria") or {}).get("time_complexity") or {}).get("estimate")
     points = f"{item['points']:g} of 100"
+    label = VERDICT_LABELS.get(str((item.get("verdict") or {}).get("result")))
+    if label:
+        points = f"{label}, {points}"
     return f"{points}, estimated {time} time" if time else points
 
 
@@ -147,12 +205,118 @@ def coding_blocks(data: InterviewData) -> list[Block]:
         rows.append(
             (f"Question {question.position}", question_line(reviewed.get(str(question.id)) or {}))
         )
-    content: list[Block] = [b.notice(METHOD), b.facts(rows)]
+    content: list[Block] = [b.notice(method(data)), b.facts(rows)]
     for question in questions:
         item = reviewed.get(str(question.id)) or {}
         if item.get("status") == "scored":
-            content += [_criteria_table(question, item), *_defect_blocks(question, item)]
+            content += [
+                *_verdict_blocks(question, item),
+                _criteria_table(question, item),
+                *_defect_blocks(question, item),
+            ]
     return content
+
+
+def _verdict_blocks(question: InterviewQuestion, item: Mapping[str, Any]) -> list[Block]:
+    """The verdict with its reason, first."""
+    line = verdict_line(item)
+    return [b.text(f"Question {question.position}: {line}")] if line else []
+
+
+def _test_blocks(question: InterviewQuestion, item: Mapping[str, Any]) -> list[Block]:
+    """How the code did on each test, and the mended version when a slip kept it from starting."""
+    tests = item.get("tests")
+    if not tests:
+        return []
+    if tests.get("status") == "not_run":
+        return [b.text(NOT_RUN_REASONS.get(str(tests.get("reason")), NOT_RUN_ELSE), muted=True)]
+    blocks: list[Block] = []
+    if tests.get("status") == "compile_error":
+        blocks.append(b.text("The code doesn't run as the candidate wrote it."))
+        if tests.get("error"):
+            blocks.append(
+                b.code(str(tests["error"])[:2000], language=None, caption="What the compiler said")
+            )
+    repair = item.get("repair") or {}
+    if repair.get("code"):
+        mended = repair.get("tests") or {}
+        blocks += [
+            b.notice(
+                "The version below is not the candidate's own: the reviewer mended one small slip "
+                f"to see whether the rest works. {repair.get('note') or ''}".strip(),
+                warning=True,
+            ),
+            b.code(
+                str(repair["code"])[:CODE_MAX],
+                language=item.get("language"),
+                caption=f"Question {question.position}, mended by the reviewer",
+            ),
+        ]
+        blocks += _case_table(f"Tests on the mended code of question {question.position}", mended)
+    return blocks + _case_table(f"Tests of question {question.position}", tests)
+
+
+def _case_table(title: str, tests: Mapping[str, Any]) -> list[Block]:
+    cases = tests.get("cases") or []
+    if not cases:
+        return []
+    return [
+        b.table(
+            f"{title}: {tests.get('passed', 0)} of {tests.get('total', 0)} passed",
+            ["Test", "Kind", "Result", "Given", "Should give", "Gave"],
+            [
+                [
+                    c.get("name"),
+                    KIND_LABELS.get(str(c.get("kind"))),
+                    STATUS_LABELS.get(str(c.get("status"))),
+                    c.get("args"),
+                    c.get("expected") or None,
+                    c.get("got") or c.get("error") or None,
+                ]
+                for c in cases
+            ],
+        )
+    ]
+
+
+def _approach_blocks(question: InterviewQuestion, item: Mapping[str, Any]) -> list[Block]:
+    """The accepted approaches with their complexity, and which one the code follows."""
+    accepted = item.get("accepted_approaches") or []
+    used = item.get("approach") or {}
+    blocks: list[Block] = []
+    if used.get("used"):
+        match = used.get("match")
+        blocks.append(
+            b.text(
+                f"The candidate's approach: {used['used']}. "
+                + (
+                    f"It is the accepted approach “{match}”."
+                    if match
+                    else "It isn't one of the listed approaches, and it is a valid one."
+                    if used.get("valid")
+                    else "It isn't an approach that solves the task."
+                )
+                + (f" {used['note']}" if used.get("note") else "")
+            )
+        )
+    if accepted:
+        blocks.append(
+            b.table(
+                f"Accepted approaches for question {question.position}",
+                ["Approach", "How it works", "Time", "Space", "Used here"],
+                [
+                    [
+                        a.get("name"),
+                        a.get("how"),
+                        a.get("time"),
+                        a.get("space"),
+                        "Yes" if a.get("name") == used.get("match") else None,
+                    ]
+                    for a in accepted
+                ],
+            )
+        )
+    return blocks
 
 
 def _criteria_table(question: InterviewQuestion, item: Mapping[str, Any]) -> Block:
@@ -250,6 +414,9 @@ def _assessment(data: InterviewData, questions: Sequence[InterviewQuestion]) -> 
         if item.get("requires"):
             content.append(b.text(f"What the task requires: {item['requires']}"))
         content += [
+            *_verdict_blocks(question, item),
+            *_test_blocks(question, item),
+            *_approach_blocks(question, item),
             _criteria_table(question, item),
             *_defect_blocks(question, item),
             *_trace_blocks(question, item),
@@ -377,7 +544,7 @@ def coding_report(data: InterviewData, *, generated_at: datetime | None = None) 
         b.section(
             "assessment",
             "AI review of the code",
-            [b.notice(METHOD), *assessment] if assessment else [],
+            [b.notice(method(data)), *assessment] if assessment else [],
             note=None
             if assessment
             else (

@@ -21,6 +21,7 @@ vi.mock("@/admin/proctoring/api", async (original) => ({
   setRuleEnabled: vi.fn(),
   deleteRule: vi.fn(),
 }));
+vi.mock("./identity-settings", () => ({ IdentitySettings: () => null }));
 vi.mock("@/admin/retention/api", async (original) => ({
   ...(await original<typeof retentionApi>()),
   getRetention: vi.fn(),
@@ -75,9 +76,11 @@ const RETENTION: retentionApi.RetentionPolicy = {
   screen_recordings: 90,
   camera_recordings: 90,
   third_eye_recordings: 90,
+  identity_photos: 7,
   proctor_events: 90,
   interview_reports: 365,
   help_messages: 180,
+  future_jobs: 365,
   audit_logs: 365,
 };
 const HOLD: retentionApi.LegalHold = {

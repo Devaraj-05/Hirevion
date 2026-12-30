@@ -1,0 +1,9 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>Hello {{ name }},</p>
+<p>You applied for <strong>{{ job }}</strong> at {{ organization }}. Confirm your email address to send the application:</p>
+<p><a href="{{ link }}" style="display:inline-block;background:{{ brand.accent }};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">Confirm and send</a></p>
+<p style="font-size:13px;color:#475569">Or paste this link into your browser: {{ link }}</p>
+<p>The link works for {{ hours }} hours. Until you confirm, {{ organization }} doesn't see your application, and after that time it is deleted.</p>
+<p>If you didn't apply, ignore this email and nothing will be sent.</p>
+{% endblock %}

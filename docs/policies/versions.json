@@ -1,6 +1,14 @@
 {
   "privacy": [
     {
+      "version": "2026-12-24",
+      "material": true,
+      "changes": "Photos of who you are, for organisations that ask for them: what they are for, that only a person compares them, and that you can say no. Details you may give to check that hiring is fair, and being kept in mind for future jobs: both are your choice.",
+      "sha256": {
+        "shared": "55d348ac1937d6a7f47cce3bc9170ba9466fa12cab7674fb1e47b76c2e7eb807"
+      }
+    },
+    {
       "version": "2026-12-23",
       "material": true,
       "changes": "Consent is asked per purpose, and one item can be refused or taken back. The AI companies are named with what they receive. What has no automatic end date is said.",
@@ -54,6 +62,14 @@
     }
   ],
   "data-retention": [
+    {
+      "version": "2026-12-24",
+      "material": true,
+      "changes": "How long photos of who you are are kept: days after a person compared them. How long answers for checking fairness are kept, and an agreement about future jobs.",
+      "sha256": {
+        "shared": "9c9dd5be11f5fd622775ad581e0c41ab81e2236197dc059853b460f2517b6422"
+      }
+    },
     {
       "version": "2026-12-23",
       "material": true,

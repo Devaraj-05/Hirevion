@@ -43,6 +43,7 @@ from hirevion_core.models.candidate_portal import (
     CANDIDATE_REQUEST_KINDS,
     CANDIDATE_REQUEST_STATUSES,
 )
+from hirevion_core.notifications.events import request_received
 
 MESSAGE_MAX = 4000
 DETAIL_MAX = 500
@@ -214,6 +215,7 @@ async def create_request(
         ),
     )
     await _acknowledge(session, account, row, settings or IdentitySettings())
+    await request_received(session, row)
     return row
 
 

@@ -22,7 +22,7 @@ import asyncio
 import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from importlib.resources import files
@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.ai import AiServices
 from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, EmbeddingService, LLMService
+from hirevion_core.coding.kits import want_for_item, want_kit
 from hirevion_core.coding.languages import suited, supported
 from hirevion_core.coding.starters import (
     BadSignature,
@@ -46,12 +47,17 @@ from hirevion_core.coding.starters import (
 )
 from hirevion_core.db.session import Database
 from hirevion_core.documents.originals import Originals
-from hirevion_core.engine import phrasing
-from hirevion_core.engine.context import ContextBuilder, InterviewContext, LibraryQuestion
+from hirevion_core.engine.context import (
+    ContextBuilder,
+    InterviewContext,
+    LibraryQuestion,
+    question_key,
+)
 from hirevion_core.engine.guardrails import safe_statement
 from hirevion_core.engine.orchestrator import build_state
 from hirevion_core.engine.planner import concept_key, library_order, said, seed_for, speaks
 from hirevion_core.engine.state import ResumeHook
+from hirevion_core.interview_languages import DEFAULT, Phrases, language_of, pack_for
 from hirevion_core.interviews import quality
 from hirevion_core.interviews.background import (
     Background,
@@ -61,6 +67,7 @@ from hirevion_core.interviews.background import (
 )
 from hirevion_core.interviews.generation import job_text, prompt_block, work_text
 from hirevion_core.interviews.quality import MESSAGES, Asked, GateReport, criticise
+from hirevion_core.interviews.translation import Wording, in_language
 from hirevion_core.jobs.taxonomy import relations
 from hirevion_core.models import (
     Candidate,
@@ -366,6 +373,7 @@ def checked(
     taken_quotes: set[str] | None = None,
     report: GateReport | None = None,
     turned_away: list[TurnedAway] | None = None,
+    language: str = DEFAULT,
 ) -> list[PlannedQuestion]:
     """The model's questions that pass every rule, at most `counts` per difficulty: the quality
     gate's rules, a concept and a text not used before, a known type, a resume quote that is
@@ -387,6 +395,8 @@ def checked(
             other_skills=other_skills,
             taken_quotes=quotes,
         )
+        if not codes and not pack_for(language).written_in(question.text):
+            codes = ("language",)
         if report is not None:
             report.written += 1
             report.turned_away.update(codes[:1])
@@ -406,6 +416,12 @@ def checked(
 # Generation
 
 
+def _language_block(language: str) -> list[str]:
+    """The interview's language, when it isn't the one the prompts are written for."""
+    pack = pack_for(language)
+    return [] if pack.code == DEFAULT else [prompt_block("language", pack.name)]
+
+
 def _ask_message(
     job: str,
     resume: str,
@@ -413,8 +429,10 @@ def _ask_message(
     counts: dict[str, int],
     avoid: Sequence[str],
     turned_away: Sequence[TurnedAway] = (),
+    language: str = DEFAULT,
 ) -> str:
     parts = [prompt_block("job", job)]
+    parts += _language_block(language)
     if resume:
         parts.append(prompt_block("candidate", resume))
     parts.append(prompt_block("skill", skill))
@@ -457,9 +475,10 @@ async def _ask(
     interview_id: UUID,
     message: str,
     skill: str,
+    language: str = DEFAULT,
 ) -> tuple[list[PlannedQuestion], str]:
     messages: list[ChatMessage] = [
-        {"role": "system", "content": _PROMPT},
+        {"role": "system", "content": _PROMPT + pack_for(language).prompts.plan},
         {"role": "user", "content": message},
     ]
     context = AiContext(
@@ -476,11 +495,28 @@ _SKILL = re.compile(r"<skill>\n(.*?)\n</skill>", re.DOTALL)
 _COUNTS = re.compile(r"Write (\d+) easy, (\d+) medium and (\d+) hard")
 
 
+_MOCK_WORDS: dict[str, dict[str, str]] = {
+    "English": {
+        "text": "In {skill}, how would you handle situation {mark} in production?",
+        "strong": "What would break first in situation {mark} at ten times the load?",
+        "partial": "Which part of situation {mark} would worry you most, and why?",
+        "weak": "What would you look at first in situation {mark}?",
+    },
+    "Hindi": {
+        "text": "{skill} में, production के अंदर situation {mark} को कैसे सँभाला जाए?",
+        "strong": "दस गुना load पर situation {mark} में सबसे पहले क्या टूटेगा?",
+        "partial": "Situation {mark} का कौन सा हिस्सा सबसे ज़्यादा चिंता का है, और क्यों?",
+        "weak": "Situation {mark} में सबसे पहले क्या देखना चाहिए?",
+    },
+}
+
+
 def _mock_plan(messages: Sequence[ChatMessage]) -> dict[str, Any]:
     """The mock profile's questions: distinct and specific, so tests and e2e need no keys."""
     body = messages[-1]["content"]
     found = _SKILL.search(body)
     skill = found.group(1).strip() if found else "the skill"
+    say = _MOCK_WORDS["Hindi" if "<language>\nHindi\n" in body else "English"]
     counts = _COUNTS.search(body)
     wanted = dict(zip(RUNGS, (int(n) for n in counts.groups()), strict=True)) if counts else {}
     # Numbered past every question it was shown, so a replacement never repeats one.
@@ -492,17 +528,14 @@ def _mock_plan(messages: Sequence[ChatMessage]) -> dict[str, Any]:
             mark = f"{rung} {taken + n + 1}"
             questions.append(
                 {
-                    "text": f"In {skill}, how would you handle situation {mark} in production?",
+                    "text": say["text"].format(skill=skill, mark=mark),
                     "concept": f"{skill} situation {mark}",
                     "difficulty": rung,
                     "type": "scenario",
                     "expected_concepts": [f"{skill} trade-off {mark}", "a concrete example"],
                     "resume_quote": None,
                     "follow_ups": {
-                        "strong": f"What would break first in situation {mark} at ten times "
-                        "the load?",
-                        "partial": f"Which part of situation {mark} would worry you most, and why?",
-                        "weak": f"What would you look at first in situation {mark}?",
+                        when: say[when].format(mark=mark) for when in ("strong", "partial", "weak")
                     },
                 }
             )
@@ -518,9 +551,13 @@ def _mock_coding(messages: Sequence[ChatMessage]) -> dict[str, Any]:
     skills = re.search(r"<skills>\n(.*?)\n</skills>", body, re.DOTALL)
     wanted = [lang.strip() for lang in (languages.group(1) if languages else "python").split(",")]
     skill = (skills.group(1) if skills else "Python").split(",")[0].strip()
+    hindi = "<language>\nHindi\n" in body
     if wanted == ["sql"]:
         return {
-            "text": "Write one query that lists each customer with more than two orders in the "
+            "text": "एक ऐसी query लिखिए जो हर उस customer को दिखाए जिसके पिछले 30 दिनों में दो से "
+            "ज़्यादा orders हैं, और कितने हैं। उदाहरण: customer 7 के तीन orders हों तो 7, 3 मिलेगा।"
+            if hindi
+            else "Write one query that lists each customer with more than two orders in the "
             "last 30 days, and how many. Example: customer 7 with orders on three days gives 7, 3.",
             "kind": "query",
             "skill": skill,
@@ -539,7 +576,10 @@ def _mock_coding(messages: Sequence[ChatMessage]) -> dict[str, Any]:
             ],
         }
     return {
-        "text": "Write merge_intervals(rows) that merges overlapping [start, end] pairs and "
+        "text": "merge_intervals(rows) लिखिए, जो एक-दूसरे पर चढ़े [start, end] जोड़ों को मिला दे और "
+        "उन्हें sort करके लौटाए। उदाहरण: [[1, 3], [2, 6], [8, 9]] से [[1, 6], [8, 9]] मिलता है।"
+        if hindi
+        else "Write merge_intervals(rows) that merges overlapping [start, end] pairs and "
         "returns them sorted. Example: [[1, 3], [2, 6], [8, 9]] gives [[1, 6], [8, 9]].",
         "kind": "function",
         "skill": skill,
@@ -581,6 +621,7 @@ def _coding_message(
         prompt_block("languages", ", ".join(languages)),
         prompt_block("level", level),
         prompt_block("minutes", str(minutes)),
+        *_language_block(inputs.context.language),
     ]
     if background:
         parts.append(prompt_block("background", background.text()))
@@ -641,6 +682,7 @@ async def coding_item(
         for q in inputs.context.library
     ):
         return None
+    pack = pack_for(inputs.context.language)
     minutes = int(coding.get("minutes") or 20)
     skills = [share.name for share in inputs.shares]
     context = AiContext(
@@ -658,7 +700,7 @@ async def coding_item(
     )
     for _ in range(CODING_TRIES):
         messages: list[ChatMessage] = [
-            {"role": "system", "content": _CODING_PROMPT},
+            {"role": "system", "content": _CODING_PROMPT + pack.prompts.coding},
             {
                 "role": "user",
                 "content": _coding_message(
@@ -694,6 +736,8 @@ async def coding_item(
         "kind": written.kind,
         "starter_code": _starter_code(written, offered),
     }
+    if written.kind == "query":
+        ref["tables"] = [table.model_dump() for table in written.tables]
     if background:
         ref |= {
             "resume_skills": list(background.skills),
@@ -829,22 +873,14 @@ def _library_items(
     return chosen, left
 
 
-HOOK_FOLLOW_UPS: tuple[dict[str, Any], ...] = (
-    {"when": "strong", "prompt": "If you built it again today, what would you do differently?"},
-    {"when": "partial", "prompt": "Which part of that was your own work, and how did you do it?"},
-    {"when": "weak", "prompt": "Take one part of it you remember well: what did you do there?"},
-)
-"""For the fixed resume question: they suit any project."""
-
-
-def _hook_item(hook: ResumeHook, n: int) -> dict[str, Any]:
+def _hook_item(hook: ResumeHook, n: int, say: Phrases) -> dict[str, Any]:
     kind = "project_based" if hook.field == "projects" else "resume_based"
     return item(
         f"plan:{n}",
         skill=hook.skill,
         difficulty="medium",
         type=kind,
-        text=phrasing.resume_question(hook),
+        text=say.resume_question(hook),
         concept=f"{hook.label or hook.skill} experience",
         expected_concepts=["their own role", "a decision they made", "what they would change"],
         source="resume",
@@ -856,7 +892,9 @@ def _hook_item(hook: ResumeHook, n: int) -> dict[str, Any]:
             "page": hook.page,
             "section": hook.section,
         },
-        follow_up_rules=HOOK_FOLLOW_UPS,
+        follow_up_rules=[
+            {"when": when, "prompt": prompt} for when, prompt in say.resume_follow_ups.items()
+        ],
     )
 
 
@@ -931,6 +969,8 @@ class Composed:
     items: list[dict[str, Any]]
     model: str | None
     report: GateReport
+    translations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """The template's and the library's questions in the interview's language, by their key."""
 
 
 async def write_plan(
@@ -1010,6 +1050,7 @@ async def _past_the_critic(
     job_title: str,
     items: list[dict[str, Any]],
     report: GateReport,
+    language: str = DEFAULT,
 ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], tuple[str, ...]]]]:
     """`items` the critic passes, and the ones it refuses with why. Where it gives no answer the
     rules' verdict stands, and the item says so (`checked`)."""
@@ -1019,6 +1060,7 @@ async def _past_the_critic(
         {"interview_id": str(owner.id)},
         job_title,
         [Asked(i["text"], i["skill"], i["difficulty"], i["expected_concepts"]) for i in items],
+        language,
     )
     kept: list[dict[str, Any]] = []
     refused: list[tuple[dict[str, Any], tuple[str, ...]]] = []
@@ -1109,7 +1151,12 @@ class _Writer:
             written.extend(_model_items(kept, skill, number, top_up=top_up))
             number += len(kept)
         passed, refused = await _past_the_critic(
-            self.ai, self.owner, self.draft.inputs.context.job.title, written, self.report
+            self.ai,
+            self.owner,
+            self.draft.inputs.context.job.title,
+            written,
+            self.report,
+            self.draft.inputs.context.language,
         )
         for entry, codes in refused:
             self._turn_away(entry, codes)
@@ -1132,9 +1179,15 @@ class _Writer:
                 chunk,
                 [*avoid, *(q.text for q in kept)],
                 self.turned[skill],
+                inputs.context.language,
             )
             questions, model = await _ask(
-                self.ai.llm, self.owner.organization_id, self.owner.id, message, skill
+                self.ai.llm,
+                self.owner.organization_id,
+                self.owner.id,
+                message,
+                skill,
+                inputs.context.language,
             )
             self.models.append(model)
             kept += checked(
@@ -1148,6 +1201,7 @@ class _Writer:
                 taken_quotes=self.quotes,
                 report=self.report,
                 turned_away=self.turned[skill],
+                language=inputs.context.language,
             )
         return kept
 
@@ -1206,16 +1260,115 @@ async def compose(
         fresh = await writer.write(asks, library=library)
         # After the dedupe, so nothing it drops can take these away.
         fresh = with_resume(
-            fresh, inputs.hooks, writer.quotes, next_number([*writer.fixed, *fresh])
+            fresh,
+            inputs.hooks,
+            writer.quotes,
+            next_number([*writer.fixed, *fresh]),
+            context.language,
         )
         fresh = with_every_required_skill(
-            fresh, inputs.shares, next_number([*writer.fixed, *fresh])
+            fresh, inputs.shares, next_number([*writer.fixed, *fresh]), context.language
         )
         written = await coding_item(ai, interview, inputs, next_number([*writer.fixed, *fresh]))
         if written is not None:
             fresh.append(written)
     fresh = _with_originals(fresh, context.profile)
-    return Composed(fresh, writer.models[-1] if writer.models else None, writer.report)
+    translations: dict[str, dict[str, Any]] = {}
+    if not top_up:  # a top-up brings nothing that people wrote
+        fresh, translations = await _in_its_language(ai, interview, context, fresh)
+    return Composed(
+        fresh, writer.models[-1] if writer.models else None, writer.report, translations
+    )
+
+
+CODING_TRANSLATED = 5
+"""Library coding questions put into the interview's language: it asks one, chosen as it starts."""
+
+
+def _rules_in(rules: Sequence[dict[str, Any]], prompts: Sequence[str]) -> list[dict[str, Any]]:
+    return [{**rule, "prompt": said} for rule, said in zip(rules, prompts, strict=True)]
+
+
+def _prompts(rules: Sequence[dict[str, Any]]) -> tuple[str, ...]:
+    return tuple(str(rule.get("prompt") or "") for rule in rules)
+
+
+def _reworded(entry: dict[str, Any], wording: Wording) -> dict[str, Any]:
+    """A plan's item in other words; what a person wrote stays beside it."""
+    ref = {
+        **entry["source_ref"],
+        "original_text": entry["text"],
+        "original_follow_ups": list(_prompts(entry["follow_up_rules"])),
+    }
+    return {
+        **entry,
+        "text": wording.text,
+        "follow_up_rules": _rules_in(entry["follow_up_rules"], wording.follow_ups),
+        "source_ref": ref,
+    }
+
+
+def _as_written(entry: dict[str, Any]) -> dict[str, Any]:
+    """The item as its writer put it: a translation is never translated again."""
+    ref = dict(entry["source_ref"])
+    text, prompts = ref.pop("original_text", None), ref.pop("original_follow_ups", None)
+    if text is None:
+        return entry
+    rules = entry["follow_up_rules"]
+    if prompts is not None and len(prompts) == len(rules):
+        rules = _rules_in(rules, prompts)
+    return {**entry, "text": text, "follow_up_rules": rules, "source_ref": ref}
+
+
+async def _in_its_language(
+    ai: AiServices,
+    owner: Interview | PlanOwner,
+    context: InterviewContext,
+    items: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """`items` and the interview's other questions in its language (ADR-0161). What the AI wrote is
+    in it already; what people wrote is translated here, before anyone waits for it."""
+    coding = context.coding
+    wanted: list[LibraryQuestion] = list(context.pinned)
+    if coding.get("enabled") and not any(q.type == "coding" for q in context.pinned):
+        languages = {str(lang).lower() for lang in coding.get("languages") or []}
+        level = coding.get("difficulty")
+        fitting = [q for q in context.library if q.type == "coding" and speaks(q, languages)]
+        fitting.sort(key=lambda q: q.difficulty != level)
+        wanted += fitting[:CODING_TRANSLATED]
+    questions = [
+        Wording(
+            question_key(q),
+            q.text,
+            "coding" if q.type == "coding" else "spoken",
+            _prompts(q.follow_up_rules),
+        )
+        for q in wanted
+    ]
+    questions += [
+        Wording(
+            entry["key"],
+            entry["text"],
+            "coding" if entry["type"] == "coding" else "spoken",
+            _prompts(entry["follow_up_rules"]),
+        )
+        for entry in items
+    ]
+    found = await in_language(
+        ai.llm,
+        owner.organization_id,
+        {"interview_id": str(owner.id)},
+        context.language,
+        questions,
+    )
+    ours = {entry["key"] for entry in items}
+    return (
+        [
+            _reworded(entry, found[entry["key"]]) if entry["key"] in found else entry
+            for entry in items
+        ],
+        {key: wording.as_json() for key, wording in found.items() if key not in ours},
+    )
 
 
 async def one_more(
@@ -1281,6 +1434,10 @@ async def _store(
     status = await session.scalar(select(Interview.status).where(Interview.id == interview.id))
     if status not in (("in_progress",) if top_up else ("scheduled", "invited", "in_progress")):
         return plan
+    language = await session.scalar(select(Interview.locale).where(Interview.id == interview.id))
+    if language_of(language) != language_of(draft.inputs.context.language):
+        # The language was changed while these were written: they are put into the new one.
+        await queue_plan(session, interview, action="translate")
     existing, fresh = draft.existing, composed.items
     if top_up and (plan.version or 0) != draft.base_version:
         existing = list(plan.items)
@@ -1295,17 +1452,51 @@ async def _store(
         for n, entry in enumerate(fresh, start=next_number(existing)):
             entry["key"] = f"plan:{n}"
     plan.items = [*existing, *fresh]
+    if not top_up:
+        plan.translations = composed.translations
     plan.status = "ready"
     plan.version = (plan.version or 0) + 1
     plan.model = composed.model or plan.model
     plan.prompt_version = PROMPT_VERSION
     plan.error = None
     await session.flush()
+    await _want_tests(session, interview, draft.inputs.context, fresh, composed.translations)
     return plan
 
 
+async def _want_tests(
+    session: AsyncSession,
+    interview: Interview,
+    context: InterviewContext,
+    items: Sequence[dict[str, Any]],
+    translations: Mapping[str, dict[str, Any]],
+) -> None:
+    """The coding questions' tests and accepted approaches, written and checked before anybody
+    answers. They are kept by a question's words, so one in another language has its own."""
+    for entry in items:
+        await want_for_item(session, interview.organization_id, entry)
+    for question in (*context.pinned, *context.library):
+        found = translations.get(question_key(question))
+        if question.type != "coding" or found is None:
+            continue
+        coding = question.coding or {}
+        await want_kit(
+            session,
+            interview.organization_id,
+            str(found["text"]),
+            skill=question.skill_name,
+            level=question.difficulty,
+            languages=coding.get("languages") or [],
+            starter_code=coding.get("starter_code"),
+            concepts=list(question.expected_concepts),
+        )
+
+
 async def queue_plan(
-    session: AsyncSession, interview: Interview, *, action: Literal["plan", "top_up"] = "plan"
+    session: AsyncSession,
+    interview: Interview,
+    *,
+    action: Literal["plan", "top_up", "translate"] = "plan",
 ) -> None:
     """Asks the worker for `interview`'s questions (or more of them), when the caller commits."""
     await publish_event(
@@ -1328,6 +1519,9 @@ async def handle_plan_event(
     db: Database, ai: AiServices, organization_id: UUID, payload: dict[str, Any]
 ) -> None:
     interview_id = UUID(str(payload["interview_id"]))
+    if payload.get("action") == "translate":
+        await _translate_plan(db, ai, organization_id, interview_id)
+        return
     top_up = payload.get("action") == "top_up"
     async with db.tenant(organization_id) as session:
         interview = await session.get(Interview, interview_id)
@@ -1343,6 +1537,36 @@ async def handle_plan_event(
     composed = await compose(ai, interview, draft, top_up=top_up)
     async with db.tenant(organization_id) as session:
         await _store(session, interview, draft, composed, top_up=top_up)
+
+
+async def _translate_plan(
+    db: Database, ai: AiServices, organization_id: UUID, interview_id: UUID
+) -> None:
+    """After the language of an interview was changed: the same questions, a recruiter's edits and
+    approval included, in the new language. A plan that isn't written yet is written in it."""
+    async with db.tenant(organization_id) as session:
+        interview = await session.get(Interview, interview_id)
+        plan = await session.get(InterviewQuestionPlan, interview_id)
+        if interview is None or interview.status not in ("scheduled", "invited"):
+            return
+        if plan is None or plan.status != "ready":
+            return  # its writer sees the new language when it stores
+        plan.translations = {}  # so the context holds the questions as they were written
+        await session.flush()
+        inputs = await _inputs(session, interview)
+        version, items = plan.version, [_as_written(entry) for entry in plan.items]
+    items, translations = await _in_its_language(ai, interview, inputs.context, items)
+    async with db.tenant(organization_id) as session:
+        plan = await session.get(InterviewQuestionPlan, interview_id, with_for_update=True)
+        locale = await session.scalar(select(Interview.locale).where(Interview.id == interview_id))
+        if plan is None or plan.status != "ready":
+            return
+        if plan.version != version or language_of(locale) != language_of(inputs.context.language):
+            await queue_plan(session, interview, action="translate")  # it moved on meanwhile
+            return
+        plan.items = items
+        plan.translations = translations
+        await _want_tests(session, interview, inputs.context, items, translations)
 
 
 async def give_up_plan(db: Database, organization_id: UUID, payload: dict[str, Any]) -> None:
@@ -1375,17 +1599,26 @@ def next_number(items: Sequence[dict[str, Any]]) -> int:
 
 
 def with_resume(
-    items: list[dict[str, Any]], hooks: Sequence[ResumeHook], taken_quotes: set[str], n: int
+    items: list[dict[str, Any]],
+    hooks: Sequence[ResumeHook],
+    taken_quotes: set[str],
+    n: int,
+    language: str = DEFAULT,
 ) -> list[dict[str, Any]]:
     """PRD §36: `items` with a resume question, from a verified quote when none is there."""
     if any(entry["source"] == "resume" for entry in items):
         return items
     hook = next((h for h in hooks if _plain(h.quote) not in taken_quotes), None)
-    return [*items, _hook_item(hook, n)] if hook is not None else items
+    if hook is None:
+        return items
+    return [*items, _hook_item(hook, n, pack_for(language).phrases)]
 
 
 def with_every_required_skill(
-    items: list[dict[str, Any]], shares: Sequence[SkillShare], n: int
+    items: list[dict[str, Any]],
+    shares: Sequence[SkillShare],
+    n: int,
+    language: str = DEFAULT,
 ) -> list[dict[str, Any]]:
     """Every required skill keeps at least one question: when the checks or the dedupe left a
     skill with none, one generic question stands in (once; the runtime never repeats it)."""
@@ -1399,7 +1632,7 @@ def with_every_required_skill(
                     skill=share.name,
                     difficulty="medium",
                     type="technical",
-                    text=phrasing.generated_question(share.name, "medium", 0),
+                    text=pack_for(language).phrases.generated_question(share.name, "medium", 0),
                     concept=f"{share.name} in practice",
                     expected_concepts=["a concrete example", "a trade-off"],
                     source="generated",

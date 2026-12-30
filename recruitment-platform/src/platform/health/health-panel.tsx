@@ -30,6 +30,8 @@ const KNOWN_CHECKS = [
   "ai",
   "dead_letters",
   "streams",
+  "ai_prices",
+  "backups",
 ] as const;
 const REFRESH_MS = 30_000;
 

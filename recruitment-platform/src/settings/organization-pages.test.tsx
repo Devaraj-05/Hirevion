@@ -94,7 +94,10 @@ beforeEach(() => {
     ...PROFILE,
     ...(changes as Partial<adminApi.OrganizationProfile>),
   }));
-  vi.mocked(adminApi.getCandidateAccess).mockResolvedValue({ new_device_otp: false });
+  vi.mocked(adminApi.getCandidateAccess).mockResolvedValue({
+    new_device_otp: false,
+    browser_interviews: false,
+  });
   vi.mocked(adminApi.listRoles).mockResolvedValue([ROLE]);
   vi.mocked(securityApi.getSecurity).mockResolvedValue({ mfa: "admins", sso_only: false });
   vi.mocked(securityApi.saveSecurity).mockImplementation(async (body) => body);
@@ -133,6 +136,22 @@ describe("Organisation settings", () => {
     await userEvent.click(screen.getByRole("link", { name: "Jobs" }));
     await userEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
     expect(router.push).toHaveBeenCalledWith("/jobs");
+  });
+});
+
+describe("How candidates take their interviews", () => {
+  it("lets recruiters offer a browser, and says what that costs (ADR-0164)", async () => {
+    vi.mocked(adminApi.saveCandidateAccess).mockResolvedValue({
+      new_device_otp: false,
+      browser_interviews: true,
+    });
+    renderAdmin(<OrganizationSettings />);
+    const browser = await screen.findByLabelText("Recruiters may allow a browser");
+    expect(browser).not.toBeChecked();
+    expect(browser).toHaveAccessibleDescription(/every report says what wasn't checked/);
+    await userEvent.click(browser);
+    // Only what was changed: the new-device code stays as it is.
+    expect(adminApi.saveCandidateAccess).toHaveBeenCalledWith({ browser_interviews: true });
   });
 });
 

@@ -584,9 +584,15 @@ async def test_the_new_device_setting_is_the_organisations(
     org = await make_organization("Acme")
     admin = await signed_in(org, await make_user(org, roles=["org_admin"]))
     current = await admin.get("/api/v1/organization/candidate-access")
-    assert current.status_code == 200 and current.json() == {"new_device_otp": True}
+    assert current.status_code == 200 and current.json() == {
+        "new_device_otp": True,
+        "browser_interviews": False,
+    }
     off = await admin.put("/api/v1/organization/candidate-access", json={"new_device_otp": False})
-    assert off.status_code == 200 and off.json() == {"new_device_otp": False}
+    assert off.status_code == 200 and off.json() == {
+        "new_device_otp": False,
+        "browser_interviews": False,
+    }
 
 
 # Review fixes

@@ -21,11 +21,19 @@ use super::state::{AppCheck, AppState, Backend};
 #[serde(rename_all = "snake_case")]
 pub enum InterviewAction {
     Briefing,
+    /// The candidate's choice of the interview's language, where the recruiter gives it
+    /// (ADR-0161); answers the briefing in that language.
+    BriefingLanguage,
     SystemChecks,
     /// A room of its own for the network check's sound test (Q19): short-lived media tokens for
     /// a room that is no interview's.
     NetworkRoom,
     Consents,
+    /// The candidate's photo or ID photo before the start, or a still during the interview
+    /// (ADR-0162).
+    IdentityPhoto,
+    /// They show who they are to a person instead.
+    IdentityOtherWay,
     Accommodations,
     Start,
     Session,
@@ -33,6 +41,8 @@ pub enum InterviewAction {
     Complete,
     /// The coding console (contract coding.md): the open coding question and its draft.
     Coding,
+    /// Runs the code on the question's examples, in the server's sandbox (ADR-0141).
+    CodingRun,
     /// The one submission of a coding question's code.
     CodingSubmit,
     /// The console's integrity events: kinds, times and lengths, never text or keystrokes.
@@ -51,15 +61,19 @@ impl InterviewAction {
     pub fn route(self) -> (Method, &'static str) {
         match self {
             Self::Briefing => (Method::GET, "briefing"),
+            Self::BriefingLanguage => (Method::PUT, "briefing/language"),
             Self::SystemChecks => (Method::POST, "system-checks"),
             Self::NetworkRoom => (Method::POST, "network-check/room"),
             Self::Consents => (Method::POST, "consents"),
+            Self::IdentityPhoto => (Method::POST, "identity-photos"),
+            Self::IdentityOtherWay => (Method::POST, "identity-other-way"),
             Self::Accommodations => (Method::POST, "accommodations"),
             Self::Start => (Method::POST, "start"),
             Self::Session => (Method::GET, "session"),
             Self::Workspace => (Method::POST, "workspace"),
             Self::Complete => (Method::POST, "complete"),
             Self::Coding => (Method::GET, "coding"),
+            Self::CodingRun => (Method::POST, "coding/runs"),
             Self::CodingSubmit => (Method::POST, "coding/submissions"),
             Self::CodingTelemetry => (Method::POST, "coding/telemetry"),
             Self::Help => (Method::GET, "help"),
@@ -194,7 +208,7 @@ pub async fn interview_request(
     }?;
     // The server's word on the third eye (a waiver already applied), for the heartbeat.
     match action {
-        InterviewAction::Briefing => {
+        InterviewAction::Briefing | InterviewAction::BriefingLanguage => {
             state.third_eye.note_mode(&interview_id, &answer);
             note_app_rules(&state, &interview_id, &answer);
         }
@@ -281,6 +295,9 @@ mod tests {
         let action: InterviewAction = serde_json::from_str("\"system_checks\"").expect("known");
         assert_eq!(action.route(), (Method::POST, "system-checks"));
         assert_eq!(InterviewAction::Briefing.route(), (Method::GET, "briefing"));
+        let language: InterviewAction =
+            serde_json::from_str("\"briefing_language\"").expect("known");
+        assert_eq!(language.route(), (Method::PUT, "briefing/language"));
         let room: InterviewAction = serde_json::from_str("\"network_room\"").expect("known");
         assert_eq!(room.route(), (Method::POST, "network-check/room"));
         assert_eq!(InterviewAction::Session.route(), (Method::GET, "session"));
@@ -289,6 +306,8 @@ mod tests {
         assert!(serde_json::from_str::<InterviewAction>("\"answer\"").is_err());
         // The coding console (contract coding.md).
         assert_eq!(InterviewAction::Coding.route(), (Method::GET, "coding"));
+        let run: InterviewAction = serde_json::from_str("\"coding_run\"").expect("known");
+        assert_eq!(run.route(), (Method::POST, "coding/runs"));
         let submit: InterviewAction = serde_json::from_str("\"coding_submit\"").expect("known");
         assert_eq!(submit.route(), (Method::POST, "coding/submissions"));
         let telemetry: InterviewAction =

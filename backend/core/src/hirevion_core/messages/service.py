@@ -45,6 +45,7 @@ from hirevion_core.models import (
     User,
 )
 from hirevion_core.models.message import PURPOSES
+from hirevion_core.texts.service import text_candidate
 
 MAX_BULK = 200
 MAX_DELAY = timedelta(days=30)
@@ -341,6 +342,7 @@ async def _queue(
     company: str,
     support_email: str,
     mail: MailSettings,
+    job_title: str,
 ) -> None:
     link = stopping.token(mail, message.organization_id, message.candidate_id)
     portal = mail.candidate_origin.rstrip("/")
@@ -365,6 +367,16 @@ async def _queue(
         },
     )
     message.status = "queued"
+    # Those who agreed to texts are told that there is an email, never what it says (ADR-0153).
+    await text_candidate(
+        session,
+        message.organization_id,
+        message.candidate_id,
+        "message",
+        {"job": job_title},
+        locale=organization.default_locale,
+        application_id=message.application_id,
+    )
 
 
 async def _within_limit(session: AsyncSession, count: int, mail: MailSettings) -> None:
@@ -447,6 +459,7 @@ async def send(
                     writer.company,
                     writer.support_email,
                     mail,
+                    person.job.title,
                 )
         session.add(message)
     await session.flush()
@@ -516,7 +529,8 @@ async def send_due(
     organization = await session.get_one(Organization, message.organization_id)
     company = (await brand(session, organization.id)).name
     support = organization.support_email or settings.support_email
-    await _queue(session, message, candidate, organization, company, support, mail)
+    job = await session.get_one(Job, application.job_id)
+    await _queue(session, message, candidate, organization, company, support, mail, job.title)
     await session.flush()
     return True
 

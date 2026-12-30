@@ -1,6 +1,6 @@
 # Privacy policy
 
-> **Draft for legal review**, not yet in force. Version 2026-12-23.
+> **Draft for legal review**, not yet in force. Version 2026-12-24.
 
 This policy explains how your personal data is handled when you apply for a job with an organisation that uses Hirevion, and when you take an AI interview on Hirevion's desktop app.
 
@@ -19,12 +19,19 @@ This policy explains how your personal data is handled when you apply for a job 
 | Account and device | Sign-in history, a device key, app version, operating system | The desktop app |
 | Interview | Your spoken answers, the transcript of both sides, timings | The interview |
 | Recordings | Screen, camera, voices and, if you pair one, a phone camera | The interview, for what you agreed to |
+| Photos of who you are | A photo of you, one of your ID, and three still pictures from your camera during the interview, if the organisation asks for them | The desktop app, for what you agreed to |
 | Coding activity | Code you write, runs and submissions | The interview's editor |
 | Computer checks | Which window is in front, displays, applications that are open (never keystrokes) | The desktop app |
 | Proctoring events | Signals such as "face not visible" or "second screen", with their time and, for some, a still picture | The desktop app and the platform |
 | Help during the interview | What you and the recruiting team write when you ask for help | You; the recruiting team |
 
-We don't ask for, and the screening never uses, your age, gender, religion, caste, marital status, health or similar characteristics. Government ID numbers that appear on a resume (Aadhaar, PAN) are masked before anything is stored.
+The screening never uses your age, gender, religion, caste, marital status, health or similar characteristics, and nobody who decides about you is shown them. Some organisations invite you to give a few of these yourself, to check that their hiring is fair; see below. Government ID numbers that appear on a resume (Aadhaar, PAN) are masked before anything is stored.
+
+**Photos of who you are.** Some organisations ask for a photo of you before the interview, and some also for a photo of an ID. A person on the recruiting team compares them with the pictures from the interview. No software compares faces, and nothing about your face is measured or kept. The app asks you to cover the number on the ID; the number is never read or stored. You can say no to either photo and still take the interview: a person then makes sure who you are another way. An Aadhaar card is never required.
+
+**Details to check that hiring is fair.** Some organisations have a page in the portal where you can say, if you like, your sex, your age group, whether you have a disability, or your category or origin where the law has a use for it. Every question can stay empty or be answered "I'd rather not say". Your answers are kept apart from your application, sealed and without your name. Nobody but you can read them: the organisation sees only figures about groups, never about you. They make no difference to your application, and you can change or delete them at any time.
+
+**Future jobs.** If you agree, the organisation may keep your resume in mind for later jobs, compare it with them and write to you about one that fits. It is your choice, it has an end date, and you can take it back in the portal at any time.
 
 ## Why we use it
 
@@ -35,7 +42,7 @@ We don't ask for, and the screening never uses, your age, gender, religion, cast
 
 The legal basis is your **consent**. Before the interview you are asked separately for each purpose:
 1. **to hold the interview and assess it:** your spoken answers, the transcript, your code, and the scores AI gives them;
-2. **to check that it is fair:** your camera while it is on, the checks of your computer, and what was noticed;
+2. **to check that it is fair:** your camera while it is on, the checks of your computer, what was noticed, and the photos of who you are if they are asked for;
 3. **to keep recordings** for the people who review it: your screen, your camera's video and the voices.
 
 Nothing is ticked for you. Some items are marked as your own choice: you can refuse those and still take the interview, and they are then not collected at all. If you can't agree to something the interview needs, ask for an adjustment or another process instead; a person answers.
@@ -65,7 +72,7 @@ The AI companies named above process data outside India. Transfers follow the DP
 
 ## How long we keep it
 
-See the [data retention policy](data-retention.md). In short, recordings and proctoring events are kept for 90 days unless the organisation sets a different period. The transcript, the scores and your application stay until the organisation deletes them, or until you ask it to.
+See the [data retention policy](data-retention.md). In short, recordings and proctoring events are kept for 90 days unless the organisation sets a different period. The photos of who you are are deleted within 30 days of being compared, usually after 7. The transcript, the scores and your application stay until the organisation deletes them, or until you ask it to.
 
 ## Your rights
 
@@ -81,7 +88,7 @@ Where the GDPR applies, you can also object, restrict processing and ask for a c
 
 ## Security
 
-- **Encryption:** data is encrypted in transit and at rest.
+- **Encryption:** data is encrypted in transit and at rest. The photos of who you are are encrypted once more with a key of their own.
 - **Separation:** each organisation's data is kept apart from every other's at the database level.
 - **Sign-in:** desktop sign-in is bound to your device's key.
 - **Audit:** access is logged in a tamper-evident audit trail.

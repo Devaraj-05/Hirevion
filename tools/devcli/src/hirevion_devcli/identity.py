@@ -33,7 +33,7 @@ async def invite_super_admin(email: str, name: str) -> str:
         await db.dispose()
 
 
-async def seed(password: str, environment: str) -> SeedResult:
+async def seed(password: str, environment: str, *, second: bool = False) -> SeedResult:
     core = load_core_settings()
     admin, db = create_database(core, "admin"), create_database(core, "app")
     try:
@@ -43,6 +43,7 @@ async def seed(password: str, environment: str) -> SeedResult:
             password=password,
             environment=environment,
             settings=load_identity_settings(),
+            second=second,
         )
     finally:
         await db.dispose()

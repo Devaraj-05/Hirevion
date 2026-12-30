@@ -42,6 +42,7 @@ from hirevion_core.integrations.net import public_transport
 from hirevion_core.mail.sender import queue_mail
 from hirevion_core.mail.settings import MailSettings
 from hirevion_core.models import Role, User, UserRole, WebhookDelivery, WebhookEndpoint
+from hirevion_core.notifications.events import connection_failing
 from hirevion_core.webhooks import signing
 from hirevion_core.webhooks.events import TEST_EVENT, envelope
 from hirevion_core.webhooks.service import get_endpoint, host_of, signing_secrets
@@ -310,7 +311,18 @@ async def _stop(
     people = await _administrators(session, endpoint)
     if not people:
         log.warning("Webhook %s was turned off and there is nobody to tell", endpoint.id)
+    emailed = await connection_failing(
+        session,
+        endpoint.organization_id,
+        "webhook",
+        endpoint.id,
+        endpoint.name,
+        [person.id for person in people],
+        own_email=True,
+    )
     for person in people:
+        if person.id not in emailed:
+            continue
         await queue_mail(
             session,
             organization_id=endpoint.organization_id,

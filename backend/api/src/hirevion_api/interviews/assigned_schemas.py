@@ -15,7 +15,7 @@ from hirevion_api.interviews.booking_schemas import (
     BookingState,
     CalendarLinksBody,
 )
-from hirevion_api.interviews.schemas import FollowUpRule, _python
+from hirevion_api.interviews.schemas import FollowUpRule, InterviewLanguage, _python
 from hirevion_api.review.schemas import HiringStatus
 from hirevion_core.models.coding import CODING_WEIGHT_MAX, CodingLanguage
 
@@ -74,6 +74,9 @@ class CodingChoiceBody(BaseModel):
         description="How much it counts in the result, in percent; null: the template's, or the "
         "organisation's default.",
     )
+    run_examples: bool = Field(
+        True, description="Whether the candidate may run their code on the question's examples."
+    )
 
 
 class AssignBody(BaseModel):
@@ -110,6 +113,19 @@ class AssignBody(BaseModel):
     duration_minutes: int | None = Field(
         None, ge=15, le=90, description="The interview's length; None: the template's."
     )
+    language: InterviewLanguage | None = Field(
+        None, description="The language it is held in (ADR-0161); None: the template's."
+    )
+    language_choice: bool | None = Field(
+        None,
+        description="Whether the candidate may ask for another language before the start; None: "
+        "the template's.",
+    )
+    browser: bool | None = Field(
+        None,
+        description="Whether it may be taken in a browser instead of the Windows app (ADR-0164). "
+        "Refused where the organisation doesn't offer it; None: the app only.",
+    )
 
     @model_validator(mode="after")
     def _one_way(self) -> AssignBody:
@@ -121,6 +137,22 @@ class AssignBody(BaseModel):
         if sum(ways) != 1:
             raise ValueError("give a window, times to choose from or a page of them")
         return self
+
+
+class LanguageBody(BaseModel):
+    """The language an interview that hasn't started is held in from now on (ADR-0161)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: InterviewLanguage
+
+
+class BrowserBody(BaseModel):
+    """Whether an interview that hasn't started may be taken in a browser (ADR-0164)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    allowed: bool
 
 
 class InterviewCreate(AssignBody):
@@ -152,6 +184,12 @@ class InterviewSummary(BaseModel):
     expires_at: datetime
     timezone: str
     duration_minutes: int
+    language: InterviewLanguage
+    """The language it is held in (ADR-0161)."""
+    language_choice: bool
+    """Whether the candidate may still ask for another one."""
+    browser: bool
+    """Whether it may be taken in a browser instead of the Windows app (ADR-0164)."""
     proctoring_level: str
     third_eye: str
     created_at: datetime

@@ -33,6 +33,7 @@ from hirevion_core.engine.bridges import Term, mentioned
 from hirevion_core.engine.guardrails import safe_question, speakable
 from hirevion_core.engine.planner import concept_key
 from hirevion_core.engine.state import AskedQuestion, InterviewState
+from hirevion_core.interview_languages import DEFAULT, pack_for
 
 log = logging.getLogger(__name__)
 
@@ -138,9 +139,10 @@ def _rule(question: AskedQuestion, when: str) -> str | None:
 
 def _mock_follow_up(messages: Sequence[ChatMessage]) -> dict[str, Any]:
     request = json.loads(messages[-1]["content"])
+    say = pack_for(request.get("language")).phrases
     if request.get("angle"):
-        return {"question": phrasing.deeper(str(request["angle"]), 0, request.get("term"))}
-    return {"question": phrasing.partial_follow_up(request.get("missing_concepts") or [], 0)}
+        return {"question": say.deeper(str(request["angle"]), 0, request.get("term"))}
+    return {"question": say.partial_follow_up(request.get("missing_concepts") or [], 0)}
 
 
 respond_with(PURPOSE, _mock_follow_up)
@@ -193,7 +195,7 @@ class FollowUpGenerator:
             named = term.text if term else None
             return FollowUpPlan(
                 "targeted",
-                phrasing.partial_follow_up(free, seed, named),
+                phrasing.of(state).partial_follow_up(free, seed, named),
                 False,
                 tuple(free),
                 term=named,
@@ -209,7 +211,8 @@ class FollowUpGenerator:
             free = _free(state, question, missing)  # never what the answer already covered
             if not free:
                 return None
-            return FollowUpPlan("clarify", phrasing.clarification(free[0], seed), False, (free[0],))
+            smaller = phrasing.of(state).clarification(free[0], seed)
+            return FollowUpPlan("clarify", smaller, False, (free[0],))
         return None
 
     def _deeper(
@@ -227,7 +230,7 @@ class FollowUpGenerator:
         named = term.text if term else None
         return FollowUpPlan(
             "deeper",
-            phrasing.deeper(angle, seed, named),
+            phrasing.of(state).deeper(angle, seed, named),
             False,
             angle=angle,
             term=named,
@@ -242,6 +245,7 @@ class FollowUpGenerator:
         answer: str,
         plan: FollowUpPlan,
         within: float | None = None,
+        language: str | None = None,
     ) -> str:
         """The follow-up's wording: the model's when it asks for one, it passes the guard, and
         it comes `within` the seconds there are."""
@@ -268,9 +272,12 @@ class FollowUpGenerator:
             }
         else:
             fields["missing_concepts"] = list(plan.missing)[:5]
+        pack = pack_for(language)
+        if pack.code != DEFAULT:
+            fields["language"] = pack.code
         request = json.dumps(fields, ensure_ascii=False)
         messages: list[ChatMessage] = [
-            {"role": "system", "content": _PROMPTS[version]},
+            {"role": "system", "content": _PROMPTS[version] + pack.prompts.follow_up},
             {"role": "user", "content": request},
         ]
         try:
@@ -283,7 +290,9 @@ class FollowUpGenerator:
             return plan.text
         self._breaker.succeeded()
         text = safe_question(result.value.question)
-        return text if text and not repeats(text, plan) else plan.text
+        if text is None or repeats(text, plan) or not pack.written_in(text):
+            return plan.text
+        return text
 
 
 def repeats(text: str, plan: FollowUpPlan) -> bool:

@@ -37,6 +37,10 @@ TEST_VALKEY_DB = int(os.environ.get("HV_TEST_VALKEY_DB", "15"))
 # Invitations seal the candidate's password under HV_MAIL_KEY (ADR-0091); the tests use their
 # own throwaway key, as a deployment sets its own.
 os.environ["HV_MAIL_KEY"] = base64.b64encode(os.urandom(32)).decode()
+# The same for the photos that show who takes an interview (ADR-0162).
+os.environ["HV_IDENTITY_PHOTOS_KEY"] = base64.b64encode(os.urandom(32)).decode()
+# And for the protected details candidates volunteer (ADR-0143).
+os.environ["HV_PROTECTED_DETAILS_KEY"] = base64.b64encode(os.urandom(32)).decode()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -63,6 +67,8 @@ async def _reset_schema(settings: CoreSettings, database: str) -> None:
         async with engine.begin() as conn:
             await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
             await conn.execute(text("CREATE SCHEMA public"))
+            # Protected details live apart from everything else (ADR-0143).
+            await conn.execute(text("DROP SCHEMA IF EXISTS protected_details CASCADE"))
     finally:
         await engine.dispose()
 

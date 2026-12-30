@@ -19,6 +19,8 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 from typing import Any, Literal
 
+from hirevion_core.interview_languages import gloss
+
 FLAG = "integrity_review"
 LONG_WORDS = 60
 SILENCE_SECONDS = 20.0
@@ -121,7 +123,7 @@ class Integrity:
 
 def fingerprint(text: str) -> str:
     """The answer with case, punctuation and spacing removed, to spot a repeated paste."""
-    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+    return " ".join(re.findall(r"[a-z0-9]+", gloss(text).lower()))
 
 
 def _shingles(mark: str) -> set[tuple[str, ...]]:

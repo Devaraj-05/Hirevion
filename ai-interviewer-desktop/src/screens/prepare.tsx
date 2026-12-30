@@ -4,10 +4,12 @@ import type { SupportContact } from "../checks/app-list";
 import { appsVerdict } from "../checks/apps";
 import type { SystemCheckPayload } from "../checks/payload";
 import { useAppsRecheck } from "../checks/use-apps-recheck";
+import { identityAfter, NOT_ASKED } from "../identity/asked";
 import {
   type AppsToClose,
   type Briefing,
   commands,
+  type IdentityAsked,
   type InterviewSummary,
   isCommandError,
   type StartResult,
@@ -29,6 +31,8 @@ import { AppsPanel } from "./prepare/apps-panel";
 import { ChecksStep } from "./prepare/checks-step";
 import { DevicesStep } from "./prepare/devices-step";
 import { EyeStep } from "./prepare/eye-step";
+import { IdentityStep } from "./prepare/identity-step";
+import { LanguageChoice } from "./prepare/language-choice";
 import { PhoneStep } from "./prepare/phone-step";
 import { bringIntoView, StepPane, StepRail } from "./prepare/step";
 import { TermsStep } from "./prepare/terms-step";
@@ -36,6 +40,7 @@ import { TermsStep } from "./prepare/terms-step";
 const START_ERRORS = [
   "apps-open",
   "third-eye-required",
+  "identity-check-missing",
   "media-unavailable",
   "checks-incomplete",
   "consents-missing",
@@ -54,6 +59,7 @@ export function PrepareScreen({
   interviewId,
   summary,
   support,
+  onLanguage,
   onStarted,
   onBack,
   onError,
@@ -62,6 +68,8 @@ export function PrepareScreen({
   summary: InterviewSummary | undefined;
   /** Who to write to when an app won't close. */
   support: SupportContact | null;
+  /** The language the interview is held in: the app follows it. */
+  onLanguage: (code: string | null) => void;
   onStarted: (start: StartResult) => void;
   onBack: () => void;
   onError: (error: unknown) => void;
@@ -72,13 +80,16 @@ export function PrepareScreen({
   const [loadError, setLoadError] = useState<ErrorKey | null>(null);
   const [done, setDone] = useState<Done>({
     devices: false,
+    identity: false,
     checks: false,
     terms: false,
     phone: false,
     eyes: false,
   });
   // What the candidate chose to go without: the folded step says so, never "in place" or "done".
-  const [skipped, setSkipped] = useState({ phone: false, eyes: false });
+  const [skipped, setSkipped] = useState({ phone: false, eyes: false, identity: false });
+  // The photos to take, once the candidate has said yes to them (ADR-0162).
+  const [identity, setIdentity] = useState<IdentityAsked>(NOT_ASKED);
   const [phoneMode, setPhoneMode] = useState<PhoneMode>("off");
   const [checkId, setCheckId] = useState("");
   const [consentId, setConsentId] = useState("");
@@ -101,6 +112,7 @@ export function PrepareScreen({
       .then((read) => {
         setBriefing(read);
         setPhoneMode(read.third_eye);
+        onLanguage(read.language?.code ?? null);
       })
       .catch((failure: unknown) => {
         onError(failure);
@@ -108,7 +120,7 @@ export function PrepareScreen({
       });
     // A copy of the app the server won't begin with is told so before the steps, not after them.
     commands.appCheck(interviewId).catch(onError);
-  }, [interviewId, onError]);
+  }, [interviewId, onError, onLanguage]);
 
   const finished = useCallback((step: StepId) => setDone((now) => ({ ...now, [step]: true })), []);
 
@@ -124,6 +136,12 @@ export function PrepareScreen({
         // The server wants a phone the briefing didn't ask for: its step opens.
         setPhoneMode("required");
         setDone((now) => ({ ...now, phone: false }));
+      }
+      if (code === "identity-check-missing") {
+        // The server hasn't got a photo this page thought was there: its step opens again.
+        const read = await commands.briefing(interviewId).catch(() => null);
+        if (read?.identity_check) setIdentity(read.identity_check);
+        setDone((now) => ({ ...now, identity: false }));
       }
       if (code === "consents-missing") {
         // Taken back in the portal, or the text changed, since they answered: asked again, on the
@@ -169,14 +187,19 @@ export function PrepareScreen({
 
   // An approved relaxed-gaze or assistive-technology need takes the eye check away (C8-42).
   const eyes = briefing ? eyeCheckAsked(briefing.accommodations.approved) : true;
-  const order = steps(done, phoneMode, eyes);
-  const ready = readyToStart(done, phoneMode, eyes);
+  const photos = identity.mode !== "off";
+  const order = steps(done, phoneMode, eyes, photos);
+  const ready = readyToStart(done, phoneMode, eyes, photos);
   const count = order.filter((step) => step.state === "done").length;
 
   const phoneStep = phoneMode === "off" ? "optional" : phoneMode;
   const words: Record<StepId, { lead: string; summary: string }> = {
     terms: { lead: t("terms.lead"), summary: t("terms.summary") },
     devices: { lead: t("devices.lead"), summary: t("devices.summary") },
+    identity: {
+      lead: t("identity.lead"),
+      summary: t(skipped.identity ? "identity.summaryOther" : "identity.summary"),
+    },
     checks: { lead: t("checks.lead"), summary: t("checks.summary") },
     phone: {
       lead: t(phoneMode === "required" ? "phone.leadRequired" : "phone.leadOptional"),
@@ -257,13 +280,26 @@ export function PrepareScreen({
                         </ul>
                       </section>
                     ) : null}
+                    <LanguageChoice
+                      interviewId={interviewId}
+                      briefing={briefing}
+                      onChosen={(read) => {
+                        setBriefing(read);
+                        onLanguage(read.language?.code ?? null);
+                      }}
+                      onError={onError}
+                    />
                     <TermsStep
+                      // Another language is another text: what was ticked on the first isn't
+                      // an answer to it.
+                      key={briefing.language?.code}
                       interviewId={interviewId}
                       briefing={briefing}
                       support={support}
                       onAgreed={(id, refused) => {
                         setConsentId(id);
                         setPhoneMode(phoneAfter(briefing, refused));
+                        setIdentity(identityAfter(briefing, refused));
                         finished("terms");
                       }}
                       onError={onError}
@@ -271,6 +307,18 @@ export function PrepareScreen({
                   </>
                 ) : null}
                 {now === "devices" ? <DevicesStep onDone={() => finished("devices")} /> : null}
+                {now === "identity" ? (
+                  <IdentityStep
+                    interviewId={interviewId}
+                    asked={identity}
+                    onChanged={setIdentity}
+                    onDone={(anotherWay) => {
+                      setSkipped((was) => ({ ...was, identity: anotherWay }));
+                      finished("identity");
+                    }}
+                    onError={onError}
+                  />
+                ) : null}
                 {now === "checks" ? (
                   <ChecksStep
                     interviewId={interviewId}

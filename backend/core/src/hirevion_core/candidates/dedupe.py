@@ -25,7 +25,7 @@ NAME_SIMILARITY = 0.92
 class Match:
     candidate: Candidate | None
     reason: str | None = None
-    """`email`, `phone` or `name`."""
+    """`email`, `phone` or `name`; `confirmed_email` for someone who applied by themselves."""
     possible_duplicate_of: UUID | None = None
 
 

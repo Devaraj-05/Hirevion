@@ -1,0 +1,117 @@
+{
+  "page": {
+    "document": {
+      "title": "Hirevion interview"
+    },
+    "loading": "Getting the page ready",
+    "support": {
+      "phone": {
+        "title": "Open this page on a computer",
+        "body": "An interview needs a computer with a camera, a microphone and a screen to share. Open the link in your invitation on a Mac, Linux or Windows computer."
+      },
+      "insecure": {
+        "title": "This address isn't secure",
+        "body": "The camera and the microphone work only on an address that begins with https. Open the link in your invitation again."
+      },
+      "missing": {
+        "title": "This browser can't hold your interview",
+        "body": "Use the latest Chrome, Edge or Firefox, or Safari 17 or later, on a computer. Nothing you've done so far is lost."
+      },
+      "lacks": "What this browser doesn't offer: {list}.",
+      "feature": {
+        "camera": "the camera and the microphone",
+        "screen": "screen sharing",
+        "recording": "recording",
+        "call": "voice calls",
+        "storage": "storage for the recording",
+        "keys": "secure keys",
+        "cookies": "cookies (they are switched off)",
+        "current": "a recent enough version"
+      }
+    },
+    "other": {
+      "title": "Your interview is open in another tab",
+      "body": "Go on in that tab, or close it and open this page again here.",
+      "retry": "Look again"
+    },
+    "broken": {
+      "title": "The page couldn't start",
+      "body": "The browser didn't let the page store anything. A private window can cause this. Open the link in an ordinary window, then try again.",
+      "retry": "Try again"
+    },
+    "share": {
+      "title": "Share your whole screen",
+      "again": "Share your screen again",
+      "lead": "Your screen is part of the recording. Press the button, choose your entire screen in the browser's list, and confirm.",
+      "leadAgain": "The sharing stopped, so your screen isn't being recorded. Your interview goes on. Press the button and choose your entire screen again.",
+      "mac": "On a Mac, the browser may first need permission: System Settings, Privacy & Security, Screen & System Audio Recording. Allow the browser, then open it again.",
+      "button": "Choose screen",
+      "busy": "Choose your entire screen in the browser's own window.",
+      "notNow": "Not now",
+      "part": "That was a window or a tab. Choose your entire screen.",
+      "refused": "The screen wasn't shared. Press the button and allow it.",
+      "failed": "The browser couldn't share the screen. Try again."
+    },
+    "upload": {
+      "sending": "Keep this page open. The last of your recording is uploading: {left} left.",
+      "checking": "Keep this page open. We are checking that your whole recording arrived.",
+      "done": "Your whole recording arrived. You can close this page.",
+      "incomplete": "Your interview is submitted. A part of the recording didn't arrive; the hiring team can see that, and there is nothing you need to do.",
+      "signed-out": "Your interview is submitted. {left} parts of the recording are still on this computer. Sign in here again to send them."
+    },
+    "checks": {
+      "secondScreen": "More than one screen is connected. Disconnect or switch off the others, then check again.",
+      "noRoom": "The browser has too little room to keep your recording. Free some disk space, or leave the private window, then check again.",
+      "notShared": "Your screen isn't shared. Check again, and choose your entire screen.",
+      "blocked": {
+        "camera": "The browser may not use the camera. Allow it for this page with the icon beside the address, then check again.",
+        "microphone": "The browser may not use the microphone. Allow it for this page with the icon beside the address, then check again."
+      },
+      "speaker": "Check the volume and that the right speakers or headphones are selected on your computer, then play the tone again."
+    }
+  },
+  "app": {
+    "checks": {
+      "names": {
+        "os": "Browser and system",
+        "screen_capture": "Screen sharing"
+      }
+    },
+    "interview": {
+      "servicesProblem": "Some of the checks that protect your interview didn't start. Please keep this page open; it is trying again.",
+      "noticeFallback": "Please stay in view of your camera, on this page.",
+      "faceProblem": "Face tracking stopped. Please keep this page open; it is starting again.",
+      "voiceLost": {
+        "retrying": "We are connecting you again. Stay on this page: your answers so far are saved.",
+        "stopped": "We couldn't connect you. Check your internet connection, then try again. Your answers so far are saved."
+      }
+    },
+    "completed": {
+      "close": "Leave this page",
+      "lead": "Your interview for {job} at {company} is complete. There's nothing more to do. Keep this page open until your recording has arrived.",
+      "leadCompany": "Your interview with {company} is complete. There's nothing more to do. Keep this page open until your recording has arrived."
+    },
+    "prepare": {
+      "devices": {
+        "blocked": "Access was blocked. Allow the camera and the microphone for this page with the icon beside the address, and try again.",
+        "explain": "The browser asks for your permission. Nothing is recorded until the interview starts."
+      },
+      "identity": {
+        "blocked": "The camera didn't open. Close other programs that use it, check that this page may use the camera, and try again."
+      }
+    },
+    "help": {
+      "stuck": {
+        "body": "Reload this page and sign in. If your interview had already started, do that within two minutes: you can rejoin it once."
+      },
+      "drop": {
+        "body": "Stay on this page: it reconnects by itself. If it closes, open it again within two minutes to rejoin once."
+      },
+      "person": {
+        "reasons": {
+          "computer": "The browser or my computer"
+        }
+      }
+    }
+  }
+}

@@ -360,7 +360,7 @@ async def run_eval(
         started = time.perf_counter()
         reviewed = await review(item, str(item["code"]))
         supported = sum(c.supported for c in reviewed.criteria.values())
-        return result(item, reviewed.overall, supported, started, reviewed.flags)
+        return result(item, reviewed.as_read, supported, started, reviewed.flags)
 
     async def pair(item: Mapping[str, Any]) -> PairResult:
         correct = await review(item, str(item["correct"]))
@@ -371,8 +371,8 @@ async def run_eval(
             language=str(item["language"]),
             kind=str(defect["kind"]),
             breaks=str(defect["breaks"]),
-            correct=correct.overall,
-            broken=broken.overall,
+            correct=correct.as_read,
+            broken=broken.as_read,
             found=_found(broken, defect),
             false_alarm=any(found.breaks == "ordinary" for found in correct.defects),
         )

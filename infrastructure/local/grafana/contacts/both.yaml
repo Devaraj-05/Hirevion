@@ -1,0 +1,24 @@
+# Who hears about an alert (ADR-0139). compose.yaml mounts one of email.yaml, webhook.yaml and
+# both.yaml, by HV_ALERT_ROUTE: Grafana refuses to start with a contact point that has no address.
+# The addresses and tokens come from the environment; none is ever written here.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: Hirevion
+    receivers:
+      - uid: hirevion-email
+        type: email
+        settings:
+          addresses: ${HV_ALERT_EMAIL_TO}
+          singleEmail: true
+          subject: '{{ template "hirevion.subject" . }}'
+          message: '{{ template "hirevion.message" . }}'
+      - uid: hirevion-webhook
+        type: webhook
+        settings:
+          url: ${HV_ALERT_WEBHOOK_URL}
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: ${HV_ALERT_WEBHOOK_TOKEN}
+          title: '{{ template "hirevion.subject" . }}'
+          message: '{{ template "hirevion.message" . }}'

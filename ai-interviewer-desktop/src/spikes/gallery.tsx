@@ -51,6 +51,31 @@ function standInForRust() {
   const asked = new Date(Date.now() - 28_000).toISOString();
   host.__TAURI_INTERNALS__ = {
     invoke: async (_command: string, args?: { action?: string }) => {
+      if (args?.action === "coding_run") {
+        return {
+          status: "ran",
+          error: "",
+          printed: "",
+          examples: [
+            {
+              name: "The example",
+              args: "[[2, 7, 11], 9]",
+              expected: "[0, 1]",
+              status: "passed",
+              got: "[0, 1]",
+              error: "",
+            },
+            {
+              name: "No pair",
+              args: "[[1, 2], 9]",
+              expected: "[]",
+              status: "wrong",
+              got: "null",
+              error: "",
+            },
+          ],
+        };
+      }
       if (args?.action !== "coding") {
         return { saved_at: new Date().toISOString(), server_offset_ms: 0 };
       }
@@ -63,6 +88,7 @@ function standInForRust() {
           time_limit_seconds: 900,
           asked_at: asked,
           draft: null,
+          examples: [{ name: "The example", args: "[[2, 7, 11], 9]", expected: "[0, 1]" }],
         },
       };
     },
@@ -444,11 +470,25 @@ export function Gallery() {
   const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const name = params.get("state") ?? "speaking";
   if (name === "prepare") return <PrepareGallery profile={DONE} />;
+  if (name === "list") return <GalleryList />;
   if (name !== "completed") return <StageGallery name={name} params={params} />;
   return (
     <Shell profile={DONE} support={{ company: "Acme Talent", email: "talent@acme.example" }}>
       <CompletedScreen profile={DONE} jobTitle="Backend Engineer" />
     </Shell>
+  );
+}
+
+/** `#/gallery?state=list`: every state, for a person and for the accessibility checks. */
+function GalleryList() {
+  return (
+    <ul>
+      {Object.keys(LOOKS).map((name) => (
+        <li key={name}>
+          <a href={`#/gallery?state=${name}`}>{name}</a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

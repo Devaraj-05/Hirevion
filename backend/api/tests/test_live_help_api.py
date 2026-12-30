@@ -185,7 +185,7 @@ async def test_a_running_interview_waits_until_the_candidate_carries_on(live: He
     until = datetime.fromisoformat(asked["waiting_until"])
     assert timedelta(minutes=9) < until - datetime.now(UTC) <= timedelta(minutes=10)
     said = await agent.tick(live.org, interview, by=AGENT)
-    assert said is not None and said.say == phrasing.WAITING_FOR_HELP
+    assert said is not None and said.say == phrasing.of("en").waiting_for_help
 
     (row,) = (await live.recruiter.ok("GET", "/help-requests/waiting"))["items"]
     assert row["waiting_until"] == asked["waiting_until"]
@@ -196,7 +196,7 @@ async def test_a_running_interview_waits_until_the_candidate_carries_on(live: He
     on = await live.desktop.help(live.interview, "continue")
     assert on["waiting_until"] is None and on["help"]["status"] == "waiting"
     back = await agent.tick(live.org, interview, by=AGENT)
-    assert back is not None and back.say.startswith(phrasing.HELP_CARRY_ON)
+    assert back is not None and back.say.startswith(phrasing.of("en").help_carry_on)
     async with live.db.tenant(live.org) as session:
         assert (await session.scalars(select(HelpRequest.paused))).all() == [True]
 

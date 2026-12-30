@@ -37,7 +37,9 @@ APPLICATION_STAGES = (
     "interviewed",
 )
 # "ats": imported by an integration (D6-2, ADR-0064).
-APPLICATION_SOURCES = ("upload", "ats")
+# "past_candidates": found among the past candidates for another job (ADR-0144).
+# "careers": sent by the candidate with the form on the careers page (ADR-0151).
+APPLICATION_SOURCES = ("upload", "ats", "past_candidates", "careers")
 # The application's eligibility bucket in its job's ranking (C8-39, ADR-0097).
 BUCKETS = ("eligible", "review", "not_eligible")
 # PRD §72's nine hiring statuses, in the order the pipeline shows them. The screening `stage`

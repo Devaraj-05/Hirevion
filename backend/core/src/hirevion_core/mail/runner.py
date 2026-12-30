@@ -17,8 +17,15 @@ from functools import partial
 from redis.asyncio import Redis
 
 from hirevion_core.ai import AiServices, build_ai
+from hirevion_core.ai.costs import CostKeeper
+from hirevion_core.ai.prices import PriceBook
 from hirevion_core.ai.settings import load_ai_settings
 from hirevion_core.ai.types import AiUnavailable
+from hirevion_core.alerting import AlertingWatch, heartbeat_expected, load_alert_settings
+from hirevion_core.careers.applications import CareersSweeper
+from hirevion_core.coding.kits import TOPIC as KIT_TOPIC
+from hirevion_core.coding.kits import RunnerAway, give_up_kit, handle_kit_event
+from hirevion_core.coding.sandbox.queue import QueueRunner
 from hirevion_core.db.session import Database, create_database
 from hirevion_core.documents.consumer import (
     HELD_RETRY_IDLE_MS,
@@ -47,6 +54,7 @@ from hirevion_core.mail.mailbox import BounceMailbox
 from hirevion_core.mail.sender import SmtpSender
 from hirevion_core.mail.settings import MailSettings, load_mail_settings
 from hirevion_core.messages.scheduler import MessageScheduler
+from hirevion_core.notifications.worker import NotificationWorker
 from hirevion_core.observability import health_sampler
 from hirevion_core.outbox import OutboxRelay
 from hirevion_core.proctoring.service import ProctorEngine
@@ -63,6 +71,8 @@ from hirevion_core.screening.runner import (
 from hirevion_core.settings import CoreSettings
 from hirevion_core.storage.paths import BlobPath
 from hirevion_core.storage.service import load_optional_storage
+from hirevion_core.telemetry import load_telemetry_settings
+from hirevion_core.texts.worker import TextWorker
 from hirevion_core.webhooks.delivery import WebhookWorker
 
 log = logging.getLogger(__name__)
@@ -95,6 +105,7 @@ async def run_workers(
     redis = Redis.from_url(core.valkey_url())
     storage = load_optional_storage()
     mail_settings = mail or load_mail_settings()
+    alerts = load_alert_settings()
     try:
         workers = [
             OutboxRelay(relay_db, redis).run_forever(stop),
@@ -118,7 +129,19 @@ async def run_workers(
             MessageScheduler(app_db, mail_settings).run_forever(stop),
             # What the organisations' own systems asked to hear about (ADR-0127).
             WebhookWorker(app_db, mail_settings).run_forever(stop),
+            # What people asked to be told by email (ADR-0152).
+            NotificationWorker(app_db, mail_settings).run_forever(stop),
+            # Texts to candidates who agreed to them (ADR-0153).
+            TextWorker(app_db, mail_settings).run_forever(stop),
             InterviewScheduler(app_db, load_identity_settings()).run_forever(stop),
+            # What each finished interview cost (ADR-0138).
+            CostKeeper(app_db, PriceBook.of(load_ai_settings())).run_forever(stop),
+            # Tells people directly when the alerting itself goes silent (ADR-0139).
+            *(
+                [AlertingWatch(redis, alerts, SmtpSender(mail_settings)).run_forever(stop)]
+                if heartbeat_expected(alerts, load_telemetry_settings())
+                else []
+            ),
             # Server-observed proctoring state, and the recording gaps SP-12 reports (SP-14).
             ProctorWatcher(ProctorEngine(app_db, redis)).run_forever(stop),
             StreamConsumer(
@@ -151,6 +174,8 @@ async def run_workers(
             *media_workers(app_db, redis, storage, load_recording_settings(), stop),
             # Retention (D5-1): expired recordings, events and report files, holds respected.
             *([RetentionWorker(app_db, storage).run_forever(stop)] if storage else []),
+            # Applications from the careers pages that nobody confirmed (ADR-0151).
+            *([CareersSweeper(app_db, storage).run_forever(stop)] if storage else []),
         ]
         try:
             documents = load_document_settings()
@@ -184,10 +209,12 @@ async def run_workers(
                 outages=(AiUnavailable,),
             )
             workers.append(screening.run_forever(stop))
-            # Evaluations of completed interviews (SP-10).
+            # Evaluations of completed interviews (SP-10); code answers are run by the code
+            # runner, a program of its own (ADR-0141).
+            code_runner = QueueRunner(redis)
             evaluation = StreamConsumer(
                 redis,
-                partial(handle_evaluation_event, app_db, services.ai),
+                partial(handle_evaluation_event, app_db, services.ai, runner=code_runner),
                 topic=EVALUATION_TOPIC,
                 on_give_up=partial(give_up_evaluation, app_db),
                 retry_idle_ms=SLOW_RETRY_IDLE_MS,
@@ -206,6 +233,16 @@ async def run_workers(
                 retry_idle_ms=SLOW_RETRY_IDLE_MS,
             )
             workers.append(plans.run_forever(stop))
+            # The tests and accepted approaches of coding questions (ADR-0142).
+            kits = StreamConsumer(
+                redis,
+                partial(handle_kit_event, app_db, services.ai.llm, code_runner),
+                topic=KIT_TOPIC,
+                on_give_up=partial(give_up_kit, app_db),
+                retry_idle_ms=HELD_RETRY_IDLE_MS,
+                outages=(AiUnavailable, RunnerAway),
+            )
+            workers.append(kits.run_forever(stop))
         await asyncio.gather(*workers)
     finally:
         if storage is not None:

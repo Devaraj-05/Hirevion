@@ -27,6 +27,13 @@ class AiInvocation(Base):
             "service IN ('llm', 'embedding', 'stt', 'tts', 'vision', 'ocr')", name="service"
         ),
         CheckConstraint("status IN ('ok', 'error')", name="status"),
+        CheckConstraint("cost_basis IN ('list', 'estimate', 'set', 'unpriced')", name="cost_basis"),
+        Index(
+            "ix_ai_invocations_interview",
+            "organization_id",
+            text("(COALESCE(input_refs ->> 'interview_id', input_refs ->> 'interview'))"),
+            postgresql_where=text("input_refs ?| ARRAY['interview_id', 'interview']"),
+        ),
         {"postgresql_partition_by": "RANGE (occurred_at)"},
     )
 
@@ -49,6 +56,11 @@ class AiInvocation(Base):
     characters: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     latency_ms: Mapped[int] = mapped_column(Integer)
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric)
+    cost_basis: Mapped[str | None] = mapped_column(Text)
+    """Where the price comes from (`ai/prices.py`); None for calls from before ADR-0138."""
+    price_version: Mapped[str | None] = mapped_column(Text)
+    assumed_usd: Mapped[Decimal | None] = mapped_column(Numeric)
+    """What a call nobody has a price for counts for in a budget."""
     status: Mapped[str] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
     trace_id: Mapped[str | None] = mapped_column(Text)

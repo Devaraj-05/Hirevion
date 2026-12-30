@@ -240,6 +240,8 @@ async def list_portal_interviews(
                 expires_at=item.expires_at,
                 timezone=item.timezone,
                 duration_minutes=item.duration_minutes,
+                language=item.language,  # type: ignore[arg-type]
+                browser_link=item.browser_link,
                 can_take=item.can_take,
                 third_eye=item.third_eye,
                 recorded=item.recorded,

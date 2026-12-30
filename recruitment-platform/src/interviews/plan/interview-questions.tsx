@@ -13,6 +13,7 @@ import { QueryFailed } from "@/data/query-failed";
 import { PageHeader } from "@/page/page-header";
 import { getInterview, type Interview, interviewKeys } from "../assigned-api";
 import { useInterviewWhen } from "../interview-when";
+import { CodingTestsPanel } from "./coding-tests-panel";
 import {
   addQuestion,
   approveQuestions,
@@ -38,6 +39,8 @@ const BEFORE: ReadonlySet<Interview["status"]> = new Set(["scheduled", "invited"
 export interface PlanAccess {
   /** `questions.view`: choosing from the question library. */
   library: boolean;
+  /** `questions.manage`: changing a coding question's tests and accepted approaches. */
+  tests?: boolean;
 }
 
 type Asking = { kind: "edit" | "library" | "remove"; question: PlannedQuestion } | { kind: "add" };
@@ -202,6 +205,10 @@ function Questions({
   const groups = bySkill(plan.questions);
   const locked = !BEFORE.has(interview.status);
   const toApprove = plan.can_edit && plan.approval !== "approved" && plan.questions.length > 0;
+  const testsOf = (question: PlannedQuestion) =>
+    question.type === "coding" ? (
+      <CodingTestsPanel id={id} canEdit={access.tests ?? false} />
+    ) : undefined;
 
   return (
     <div className="grid gap-6">
@@ -251,7 +258,7 @@ function Questions({
           {plan.pinned.length > 0 ? (
             <SkillGroup title={t("pinned")} hint={t("pinnedHint")} count={plan.pinned.length}>
               {plan.pinned.map((question) => (
-                <QuestionItem key={question.key} question={question} />
+                <QuestionItem key={question.key} question={question} tests={testsOf(question)} />
               ))}
             </SkillGroup>
           ) : null}
@@ -261,6 +268,7 @@ function Questions({
                 <QuestionItem
                   key={question.key}
                   question={question}
+                  tests={testsOf(question)}
                   replacing={
                     replace.isPending &&
                     replace.variables.key === question.key &&

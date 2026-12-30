@@ -27,6 +27,8 @@ GROUP_OF: dict[str, Group] = {
     "system_telemetry": "fair",
     "proctoring_events": "fair",
     "third_eye": "fair",
+    "identity_photo": "fair",
+    "identity_document": "fair",
     "screen": "record",
     "video": "record",
     "audio": "record",
@@ -72,6 +74,13 @@ def with_choices(policy: Mapping[str, Any], refused: Collection[str]) -> dict[st
     if "third_eye" in refused:
         kept["third_eye"] = rules.get("third_eye")
         changed["third_eye"] = "off"
+    check = rules.get("identity_check") or {}
+    if check and ("identity_photo" in refused or "identity_document" in refused):
+        # An ID with no face to compare it with is of no use: without the photo there is no check
+        # here, and a person looks at the ID instead (ADR-0162).
+        mode = "off" if "identity_photo" in refused else "photo"
+        kept["identity_check"] = dict(check)
+        changed["identity_check"] = {**check, "mode": mode, "documents": []}
     if not kept:
         return rules
     named = [purpose for purpose in GROUP_OF if purpose in refused]

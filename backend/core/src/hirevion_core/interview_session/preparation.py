@@ -34,6 +34,7 @@ from hirevion_core.interview_session.briefing import (
     third_eye_mode,
 )
 from hirevion_core.interview_session.choices import with_choices
+from hirevion_core.interviews import browser
 from hirevion_core.interviews.lifecycle import By, record_event
 from hirevion_core.models import Accommodation, Consent, Interview, SystemCheckResult
 
@@ -72,8 +73,10 @@ async def record_system_check(
     app_version: str,
     os: str,
     results: Sequence[CheckReport],
+    client: str = "app",
 ) -> SystemCheckResult:
-    """Stores a system check; it passes when every mandatory check is `pass`."""
+    """Stores a system check; it passes when every mandatory check is `pass`. What a browser
+    can't know is no failure (ADR-0164): it is kept as `skipped`, and shown as not checked."""
     seen: dict[str, CheckReport] = {}
     for item in results:
         if item.check not in CHECK_NAMES:
@@ -85,7 +88,10 @@ async def record_system_check(
         # What the server sees of the phone, not what the desktop says (SP-13).
         seen["third_eye"] = await _third_eye_seen(session, interview)
     failed = [
-        c for c in mandatory_checks(interview.policy) if c not in seen or seen[c].status != "pass"
+        c
+        for c in mandatory_checks(interview.policy, client)
+        if (c not in seen or seen[c].status != "pass")
+        and not browser.not_known(c, seen[c].status if c in seen else None, client)
     ]
     row = SystemCheckResult(
         organization_id=interview.organization_id,
@@ -131,6 +137,7 @@ async def record_consent(
     answers: Sequence[ConsentAnswer],
     ip: str | None,
     user_agent: str | None,
+    client: str = "app",
 ) -> Consent:
     """Stores the candidate's answer to each purpose of the current notice, word for word as it
     was asked. It is complete when every purpose the interview can't be held without was accepted;
@@ -157,7 +164,7 @@ async def record_consent(
         candidate_id=interview.candidate_id,
         kind="given",
         basis="per_purpose",
-        channel="desktop",
+        channel="browser" if browser.is_browser(client) else "desktop",
         locale=interview.locale,
         policies=current_versions(),
         notice_version=notice_version,

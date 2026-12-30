@@ -26,6 +26,8 @@ Difficulty = Literal["easy", "medium", "hard"]
 QuestionStatus = Literal["draft", "approved", "archived"]
 ProctoringLevel = Literal["off", "basic", "standard", "strict"]
 ThirdEye = Literal["off", "optional", "required"]
+InterviewLanguage = Literal["en", "hi"]
+"""The languages there is a pack for (`interview_languages.CODES`; a test keeps the two alike)."""
 
 
 def _python() -> list[CodingLanguage]:
@@ -196,6 +198,12 @@ class TemplateBody(BaseModel):
     coding: TemplateCoding | None = None
     proctoring_level: ProctoringLevel | None = None
     third_eye: ThirdEye | None = None
+    language: InterviewLanguage | None = Field(
+        None, description="The language its interviews are held in, unless scheduling says another."
+    )
+    language_choice: bool | None = Field(
+        None, description="Whether the candidate may ask for another language before the start."
+    )
     recording: Recording | None = None
     rubric: list[RubricWeight] | None = None
     questions: list[PinnedQuestion] | None = Field(None, max_length=50)
@@ -222,6 +230,8 @@ class TemplateVersionResponse(BaseModel):
     coding: dict[str, Any]
     proctoring_level: ProctoringLevel
     third_eye: ThirdEye
+    language: InterviewLanguage
+    language_choice: bool
     recording: Recording
     rubric: list[dict[str, Any]]
     questions: list[dict[str, Any]]
@@ -239,6 +249,9 @@ class TemplateSummary(BaseModel):
     question_count: int
     proctoring_level: ProctoringLevel
     third_eye: ThirdEye
+    language: InterviewLanguage
+    """What the scheduling dialog starts with (ADR-0161)."""
+    language_choice: bool
     coding: bool
     coding_languages: list[str]
     """The template's coding languages: the scheduling dialog's default (C8-11)."""
@@ -294,12 +307,17 @@ class InterviewDefaults(BaseModel):
     coding: dict[str, Any]
     proctoring_level: ProctoringLevel
     third_eye: ThirdEye
+    language: InterviewLanguage
+    language_choice: bool
     recording: Recording
     rubric: list[dict[str, Any]]
     allowed_coding_languages: list[CodingLanguage]
     """The languages templates and scheduling may choose from (Q11); all of them by default."""
     plan_approval: bool
     """Whether a recruiter approves an interview's questions before its invitation is sent."""
+    browser_interviews: bool
+    """Whether an interview may be offered in a browser too (ADR-0164); set in the organisation's
+    settings (`/organization/candidate-access`)."""
     proctoring_presets: dict[str, list[str]]
 
 
@@ -321,5 +339,7 @@ class InterviewDefaultsUpdate(BaseModel):
     coding: TemplateCoding | None = None
     proctoring_level: ProctoringLevel | None = None
     third_eye: ThirdEye | None = None
+    language: InterviewLanguage | None = None
+    language_choice: bool | None = None
     recording: Recording | None = None
     rubric: list[RubricWeight] | None = None

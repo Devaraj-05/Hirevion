@@ -1,0 +1,5 @@
+# Who and where, plans, and what a release writes.
+terraform/environments/people.tfvars
+*.tfplan
+.terraform/
+/release/

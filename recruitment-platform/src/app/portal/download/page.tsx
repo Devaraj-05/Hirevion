@@ -7,7 +7,10 @@ export const generateMetadata = portalMetadata("download");
 
 const STEPS = ["step1", "step2", "step3", "step4", "step5"] as const;
 
-/** The desktop app (SP-07c's release registry), its system requirements and install help. */
+const BROWSER = ["browserNeeds", "browserMac", "browserLinux", "phones"] as const;
+
+/** The desktop app (SP-07c's release registry), its system requirements and install help, and
+ * what to do on a Mac or Linux where the recruiter allows a browser (ADR-0164). */
 export default async function PortalDownloadPage() {
   const t = await getTranslations("portal.download");
   const downloads = await getDownloads();
@@ -20,7 +23,10 @@ export default async function PortalDownloadPage() {
         </p>
       ) : (
         <div className="grid gap-8">
-          <section className="grid gap-3">
+          <section aria-labelledby="windows" className="grid gap-3">
+            <h2 id="windows" className="font-semibold text-lg">
+              {t("windowsTitle")}
+            </h2>
             {downloads.download_url ? (
               <a
                 href={downloads.download_url}
@@ -66,6 +72,17 @@ export default async function PortalDownloadPage() {
                 <li key={step}>{t(`install.${step}`)}</li>
               ))}
             </ol>
+          </section>
+          <section aria-labelledby="browser" className="grid gap-2 text-sm">
+            <h2 id="browser" className="font-semibold text-lg">
+              {t("browserTitle")}
+            </h2>
+            <p>{t("browser")}</p>
+            <ul className="grid list-disc gap-1 pl-6">
+              {BROWSER.map((line) => (
+                <li key={line}>{t(line)}</li>
+              ))}
+            </ul>
           </section>
           <section aria-labelledby="help" className="grid gap-2">
             <h2 id="help" className="font-semibold text-lg">

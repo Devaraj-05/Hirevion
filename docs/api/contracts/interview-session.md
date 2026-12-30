@@ -65,6 +65,8 @@ Body:
 
 - **`network`** is measured (below). A connection slower than recommended is a warning for the candidate, but the desktop sends `pass` with the measurement in `value` and the reason in `detail`: a warning on a mandatory check would refuse `start`, and only a connection the voice can't use may do that.
 
+- **From a browser** (Q132; ADR-0164): `privacy`, `media_foundation` and `webview2` are not asked, and leave `mandatory_checks`. `displays`, `cpu`, `memory` and `disk` may be `skipped` where the browser doesn't say; that neither passes nor fails. `screen_capture` with the value `surface-unknown` means that the browser didn't say whether the whole screen is shared (Firefox). `start` writes what wasn't checked on the session (`not_checked`), by the server's own rule.
+
 ### The measured network check (Q19, ADR-0110)
 
 Both calls take the interview-session token, work only while the interview may still start (`409` or `410` as for the other calls here), and store nothing.
@@ -173,7 +175,8 @@ The server asks the app what it is: while the candidate prepares, at Start, and 
   - `409 resume-limit-reached` (the one reconnect is used or its window passed);
   - `409 interview-already-taken` (completed, evaluated or abandoned);
   - `409 interview-other-device` (another laptop started it);
-  - `409 interview-in-use` (the candidate is still in the room).
+  - `409 interview-in-use` (the candidate is still in the room);
+  - `403 browser-not-allowed` (the session is a browser's, and the interview needs the app).
 - **Before the interview** (briefing, system checks, consents, accommodations): the same `interview-already-taken`, `resume-limit-reached`, `interview-other-device`, `interview-not-open` and `interview-expired` refusals apply, so a cached session token never reopens a taken interview.
 
 ### Data channel topics (LiveKit, reliable, JSON)
@@ -239,7 +242,25 @@ The candidate's side, with the interview-session token. Every call answers with 
 
 `overdue` means that nobody has answered in two minutes: show `support_email` too. The hiring team's side needs `interviews.manage` and reaches only its own interviews: `GET /help-requests/waiting`, `GET /interviews/{id}/help-requests`, `GET /help-requests/{id}`, and `POST /help-requests/{id}/seen`, `/messages`, `/more-time` (`409 help-no-more-time`) and `/close`.
 
+## Who takes the interview (Q124; ADR-0162)
+
+Only when the interview asks for it (`briefing.identity_check.mode`), after the consents `identity_photo` and `identity_document`, and before `start`. A person compares the pictures later; nothing here compares faces.
+
+| Call | Body | What it does |
+|---|---|---|
+| `POST /interviews/{id}/identity-photos` | `{ "kind": "face \| document \| start \| middle \| end", "image": "<JPEG in base64, ≤ 700 KB>", "document_type": "driving_licence \| voter_id \| pan_card \| passport \| other \| aadhaar", "covered": true, "quality": { "brightness": 0.5, "sharpness": 140, "faces": 1 } }` | `201` with `identity_check` as it is now. `face` and `document` before the start, and a new one replaces the last; the three stills while it runs (`state.identity_stills`): the first `start` and `middle` stay, the newest `end` does. |
+| `POST /interviews/{id}/identity-other-way` | — | The candidate shows who they are to a person instead; `start` no longer waits for photos. |
+
+- `identity_check` is `{ mode: "off \| photo \| photo_and_id", documents: [...], taken: [...], other_way: bool }`. After a refusal `mode` is what is left.
+- `start` answers `409 identity-check-missing` until the photos are there, refused, or `other_way` is chosen.
+- Refusals: `409 consents-missing` (no yes to that photo), `409 photo-not-asked`, `409 interview-started` / `interview-not-running`, `422 invalid-photo`, `422 photo-size`, `422 document-not-accepted`, `422 number-not-covered` (an Aadhaar card without its number covered), `413 photo-too-large`, `503 identity-key-missing`; 40 photos in 10 minutes per interview.
+- The team: `GET /interviews/{id}/identity-check`, `GET …/identity-check/photos/{photo_id}` (`image/jpeg`, `no-store`, each look audited; `reports.proctoring.view`), `POST …/identity-check/decision` `{ outcome: "same_person \| not_sure \| different_person", method: "photos \| another_way", note }` (`interviews.manage`). The organisation: `GET`/`PUT /organization/identity-check` `{ mode, accept_aadhaar }` (`admin.proctoring.manage`).
+
 ## Changes
+
+- 2026-12-23 (audit Q132; ADR-0164): **an interview in a browser.** The system check's rules for one (above) and `start`'s `browser-not-allowed`. The app check isn't asked of a browser: there is no released program to compare. For the hiring team: `PUT /interviews/{id}/browser` `{ "allowed": true }` (`interviews.manage`), until the interview starts; `422 browser-not-offered`, `409 interview-started`.
+- 2026-12-23 (audit Q59; ADR-0161): **the interview's language.** The briefing gains `language` (`{code, name, own_name}`; `en` or `hi`) and `language_choices`, the languages the candidate may still choose (empty when the recruiter set it, or the interview has started). New: `PUT /interviews/{id}/briefing/language` `{language}` (session token) answers the briefing in that language; `409 language-fixed` or `interview-started`, `422 unknown-interview-language`. For the hiring team: `PUT /interviews/{id}/language` (`interviews.manage`). A quote in an evaluation may carry `translation`, an English reading that is not evidence.
+- 2026-12-24 (audit Q124; ADR-0162): added the photos of who takes the interview: `identity_check` in the briefing, `identity_stills` in the state, two calls, two consent purposes, and `start`'s `identity-check-missing`.
 
 - 2026-12-23 (audit Q69; ADR-0116): added live help, `waiting_until` in the state and in `hv.state`, and `hv.control`'s `help`.
 - 2026-12-23 (audit Q127; ADR-0115): added `POST /app-check/challenge` and `POST /app-check`; `start` can refuse with `app-check-needed`, `app-outdated` or `app-not-verified`.

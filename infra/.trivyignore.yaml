@@ -1,0 +1,57 @@
+# What the security scanner finds and we accept, each with its reason. A finding in another file
+# still fails (scripts/validate.sh). Look through it once a year, and when a reason stops being true.
+misconfigurations:
+  # Azure
+  - id: AZU-0047
+    paths: ["network.tf"]
+    statement: Candidates' voices come from anywhere. Only the media subnet has these ports (7882 to 7885, 7881, 3478, 5349 and 443 for TURN); LiveKit refuses whoever signalling didn't announce.
+  - id: AZU-0051
+    paths: ["network.tf"]
+    statement: The code runners' machines fetch their security updates, whose addresses change. Only ports 80 and 443, never the database; the containers with candidates' code have no network at all.
+  - id: AZU-0065
+    paths: ["kubernetes.tf"]
+    statement: The control plane answers only the operator's own addresses, and only Entra accounts. A private one would need a VPN that a single operator would have to run.
+  - id: AZU-0008
+    paths: ["storage.tf"]
+    statement: The recorder's folder is NFS, which isn't HTTPS. It has a private address and is reached only from the cluster.
+  - id: AZU-0059
+    paths: ["storage.tf"]
+    statement: As AZU-0008. The account with the candidates' files does require HTTPS and TLS 1.2.
+  - id: AZU-0010
+    paths: ["storage.tf"]
+    statement: No Azure service needs the recorder's folder, so none gets past its rules.
+  - id: AZU-0057
+    paths: ["storage.tf"]
+    statement: Deletions of files are logged by the diagnostic setting in monitoring.tf, which this rule doesn't see. Reading isn't logged here; the product's own audit log has who opened what.
+  - id: AZU-0060
+    paths: ["storage.tf"]
+    statement: Azure's own keys encrypt the files. A key of ours would be one more thing that can lock everybody out; to be changed when a customer's contract asks for it.
+
+  # Kubernetes
+  - id: KSV-0001
+    paths: ["production.yaml"]
+    statement: LiveKit's recorder draws the call in Chromium, whose sandbox needs SYS_ADMIN, and Kubernetes ties this setting to it. It has a namespace, machines and a network policy of its own.
+  - id: KSV-0005
+    paths: ["production.yaml"]
+    statement: As KSV-0001; LiveKit's documentation asks for it. infra/tests lets no other service have it.
+  - id: KSV-0022
+    paths: ["production.yaml"]
+    statement: As KSV-0005.
+  - id: KSV-0104
+    paths: ["production.yaml"]
+    statement: As KSV-0001; the default profile forbids what Chromium's sandbox does.
+  - id: KSV-0014
+    paths: ["production.yaml"]
+    statement: The recorder's image writes in several places of its own. Every other service has a read-only file system (infra/tests).
+  - id: KSV-0024
+    paths: ["production.yaml"]
+    statement: Sound and pictures must arrive at the machine's own address; a proxy between would cost quality.
+  - id: KSV-01010
+    paths: ["production.yaml"]
+    statement: The rule goes by names such as "PORT" and "api_key". infra/tests checks the values; the secrets come from the key vault.
+  - id: KSV-0109
+    paths: ["production.yaml"]
+    statement: As KSV-01010. The two passwords it names are the words "not-given-to-this-service".
+  - id: KSV-0125
+    paths: ["production.yaml"]
+    statement: ClamAV, the collector and LiveKit come from their makers, pinned to a digest (infra/tests).

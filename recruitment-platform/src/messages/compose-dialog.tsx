@@ -16,6 +16,7 @@ import {
   sendMessage,
 } from "./api";
 import { PeopleList, StatusCounts, settling } from "./delivery";
+import { DomainWarning } from "./domain-warning";
 import { emailText, timeMissing, unwritten, useDraft } from "./draft";
 import {
   EmailFields,
@@ -124,6 +125,7 @@ export function ComposeDialog({
           <Skeleton className="h-96 w-full" />
         ) : (
           <form method="post" noValidate onSubmit={submit} className="grid gap-5">
+            {applicationIds.length > 1 ? <DomainWarning /> : null}
             <div className="grid gap-6 lg:grid-cols-2">
               <EmailFields
                 draft={draft}

@@ -10,13 +10,14 @@ something. What is not found is dropped; a score left with nothing is capped by 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from hirevion_core.documents.quotes import fold
 
 MIN_QUOTE = 6  # characters, after folding
 MAX_QUOTES = 3
+TRANSLATION_MAX = 600
 _TRIM = " \t\r\n\"'“”‘’.…"  # noqa: RUF001 (the curly quotes are the point)
 
 
@@ -42,6 +43,9 @@ class Evidence:
     start_ms: int
     end_ms: int
     question_id: str | None
+    translation: str | None = None
+    """What the quote says in English, when it isn't in English (ADR-0161). The model's: the
+    candidate's own words stay the evidence, and only they are checked."""
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -50,12 +54,32 @@ class Evidence:
             "start_ms": self.start_ms,
             "end_ms": self.end_ms,
             "question_id": self.question_id,
+            **({"translation": self.translation} if self.translation else {}),
         }
 
 
 def clean(quote: str) -> str:
     """A quote without the quotation marks and ellipses models put around it."""
     return quote.strip(_TRIM)
+
+
+def translated(
+    found: Iterable[Evidence], quotes: Sequence[str], translations: Sequence[str]
+) -> list[Evidence]:
+    """The verified quotes with their translations, which come in the order of `quotes`. When
+    there aren't as many, nobody can say whose each is, and none is shown."""
+    if len(quotes) != len(translations):
+        return list(found)
+    meant = {
+        fold(clean(quote)): " ".join(translation.split())[:TRANSLATION_MAX]
+        for quote, translation in zip(quotes, translations, strict=True)
+    }
+    return [
+        replace(item, translation=meant.get(fold(item.quote)) or None)
+        if not item.quote.isascii()
+        else item
+        for item in found
+    ]
 
 
 class Quotable:

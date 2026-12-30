@@ -103,13 +103,14 @@ def test_shipped_policy_folders_are_shipped_languages() -> None:
 
 # What a candidate is asked, in every language, by the version consents are given to. Editing it
 # fails here until NOTICE_VERSION changes (so older consents are asked again) and the pin with it.
-NOTICE_PINS = {"2026-12-23": "28eef3e867e142f507073145eec62547f063a5a94a68656e18dc41359e25d4c0"}
+NOTICE_PINS = {"2026-12-24": "8f8a8f541ffd7103671b20f64a50f88b51ebeca92e0ea73897539ae7f3913439"}
 
 
 def test_a_notice_change_in_any_language_needs_a_new_notice_version() -> None:
     asked = {
         locale: {part: pack[part] for part in ("notices", "groups", "rights")}
         for locale, pack in sorted(PACKS.items())
+        if locale in LOCALES  # the interview's own languages: tests/languages/test_catalogue.py
     }
     digest = hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()
     assert NOTICE_PINS.get(NOTICE_VERSION) == digest

@@ -32,7 +32,7 @@ from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
 from hirevion_core.engine.guardrails import mentions_manipulation
 from hirevion_core.evaluation import mockgrader, registry
-from hirevion_core.evaluation.evidence import Evidence, Quotable, Turn
+from hirevion_core.evaluation.evidence import Evidence, Quotable, Turn, translated
 from hirevion_core.evaluation.registry import DIMENSIONS, Rubric
 from hirevion_core.evaluation.speech import (
     LOW_CONFIDENCE_FLAG,
@@ -42,6 +42,7 @@ from hirevion_core.evaluation.speech import (
     without_speech_style,
 )
 from hirevion_core.evaluation.unanswered import NOT_ANSWERED, UnansweredQuestion
+from hirevion_core.interview_languages import DEFAULT, LanguagePack, answered_in
 
 PURPOSE = "evaluation.question"
 UNSUPPORTED_CAP = 5.0
@@ -73,6 +74,23 @@ class QuestionReply(BaseModel):
     evidence: DimensionReply
     missing_concepts: list[str] = Field(default_factory=list, max_length=10)
     note: str = ""
+
+
+class TranslatedDimension(DimensionReply):
+    translations: list[str] = Field(default_factory=list, max_length=5)
+
+
+class TranslatedReply(QuestionReply):
+    """What is asked for when the answer isn't in English (ADR-0161)."""
+
+    relevance: TranslatedDimension
+    correctness: TranslatedDimension
+    completeness: TranslatedDimension
+    technical_depth: TranslatedDimension
+    reasoning: TranslatedDimension
+    clarity: TranslatedDimension
+    communication: TranslatedDimension
+    evidence: TranslatedDimension
 
 
 # The most of a design question's notes the model reads.
@@ -114,6 +132,11 @@ class QuestionCase:
     def confidence(self) -> float | None:
         """How sure the speech recognition was of the whole answer."""
         return answer_confidence(self.turns)
+
+    @property
+    def spoken_in(self) -> LanguagePack:
+        """The language of the answer itself: people change it, whatever the interview's is."""
+        return answered_in(" ".join(turn.text for turn in self.turns))
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +237,10 @@ def build_request(case: QuestionCase) -> dict[str, Any]:
     # Only when notes were typed, so every other question's request (and digest) is unchanged.
     if case.design_notes.strip():
         request["design_notes"] = case.design_notes[:NOTES_MAX]
+    # The same for the language: an answer in English is judged by the very request it always was.
+    spoken = case.spoken_in
+    if spoken.code != DEFAULT:
+        request["answer_language"] = spoken.name
     return request
 
 
@@ -258,8 +285,10 @@ class QuestionEvaluator:
         are; the caller decides what to retry."""
         request = build_request(case)
         input_digest = digest(request)
+        spoken = case.spoken_in
+        wanted = QuestionReply if spoken.code == DEFAULT else TranslatedReply
         messages: list[ChatMessage] = [
-            {"role": "system", "content": self.system},
+            {"role": "system", "content": self.system + spoken.prompts.evaluate},
             {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
         ]
         context = AiContext(
@@ -270,7 +299,7 @@ class QuestionEvaluator:
             evaluation_version=self.evaluation_version,
             input_refs={**refs, "question": case.question_id, "input_sha256": input_digest},
         )
-        result = await self._llm.complete(context, messages, QuestionReply, tier="strong")
+        result = await self._llm.complete(context, messages, wanted, tier="strong")
         reply = result.value
         quotable = Quotable(case.turns)
         speech_style = False
@@ -286,6 +315,8 @@ class QuestionEvaluator:
         for name in DIMENSIONS:
             item: DimensionReply = getattr(reply, name)
             evidence = quotable.verify(item.quotes, question_id=case.question_id)
+            if isinstance(item, TranslatedDimension):
+                evidence = translated(evidence, item.quotes, item.translations)
             supported = bool(evidence)
             score = item.score if supported else min(item.score, UNSUPPORTED_CAP)
             dimensions[name] = DimensionScore(

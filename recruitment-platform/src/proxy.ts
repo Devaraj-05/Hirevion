@@ -6,6 +6,7 @@ import { can } from "./auth/permissions";
 import { PATH_HEADER, resolveSession } from "./auth/session";
 import { hostConfig, hostKind, internalPath } from "./hosts";
 import { buildCsp, newNonce, SECURITY_HEADERS } from "./security/csp";
+import { interviewPage, isInterviewPage } from "./security/interview-page";
 
 const FORBIDDEN_PAGE = "/recruiter/forbidden";
 
@@ -34,6 +35,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const kind = hostKind(request.headers.get("host"), hostConfig());
   if (kind === "unknown") {
     return new NextResponse(null, { status: 421 });
+  }
+  if (kind === "portal" && isInterviewPage(request.nextUrl.pathname)) {
+    return interviewPage(request);
   }
 
   const nonce = newNonce();

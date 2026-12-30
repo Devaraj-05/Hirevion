@@ -36,6 +36,12 @@ describe("internalPath", () => {
     expect(internalPath("portal", "/")).toBe("/portal");
   });
 
+  it("keeps the careers pages on the candidates' host only (ADR-0151)", () => {
+    expect(internalPath("portal", "/careers/acme/jobs/1")).toBe("/careers/acme/jobs/1");
+    expect(internalPath("portal", "/careersacme")).toBe("/portal/careersacme");
+    expect(internalPath("recruiter", "/careers/acme")).toBe("/recruiter/careers/acme");
+  });
+
   it("never lets one host address the other's tree", () => {
     expect(internalPath("portal", "/recruiter/jobs")).toBe("/portal/recruiter/jobs");
     expect(internalPath("recruiter", "/portal")).toBe("/recruiter/portal");

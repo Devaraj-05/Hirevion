@@ -1,0 +1,451 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "hirevion-operations",
+      "folder": "Hirevion",
+      "interval": "1m",
+      "rules": [
+        {
+          "uid": "hv-workers-silent",
+          "title": "The workers have stopped",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "absent(hv_probe_up)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "critical",
+            "signal": "Workers"
+          },
+          "annotations": {
+            "summary": "No figures have come from the background workers for more than 5 minutes: emails, resumes, evaluations and backups' checks wait.",
+            "runbook_url": "docs/runbooks/observability.md#hv-workers-silent"
+          }
+        },
+        {
+          "uid": "hv-backup-late",
+          "title": "The last good backup is too old",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "max(hv_backup_age_seconds)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        93600
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "critical",
+            "signal": "Backups"
+          },
+          "annotations": {
+            "summary": "No good backup for more than 26 hours; a backup runs every day.",
+            "runbook_url": "docs/runbooks/observability.md#hv-backup-late"
+          }
+        },
+        {
+          "uid": "hv-restore-test-failed",
+          "title": "A test restore failed",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "max(hv_restore_test_failed)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "critical",
+            "signal": "Backups"
+          },
+          "annotations": {
+            "summary": "The newest backup couldn't be restored or didn't match when it was tested.",
+            "runbook_url": "docs/runbooks/observability.md#hv-restore-test-failed"
+          }
+        },
+        {
+          "uid": "hv-restore-test-old",
+          "title": "No restore was tested lately",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "max(hv_restore_test_age_seconds)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        259200
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "warning",
+            "signal": "Backups"
+          },
+          "annotations": {
+            "summary": "No backup has passed a test restore for more than 3 days; one is tested every day.",
+            "runbook_url": "docs/runbooks/observability.md#hv-restore-test-old"
+          }
+        },
+        {
+          "uid": "hv-ai-unpriced",
+          "title": "AI calls without a price",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "sum(increase(hv_ai_unpriced_total[1h]))",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "warning",
+            "signal": "AI costs"
+          },
+          "annotations": {
+            "summary": "AI calls were made with a model that has no price. They count against budgets at the dearest known price.",
+            "runbook_url": "docs/runbooks/observability.md#hv-ai-unpriced"
+          }
+        }
+      ]
+    },
+    {
+      "orgId": 1,
+      "name": "hirevion-heartbeat",
+      "folder": "Hirevion",
+      "interval": "1m",
+      "rules": [
+        {
+          "uid": "hv-heartbeat",
+          "title": "The alerting is alive",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "vector(1)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "labels": {
+            "severity": "none",
+            "signal": "Alerting",
+            "purpose": "heartbeat"
+          },
+          "annotations": {
+            "summary": "Always fires. It is posted to the heartbeat address, and people are told when it stops.",
+            "runbook_url": "docs/runbooks/observability.md#hv-heartbeat"
+          }
+        }
+      ]
+    },
+    {
+      "orgId": 1,
+      "name": "hirevion-alert-test",
+      "folder": "Hirevion",
+      "interval": "10s",
+      "rules": [
+        {
+          "uid": "hv-alert-test",
+          "title": "A test alert",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 60,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "max by (run) (hv_alert_test)",
+                "instant": true
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last"
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "labels": {
+            "severity": "info",
+            "signal": "Alerting",
+            "purpose": "test"
+          },
+          "annotations": {
+            "summary": "A test from `hv alert-test`. Nothing is wrong.",
+            "runbook_url": "docs/runbooks/observability.md#hv-alert-test"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -124,6 +124,8 @@ export function InterviewCard({
           )}
           <dt className="text-muted-foreground">{t("durationLabel")}</dt>
           <dd>{t("duration", { minutes: interview.duration_minutes })}</dd>
+          <dt className="text-muted-foreground">{t("languageLabel")}</dt>
+          <dd>{t(`language.${interview.language}`)}</dd>
         </dl>
         {awaits ? (
           <div className="grid gap-3 rounded-md bg-surface-muted p-4">
@@ -142,6 +144,20 @@ export function InterviewCard({
               : phase === "open"
                 ? t("closesIn", { time })
                 : t("closed")}
+          </p>
+        ) : null}
+        {counting && interview.browser_link && !awaits ? (
+          <p className="text-muted-foreground">
+            {t.rich("inBrowser", {
+              link: (text) => (
+                <a
+                  href={interview.browser_link ?? ""}
+                  className="font-medium text-primary underline"
+                >
+                  {text}
+                </a>
+              ),
+            })}
           </p>
         ) : null}
         {counting && interview.can_take && phase === "open" ? (

@@ -1,0 +1,9 @@
+{% extends "_layout.html.j2" %}
+{% block body %}
+<p>Hello {{ name }},</p>
+<ul style="padding-left:18px">
+{% for line in lines.split("\n") %}{% set link, words = line.split("\t", 1) %}<li style="margin:0 0 8px"><a href="{{ link }}">{{ words }}</a></li>
+{% endfor %}</ul>
+{% if more != "0" %}<p><a href="{{ all_link }}">And {{ more }} more</a></p>
+{% endif %}<p>You get this because of your notification settings. <a href="{{ settings_link }}">Choose what you hear about, and when</a>.</p>
+{% endblock %}

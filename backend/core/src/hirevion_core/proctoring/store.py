@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -315,7 +315,10 @@ async def plan_followups(
     )
     if notice is not None:
         proctor.nudges = state
-        change.notice = notice
+        locale = await session.scalar(
+            select(Interview.locale).where(Interview.id == proctor.interview_id)
+        )
+        change.notice = replace(notice, language=locale or notice.language)
     await publish_event(
         session,
         proctor.organization_id,

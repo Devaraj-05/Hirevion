@@ -15,6 +15,7 @@ export const KNOWN_ERRORS = [
   "time-not-chosen",
   "interview-already-taken",
   "interview-other-device",
+  "browser-not-allowed",
   "otp-invalid",
   "otp-expired",
   "otp-attempts-exceeded",

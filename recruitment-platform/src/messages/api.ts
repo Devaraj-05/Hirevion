@@ -23,6 +23,8 @@ export type MessageStatus = MessageItem["status"];
 export type NotToldYet = Schemas["NotToldYet"];
 export type CandidateEmails = Schemas["CandidateEmails"];
 export type CandidateEmail = Schemas["CandidateEmail"];
+export type CandidateTexts = Schemas["CandidateTexts"];
+export type CandidateText = Schemas["CandidateText"];
 
 export const PURPOSES = ["general", "shortlisted", "selected", "rejected"] as const;
 export const DECISIONS = ["shortlisted", "selected", "rejected"] as const;
@@ -184,6 +186,23 @@ export async function retryAddress(applicationId: string): Promise<CandidateEmai
   );
 }
 
+/** The texts beside the emails (ADR-0153), and whether the candidate agreed to them. */
+export async function getCandidateTexts(applicationId: string): Promise<CandidateTexts> {
+  return required(
+    (
+      await apiClient().GET("/api/v1/applications/{application_id}/texts", {
+        ...application(applicationId),
+        headers: BY_ITSELF,
+      })
+    ).data,
+  );
+}
+
+/** Whether the domain emails come from is protected; null when that isn't known. */
+export async function getDomainProtection(): Promise<Schemas["DomainProtection"]> {
+  return required((await apiClient().GET("/api/v1/mail/domain-check/summary")).data);
+}
+
 export const messageKeys = {
   templates: ["message-templates"] as const,
   versions: (id: string) => ["message-templates", id, "versions"] as const,
@@ -192,6 +211,7 @@ export const messageKeys = {
   job: (jobId: string) => ["messages", "job", jobId] as const,
   notTold: (jobId: string) => ["messages", "not-told", jobId] as const,
   candidate: (applicationId: string) => ["messages", "candidate", applicationId] as const,
+  texts: (applicationId: string) => ["messages", "texts", applicationId] as const,
   /** Everything that a send or a decision can change. */
   all: ["messages"] as const,
 };

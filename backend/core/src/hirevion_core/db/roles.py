@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from hirevion_core.db.rls import identifier
-from hirevion_core.settings import APP_ROLE, RELAY_ROLE
+from hirevion_core.settings import APP_ROLE, AUTH_ROLE, RELAY_ROLE, SCHEDULER_ROLE
 
 SCRAM_ITERATIONS = 4096
 # `hv init-env` generates 32 URL-safe characters; SASLprep leaves such passwords unchanged, so
@@ -55,14 +55,43 @@ async def bootstrap_roles(
             raise ValueError(
                 f"the password for {role} must be at least 24 characters of A-Z, a-z, 0-9, _ or -"
             )
-        exists = await conn.scalar(
-            text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+        # None: there is no such role yet. True: it has a right that it must not have.
+        too_strong = await conn.scalar(
+            text(
+                "SELECT rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication "
+                "FROM pg_roles WHERE rolname = :role"
+            ),
+            {"role": role},
         )
-        verb = "ALTER" if exists else "CREATE"
+        verb = "CREATE" if too_strong is None else "ALTER"
+        # Naming the attributes takes a superuser, even to say what is so already, and a managed
+        # server's administrator is none (ADR-0171). So they are named only where they matter.
+        attributes = (
+            ""
+            if too_strong is False
+            else "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION "
+        )
         # exec_driver_sql: the verifier contains ':' and '$', which text() would take for binds.
         await conn.exec_driver_sql(
-            f"{verb} ROLE {role} WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE "
-            f"NOREPLICATION PASSWORD '{scram_verifier(password)}'"
+            f"{verb} ROLE {role} WITH LOGIN {attributes}PASSWORD '{scram_verifier(password)}'"
         )
         await conn.exec_driver_sql(f"GRANT CONNECT ON DATABASE {database} TO {role}")
         await conn.exec_driver_sql(f"GRANT USAGE ON SCHEMA public TO {role}")
+
+
+async def let_owners_own(conn: AsyncConnection, allowed: bool) -> None:
+    """For the length of a migration, lets the roles that own the lookup functions own things in
+    `public`. Only a superuser may hand a function to a role that couldn't have made it, and a
+    managed server's administrator is none (ADR-0171). Nobody outside the transaction sees it."""
+    for role in (AUTH_ROLE, SCHEDULER_ROLE):
+        if allowed:
+            exists = await conn.scalar(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+            )
+            if not exists:
+                await conn.exec_driver_sql(
+                    f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB "
+                    "NOCREATEROLE NOREPLICATION"
+                )
+        verb, towards = ("GRANT", "TO") if allowed else ("REVOKE", "FROM")
+        await conn.exec_driver_sql(f"{verb} CREATE ON SCHEMA public {towards} {role}")

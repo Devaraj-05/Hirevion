@@ -7,6 +7,8 @@ import { getNotices, getPortalSession } from "@/portal/server";
 
 export const generateMetadata = portalMetadata("notices");
 
+const AI_POINTS = ["resume", "interview", "never", "person", "ask"] as const;
+
 /** PRD §83: what an interview may collect, and the six policies as they are now. Public, as the
  * invitation links here before the candidate has a password. */
 export default async function PortalNoticesPage() {
@@ -31,6 +33,25 @@ export default async function PortalNoticesPage() {
                 <li key={item}>{t(`disclosures.${item}`)}</li>
               ))}
             </ul>
+          </section>
+          {/* Audit Q150: AI's part in a decision, said apart from what is collected. */}
+          <section aria-labelledby="ai" className="grid gap-2">
+            <h2 id="ai" className="font-semibold text-lg">
+              {t("ai.title")}
+            </h2>
+            <ul className="grid list-disc gap-1 pl-6 text-sm">
+              {AI_POINTS.map((point) => (
+                <li key={point}>{t(`ai.${point}`)}</li>
+              ))}
+            </ul>
+            <p className="text-sm">
+              <Link
+                href="/requests"
+                className="inline-flex min-h-6 items-center text-primary underline"
+              >
+                {t("ai.requests")}
+              </Link>
+            </p>
           </section>
           <nav aria-labelledby="contents" className="grid gap-2">
             <h2 id="contents" className="font-semibold text-lg">

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { InterviewCost } from "@/costs/interview-cost";
 import { HelpHistory } from "@/help/help-history";
 import { type Interview, interviewKeys } from "@/interviews/assigned-api";
 import { EvaluationCard } from "@/interviews/evaluation-card";
@@ -31,6 +32,7 @@ import { DecisionQueue } from "./decision-queue";
 import { EndedNotice } from "./ended";
 import type { EvaluationAccess } from "./evaluation-page";
 import { heldAt } from "./finished-interviews";
+import { IdentityCheck } from "./identity";
 import { ProctoringTab } from "./proctoring";
 import { OverallScore, useDuration } from "./score";
 
@@ -129,6 +131,9 @@ export function InterviewEvaluation({
                       <InterviewSummary interviewId={interview.id} reportHref={null} />
                       <WorthChecking id={interview.id} canManage={access.manage} />
                       {access.manage ? <HelpHistory interviewId={interview.id} /> : null}
+                      {access.events ? (
+                        <IdentityCheck interviewId={interview.id} canDecide={access.manage} />
+                      ) : null}
                       <ConsentGiven interviewId={interview.id} />
                       {access.candidates ? (
                         <div className="surface-card p-5">
@@ -143,6 +148,7 @@ export function InterviewEvaluation({
                     <div className="grid gap-4 lg:col-span-2">
                       <ScoresPanel id={interview.id} canModify={access.modifyScores} />
                       <ScoreSheets id={interview.id} canChoose={access.pickJob} />
+                      {access.costs ? <InterviewCost interviewId={interview.id} /> : null}
                     </div>
                   </div>
                 ) : tab === "conversation" ? (

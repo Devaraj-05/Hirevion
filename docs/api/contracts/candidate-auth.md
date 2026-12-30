@@ -120,6 +120,22 @@ Checks 3 to 6 consider every assigned interview: the login succeeds if any one i
   - `404 interview-not-found` (not this candidate's).
 - **The token's claims:** `sub` (the candidate account), `org`, `interview_id`, `scope: "interview"` and `cnf.jkt`. Its `exp` is the earliest of the window end plus the interview's duration (so an interview started late in its window can finish), now + 4 hours, and the refresh family's end.
 
+## From a browser — `/candidate-auth/browser/*` (Q132; ADR-0164)
+
+For an interview taken in a browser, on a Mac or Linux. The rules are the app's; the client is a kind of its own, and the route decides which: a device key that signed in here is a browser's for good, and is refused by the app's routes (and the other way round).
+
+| Call | Differs from the app's |
+|---|---|
+| `POST /candidate-auth/browser/login` | Body `{ "email", "password", "browser": { "name": "Firefox 141", "os": "macOS" } }`: no app version, so no `426`. The answer has no `refresh_token`. |
+| `POST /candidate-auth/browser/otp/verify`, `/otp/resend` | The same bodies; `verify` answers like `login`. |
+| `POST /candidate-auth/browser/refresh` | No body: the refresh token is the cookie's. Answers `{ access_token, token_type, expires_in }`. |
+| `POST /candidate-auth/browser/logout` | Also takes the cookies away. |
+
+- **The refresh token** is only ever in `__Host-hv_interview_refresh` (`HttpOnly`, `Secure`, `SameSite=Strict`). Without the browser's own key (P-256, not extractable) it is worth nothing.
+- **CSRF:** these routes take only the candidate host's `Origin`, and `X-CSRF-Token` equal to the readable cookie `__Host-hv_interview_csrf`, as the portal does. The first sign-in has no token yet; the `Origin` still counts.
+- **`403 browser-not-allowed`:** none of the candidate's interviews may be taken in a browser (sign-in), or this one may not (session token, `start`). An interview that needs the app is listed with `"attempt": "needs_app"`.
+- Every other call is the ordinary route with the ordinary DPoP-bound tokens, sent without cookies.
+
 ## Desktop releases
 
 - **`GET /desktop/releases/check?version=1.4.0&channel=stable&arch=x64`**
@@ -149,6 +165,7 @@ Checks 3 to 6 consider every assigned interview: the login succeeds if any one i
 
 ## Changes
 
+- 2026-12-23 (audit Q132; ADR-0164): added `/candidate-auth/browser/*`, `browser-not-allowed` and the `attempt` `needs_app`. The app's own calls didn't change.
 - 2026-10-09: drafted by lane B.
 - 2026-10-09: reviewed by lane A; no field changes. Clarified: a missing or malformed `DPoP` proof is `401 dpop-invalid`, like a replayed one; the server doesn't ask for nonces yet (`use-dpop-nonce` is reserved). Access tokens carry `iss`, `aud` (`hirevion-desktop`), `sub`, `org`, `scope`, `cnf.jkt`, `iat`, `exp` and `jti`; the desktop never needs to read them.
 - 2026-10-09: lane A, while building it (SP-07c):

@@ -183,6 +183,13 @@ class DesktopClient:
         }
         return await self._ok(await self.interview("POST", interview_id, "consents", body))
 
+    async def identity_photo(
+        self, interview_id: str, kind: str, picture: bytes, **about: Any
+    ) -> httpx.Response:
+        """A photo of the candidate, of their ID, or a still (Q124)."""
+        body = {"kind": kind, "image": base64.b64encode(picture).decode(), **about}
+        return await self.interview("POST", interview_id, "identity-photos", body)
+
     async def app_check(self, interview_id: str, nonce: str | None = None, **says: Any) -> Any:
         """Answers the server's question what this app is; asks for a number first unless a
         heartbeat brought one."""

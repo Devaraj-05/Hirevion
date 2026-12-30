@@ -46,6 +46,8 @@ tools/devcli/.cache/
 ai-interviewer-desktop/spike-results/
 # Copied from node_modules by scripts/copy-mediapipe.mjs
 ai-interviewer-desktop/public/mediapipe/
+# The interview in a browser, built by `build:browser` for the web app to serve
+recruitment-platform/public/interview/
 
 # Subagent worktrees (Claude Code)
 .claude/worktrees/

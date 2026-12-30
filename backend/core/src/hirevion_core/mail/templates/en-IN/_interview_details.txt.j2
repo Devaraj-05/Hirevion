@@ -2,7 +2,9 @@
 Company: {{ organization }}
 Role: {{ job }}
 Duration: {{ duration }} minutes
-{% if how == "choose" %}When: you choose the time, until {{ choose_by }}
+{% if language | default("") %}Language: {{ language }}{% if language_choice | default("") %} (you can ask for another language in the app, before you start){% endif %}
+{% if language_note | default("") %}{{ language_note }}
+{% endif %}{% endif %}{% if how == "choose" %}When: you choose the time, until {{ choose_by }}
 {% if account_action == "set_password" %}Choose your password first, then the time that suits you.{% else %}Choose your time here: {{ times_link }}{% endif %}
 {% elif how == "booked" %}Your time: {{ window }}
 Start at the beginning of this time. If you're late, you can still start until it ends.
@@ -18,7 +20,10 @@ How to take the interview
 1. Download the Hirevion AI Interview app for Windows: {{ download_link }}
 2. Install it. It installs for you alone, so you don't need administrator rights.
 3. Open it and sign in with your email address ({{ email }}) and your password.
-
+{% if browser_link | default("") %}
+No Windows computer? On a Mac or Linux computer you can take this interview in your browser: {{ browser_link }}
+Use Chrome, Edge, Firefox or Safari 17, up to date. A phone or a tablet won't work. In a browser we can check fewer things about your computer, and the recruiting team sees which.
+{% endif %}
 System requirements
 {% for line in requirements.split("\n") %}- {{ line }}
 {% endfor %}

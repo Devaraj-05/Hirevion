@@ -7,7 +7,8 @@ rotating refresh tokens.
   the window's end plus the interview's duration, now + 4 hours and the refresh family's end.
 
 Both carry `cnf.jkt` (the device key's thumbprint, RFC 9449) and `sid` (the refresh family), so
-a request must also prove the key and the family must still be live. Refresh tokens are 256
+a request must also prove the key and the family must still be live. A browser's carry `client`
+(ADR-0164), taken from the device row; a token without it is the app's. Refresh tokens are 256
 random bits behind an `rt_` prefix; only their SHA-256 is stored.
 """
 
@@ -31,6 +32,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.candidate_access.dpop import b64url, jwk_thumbprint
 from hirevion_core.ids import uuid7
+from hirevion_core.interviews.browser import Client
 from hirevion_core.settings import repo_env_file
 
 log = logging.getLogger(__name__)
@@ -94,6 +96,7 @@ class TokenClaims:
     scope: Scope
     interview_id: UUID | None
     expires_at: datetime
+    client: Client = "app"
 
 
 def generate_key_b64() -> str:
@@ -168,6 +171,7 @@ class TokenSigner:
         expires_at: datetime,
         now: datetime,
         interview_id: UUID | None = None,
+        client: str = "app",
     ) -> str:
         claims: dict[str, Any] = {
             "iss": self.issuer,
@@ -183,6 +187,8 @@ class TokenSigner:
         }
         if interview_id is not None:
             claims["interview_id"] = str(interview_id)
+        if client != "app":
+            claims["client"] = client
         return jwt.encode(claims, self._key, algorithm="ES256", headers={"kid": self.kid})
 
     def verify(self, token: str, *, scope: Scope, now: datetime | None = None) -> TokenClaims:
@@ -201,6 +207,9 @@ class TokenSigner:
             raise TokenError(str(error)) from error
         if claims.get("scope") != scope:
             raise TokenError("wrong scope")
+        client = claims.get("client", "app")
+        if client not in ("app", "browser"):
+            raise TokenError("unknown client")
         try:
             jkt = str(claims["cnf"]["jkt"])
             result = TokenClaims(
@@ -211,6 +220,7 @@ class TokenSigner:
                 scope=scope,
                 interview_id=UUID(claims["interview_id"]) if "interview_id" in claims else None,
                 expires_at=datetime.fromtimestamp(int(claims["exp"]), UTC),
+                client=client,
             )
         except (KeyError, TypeError, ValueError) as error:
             raise TokenError("malformed claims") from error

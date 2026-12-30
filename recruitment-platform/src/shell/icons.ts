@@ -1,4 +1,5 @@
 import {
+  Bell,
   Briefcase,
   ChartNoAxesColumn,
   CircleUser,
@@ -20,6 +21,7 @@ export const SECTION_ICONS: Record<Section, LucideIcon> = {
   evaluation: ClipboardCheck,
   requests: Inbox,
   analytics: ChartNoAxesColumn,
+  notifications: Bell,
   account: CircleUser,
   admin: Users,
   settings: Settings,

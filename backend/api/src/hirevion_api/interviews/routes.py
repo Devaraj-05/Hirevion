@@ -132,6 +132,8 @@ def _summary(detail: TemplateDetail) -> TemplateSummary:
         question_count=v.question_count,
         proctoring_level=v.proctoring_level,  # type: ignore[arg-type]
         third_eye=v.third_eye,  # type: ignore[arg-type]
+        language=v.language,  # type: ignore[arg-type]
+        language_choice=v.language_choice,
         coding=bool(v.coding.get("enabled")),
         coding_languages=[str(lang) for lang in v.coding.get("languages") or ["python"]],
         coding_minutes=int(v.coding.get("minutes") or 20),

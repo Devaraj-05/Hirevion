@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
-# The Hirevion API image. Build it from the repository root:
+# The backend image: the API, and with another command the worker and the database migrations
+# (`python -m hirevion_core.run worker|migrate`). Build it from the repository root:
 #   docker build -f backend/api/Dockerfile -t hirevion-api .
+# The code runner (ADR-0141) is the same code without the browser and ffmpeg, plus Docker's client:
+#   docker build -f backend/api/Dockerfile --target code-runner -t hirevion-code-runner .
 # Locally the API runs natively (`uv run hv api`); this image is what CI proves and the cloud runs.
 
 FROM ghcr.io/astral-sh/uv:0.12.19@sha256:04d046b13e60d6bcec73cbc5e1cad25d680dea90c8573340950a0ac2d1aef424 AS uv
@@ -36,20 +39,42 @@ RUN mkdir /ffmpeg \
     && python -c "import tarfile; tarfile.open('/tmp/ffmpeg.tar.xz').extractall('/tmp/build', filter='data')" \
     && cp /tmp/build/*/bin/ffmpeg /tmp/build/*/LICENSE.txt /ffmpeg/
 
-FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
+
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS base
 # Debian's security fixes published since the base image was built.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin hirevion
 COPY --from=build /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+
+# Runs on a machine of its own and starts the locked-down containers there through its Docker
+# socket, which the machine shares with this one container (infra/terraform/code_runner.tf).
+FROM base AS code-runner
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+USER 10001
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["docker", "version"]
+CMD ["python", "-m", "hirevion_core.coding.sandbox"]
+
+FROM base AS api
+# Report PDFs are printed by Chromium (reports/pdf.py): Playwright's build without a window, the
+# libraries it needs, and fonts for the Indian scripts in names and answers.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libdbus-1-3 libgbm1 libnspr4 \
+        libnss3 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 \
+        fonts-liberation2 fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+RUN PLAYWRIGHT_BROWSERS_PATH=/app/browsers playwright install --only-shell chromium
 COPY --from=ffmpeg /ffmpeg /app/ffmpeg
 COPY backend/migrations /app/migrations
 # The candidate portal's notices (PRD §83) are the policy documents (SP-07b).
 COPY docs/policies /app/policies
-ENV PATH="/app/.venv/bin:$PATH" \
-    HV_MIGRATIONS_DIR=/app/migrations \
+ENV HV_MIGRATIONS_DIR=/app/migrations \
     HV_POLICIES_DIR=/app/policies \
     HV_FFMPEG_PATH=/app/ffmpeg/ffmpeg \
-    PYTHONUNBUFFERED=1
+    PLAYWRIGHT_BROWSERS_PATH=/app/browsers \
+    HV_PDF_CONTAINED=true
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

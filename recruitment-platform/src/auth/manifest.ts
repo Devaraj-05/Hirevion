@@ -15,6 +15,7 @@ export type Section =
   | "evaluation"
   | "requests"
   | "analytics"
+  | "notifications"
   | "account"
   | "admin"
   | "settings"
@@ -60,6 +61,24 @@ export const ROUTES = [
     section: "jobs",
     titleKey: "jobsDetail",
     owner: "SP-04",
+    detail: true,
+  }),
+  // Two to four of a job's candidates side by side (audit Q84), from the ranking.
+  route({
+    path: "/jobs/[id]/compare",
+    permission: "candidates.view",
+    section: "jobs",
+    titleKey: "jobsCompare",
+    owner: "SP-05",
+    detail: true,
+  }),
+  // People who applied before and agreed to be kept for future jobs (ADR-0144).
+  route({
+    path: "/jobs/[id]/past-candidates",
+    permission: "candidates.manage",
+    section: "jobs",
+    titleKey: "jobsPastCandidates",
+    owner: "SP-05",
     detail: true,
   }),
   // Reached from the search at the top of the sidebar, and Ctrl K.
@@ -111,6 +130,21 @@ export const ROUTES = [
     owner: "SP-21",
     nav: true,
   }),
+  // Reached from the bell on every page (ADR-0152).
+  route({
+    path: "/notifications",
+    permission: "notifications.view",
+    section: "notifications",
+    titleKey: "notifications",
+    owner: "SP-18",
+  }),
+  route({
+    path: "/notifications/settings",
+    permission: "notifications.view",
+    section: "notifications",
+    titleKey: "notificationSettings",
+    owner: "SP-18",
+  }),
   route({
     path: "/account",
     permission: "account.manage",
@@ -159,6 +193,23 @@ export const ROUTES = [
     titleKey: "settingsBranding",
     owner: "SP-22",
     group: "organization",
+  }),
+  route({
+    path: "/settings/careers",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsCareers",
+    owner: "SP-04",
+    group: "hiring",
+  }),
+  // What candidates may choose to say of themselves, for figures about fairness (ADR-0143).
+  route({
+    path: "/settings/protected-details",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsProtectedDetails",
+    owner: "SP-22",
+    group: "data",
   }),
   route({
     path: "/settings/security",
@@ -233,6 +284,14 @@ export const ROUTES = [
     group: "hiring",
   }),
   route({
+    path: "/settings/email-domain",
+    permission: "admin.organization.manage",
+    section: "settings",
+    titleKey: "settingsEmailDomain",
+    owner: "SP-22",
+    group: "connections",
+  }),
+  route({
     path: "/settings/scoring",
     permission: "reports.analytics.view",
     section: "settings",
@@ -262,6 +321,14 @@ export const ROUTES = [
     section: "settings",
     titleKey: "settingsIntegrations",
     owner: "SP-20",
+    group: "connections",
+  }),
+  route({
+    path: "/settings/text-messages",
+    permission: "admin.integrations.manage",
+    section: "settings",
+    titleKey: "settingsTexts",
+    owner: "SP-18",
     group: "connections",
   }),
   route({

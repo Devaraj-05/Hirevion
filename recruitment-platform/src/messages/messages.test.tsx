@@ -29,6 +29,8 @@ vi.mock("./api", async (importOriginal) => ({
   listJobMessages: vi.fn(),
   getNotTold: vi.fn(),
   getCandidateEmails: vi.fn(),
+  getCandidateTexts: vi.fn(),
+  getDomainProtection: vi.fn(),
   changeAddress: vi.fn(),
   retryAddress: vi.fn(),
 }));
@@ -45,6 +47,8 @@ beforeEach(() => {
     { application_id: "a-3", name: "Meera Iyer", email: null, skip: "no_address" },
   ]);
   vi.mocked(api.getMessage).mockImplementation(async (id) => batchOf([{ status: "sent" }], { id }));
+  vi.mocked(api.getDomainProtection).mockResolvedValue({ domain: "acme.in", protected: true });
+  vi.mocked(api.getCandidateTexts).mockResolvedValue({ agreed: [], items: [] });
 });
 
 describe("the time an email goes out", () => {
@@ -72,6 +76,20 @@ describe("fields in a text", () => {
     expect(unknownFields("{{name}} {{ job }} {{salary}} {{salary}} {{}}", ["name", "job"])).toEqual(
       ["salary", ""],
     );
+  });
+});
+
+describe("a domain that isn't protected", () => {
+  it("is mentioned before an email to many, and not for one person", async () => {
+    vi.mocked(api.getDomainProtection).mockResolvedValue({ domain: "acme.in", protected: false });
+    const { unmount } = renderAdmin(
+      <ComposeDialog applicationIds={["a-1", "a-2"]} onClose={vi.fn()} />,
+    );
+    expect(await screen.findByRole("note")).toHaveTextContent("acme.in isn't set up to prove");
+    unmount();
+    renderAdmin(<ComposeDialog applicationIds={["a-1"]} onClose={vi.fn()} />);
+    await screen.findByLabelText("Text");
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 
@@ -422,5 +440,39 @@ describe("EmailTexts", () => {
       subject: "Your application for {{job}}",
       body: "Dear {{name}}",
     });
+  });
+});
+
+describe("the texts beside the emails (ADR-0153)", () => {
+  it("shows what became of each, and nothing at all where no texts are sent", async () => {
+    vi.mocked(api.getCandidateEmails).mockResolvedValue({ address: null, blocks: [], items: [] });
+    vi.mocked(api.getCandidateTexts).mockResolvedValue({
+      agreed: ["sms"],
+      items: [
+        {
+          id: "t-1",
+          purpose: "invitation",
+          channel: "sms",
+          number: "+91 •••• 3210",
+          text: "Acme invites you to an interview for Backend Engineer.",
+          status: "failed",
+          reason: "refused",
+          detail: "Twilio 30003",
+          created_at: "2026-12-23T06:30:00Z",
+          due_at: "2026-12-23T06:30:00Z",
+          sent_at: "2026-12-23T06:30:02Z",
+        },
+      ],
+    });
+    const { unmount } = renderAdmin(<CandidateEmails applicationId="a-1" canManage={false} />);
+    const texts = await screen.findByRole("region", { name: "Text messages" });
+    expect(texts).toHaveTextContent("The candidate agreed to SMS.");
+    expect(texts).toHaveTextContent("Failed");
+    expect(texts).toHaveTextContent("The provider or the phone company refused it. (Twilio 30003)");
+    unmount();
+    vi.mocked(api.getCandidateTexts).mockResolvedValue({ agreed: [], items: [] });
+    renderAdmin(<CandidateEmails applicationId="a-2" canManage={false} />);
+    expect(await screen.findByText("No emails about this job yet.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Text messages" })).toBeNull();
   });
 });

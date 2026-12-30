@@ -32,6 +32,7 @@ import {
 import { RuleForm } from "@/admin/proctoring/rule-form";
 import { QueryFailed } from "@/data/query-failed";
 import { NumberField, SwitchField } from "./fields";
+import { IdentitySettings } from "./identity-settings";
 import {
   nudgeProblems,
   nudgesOf,
@@ -57,6 +58,7 @@ export function ProctoringSettings() {
       {(view) => (
         <>
           <Policy view={view} />
+          <IdentitySettings />
           <Rules view={view} />
           <Levels view={view} />
         </>

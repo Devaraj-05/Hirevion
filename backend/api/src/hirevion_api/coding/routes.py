@@ -1,7 +1,8 @@
-"""The desktop's coding console (SP-16; `docs/api/contracts/coding.md`; ADR-0033).
+"""The desktop's coding console (SP-16; `docs/api/contracts/coding.md`; ADR-0033, ADR-0141).
 
-The candidate types the answer to the coding question in a plain text box, labels its language
-and submits it; the code is stored and reviewed after the interview, never run. The console saves
+The candidate types the answer to the coding question in a plain text box, chooses its language,
+may run it on the question's examples, and submits it; the submitted code is run on every test
+after the interview, in the sandbox. The console saves
 drafts with `POST /interviews/{id}/workspace` (interview-session.md) and reports its integrity
 events here. Every call carries the interview-session token for the path's interview with a fresh
 DPoP proof (ADR-0021).
@@ -9,12 +10,17 @@ DPoP proof (ADR-0021).
 
 from __future__ import annotations
 
+import json
 from uuid import UUID
 
 from fastapi import Depends, Request, Response
 
 from hirevion_api.candidate_auth.deps import InterviewSession
 from hirevion_api.coding.schemas import (
+    CodeRunBody,
+    CodeRunExample,
+    CodeRunResponse,
+    CodingExample,
     CodingQuestionBody,
     CodingQuestionResponse,
     Draft,
@@ -24,7 +30,7 @@ from hirevion_api.coding.schemas import (
     TelemetryBody,
     TelemetryResponse,
 )
-from hirevion_api.deps import get_db
+from hirevion_api.deps import get_db, get_redis
 from hirevion_api.interview_session.routes import (
     ANSWERS_BY_IP,
     _by,
@@ -35,13 +41,15 @@ from hirevion_api.interview_session.routes import (
 from hirevion_api.ratelimit import enforce, rate_limited
 from hirevion_api.routing import api_router
 from hirevion_core.access.errors import NotFound
-from hirevion_core.coding import console
+from hirevion_core.coding import console, testing
+from hirevion_core.coding.sandbox.queue import CodeRunner, QueueRunner
 from hirevion_core.models import Interview
 from hirevion_core.ratelimit import RateRule
 
 router = api_router(tags=["coding"])
 
 SUBMISSIONS_BY_INTERVIEW = RateRule("iv-code-submit", 10, 60)
+RUNS_BY_INTERVIEW = RateRule("iv-code-run", 6, 60)
 TELEMETRY_BY_INTERVIEW = RateRule("iv-code-telemetry", 60, 60)
 
 
@@ -56,6 +64,8 @@ async def coding_question(
         return CodingQuestionResponse(question=None)
     async with get_db(request).tenant(principal.organization_id) as session:
         view = await console.coding_question(session, state.current)
+        interview = await session.get(Interview, interview_id)
+        shown = await testing.examples(session, interview, view.text) if view and interview else []
     if view is None:
         return CodingQuestionResponse(question=None)
     return CodingQuestionResponse(
@@ -73,7 +83,63 @@ async def coding_question(
             )
             if view.draft is not None
             else None,
+            examples=[
+                CodingExample(
+                    name=case.name,
+                    args=json.dumps(case.args, ensure_ascii=False),
+                    expected=json.dumps(case.expected, ensure_ascii=False),
+                )
+                for case in shown
+            ],
         )
+    )
+
+
+def code_runner(request: Request) -> CodeRunner:
+    """The queue to the sandbox. Tests put their own on `app.state.code_runner`."""
+    own: CodeRunner | None = getattr(request.app.state, "code_runner", None)
+    return own or QueueRunner(get_redis(request))
+
+
+@router.post(
+    "/interviews/{interview_id}/coding/runs",
+    dependencies=[Depends(rate_limited(ANSWERS_BY_IP))],
+)
+async def run_code(
+    interview_id: UUID,
+    body: CodeRunBody,
+    request: Request,
+    response: Response,
+    principal: InterviewSession,
+) -> CodeRunResponse:
+    """Runs the code on the question's examples, in the sandbox, while the question is open. The
+    other tests stay unseen until after the interview. When the sandbox is away the answer is
+    `not_run`, and the interview goes on."""
+    await enforce(request, response, RUNS_BY_INTERVIEW, str(interview_id))
+    report = await testing.run_examples(
+        get_db(request),
+        code_runner(request),
+        principal.organization_id,
+        interview_id,
+        body.question_id,
+        language=body.language,
+        code=body.code,
+    )
+    return CodeRunResponse(
+        status=report.status,
+        error=report.error,
+        printed=report.printed,
+        examples=[
+            CodeRunExample(
+                name=case.name,
+                args=case.args,
+                expected=case.expected,
+                status=case.status,
+                got=case.got,
+                error=case.error,
+            )
+            for case in report.cases
+        ],
     )
 
 
@@ -89,7 +155,7 @@ async def submit_code(
     response: Response,
     principal: InterviewSession,
 ) -> SubmissionResponse:
-    """Submits the coding question's answer. It becomes the question's final code (never run;
+    """Submits the coding question's answer. It becomes the question's final code (tested and
     reviewed after the interview), the question closes and the interview moves on."""
     await enforce(request, response, SUBMISSIONS_BY_INTERVIEW, str(interview_id))
     result, saved = await conductor(request).submit_code(

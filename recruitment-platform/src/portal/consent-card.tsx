@@ -11,7 +11,14 @@ import { type Disclosure, isDisclosure } from "./disclosures";
 type Item = ConsentRecord["items"][number];
 
 /** The purposes whose files are deleted the moment they are taken back; a person deletes the rest. */
-const RECORDINGS = new Set(["screen", "video", "audio", "third_eye"]);
+const RECORDINGS = new Set([
+  "screen",
+  "video",
+  "audio",
+  "third_eye",
+  "identity_photo",
+  "identity_document",
+]);
 const BEFORE = new Set(["scheduled", "invited"]);
 
 /** One interview's consent: each thing the candidate agreed to or refused, with one button to take

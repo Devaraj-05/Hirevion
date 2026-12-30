@@ -1,0 +1,263 @@
+# The interviewer, and the watcher of the third eye. They connect out to LiveKit, which hands them
+# interviews; nothing connects to them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: interview-agent
+  namespace: hirevion
+spec:
+  revisionHistoryLimit: 5
+  # New ones start beside the old, which take no new interview and stop when their last one ends.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 100%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: interview-agent
+  template:
+    metadata:
+      labels:
+        app: interview-agent
+        azure.workload.identity/use: "true"
+      annotations:
+        # The cluster's own tidying-up must not move a running interview.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: interview-agent
+      nodeSelector:
+        hirevion/for: agents
+      tolerations:
+        - { key: hirevion/for, operator: Equal, value: agents, effect: NoSchedule }
+      # Longer than DRAIN_SECONDS (hirevion_core/interview_session/agent_load.py), which is longer
+      # than the longest interview.
+      terminationGracePeriodSeconds: 9000
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: interview-agent
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: interview-agent
+      containers:
+        - name: agent
+          image: ${REGISTRY}/hirevion-interview-agent:${VERSION}
+          ports:
+            - { name: health, containerPort: 8081 }
+          envFrom:
+            - configMapRef:
+                name: settings
+            - secretRef:
+                name: interview-agent-secrets
+          env:
+            - { name: HV_AGENT_MAX_SESSIONS, value: "10" }
+          startupProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "3", memory: 4Gi }
+            limits: { memory: 8Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        # Mounting it is what makes the driver fetch the secrets the environment uses.
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: interview-agent
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: interview-agent
+  namespace: hirevion
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: interview-agent
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 50 }
+  behavior:
+    # A pod told to go keeps its interviews, but takes no new ones: don't be hasty.
+    scaleDown:
+      stabilizationWindowSeconds: 1800
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 600 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: interview-agent
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: interview-agent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision-agent
+  namespace: hirevion
+spec:
+  revisionHistoryLimit: 5
+  # New ones start beside the old, which take no new interview and stop when their last one ends.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 100%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: vision-agent
+  template:
+    metadata:
+      labels:
+        app: vision-agent
+        azure.workload.identity/use: "true"
+      annotations:
+        # The cluster's own tidying-up must not move a running interview.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: vision-agent
+      nodeSelector:
+        hirevion/for: agents
+      tolerations:
+        - { key: hirevion/for, operator: Equal, value: agents, effect: NoSchedule }
+      # Longer than DRAIN_SECONDS (hirevion_core/interview_session/agent_load.py), which is longer
+      # than the longest interview.
+      terminationGracePeriodSeconds: 9000
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: vision-agent
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: vision-agent
+      containers:
+        - name: agent
+          image: ${REGISTRY}/hirevion-vision-agent:${VERSION}
+          ports:
+            - { name: health, containerPort: 8081 }
+          envFrom:
+            - configMapRef:
+                name: settings
+            - secretRef:
+                name: vision-agent-secrets
+          env:
+            - { name: HV_VISION_MAX_SESSIONS, value: "4" }
+          startupProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "2", memory: 1500Mi }
+            limits: { memory: 3Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        # Mounting it is what makes the driver fetch the secrets the environment uses.
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: vision-agent
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vision-agent
+  namespace: hirevion
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vision-agent
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 50 }
+  behavior:
+    # A pod told to go keeps its interviews, but takes no new ones: don't be hasty.
+    scaleDown:
+      stabilizationWindowSeconds: 1800
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 600 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vision-agent
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: vision-agent

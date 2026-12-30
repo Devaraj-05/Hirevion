@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_API}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_WORKER}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: migrate
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_MIGRATE}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: interview-agent
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_INTERVIEW_AGENT}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vision-agent
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_VISION_AGENT}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  namespace: hirevion
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_COLLECTOR}
+automountServiceAccountToken: false
+---
+# It needs nothing from Azure, so it has no identity there.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+  namespace: hirevion
+automountServiceAccountToken: false
+---
+# It needs nothing from Azure, so it has no identity there.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: edge
+  namespace: hirevion
+automountServiceAccountToken: false
+---
+# It needs nothing from Azure, so it has no identity there.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: clamav
+  namespace: hirevion
+automountServiceAccountToken: false

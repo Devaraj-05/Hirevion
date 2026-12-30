@@ -171,3 +171,17 @@
     }
   }
 }
+
+/* On paper only the page itself: no sidebar, no bars, no buttons (the comparison, audit Q84). */
+@media print {
+  aside,
+  .chrome,
+  [data-print="hide"] {
+    display: none !important;
+  }
+
+  main > div {
+    max-width: none;
+    padding: 0;
+  }
+}

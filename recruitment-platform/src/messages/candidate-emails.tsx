@@ -13,6 +13,7 @@ import {
   messageKeys,
   retryAddress,
 } from "./api";
+import { CandidateTexts } from "./candidate-texts";
 import { ComposeDialog } from "./compose-dialog";
 import { StatusBadge, useOutcome } from "./delivery";
 import { useMessageProblem } from "./problems";
@@ -108,6 +109,7 @@ export function CandidateEmails({
           )}
         </>
       )}
+      <CandidateTexts applicationId={applicationId} />
       {writing ? (
         <ComposeDialog applicationIds={[applicationId]} onClose={() => setWriting(false)} />
       ) : null}

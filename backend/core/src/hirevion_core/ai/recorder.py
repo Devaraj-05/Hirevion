@@ -3,7 +3,8 @@
 Each call writes one `ai_invocations` row and its `usage_events` in a transaction of its own,
 so money spent is recorded even when the caller's transaction later rolls back. A call is
 refused before it reaches the vendor once the organisation's monthly AI spend has reached its
-`ai.cost.usd` quota (or the configured default budget).
+`ai.cost.usd` quota (or the configured default budget), unless it belongs to an interview that is
+running (`ai/budget.py`). Each row says where its price comes from (`ai/prices.py`).
 """
 
 from __future__ import annotations
@@ -17,19 +18,19 @@ from typing import Any
 from uuid import UUID
 
 from opentelemetry import trace
-from sqlalchemy import func, select
 
+from hirevion_core.ai.budget import AI_COST_METER, LIVE_PURPOSES, Budget, this_month, warn
 from hirevion_core.ai.prices import PriceBook
 from hirevion_core.ai.settings import AiSettings
 from hirevion_core.ai.types import AiBudgetExceeded, AiContext, AiError, Service, Usage
 from hirevion_core.db.session import Database
 from hirevion_core.metering import record_usage
-from hirevion_core.models import AiInvocation, Quota
+from hirevion_core.models import AiInvocation
 from hirevion_core.observability import signals
 
 log = logging.getLogger(__name__)
 
-AI_COST_METER = "ai.cost.usd"
+__all__ = ["AI_COST_METER", "Recorder"]
 
 
 def _trace_id() -> str | None:
@@ -60,24 +61,28 @@ class Recorder:
 
     async def ensure_budget(self, organization_id: UUID) -> None:
         """Raise `AiBudgetExceeded` once this month's AI spend reaches the organisation's limit."""
-        month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        budget = await self._budget(organization_id)
+        if budget.is_spent:
+            raise AiBudgetExceeded(f"this month's AI budget of ${budget.limit} is spent")
+
+    async def _budget(self, organization_id: UUID) -> Budget:
+        """This month's budget, having told the administrators if a warning is due."""
+        now = datetime.now(UTC)
         async with self.db.tenant(organization_id) as session:
-            limit = await session.scalar(
-                select(Quota.limit_value).where(
-                    Quota.organization_id == organization_id,
-                    Quota.meter == AI_COST_METER,
-                    Quota.period == "month",
-                )
-            )
-            spent = await session.scalar(
-                select(func.coalesce(func.sum(AiInvocation.cost_usd), 0)).where(
-                    AiInvocation.organization_id == organization_id,
-                    AiInvocation.occurred_at >= month_start,
-                )
-            )
-        budget = self.settings.monthly_budget_usd if limit is None else Decimal(limit)
-        if Decimal(spent or 0) >= budget:
-            raise AiBudgetExceeded(f"this month's AI budget of ${budget} is spent")
+            budget = await this_month(session, organization_id, self.settings, now)
+        try:
+            async with self.db.tenant(organization_id) as session:
+                await warn(session, organization_id, budget, now)
+        except Exception:  # an email that can't be written never stops the work
+            log.exception("The AI budget warning of %s wasn't sent", organization_id)
+        return budget
+
+    async def _after_live(self, organization_id: UUID) -> None:
+        """A running interview is never stopped, but what it spends is warned about."""
+        try:
+            await self._budget(organization_id)
+        except Exception:
+            log.exception("Reading the AI budget of %s failed", organization_id)
 
     async def call[R](
         self,
@@ -90,7 +95,9 @@ class Recorder:
         output: Callable[[R], Any],
     ) -> R:
         """Check the budget, run the vendor call, and record it whether it worked or not."""
-        await self.ensure_budget(ctx.organization_id)
+        live = ctx.purpose in LIVE_PURPOSES
+        if not live:  # a running interview goes on, and a reply waits for no look at the budget
+            await self.ensure_budget(ctx.organization_id)
         started = time.perf_counter()
         try:
             result = await run()
@@ -122,6 +129,7 @@ class Recorder:
         speech, which streams through LiveKit's plugins."""
         started = time.perf_counter() - latency_ms / 1000
         await self._record(ctx, service, provider, model, usage, output, started, None)
+        await self._after_live(ctx.organization_id)
 
     async def _record(
         self,
@@ -135,7 +143,7 @@ class Recorder:
         error_code: str | None,
     ) -> None:
         now = datetime.now(UTC)
-        cost = self.prices.cost(
+        price = self.prices.price(
             model,
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,
@@ -143,7 +151,12 @@ class Recorder:
             characters=usage.characters,
             on=now.date(),
         )
+        cost = price.usd
         attributes: dict[str, Any] = {"model": model, "provider": provider}
+        if price.basis == "unpriced":
+            attributes["unpriced"] = True
+            signals().ai_unpriced(provider)
+            log.warning("No price for %s of %s (prices.yaml, HV_AI_PRICES)", model, provider)
         latency_ms = int((time.perf_counter() - started) * 1000)
         signals().ai_call(ctx.purpose, provider, ok=error_code is None, latency_ms=latency_ms)
         if usage.estimated:
@@ -170,6 +183,9 @@ class Recorder:
                         characters=usage.characters,
                         latency_ms=latency_ms,
                         cost_usd=cost,
+                        cost_basis=price.basis,
+                        price_version=price.version,
+                        assumed_usd=price.assumed_usd,
                         status="ok" if error_code is None else "error",
                         error_code=error_code,
                         trace_id=_trace_id(),

@@ -14,6 +14,8 @@
     "audio": "The voices in the interview, yours and the interviewer's, are recorded, so a person can listen to an answer again. Without it, they read the transcript.",
     "video": "Your camera's video is recorded, so a person can check what was reported instead of trusting the software.",
     "third_eye": "A phone you pair shows your desk and screen from the side. Its video is recorded when your camera's is.",
+    "identity_photo": "Before the interview you take a photo of your face, and three pictures of you are kept from your camera during it. A person of the recruiting team compares them, to see that the same person applied and took the interview. No software compares faces, and nothing about your face is measured. Only the recruiting team can open them, and every look is logged. They are deleted within 30 days of the comparison, and 30 days after the interview if nobody compared them. If you say no, a person checks who you are another way.",
+    "identity_document": "Before the interview you take a photo of an ID with your photo and name on it, so the same person can compare it with yours. You cover the ID's number before the photo leaves this computer, and nothing on the ID is read by software. It is deleted together with your photo. If you say no, a person looks at your ID another way.",
     "transcript": "Everything said in the interview, by you and the interviewer, is written down and kept with the interview.",
     "coding_activity": "The code you write, and when you write, paste and submit it, is kept with the interview.",
     "system_telemetry": "The app checks this computer while it runs: which window is in front, which displays are connected and which applications are open. It never records keystrokes.",

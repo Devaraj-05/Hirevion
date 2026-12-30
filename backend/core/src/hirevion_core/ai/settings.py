@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hirevion_core.settings import repo_env_file
@@ -14,6 +14,16 @@ from hirevion_core.settings import repo_env_file
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 NEMOTRON_BASE_URL = "https://integrate.api.nvidia.com/v1"
+# What HV_AI_PRICES may give: a model's rates, or `usd` for a unit of a service besides AI.
+RATES = frozenset(
+    {
+        "input_per_million_tokens",
+        "output_per_million_tokens",
+        "per_minute",
+        "per_thousand_characters",
+        "usd",
+    }
+)
 Provider = Literal["openrouter", "nemotron", "gemini", "openai"]
 # What each `dev` route can use. OpenAI is the production profile (in `dev` it would get
 # Gemini's model names).
@@ -152,10 +162,25 @@ class AiSettings(BaseSettings):
     mock_scripts: Path | None = Field(
         None, validation_alias=_env("mock_scripts", "HV_AI_MOCK_SCRIPTS")
     )
+    # This deployment's own prices in US dollars, from its invoices or contract, in place of
+    # prices.yaml's: {"nvidia/nemotron-3.5-embed-1b": {"input_per_million_tokens": "0.01"}}.
+    prices: dict[str, dict[str, Decimal]] = Field(
+        default_factory=dict, validation_alias=_env("prices", "HV_AI_PRICES")
+    )
     # The monthly AI spend allowed to an organisation that has no `ai.cost.usd` quota row.
     monthly_budget_usd: Decimal = Field(
         Decimal("50"), validation_alias=_env("monthly_budget_usd", "HV_AI_MONTHLY_BUDGET_USD")
     )
+
+    @field_validator("prices")
+    @classmethod
+    def _known_rates(cls, value: dict[str, dict[str, Decimal]]) -> dict[str, dict[str, Decimal]]:
+        """A misspelt rate would price every call at nothing."""
+        for name, rates in value.items():
+            unknown = sorted(set(rates) - RATES)
+            if unknown or not rates or any(rate < 0 for rate in rates.values()):
+                raise ValueError(f"HV_AI_PRICES: {name} needs one of {', '.join(sorted(RATES))}")
+        return value
 
 
 def load_ai_settings() -> AiSettings:

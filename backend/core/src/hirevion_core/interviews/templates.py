@@ -22,12 +22,15 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hirevion_core import interview_languages
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
 from hirevion_core.access.errors import Conflict, Invalid, NotFound
 from hirevion_core.coding.languages import names, supported
 from hirevion_core.db.search import like_escape
 from hirevion_core.interview_session.choices import DEFAULT_OPTIONAL, REFUSABLE_RECORDINGS
+from hirevion_core.interviews import browser
+from hirevion_core.interviews.language import UNKNOWN_LANGUAGE
 from hirevion_core.interviews.questions import LANGUAGE_CHOICE, require_usable
 from hirevion_core.jobs.taxonomy import resolve_skills
 from hirevion_core.models import (
@@ -78,6 +81,8 @@ BUILT_IN_DEFAULTS: dict[str, Any] = {
     "coding": {"enabled": False, "languages": ["python"], "minutes": 20},
     "proctoring_level": "standard",
     "third_eye": "optional",
+    "language": interview_languages.DEFAULT,
+    "language_choice": False,
     "recording": {
         "screen": True,
         "camera": True,
@@ -118,6 +123,8 @@ class TemplateFields:
     coding: dict[str, Any] | None = None
     proctoring_level: str | None = None
     third_eye: str | None = None
+    language: str | None = None
+    language_choice: bool | None = None
     recording: dict[str, Any] | None = None
     rubric: Sequence[dict[str, Any]] | None = None
     questions: Sequence[tuple[UUID, int]] | None = None
@@ -225,6 +232,8 @@ def _check_settings(values: dict[str, Any]) -> dict[str, Any]:
         raise Invalid("invalid-proctoring", "Choose a proctoring level", field="proctoring_level")
     if values["third_eye"] not in THIRD_EYE_MODES:
         raise Invalid("invalid-third-eye", "Choose off, optional or required", field="third_eye")
+    if values["language"] not in interview_languages.CODES:
+        raise Invalid("unknown-interview-language", UNKNOWN_LANGUAGE, field="language")
     recording: dict[str, Any] = {
         key: bool(values["recording"].get(key, True)) for key in REFUSABLE_RECORDINGS
     }
@@ -263,6 +272,8 @@ def _check_settings(values: dict[str, Any]) -> dict[str, Any]:
         },
         "proctoring_level": values["proctoring_level"],
         "third_eye": values["third_eye"],
+        "language": values["language"],
+        "language_choice": bool(values["language_choice"]),
         "recording": recording,
         "rubric": rubric,
     }
@@ -324,6 +335,7 @@ def _shown(row: OrganizationSettings | None) -> dict[str, Any]:
         "coding": {**values["coding"], "weight": _default_weight(row)},
         "allowed_coding_languages": _allowed(row),
         "plan_approval": _approval(row),
+        "browser_interviews": browser.offered(row.candidate_access if row else None),
     }
 
 
@@ -342,11 +354,18 @@ class InterviewRules:
     """How much coding counts when neither the recruiter nor the template says."""
     plan_approval: bool
     """Whether a recruiter approves the questions before the invitation goes out."""
+    browser: bool = False
+    """Whether an interview may be offered in a browser too (ADR-0164)."""
 
 
 async def interview_rules(session: AsyncSession) -> InterviewRules:
     row = await session.scalar(select(OrganizationSettings))
-    return InterviewRules(tuple(_allowed(row)), _default_weight(row), _approval(row))
+    return InterviewRules(
+        tuple(_allowed(row)),
+        _default_weight(row),
+        _approval(row),
+        browser.offered(row.candidate_access if row else None),
+    )
 
 
 def require_allowed(

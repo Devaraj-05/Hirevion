@@ -213,7 +213,7 @@ async def test_silence_goes_step_by_step_to_a_technical_end(
 
     assert await quiet(view, settings.nudge - 1) is None
     nudge = await quiet(view, settings.nudge)
-    assert nudge.say == phrasing.SILENCE_NUDGE
+    assert nudge.say == phrasing.of("en").silence_nudge
     assert nudge.view.silence_after == settings.repeat
     assert view.question.text in (await quiet(view, settings.repeat)).say
     check = await quiet(view, settings.microphone)

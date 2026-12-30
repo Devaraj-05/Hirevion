@@ -49,6 +49,7 @@ from hirevion_core.models import (
     Interview,
     Job,
 )
+from hirevion_core.notifications.events import connection_failing
 from hirevion_core.webhooks.events import announce, application_data
 
 EXTERNAL_ID_MAX = 200
@@ -254,6 +255,18 @@ async def _isolated(session: AsyncSession, counts: Counter[str], kind: str, work
         return None
 
 
+async def _tell(session: AsyncSession, actor: Actor, integration: Integration) -> None:
+    """The administrators hear that it stopped working, except the one who is looking at it."""
+    await connection_failing(
+        session,
+        integration.organization_id,
+        "integration",
+        integration.id,
+        integration.name,
+        by=actor.user_id,
+    )
+
+
 async def record_failure(
     session: AsyncSession, actor: Actor, integration: Integration, message: str
 ) -> IntegrationRun:
@@ -271,6 +284,7 @@ async def record_failure(
     session.add(run)
     integration.last_error, integration.last_sync_at = run.error, now
     await session.flush()
+    await _tell(session, actor, integration)
     await record(
         session,
         actor,
@@ -337,6 +351,8 @@ async def run_sync(
     run.counts, run.finished_at = dict(counts), now
     integration.last_sync_at = now
     await session.flush()
+    if run.status == "failed":
+        await _tell(session, actor, integration)
     await record(
         session,
         actor,

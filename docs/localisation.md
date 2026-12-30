@@ -22,4 +22,13 @@ An organisation's own instructions (Administration → Organisation) replace the
 3. Run `uv run pytest backend/core/tests/test_locale_packs.py`. It fails until every pack exists with the same keys as `en-IN`.
 4. Change `NOTICE_VERSION` in `interview_session/briefing.py` if the notice's meaning changed, so consents given to the old wording are asked again.
 
-The AI interviewer speaks English today: its phrasing and prompts aren't in these packs. Offering it in another language needs translated prompts and an evaluation run (ADR-0034) first.
+## A language to hold interviews in
+
+This is a list of its own (ADR-0161): **English and Hindi** today. The website, the emails and the policies don't have to be in that language.
+
+1. Write the pack beside `backend/core/src/hirevion_core/interview_languages/hi.py`: the sentences, what is recognised (`hi_hearing.py`), how it is written and counted and its word table (`hi_meaning.py`), the voices, the hearing and what the prompts are told. Choose vendors that really support the language, and write down where they say so.
+2. Add it to `PACKS` in `interview_languages/__init__.py`, to `INTERVIEW_LOCALES` in `locales.py`, to `InterviewLanguage` in `backend/api/src/hirevion_api/interviews/schemas.py`, and to the check constraint on the template's language (a migration).
+3. Translate the rules and the consent notice (`interview_session/packs/<locale>.json`) and the desktop app (`ai-interviewer-desktop/src/i18n/<locale>.json`, with a line in `i18n.tsx`).
+4. Add its name to `INTERVIEW_LANGUAGES` in `recruitment-platform/src/interviews/assigned-api.ts` and to `portal.interviews.language` in the web texts.
+5. Run `pytest backend/core/tests/languages`. Add the same answers in the new language to `test_same_standard.py`.
+6. Make the native speaker's sheet (`python -m hirevion_core.interview_languages.sheet <code> docs/languages/<name>-review.md`), have it checked, and measure a real model with `hv eval-interviews --live`.

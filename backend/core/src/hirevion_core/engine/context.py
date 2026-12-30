@@ -8,8 +8,8 @@ This is the engine's only component that reads the database; the rest work on th
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hirevion_core.candidates.resumes import application_document, profile_for
 from hirevion_core.engine.state import CandidateInfo, JobInfo
+from hirevion_core.interview_languages import pack_for
 from hirevion_core.models import (
     Candidate,
     CandidateAccount,
@@ -48,6 +49,8 @@ class LibraryQuestion:
     time_limit_seconds: int | None = None
     follow_up_rules: Sequence[dict[str, Any]] = ()
     coding: dict[str, Any] | None = None
+    original_text: str | None = None
+    """As it was written, when `text` is its translation into the interview's language."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +81,8 @@ class InterviewContext:
     plan: Sequence[dict[str, Any]] = ()
     """The interview's prepared questions when they are ready (C8-10): the pool's source."""
     plan_version: int = 0
+    language: str = "en-IN"
+    """The language it is held in, by its locale (`hirevion_core.interview_languages`)."""
 
     @property
     def template_skills(self) -> list[dict[str, Any]]:
@@ -105,9 +110,31 @@ class InterviewContext:
         return dict(self.policy.get("coding") or {})
 
 
-def _first_name(name: str) -> str:
+def _first_name(name: str, language: str) -> str:
     parts = name.split()
-    return parts[0] if parts else "there"
+    return parts[0] if parts else pack_for(language).phrases.nameless
+
+
+def question_key(question: LibraryQuestion) -> str:
+    return f"q:{question.question_id}:{question.version}"
+
+
+def translated(
+    question: LibraryQuestion, translations: Mapping[str, dict[str, Any]]
+) -> LibraryQuestion:
+    """The question as the plan put it into the interview's language (ADR-0161), if it did."""
+    found = translations.get(question_key(question))
+    if not found or question.original_text is not None:
+        return question
+    rules = [dict(rule) for rule in question.follow_up_rules]
+    for rule, prompt in zip(rules, found.get("follow_ups") or [], strict=False):
+        rule["prompt"] = prompt
+    return replace(
+        question,
+        text=str(found["text"]),
+        follow_up_rules=tuple(rules),
+        original_text=question.text,
+    )
 
 
 def library_question(version: QuestionVersion) -> LibraryQuestion:
@@ -167,12 +194,13 @@ class ContextBuilder:
         profile = profile_for(candidate, document)
         years = profile.get("total_experience_years")
         plan = await session.get(InterviewQuestionPlan, interview.id)
+        words = plan.translations if plan is not None and plan.status == "ready" else {}
         return InterviewContext(
             interview_id=interview.id,
             organization_id=interview.organization_id,
             candidate=CandidateInfo(
                 id=str(candidate.id),
-                first_name=_first_name(account_name or candidate.name),
+                first_name=_first_name(account_name or candidate.name, interview.locale),
                 experience_years=float(years) if isinstance(years, int | float) else None,
             ),
             job=JobInfo(id=str(job.id), title=job.title, company=organization.name),
@@ -180,11 +208,12 @@ class ContextBuilder:
             policy=policy,
             job_skills=[JobSkillInfo(s.name, s.importance) for s in job_skills],
             profile=profile if policy.get("use_resume", True) else {},
-            pinned=pinned,
-            library=library,
+            pinned=[translated(question, words) for question in pinned],
+            library=[translated(question, words) for question in library],
             faq=faq_entries(briefing),
             plan=list(plan.items) if plan is not None and plan.status == "ready" else [],
             plan_version=plan.version if plan is not None and plan.status == "ready" else 0,
+            language=interview.locale,
         )
 
     async def pinned(

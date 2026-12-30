@@ -1,0 +1,14 @@
+# Build context for backend/vision_agent/Dockerfile: only what the image needs (allow-list).
+*
+!pyproject.toml
+!uv.lock
+!tools/devcli/pyproject.toml
+!tools/voice_bench/pyproject.toml
+!tools/interview-simulator/pyproject.toml
+!backend/api/pyproject.toml
+!backend/interview_agent/pyproject.toml
+!backend/core/pyproject.toml
+!backend/core/src/
+!backend/vision_agent/pyproject.toml
+!backend/vision_agent/src/
+**/__pycache__

@@ -29,7 +29,17 @@ candidate.hirevion.localhost {
 	handle /api/v1/mail/preferences/* {
 		reverse_proxy host.docker.internal:8000
 	}
+	# The organisations' careers pages (ADR-0151): open jobs, and the application form.
+	handle /api/v1/careers/* {
+		reverse_proxy host.docker.internal:8000
+	}
 	handle /api/* {
+		# An interview taken in a browser (ADR-0164): exactly the routes its page calls. Inside this
+		# block, because Caddy would order a matcher of its own after the path /api/*.
+		@interview path_regexp ^/api/v1/(time|candidate-auth/(me|browser/(login|refresh|logout|otp/(verify|resend))|interviews/[0-9a-f-]+/session-token)|interviews/[0-9a-f-]+/(briefing(/language)?|system-checks|network-check/(upload|room)|consents|identity-photos|identity-other-way|accommodations|start|session|workspace|complete|coding(/(runs|submissions|telemetry))?|help(/(messages|close|continue))?)|recordings/(segments(/[0-9a-f-]+/ack)?|interviews/[0-9a-f-]+/segments)|proctoring/(session|events|heartbeat|evidence-uploads)|third-eye/pairings(/[0-9a-f-]+(/(preview|placement))?)?)$
+		handle @interview {
+			reverse_proxy host.docker.internal:8000
+		}
 		respond 404
 	}
 	handle {

@@ -6,6 +6,9 @@
   ElevenLabs' realtime recogniser takes over when it can't; it does neither, so for that time no
   second voice is reported.
 
+An interview's language decides what each is told (ADR-0161): its pack names the languages, and
+Deepgram's voice for it, since Aura doesn't speak them all.
+
 LiveKit's fallback adapters do the switching and go back when the first vendor answers again.
 `SpeechWatch` says in the log and in the signals who took over and why: a vendor's trouble is ours,
 never something about the candidate. `SpeechMeter` records what each vendor was used for.
@@ -28,6 +31,7 @@ from livekit.plugins import deepgram, elevenlabs
 
 from hirevion_core.ai.recorder import Recorder
 from hirevion_core.ai.types import AiContext, Usage
+from hirevion_core.interview_languages import LanguagePack, pack_for
 from hirevion_core.observability import signals
 
 from .settings import AgentSettings
@@ -61,25 +65,51 @@ class Vendors:
     elevenlabs: str = "https://api.elevenlabs.io/v1"
     deepgram: str = "https://api.deepgram.com/v1"
 
+    @property
+    def flux(self) -> str:
+        """Deepgram's voices for other languages than Aura's are in the second version."""
+        return f"{self.deepgram.removesuffix('/v1')}/v2/speak"
+
 
 LIVE = Vendors()
+ENGLISH = pack_for("en")
+
+
+def build_deepgram_voice(
+    settings: AgentSettings, pack: LanguagePack, http_session: Any = None, at: Vendors = LIVE
+) -> tts.TTS[Any]:
+    key = settings.deepgram_api_key.get_secret_value()
+    if pack.speech.backup_voice is None:
+        return deepgram.TTS(
+            model=settings.hv_tts_voice,
+            api_key=key,
+            mip_opt_out=True,
+            base_url=f"{at.deepgram}/speak",
+            http_session=http_session,
+        )
+    return deepgram.TTSv2(
+        model=pack.speech.backup_voice,
+        encoding="linear16",
+        sample_rate=24_000,
+        api_key=key,
+        mip_opt_out=True,
+        base_url=at.flux,
+        http_session=http_session,
+    )
 
 
 def build_voice(
-    settings: AgentSettings, http_session: Any = None, at: Vendors = LIVE
+    settings: AgentSettings,
+    http_session: Any = None,
+    at: Vendors = LIVE,
+    pack: LanguagePack = ENGLISH,
 ) -> tts.TTS[Any]:
-    """The interviewer's voice: ElevenLabs with Aura behind it, or Aura alone."""
-    aura = deepgram.TTS(
-        model=settings.hv_tts_voice,
-        api_key=settings.deepgram_api_key.get_secret_value(),
-        mip_opt_out=True,
-        base_url=f"{at.deepgram}/speak",
-        http_session=http_session,
-    )
+    """The interviewer's voice: ElevenLabs with Deepgram behind it, or Deepgram alone."""
+    backup = build_deepgram_voice(settings, pack, http_session, at)
     if settings.voice_vendor != "elevenlabs":
         if settings.hv_tts_provider == "elevenlabs":
             log.warning("ELEVENLABS_API_KEY isn't set: the interviewer speaks with Deepgram")
-        return aura
+        return backup
     pace = settings.hv_elevenlabs_speed
     first = elevenlabs.TTS(
         voice_id=settings.hv_elevenlabs_voice,
@@ -87,7 +117,7 @@ def build_voice(
         api_key=settings.elevenlabs_api_key.get_secret_value(),
         # The same rate as Aura's, uncompressed: nothing to resample, nothing to decode.
         encoding="pcm_24000",
-        language="en",
+        language=pack.speech.voice_language,
         voice_settings=NOT_GIVEN
         if pace is None
         else elevenlabs.VoiceSettings(stability=0.5, similarity_boost=0.75, speed=pace),
@@ -97,7 +127,7 @@ def build_voice(
         http_session=http_session,
     )
     # A retry with the same vendor is a second of silence in the conversation; the other answers.
-    return tts.FallbackAdapter([first, aura], max_retry_per_tts=0)
+    return tts.FallbackAdapter([first, backup], max_retry_per_tts=0)
 
 
 def build_nova(
@@ -105,11 +135,14 @@ def build_nova(
     terms: Sequence[str],
     http_session: Any = None,
     at: Vendors = LIVE,
+    pack: LanguagePack = ENGLISH,
 ) -> stt.STT[Any]:
     """Deepgram, which listens first. `terms`: the words of this job, which it then expects."""
+    pause = pack.speech.endpointing_ms
     return deepgram.STT(
         model=settings.hv_stt_model,
-        language=settings.hv_stt_language,
+        language=pack.speech.hearing_language or settings.hv_stt_language,
+        **({} if pause is None else {"endpointing_ms": pause}),
         api_key=settings.deepgram_api_key.get_secret_value(),
         keyterm=list(terms),
         mip_opt_out=True,
@@ -124,11 +157,14 @@ def build_scribe(
     terms: Sequence[str] = (),
     http_session: Any = None,
     at: Vendors = LIVE,
+    pack: LanguagePack = ENGLISH,
 ) -> stt.STT[Any]:
     """ElevenLabs' realtime recogniser, the backup. It takes no key terms."""
+    also = pack.speech.backup_hearing_also
     return elevenlabs.STT(
         model="scribe_v2_realtime",
-        language_code=settings.hv_stt_language,
+        language_code=pack.speech.backup_hearing_language or settings.hv_stt_language,
+        **({"secondary_languages": list(also)} if also else {}),
         api_key=settings.elevenlabs_api_key.get_secret_value(),
         # Words' times, which tell a late answer from the next one (Q60).
         include_timestamps=True,
@@ -144,13 +180,14 @@ def build_hearing(
     terms: Sequence[str],
     http_session: Any = None,
     at: Vendors = LIVE,
+    pack: LanguagePack = ENGLISH,
 ) -> stt.STT[Any]:
     """The interviewer's hearing: Deepgram, with ElevenLabs' realtime recogniser behind it."""
-    nova = build_nova(settings, terms, http_session, at)
+    nova = build_nova(settings, terms, http_session, at, pack)
     if not settings.hearing_backup:
         return nova
     return stt.FallbackAdapter(
-        [nova, build_scribe(settings, terms, http_session, at)],
+        [nova, build_scribe(settings, terms, http_session, at, pack)],
         attempt_timeout=HEARING_TIMEOUT_SECONDS,
         max_retry_per_stt=1,
         retry_interval=0.5,
@@ -270,8 +307,12 @@ class SpeechMeter:
         interview_id: UUID,
         voice: tts.TTS[Any],
         hearing: stt.STT[Any],
+        pack: LanguagePack = ENGLISH,
     ) -> None:
         self._recorder = recorder
+        # Live recognition has its own price, and more than one language at once another one
+        # (prices.yaml).
+        self._live = "multi-live" if pack.speech.hearing_language == "multi" else "live"
         self._organization_id = organization_id
         self._interview_id = interview_id
         self._used: dict[tuple[Literal["tts", "stt"], str, str], _Use] = {}
@@ -310,8 +351,7 @@ class SpeechMeter:
                 ),
                 service,
                 vendor,
-                # Live recognition has its own price (prices.yaml).
-                f"{model}-live" if service == "stt" and vendor == "deepgram" else model,
+                f"{model}-{self._live}" if service == "stt" and vendor == "deepgram" else model,
                 Usage(
                     characters=use.characters,
                     audio_seconds=Decimal(str(round(use.seconds, 3))),

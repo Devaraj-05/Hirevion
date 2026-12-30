@@ -9,6 +9,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from hirevion_api.identity_check import IdentityAsked
+from hirevion_api.interviews.schemas import InterviewLanguage
+
 CheckStatus = Literal["pass", "warn", "fail", "skipped"]
 Voice = Literal["listening", "thinking", "speaking", "waiting", "paused", "ended", "error"]
 WorkspaceKind = Literal["none", "code"]
@@ -63,15 +66,37 @@ class KeptDays(BaseModel):
     report: int
 
 
+class BriefingLanguage(BaseModel):
+    """A language an interview can be held in, with its name in that language itself."""
+
+    code: InterviewLanguage
+    name: str
+    own_name: str
+
+
+class BriefingLanguageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: InterviewLanguage
+
+
 class BriefingResponse(BaseModel):
     instructions: list[str]
     mandatory_checks: list[str]
     notice: Notice
     accommodations: AccommodationsSummary
     third_eye: Literal["off", "optional", "required"]
+    language: BriefingLanguage
+    """The language the interview is held in (ADR-0161)."""
+    language_choices: list[BriefingLanguage] = Field(
+        default_factory=list,
+        description="The languages the candidate may still choose from; empty when the recruiter "
+        "didn't allow it, or the interview has started.",
+    )
     duration_minutes: int
     support_email: str | None = None
     kept_days: KeptDays
+    identity_check: IdentityAsked
     # The blocked and allowed app rules (proctoring.md's `app_rules`), or null when the
     # interview doesn't check running apps.
     app_rules: dict[str, Any] | None = None
@@ -175,6 +200,11 @@ class SessionState(BaseModel):
     records: list[Literal["screen", "camera", "mic"]] = Field(
         description="What this interview records, after what the candidate refused: the desktop "
         "starts no other recorder (ADR-0128)."
+    )
+    identity_stills: bool = Field(
+        False,
+        description="The desktop sends three stills of the candidate, for the person who compares "
+        "them with the photo (ADR-0162).",
     )
     workspace: WorkspaceKind
     question: QuestionState | None = Field(

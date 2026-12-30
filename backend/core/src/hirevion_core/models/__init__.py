@@ -19,7 +19,9 @@ from hirevion_core.models.candidate_device import (
     CandidateRefreshToken,
 )
 from hirevion_core.models.candidate_portal import CandidateRequest, CandidateWebSession
-from hirevion_core.models.coding import CodingSubmission, CodingTelemetry
+from hirevion_core.models.careers import CareersApplication, CareersPage, JobPosting
+from hirevion_core.models.coding import CodingKit, CodingRun, CodingSubmission, CodingTelemetry
+from hirevion_core.models.costs import AiBudgetNotice, BackupRun, InterviewCost
 from hirevion_core.models.department import Department
 from hirevion_core.models.desktop_release import AppCheck, DesktopChannel, DesktopRelease
 from hirevion_core.models.document import Document
@@ -34,6 +36,7 @@ from hirevion_core.models.feature_flag import FeatureFlag
 from hirevion_core.models.governance import LegalHold
 from hirevion_core.models.help import HelpMessage, HelpRequest
 from hirevion_core.models.idempotency_key import IdempotencyKey
+from hirevion_core.models.identity_check import IdentityCheck, IdentityPhoto
 from hirevion_core.models.integration import Integration, IntegrationLink, IntegrationRun
 from hirevion_core.models.interview import (
     Interview,
@@ -71,10 +74,20 @@ from hirevion_core.models.message import (
     MessageTemplate,
     MessageTemplateVersion,
 )
+from hirevion_core.models.notification import (
+    CandidateUpdateMark,
+    Notification,
+    NotificationSettings,
+)
 from hirevion_core.models.organization import Organization
 from hirevion_core.models.outbox_event import OutboxEvent
 from hirevion_core.models.passage import DocumentPassage
 from hirevion_core.models.passkey import Passkey
+from hirevion_core.models.past_candidates import (
+    FutureJobConsent,
+    PastCandidateContact,
+    ProtectedDetailsSettings,
+)
 from hirevion_core.models.proctoring import (
     AppCategory,
     AppRule,
@@ -105,6 +118,7 @@ from hirevion_core.models.screening import (
 from hirevion_core.models.skill import Skill, SkillAlias, SkillRelation
 from hirevion_core.models.sso import SsoConnection, SsoIdentity, VerifiedDomain
 from hirevion_core.models.team import Team, TeamMember
+from hirevion_core.models.text_message import TextConsent, TextMessage, TextSettings
 from hirevion_core.models.third_eye import ThirdEyePairing
 from hirevion_core.models.usage_event import UsageEvent
 from hirevion_core.models.user import MfaRecoveryCode, User
@@ -113,6 +127,7 @@ from hirevion_core.models.webhook import WebhookDelivery, WebhookEndpoint
 
 __all__ = [
     "Accommodation",
+    "AiBudgetNotice",
     "AiInvocation",
     "ApiKey",
     "AppCategory",
@@ -124,6 +139,7 @@ __all__ = [
     "ApplicationStatusHistory",
     "AuditLog",
     "AuthToken",
+    "BackupRun",
     "Booking",
     "BookingPage",
     "BookingSlot",
@@ -140,7 +156,12 @@ __all__ = [
     "CandidateSearch",
     "CandidateSkill",
     "CandidateToken",
+    "CandidateUpdateMark",
     "CandidateWebSession",
+    "CareersApplication",
+    "CareersPage",
+    "CodingKit",
+    "CodingRun",
     "CodingSubmission",
     "CodingTelemetry",
     "Consent",
@@ -152,17 +173,21 @@ __all__ = [
     "EmbeddingRebuild",
     "Evaluation",
     "FeatureFlag",
+    "FutureJobConsent",
     "HelpMessage",
     "HelpRequest",
     "HiringInput",
     "HumanScore",
     "HumanScoreSheet",
     "IdempotencyKey",
+    "IdentityCheck",
+    "IdentityPhoto",
     "Integration",
     "IntegrationLink",
     "IntegrationRun",
     "Interview",
     "InterviewAnswer",
+    "InterviewCost",
     "InterviewEvent",
     "InterviewQuestion",
     "InterviewQuestionPlan",
@@ -172,6 +197,7 @@ __all__ = [
     "InterviewTemplateVersion",
     "Invitation",
     "Job",
+    "JobPosting",
     "JobRequirement",
     "JobRound",
     "JobSkill",
@@ -183,14 +209,18 @@ __all__ = [
     "MessageTemplate",
     "MessageTemplateVersion",
     "MfaRecoveryCode",
+    "Notification",
+    "NotificationSettings",
     "Organization",
     "OrganizationSettings",
     "OutboxEvent",
     "Passkey",
+    "PastCandidateContact",
     "ProctorEvent",
     "ProctorEventReview",
     "ProctorEvidence",
     "ProctorSession",
+    "ProtectedDetailsSettings",
     "Question",
     "QuestionEvaluation",
     "QuestionVersion",
@@ -217,6 +247,9 @@ __all__ = [
     "SystemCheckResult",
     "Team",
     "TeamMember",
+    "TextConsent",
+    "TextMessage",
+    "TextSettings",
     "ThirdEyePairing",
     "Transcript",
     "TranscriptSegment",

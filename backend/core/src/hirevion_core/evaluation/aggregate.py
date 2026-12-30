@@ -33,13 +33,14 @@ from hirevion_core.ai.mock import respond_with
 from hirevion_core.ai.types import AiContext, ChatMessage, LLMService
 from hirevion_core.evaluation import mockgrader, registry
 from hirevion_core.evaluation.coding import CodingScore, coding_slot
-from hirevion_core.evaluation.evidence import Evidence, Quotable
+from hirevion_core.evaluation.evidence import Evidence, Quotable, translated
 from hirevion_core.evaluation.overall import Coverage, Overall, coverage, mean, overall
 from hirevion_core.evaluation.points import slot_points
 from hirevion_core.evaluation.registry import DIMENSIONS, Rubric
 from hirevion_core.evaluation.scoring import QuestionCase, QuestionScore, clock
 from hirevion_core.evaluation.speech import without_speech_style
 from hirevion_core.evaluation.unanswered import UnansweredQuestion
+from hirevion_core.interview_languages import DEFAULT, answered_in
 
 SYNTHESIS_PURPOSE = "evaluation.synthesis"
 GENERAL = "General"
@@ -271,11 +272,28 @@ class QuotedSummary(BaseModel):
     quotes: list[str] = Field(default_factory=list, max_length=5)
 
 
+class TranslatedFinding(Finding):
+    translations: list[str] = Field(default_factory=list, max_length=5)
+
+
+class TranslatedSummary(QuotedSummary):
+    translations: list[str] = Field(default_factory=list, max_length=5)
+
+
 class SynthesisReply(BaseModel):
     strengths: list[Finding] = Field(default_factory=list, max_length=8)
     knowledge_gaps: list[Finding] = Field(default_factory=list, max_length=8)
     follow_up_performance: QuotedSummary
     communication: QuotedSummary
+
+
+class TranslatedSynthesis(BaseModel):
+    """The same, when answers weren't in English (ADR-0161)."""
+
+    strengths: list[TranslatedFinding] = Field(default_factory=list, max_length=8)
+    knowledge_gaps: list[TranslatedFinding] = Field(default_factory=list, max_length=8)
+    follow_up_performance: TranslatedSummary
+    communication: TranslatedSummary
 
 
 @dataclass(frozen=True, slots=True)
@@ -404,8 +422,9 @@ class Synthesizer:
         if not scores:
             return Synthesis([], [], EMPTY, EMPTY, None)
         request = self._request(scores, cases, result)
+        spoken = answered_in(" ".join(turn.text for case in cases for turn in case.turns))
         messages: list[ChatMessage] = [
-            {"role": "system", "content": self.system},
+            {"role": "system", "content": self.system + spoken.prompts.evaluate},
             {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
         ]
         context = AiContext(
@@ -416,7 +435,10 @@ class Synthesizer:
             evaluation_version=self.evaluation_version,
             input_refs=dict(refs),
         )
-        reply = await self._llm.complete(context, messages, SynthesisReply, tier="strong")
+        wanted: type[SynthesisReply | TranslatedSynthesis] = (
+            SynthesisReply if spoken.code == DEFAULT else TranslatedSynthesis
+        )
+        reply = await self._llm.complete(context, messages, wanted, tier="strong")
         value = reply.value
         quotable = Quotable([turn for case in cases for turn in case.turns])
         speech_style = False
@@ -427,13 +449,19 @@ class Synthesizer:
             speech_style = speech_style or dropped
             return kept
 
+        def quoted(item: Finding | QuotedSummary) -> list[Evidence]:
+            found = quotable.verify(item.quotes)
+            if isinstance(item, TranslatedFinding | TranslatedSummary):
+                return translated(found, item.quotes, item.translations)
+            return found
+
         def cite(findings: Sequence[Finding], *, keep_unsupported: bool) -> list[CitedFinding]:
             cited = []
             for finding in findings:
                 text = about_the_answers(_short(finding.text))
                 if not text:
                     continue
-                evidence = quotable.verify(finding.quotes)
+                evidence = quoted(finding)
                 if not evidence and not keep_unsupported:
                     continue
                 cited.append(CitedFinding(text, finding.skill, evidence, bool(evidence)))
@@ -443,7 +471,7 @@ class Synthesizer:
             text = about_the_answers(_short(item.summary, 500))
             if not text:
                 return EMPTY
-            evidence = quotable.verify(item.quotes)
+            evidence = quoted(item)
             return CitedSummary(text, evidence, bool(evidence))
 
         strengths = cite(value.strengths, keep_unsupported=False)[:5]

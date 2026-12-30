@@ -15,7 +15,8 @@
  */
 :root,
 [data-theme="light"] {
-  --font-sans: "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  /* Nirmala UI is Windows' own Devanagari, for an interview in Hindi (ADR-0161). */
+  --font-sans: "IBM Plex Sans Variable", "Nirmala UI", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", Consolas, monospace;
   --background: #f3f4f6;
   --foreground: #161a22;
@@ -561,6 +562,35 @@
   .console-foot .console-hint {
     margin-left: auto;
   }
+  /* What the examples gave: it scrolls by itself, so the code keeps its room. */
+  .console-results {
+    display: grid;
+    gap: 0.5rem;
+    width: 100%;
+    max-height: 11rem;
+    overflow-y: auto;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--surface-muted);
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .console-example {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.1rem 0.75rem;
+  }
+  .console-example dt {
+    color: var(--muted-foreground);
+  }
+  .console-example code,
+  .console-output {
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-size: 0.87rem;
+    white-space: pre-wrap;
+  }
 
   /* The side: the cameras and what is running, in words. */
   .stage-side {
@@ -804,4 +834,36 @@
 .shell nav {
   display: flex;
   gap: 1rem;
+}
+
+/*
+ * An interview in Hindi (ADR-0161). Devanagari has signs above and below its letters, so its lines
+ * stand further apart than Latin's, and its letters join in one line, which spacing would cut. No
+ * layer: it goes over the utility classes too.
+ */
+:lang(hi) {
+  body {
+    line-height: 1.65;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .leading-snug,
+  .leading-tight {
+    line-height: 1.5;
+    letter-spacing: 0;
+  }
+
+  .question-text {
+    line-height: round(1.6em, 1px);
+    letter-spacing: 0;
+  }
+
+  .question-text[data-size="short"] {
+    font-size: 2rem;
+    line-height: round(1.5em, 1px);
+    letter-spacing: 0;
+  }
 }

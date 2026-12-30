@@ -1,0 +1,67 @@
+# The database's schema. A release runs "migrate" and waits for it before it touches a service
+# (infra/scripts/release.sh). The nightly run does the same with the version that is live: it
+# makes the coming months' partitions, and changes nothing else.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: migrate
+  namespace: hirevion
+spec:
+  schedule: "15 20 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A migration is one transaction: it is there or it isn't. So trying again is safe.
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app: migrate
+            azure.workload.identity/use: "true"
+        spec:
+          serviceAccountName: migrate
+          restartPolicy: Never
+          nodeSelector:
+            hirevion/for: general
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: migrate
+              image: ${REGISTRY}/hirevion-api:${VERSION}
+              command: [python, -m, hirevion_core.run, migrate]
+              envFrom:
+                - configMapRef:
+                    name: settings
+                - secretRef:
+                    name: migrate-secrets
+              env:
+                - name: POSTGRES_USER
+                  value: hirevion_admin
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 1Gi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+                - { name: vault, mountPath: /vault, readOnly: true }
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: vault
+              csi:
+                driver: secrets-store.csi.k8s.io
+                readOnly: true
+                volumeAttributes:
+                  secretProviderClass: migrate

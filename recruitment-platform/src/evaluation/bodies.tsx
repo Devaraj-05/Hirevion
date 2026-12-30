@@ -21,6 +21,7 @@ export async function EvaluationBody({ session }: PageBodyProps) {
         manageCandidates: can(session, "candidates.manage"),
         feedback: can(session, "reports.candidate.view"),
         release: can(session, "reports.release"),
+        costs: can(session, "admin.usage.view"),
       }}
     />
   );

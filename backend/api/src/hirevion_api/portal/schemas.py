@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from hirevion_api.brand_schema import CandidateBrand
 from hirevion_api.interviews.booking_schemas import CalendarLinksBody, PortalBookingState
+from hirevion_api.interviews.schemas import InterviewLanguage
 from hirevion_core.candidate_portal.requests import MESSAGE_MAX
 
 RequestKind = Literal[
@@ -70,7 +71,13 @@ class PortalInterviewItem(BaseModel):
     expires_at: datetime
     timezone: str = Field(description="The interview's IANA time zone.")
     duration_minutes: int
+    language: InterviewLanguage = Field(description="The language it is held in (ADR-0161).")
     can_take: bool = Field(description="Its window is open and it can be started in the app now.")
+    browser_link: str | None = Field(
+        None,
+        description="Where it can be taken in a browser on a Mac or Linux (ADR-0164); null: only "
+        "in the app for Windows.",
+    )
     third_eye: str
     recorded: str = Field(description="What the interview records, in words.")
     booking: PortalBookingState | None = Field(

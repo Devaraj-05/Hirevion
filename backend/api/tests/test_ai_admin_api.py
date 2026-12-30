@@ -127,6 +127,11 @@ async def test_the_platform_sets_quotas_and_the_organisation_reads_its_usage_aga
         "spent_usd": pytest.approx(0.035),
         "alert_percent": 80,
         "alert": False,
+        "spent_up": False,
+        "estimated_usd": 0.0,
+        "unpriced_calls": 0,
+        "assumed_usd": 0.0,
+        "without_price": [],
     }
     removed = await platform.put(
         f"/api/v1/platform/organizations/{org}/quotas", json={"limits": {"storage.bytes": None}}

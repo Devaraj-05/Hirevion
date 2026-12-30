@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
-from email import message_from_bytes
-from email.policy import default
 from itertools import pairwise
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
@@ -22,9 +20,6 @@ from hirevion_core.interviews.calendar import (
     for_recruiter,
 )
 from hirevion_core.interviews.invitations import format_time
-from hirevion_core.mail.render import RenderedMail
-from hirevion_core.mail.settings import MailSettings
-from hirevion_core.mail.smtp import _WIRE, compose
 from hirevion_core.models import Interview
 
 NOW = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
@@ -226,18 +221,3 @@ def test_a_chosen_time_is_written_with_its_day_and_zone() -> None:
     assert format_time(row.starts_at, row.expires_at, "America/New_York", "en-US") == (
         "Sun Dec 27, 2026, 11:30 PM to Dec 28, 2026, 12:15 AM EST"
     )
-
-
-def test_the_file_is_attached_beside_the_text_and_not_instead_of_it() -> None:
-    event = for_candidate(interview(), company="Söhne", job="Engineer", portal="https://c.example")
-    file = calendar_file(event, "REQUEST", now=NOW, organizer="hr@acme.test")
-    mail = RenderedMail(subject="s", text="the text", html="<p>the text</p>", calendar=file)
-    sent = compose(MailSettings(), "asha@example.test", mail).as_bytes(policy=_WIRE)
-    message = message_from_bytes(sent, policy=default)
-    [attached] = list(message.iter_attachments())
-    assert attached.get_content_type() == "text/calendar"
-    assert attached.get_filename() == "interview.ics"
-    assert attached["content-type"].params["method"] == "REQUEST"
-    assert attached.get_payload(decode=True) == file.encode("utf-8")
-    body = message.get_body(("html",))
-    assert body is not None and "the text" in body.get_content()

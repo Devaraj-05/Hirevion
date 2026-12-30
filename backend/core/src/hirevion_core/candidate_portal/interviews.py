@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.branding import brand
 from hirevion_core.candidate_access.service import AVAILABLE
 from hirevion_core.identity.settings import IdentitySettings
+from hirevion_core.interview_languages import language_of
 from hirevion_core.interview_session.attempts import window_end
+from hirevion_core.interviews.browser import allowed, browser_page
 from hirevion_core.interviews.calendar import CalendarLinks, add_links, for_candidate
 from hirevion_core.interviews.invitations import recorded
 from hirevion_core.interviews.lifecycle import reference
@@ -43,6 +45,9 @@ class PortalInterview:
     can_take: bool
     third_eye: str
     recorded: str
+    language: str
+    browser_link: str | None = None
+    """Where it can be taken in a browser, if it may be (ADR-0164)."""
     booking: PortalBooking | None = None
     calendar: CalendarLinks | None = None
     """Only for one still to come, whose time is known."""
@@ -94,6 +99,10 @@ async def portal_interviews(
             and interview.starts_at <= now < window_end(interview),
             third_eye=str(interview.policy.get("third_eye", "optional")),
             recorded=recorded(interview.policy),
+            language=language_of(interview.locale),
+            browser_link=browser_page(settings)
+            if allowed(interview.policy) and interview.status in STILL_TO_TAKE
+            else None,
             booking=booking(interview, change_minutes),
             calendar=calendar(interview, job),
         )

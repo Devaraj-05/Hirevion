@@ -506,6 +506,18 @@ describe("RankingTab", () => {
     );
   });
 
+  it("compares two to four of them side by side", async () => {
+    const user = userEvent.setup();
+    renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
+    await user.click(await screen.findByRole("checkbox", { name: "Select Ravi Kumar" }));
+    expect(screen.queryByRole("link", { name: "Compare" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Select Asha Rao" }));
+    expect(screen.getByRole("link", { name: "Compare" })).toHaveAttribute(
+      "href",
+      "/jobs/j-1/compare?c=a-2&c=a-1",
+    );
+  });
+
   it("rejects everyone chosen only after naming them and asking why", async () => {
     const user = userEvent.setup();
     renderAdmin(<RankingTab jobId="j-1" canRank canSchedule />);
@@ -701,11 +713,18 @@ describe("RankingTab", () => {
     expect(screen.getByRole("checkbox", { name: "Select Asha Rao" })).not.toBeChecked();
   });
 
-  it("offers neither ranking nor scheduling to a reader who may do neither", async () => {
+  it("offers a reader who may neither rank nor schedule only the comparison", async () => {
+    const user = userEvent.setup();
     renderAdmin(<RankingTab jobId="j-1" canRank={false} canSchedule={false} />);
     await screen.findByRole("table", { name: "Ranked candidates for this job" });
     expect(screen.queryByRole("table", { name: "Resumes not ranked yet" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select all on this page" }));
+    const bar = screen.getByRole("region", { name: /2/ });
+    expect(within(bar).getByRole("link", { name: "Compare" })).toBeVisible();
+    // Nothing that decides, writes, moves or schedules: only to clear the choice.
+    expect(within(bar).getAllByRole("button")).toEqual([
+      within(bar).getByRole("button", { name: "Clear" }),
+    ]);
   });
 
   it("says when there is nothing to rank yet", async () => {

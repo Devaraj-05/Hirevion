@@ -15,6 +15,7 @@ function interview(overrides: Partial<PortalInterview> = {}): PortalInterview {
     expires_at: "2026-10-14T18:29:00Z",
     timezone: "Asia/Kolkata",
     duration_minutes: 45,
+    language: "en",
     can_take: false,
     third_eye: "optional",
     recorded: "your screen, camera and microphone, and the conversation's transcript",
@@ -104,6 +105,18 @@ describe("InterviewCard", () => {
     renderWithIntl(<InterviewCard interview={interrupted} serverNow={NOW} />);
     expect(screen.getByText("Closes in 15 minutes")).toBeVisible();
     expect(screen.getByText("Open now: start it in the Hirevion interview app.")).toBeVisible();
+  });
+
+  it("links to the browser only when this interview may be taken in one (ADR-0164)", () => {
+    const { unmount } = renderWithIntl(<InterviewCard interview={interview()} serverNow={NOW} />);
+    expect(screen.queryByRole("link", { name: "take it in your browser" })).toBeNull();
+    unmount();
+    const link = "https://candidate.example.test/interview/";
+    renderWithIntl(<InterviewCard interview={interview({ browser_link: link })} serverNow={NOW} />);
+    expect(screen.getByRole("link", { name: "take it in your browser" })).toHaveAttribute(
+      "href",
+      link,
+    );
   });
 
   it("offers no reschedule for an interview that has run", () => {

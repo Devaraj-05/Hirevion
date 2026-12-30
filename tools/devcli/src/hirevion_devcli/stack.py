@@ -11,7 +11,9 @@ DEFAULT_PROFILES: tuple[str, ...] = ("core", "edge", "media")
 OBS_PROFILE = "obs"
 # A local identity provider (Keycloak) for single sign-on (ADR-0087); never deployed.
 SSO_PROFILE = "sso"
-OPTIONAL_PROFILES: tuple[str, ...] = (OBS_PROFILE, SSO_PROFILE)
+# The scheduled backups (ADR-0139): a container of their own, started by `hv backups start`.
+BACKUP_PROFILE = "backup"
+OPTIONAL_PROFILES: tuple[str, ...] = (OBS_PROFILE, SSO_PROFILE, BACKUP_PROFILE)
 ALL_PROFILES: tuple[str, ...] = (*DEFAULT_PROFILES, *OPTIONAL_PROFILES)
 
 

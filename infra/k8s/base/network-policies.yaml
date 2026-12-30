@@ -1,0 +1,236 @@
+# Nothing may talk to anything, except what is listed. Each entry has a sender's half here and a
+# receiver's half there, so a pod that is broken into can't look around.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-by-default
+  namespace: hirevion
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: names
+  namespace: hirevion
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Front Door's private link ends at the load balancer's subnet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: edge
+  namespace: hirevion
+spec:
+  podSelector:
+    matchLabels:
+      app: edge
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: ${EDGE_RANGE}
+      ports:
+        - { protocol: TCP, port: 8443 }
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [api, web] }
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 3000 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hirevion-media
+          podSelector:
+            matchLabels:
+              app: livekit
+      ports:
+        - { protocol: TCP, port: 7880 }
+    # The storage account's private address.
+    - to:
+        - ipBlock:
+            cidr: ${STORES_RANGE}
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+  namespace: hirevion
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge
+      ports:
+        - { protocol: TCP, port: 3000 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - { protocol: TCP, port: 8000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: hirevion
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [edge, web] }
+      ports:
+        - { protocol: TCP, port: 8000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clamav
+  namespace: hirevion
+spec:
+  podSelector:
+    matchLabels:
+      app: clamav
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [api, worker] }
+      ports:
+        - { protocol: TCP, port: 3310 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: collector
+  namespace: hirevion
+spec:
+  podSelector:
+    matchLabels:
+      app: collector
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [api, worker, interview-agent, vision-agent] }
+      ports:
+        - { protocol: TCP, port: 4318 }
+---
+# The stores, for the services that work with them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stores
+  namespace: hirevion
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [api, worker, migrate, interview-agent, vision-agent] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: ${POSTGRES_RANGE}
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - ipBlock:
+            cidr: ${STORES_RANGE}
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 10000 }
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [clamav, collector] }
+      ports:
+        - { protocol: TCP, port: 3310 }
+        - { protocol: TCP, port: 4318 }
+---
+# The internet, for those that need it: AI and speech, webhooks and ATS systems, single sign-on,
+# email, virus signatures, Azure's sign-in and monitoring. Never the machines' own address for
+# identities (169.254.169.254), nor anything private.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: internet
+  namespace: hirevion
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [api, worker, interview-agent, vision-agent, clamav, collector] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 587 }
+        - { protocol: TCP, port: 995 }
+---
+# The agents join the rooms: signalling, sound and pictures.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rooms
+  namespace: hirevion
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [api, worker, interview-agent, vision-agent] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hirevion-media
+          podSelector:
+            matchLabels:
+              app: livekit
+      ports:
+        - { protocol: TCP, port: 7880 }
+        - { protocol: TCP, port: 7881 }
+        - { protocol: UDP, port: 7882, endPort: 7885 }
+    # LiveKit offers its public address too, and LiveKit Cloud has no other.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - { protocol: UDP, port: 1024, endPort: 65535 }
+        - { protocol: TCP, port: 7881 }

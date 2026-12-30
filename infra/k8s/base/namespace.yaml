@@ -1,0 +1,10 @@
+# "restricted" is Kubernetes' strictest set of rules: no root, no rights beyond a normal program,
+# nothing of the machine. Everything here keeps to it; what can't (LiveKit) has its own namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hirevion
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

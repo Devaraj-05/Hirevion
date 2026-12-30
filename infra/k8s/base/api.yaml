@@ -1,0 +1,142 @@
+# The API. One process answers about 30 requests a second (docs/runbooks/load-testing.md), so more
+# load means more pods. It holds no state: any of them can answer anybody.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: hirevion
+spec:
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 50%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: api
+      nodeSelector:
+        hirevion/for: general
+      # Requests in hand are finished: an upload may take a minute.
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: api
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: api
+      containers:
+        - name: api
+          image: ${REGISTRY}/hirevion-api:${VERSION}
+          command: [uvicorn, "hirevion_api.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log, --timeout-graceful-shutdown, "70"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef:
+                name: settings
+            - secretRef:
+                name: api-secrets
+          startupProbe:
+            httpGet: { path: /api/v1/health/live, port: http, httpHeaders: [{ name: Host, value: api }] }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /api/v1/health/live, port: http, httpHeaders: [{ name: Host, value: api }] }
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          # Ready means the database and Redis answer too. A pod that can't reach them gets no
+          # requests, and is not restarted for it.
+          readinessProbe:
+            httpGet: { path: /api/v1/health/ready, port: http, httpHeaders: [{ name: Host, value: api }] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # The edge hears that this pod is going a moment after the pod does.
+              sleep:
+                seconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { memory: 1536Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: vault, mountPath: /vault, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        # Mounting it is what makes the driver fetch the secrets the environment uses.
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: api
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: hirevion
+spec:
+  selector:
+    app: api
+  ports:
+    - { name: http, port: 8000, targetPort: http }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+  namespace: hirevion
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: api

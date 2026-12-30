@@ -27,6 +27,7 @@ from hirevion_api.proctoring.schemas import (
     AppCheckSummary,
     ApplicationRow,
     ApplicationsResponse,
+    BrowserSession,
     Counts,
     EvidenceItem,
     EvidenceList,
@@ -46,8 +47,10 @@ from hirevion_core.access import audit
 from hirevion_core.access.scope import resource_scope
 from hirevion_core.desktop import app_check
 from hirevion_core.interviews import assignment
+from hirevion_core.interviews.browser import is_browser
 from hirevion_core.models import (
     Interview,
+    InterviewSession,
     ProctorEvent,
     ProctorEventReview,
     ProctorEvidence,
@@ -176,6 +179,7 @@ async def get_proctoring_report(
         reviews, evidence = await _reviews(session, [row.id for row in rows])
         counts = await live.counts(session, interview.id)
         about_app = app_check.summary(await app_check.checks(session, interview.id))
+        taken = await session.get(InterviewSession, interview.id)
         await _record(request, session, principal, "proctoring.viewed", interview.id)
     summary = None
     if proctor is not None:
@@ -197,6 +201,9 @@ async def get_proctoring_report(
         interview_id=interview_id,
         session=summary,
         app_check=AppCheckSummary.model_validate(about_app) if about_app else None,
+        browser=BrowserSession(not_checked=taken.not_checked)  # type: ignore[arg-type]
+        if taken is not None and is_browser(taken.client)
+        else None,
         status=ProctoringStatus.model_validate(status_json(proctor, interview.status))
         if proctor is not None
         else None,

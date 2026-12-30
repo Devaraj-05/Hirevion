@@ -3,7 +3,10 @@ import { CalendarClock } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { InterviewCard } from "@/portal/interview-card";
 import { PortalHeading, portalMetadata } from "@/portal/portal-page";
-import { getPortalInterviews, requirePortalSession } from "@/portal/server";
+import { ProtectedDetailsLink } from "@/portal/protected-details-link";
+import { getPortalInterviews, getPortalUpdates, requirePortalSession } from "@/portal/server";
+import { TextMessagesLink } from "@/portal/text-messages-link";
+import { Updates } from "@/portal/updates";
 import { Welcome } from "@/portal/welcome";
 
 export const generateMetadata = portalMetadata("status");
@@ -17,7 +20,7 @@ export default async function PortalHomePage({
   const session = await requirePortalSession();
   const first = (await searchParams).welcome === "1";
   const t = await getTranslations("portal.interviews");
-  const list = await getPortalInterviews();
+  const [list, updates] = await Promise.all([getPortalInterviews(), getPortalUpdates()]);
   const choose = list?.interviews.some((one) => one.booking && !one.booking.booked) ?? false;
   return (
     <>
@@ -38,6 +41,9 @@ export default async function PortalHomePage({
           ))}
         </ul>
       )}
+      <Updates updates={updates} />
+      <TextMessagesLink />
+      <ProtectedDetailsLink />
     </>
   );
 }

@@ -20,15 +20,18 @@ import {
   CalendarPlus,
   ChevronRight,
   CircleCheck,
+  Columns3,
   ListOrdered,
   Mail,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { FlagBadges } from "@/candidates/flags";
 import { LanguageBadge, translated } from "@/candidates/resume-language";
+import { COMPARE_FEWEST, COMPARE_MOST, comparisonHref } from "@/comparison/api";
 import { QueryFailed } from "@/data/query-failed";
 import { useCursorPage } from "@/data/use-cursor-page";
 import { AiLimits } from "@/evaluation/ai-limits";
@@ -217,7 +220,6 @@ export function RankingTab({
   const [scheduling, setScheduling] = useState<ReadonlyMap<string, string> | null>(null);
   const [moving, setMoving] = useState(false);
   const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
-  const canChoose = canSchedule || canRank;
   const problems = useMessageProblem();
   const emailNote = useEmailNote();
   // The decision on those chosen being made, and whether it goes against the ranking (the API
@@ -338,28 +340,25 @@ export function RankingTab({
   const dash = <span className="text-muted-foreground">{DASH}</span>;
 
   const columns: GroupedColumn<RankedApplication>[] = [
-    ...(canChoose
-      ? [
-          {
-            id: "select",
-            header: (
-              <Checkbox
-                aria-label={t("selectAll")}
-                checked={pageSelected}
-                onCheckedChange={(checked) => togglePage(checked === true)}
-              />
-            ),
-            className: "w-10 pr-0",
-            cell: (row: RankedApplication) => (
-              <Checkbox
-                aria-label={t("select", { name: row.candidate.name })}
-                checked={selected.has(row.application_id)}
-                onCheckedChange={(checked) => toggle(row, checked === true)}
-              />
-            ),
-          },
-        ]
-      : []),
+    // Whoever reads the ranking can compare people (Q84), so everybody can choose some.
+    {
+      id: "select",
+      header: (
+        <Checkbox
+          aria-label={t("selectAll")}
+          checked={pageSelected}
+          onCheckedChange={(checked) => togglePage(checked === true)}
+        />
+      ),
+      className: "w-10 pr-0",
+      cell: (row: RankedApplication) => (
+        <Checkbox
+          aria-label={t("select", { name: row.candidate.name })}
+          checked={selected.has(row.application_id)}
+          onCheckedChange={(checked) => toggle(row, checked === true)}
+        />
+      ),
+    },
     {
       id: "rank",
       header: t("rank"),
@@ -695,7 +694,7 @@ export function RankingTab({
         <p className="sr-only" aria-live="polite">
           {selected.size > 0 ? t("selected", { count: selected.size }) : ""}
         </p>
-        {canChoose && selected.size > 0 ? (
+        {selected.size > 0 ? (
           <section
             aria-label={t("selected", { count: selected.size })}
             className="chrome sticky bottom-4 z-10 grid gap-2 rounded-[0.875rem] border border-border px-4 py-2.5 shadow-[var(--shadow-md)]"
@@ -710,6 +709,14 @@ export function RankingTab({
                 </Button>
               </div>
               <div className="flex flex-wrap gap-2">
+                {selected.size >= COMPARE_FEWEST && selected.size <= COMPARE_MOST ? (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href={comparisonHref(jobId, [...selected.keys()])}>
+                      <Columns3 className="size-4" aria-hidden />
+                      {t("compare")}
+                    </Link>
+                  </Button>
+                ) : null}
                 {canRank ? (
                   <>
                     <Button

@@ -36,6 +36,8 @@ export interface EvaluationAccess {
   /** `reports.candidate.view`: the Candidate feedback tab; `reports.release`: changing it. */
   feedback: boolean;
   release: boolean;
+  /** `admin.usage.view`: what the interview cost. */
+  costs: boolean;
 }
 
 /**

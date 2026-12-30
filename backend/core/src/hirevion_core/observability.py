@@ -5,7 +5,8 @@ LiveKit's room events, recording gaps, failed uploads, interviews started and en
 resuming after a crash, and the proctoring engine's events and errors. The stores and queues are
 sampled every 30 seconds by `HealthSampler`, in the workers: whether the database, Valkey and
 blob storage answer and how fast, Valkey's memory, the outbox's backlog, each event stream's
-length and unacknowledged entries, and the dead letters.
+length and unacknowledged entries, and the dead letters. It also says how old the last good
+backup and the last good test restore are (ADR-0139).
 
 Everything goes out through the process's OTel meter provider (`telemetry.setup_telemetry`), to
 Grafana's otel-lgtm locally, where `infrastructure/local/grafana` provisions the §96 dashboard
@@ -20,6 +21,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import cache, partial, wraps
 from typing import TYPE_CHECKING
 
@@ -95,6 +97,9 @@ class Signals:
             description="AI call latency, by purpose and outcome",
             explicit_bucket_boundaries_advisory=AI_BUCKETS_MS,
         )
+        self._unpriced = meter.create_counter(
+            "hv.ai.unpriced", description="AI calls of a model nobody gave a price, by provider"
+        )
         self._voice = meter.create_histogram(
             "hv.voice.latency",
             unit="s",
@@ -139,6 +144,10 @@ class Signals:
     def ai_call(self, purpose: str, provider: str, *, ok: bool, latency_ms: float) -> None:
         attributes = {"purpose": purpose, "provider": provider, "outcome": "ok" if ok else "error"}
         self._ai.record(latency_ms, attributes)
+
+    @_never_raises
+    def ai_unpriced(self, provider: str) -> None:
+        self._unpriced.add(1, {"provider": provider[:_REASON_MAX]})
 
     @_never_raises
     def voice(self, stage: str, seconds: float) -> None:
@@ -241,6 +250,17 @@ class StreamFigures:
     dead: bool
 
 
+@dataclass(frozen=True, slots=True)
+class BackupFigures:
+    """Seconds since the last good backup and the last good test restore, or since the platform's
+    first organisation when there was none yet; and whether the newest test restore failed. An
+    age is None while there is nothing to protect."""
+
+    backup_age: float | None
+    restore_test_age: float | None
+    restore_test_failed: bool
+
+
 @dataclass(slots=True)
 class _Sample:
     up: dict[str, int] = field(default_factory=dict)
@@ -248,6 +268,7 @@ class _Sample:
     streams: list[StreamFigures] = field(default_factory=list)
     outbox: tuple[int, float] | None = None
     memory: int | None = None
+    backups: BackupFigures | None = None
 
 
 Probe = Callable[[], Awaitable[None]]
@@ -264,12 +285,14 @@ class HealthSampler:
         streams: Callable[[], Awaitable[list[StreamFigures]]],
         outbox: Callable[[], Awaitable[tuple[int, float]]],
         valkey_memory: Callable[[], Awaitable[int]],
+        backups: Callable[[], Awaitable[BackupFigures]] | None = None,
         timeout: float = PROBE_TIMEOUT_SECONDS,
     ) -> None:
         self._probes = dict(probes)
         self._streams = streams
         self._outbox = outbox
         self._memory = valkey_memory
+        self._backups = backups
         self._timeout = timeout
         self._holder = _holder(meter)
 
@@ -289,6 +312,8 @@ class HealthSampler:
         sample.streams = await self._quietly("streams", self._streams, [])
         sample.outbox = await self._quietly("outbox", self._outbox, None)
         sample.memory = await self._quietly("valkey memory", self._memory, None)
+        if self._backups is not None:
+            sample.backups = await self._quietly("backups", self._backups, None)
         self._holder.sample = sample
 
     async def _quietly[T](self, name: str, figure: Callable[[], Awaitable[T]], fallback: T) -> T:
@@ -325,6 +350,13 @@ class _Holder:
             "hv.outbox.oldest_age", [self._outbox_age], unit="s", description="Oldest unpublished"
         )
         gauge("hv.valkey.memory", [self._valkey_memory], unit="By", description="Valkey memory")
+        gauge("hv.backup.age", [self._backup_age], unit="s", description="Since a good backup")
+        gauge("hv.restore_test.age", [self._test_age], unit="s", description="Since a good restore")
+        gauge(
+            "hv.restore_test.failed",
+            [self._test_failed],
+            description="1 when the newest test restore failed",
+        )
 
     # Gauge callbacks: they read the latest sample, never the stores themselves.
     def _up(self, _: CallbackOptions) -> Iterable[Observation]:
@@ -358,6 +390,18 @@ class _Holder:
         memory = self.sample.memory
         return [] if memory is None else [Observation(memory)]
 
+    def _backup_age(self, _: CallbackOptions) -> Iterable[Observation]:
+        age = self.sample.backups and self.sample.backups.backup_age
+        return [] if age is None else [Observation(age)]
+
+    def _test_age(self, _: CallbackOptions) -> Iterable[Observation]:
+        age = self.sample.backups and self.sample.backups.restore_test_age
+        return [] if age is None else [Observation(age)]
+
+    def _test_failed(self, _: CallbackOptions) -> Iterable[Observation]:
+        backups = self.sample.backups
+        return [] if backups is None else [Observation(int(backups.restore_test_failed))]
+
 
 async def stream_figures(redis: Redis) -> list[StreamFigures]:
     """Each event stream's length and unacknowledged entries (over its consumer groups), and
@@ -372,6 +416,31 @@ async def stream_figures(redis: Redis) -> list[StreamFigures]:
                     pending += int(group.get("pending") or 0)
             figures.append(StreamFigures(name, int(await redis.xlen(name)), pending, dead))
     return sorted(figures, key=lambda figure: figure.name)
+
+
+async def backup_figures(session: AsyncSession, now: datetime | None = None) -> BackupFigures:
+    """The ages from `operations_health()`, which returns times and counts only."""
+    row = (
+        await session.execute(
+            text(
+                "SELECT backup_at, restore_test_at, restore_test_failed_at, protected_since"
+                " FROM operations_health()"
+            )
+        )
+    ).one()
+    moment = now or datetime.now(UTC)
+
+    def age(at: datetime | None) -> float | None:
+        since = at or row.protected_since
+        return None if since is None else max(0.0, (moment - since).total_seconds())
+
+    failed = row.restore_test_failed_at
+    good = row.restore_test_at
+    return BackupFigures(
+        backup_age=age(row.backup_at),
+        restore_test_age=age(good),
+        restore_test_failed=failed is not None and (good is None or failed > good),
+    )
 
 
 def health_sampler(db: Database, redis: Redis, storage: StorageService | None) -> HealthSampler:
@@ -394,6 +463,10 @@ def health_sampler(db: Database, redis: Redis, storage: StorageService | None) -
             ).one()
         return int(row[0]), float(row[1])
 
+    async def backups() -> BackupFigures:
+        async with db.unscoped() as session:
+            return await backup_figures(session)
+
     async def memory() -> int:
         return int((await redis.info("memory"))["used_memory"])
 
@@ -406,4 +479,5 @@ def health_sampler(db: Database, redis: Redis, storage: StorageService | None) -
         streams=partial(stream_figures, redis),
         outbox=outbox,
         valkey_memory=memory,
+        backups=backups,
     )

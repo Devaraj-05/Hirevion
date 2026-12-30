@@ -1,0 +1,22 @@
+# Everything Hirevion runs in the cluster. The ${NAMES} are filled in by infra/scripts/render.py
+# from what Terraform made; the overlays hold what differs between environments.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - accounts.yaml
+  - secrets.yaml
+  - settings.yaml
+  - certificates.yaml
+  - migrate.yaml
+  - api.yaml
+  - worker.yaml
+  - web.yaml
+  - edge.yaml
+  - agents.yaml
+  - clamav.yaml
+  - collector.yaml
+  - network-policies.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: hirevion

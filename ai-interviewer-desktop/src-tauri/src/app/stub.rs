@@ -70,6 +70,9 @@ pub struct Stub {
     /// `HV_DESKTOP_STUB_NATIVE=1`: the native system checks answer "pass" without touching the
     /// machine, so the end-to-end test runs the same on any runner.
     canned_native: bool,
+    /// `HV_DESKTOP_STUB_IDENTITY=1`: the interview asks for the candidate's photo and ID photo
+    /// (ADR-0162). Off otherwise, as for an organisation that hasn't chosen it.
+    asks_identity: bool,
 }
 
 struct StubQuestion {
@@ -149,19 +152,39 @@ fn valid_event(event: &Value) -> bool {
 }
 /// What the stub asks consent for: the purpose, what it is collected for, and whether the
 /// interview needs it.
-const PURPOSES: [(&str, &str, bool); 11] = [
+const PURPOSES: [(&str, &str, bool); 13] = [
     ("camera", "fair", true),
     ("microphone", "hold", true),
     ("screen", "record", true),
     ("audio", "record", false),
     ("video", "record", true),
     ("third_eye", "fair", false),
+    ("identity_photo", "fair", false),
+    ("identity_document", "fair", false),
     ("transcript", "hold", true),
     ("coding_activity", "hold", true),
     ("system_telemetry", "fair", true),
     ("proctoring_events", "fair", true),
     ("ai_evaluation", "hold", true),
 ];
+
+/// A language an interview can be held in (ADR-0161); English when none was asked for.
+fn language(code: Option<&str>) -> Value {
+    match code {
+        Some("hi") => json!({ "code": "hi", "name": "Hindi", "own_name": "हिन्दी" }),
+        _ => json!({ "code": "en", "name": "English", "own_name": "English" }),
+    }
+}
+
+/// The identity check (ADR-0162) as the briefing asks for it.
+fn identity_asked(taken: &[&str], other_way: bool) -> Value {
+    json!({
+        "mode": "photo_and_id",
+        "documents": ["driving_licence", "voter_id", "pan_card", "passport", "other"],
+        "taken": taken,
+        "other_way": other_way
+    })
+}
 
 fn iso(at: SystemTime) -> String {
     let seconds = at
@@ -250,6 +273,8 @@ impl Stub {
     pub fn from_env() -> Self {
         Self {
             canned_native: std::env::var("HV_DESKTOP_STUB_NATIVE").is_ok_and(|value| value == "1"),
+            asks_identity: std::env::var("HV_DESKTOP_STUB_IDENTITY")
+                .is_ok_and(|value| value == "1"),
             ..Self::default()
         }
     }
@@ -397,11 +422,14 @@ impl Stub {
                 "stage": if question.is_some() { "medium" } else { "completion" },
                 "message": question.as_ref().map(|q| q["text"].clone()),
                 "notice": null,
-                "records": ["screen", "camera", "mic"]
+                "records": ["screen", "camera", "mic"],
+                "identity_stills": self.asks_identity
             }})
         };
         Ok(match action {
-            InterviewAction::Briefing => json!({
+            InterviewAction::Briefing | InterviewAction::BriefingLanguage => json!({
+                "language": language(body.and_then(|asked| asked["language"].as_str())),
+                "language_choices": [language(Some("en")), language(Some("hi"))],
                 "instructions": [
                     "Find a quiet, well-lit room and sit facing your camera.",
                     "Close other apps; only this app may be open during the interview.",
@@ -421,7 +449,9 @@ impl Stub {
                         { "key": "record", "title": "To keep recordings for the people who review it",
                           "text": "Only the recruiting team can play them." }
                     ],
-                    "items": PURPOSES.iter().map(|(purpose, group, required)| json!({
+                    "items": PURPOSES.iter().filter(|(purpose, ..)| {
+                        self.asks_identity || !purpose.starts_with("identity_")
+                    }).map(|(purpose, group, required)| json!({
                         "purpose": purpose,
                         "group": group,
                         "text": format!("What the interview does with {}.", purpose.replace('_', " ")),
@@ -436,6 +466,11 @@ impl Stub {
                 },
                 "accommodations": { "requested": [], "approved": [] },
                 "kept_days": { "recordings": 90, "report": 365 },
+                "identity_check": if self.asks_identity {
+                    identity_asked(&[], false)
+                } else {
+                    json!({ "mode": "off", "documents": [], "taken": [], "other_way": false })
+                },
                 "third_eye": "optional",
                 "app_rules": {
                     "blocked": [
@@ -521,6 +556,10 @@ impl Stub {
                     "state": state(answered())["state"]
                 })
             }
+            // The stub has no sandbox, so it says what the server says without one.
+            InterviewAction::CodingRun => {
+                json!({ "status": "not_run", "error": "", "printed": "", "examples": [] })
+            }
             InterviewAction::CodingTelemetry => {
                 let body = body.unwrap_or(&Value::Null);
                 if !self.is_coding_question(body["question_id"].as_str()) {
@@ -539,6 +578,21 @@ impl Stub {
                 }
                 json!({ "accepted": events.len() })
             }
+            // Nothing is kept: the picture is dropped here, as the stub drops every answer.
+            InterviewAction::IdentityPhoto => {
+                let said = |name: &str| body.and_then(|body| body[name].as_str());
+                match said("kind") {
+                    Some("face") => identity_asked(&["face"], false),
+                    Some("document") if said("document_type").is_some() => {
+                        identity_asked(&["face", "document"], false)
+                    }
+                    Some("start" | "middle" | "end") => {
+                        identity_asked(&["face", "document"], false)
+                    }
+                    _ => return Err(CommandError::new("validation-failed", None)),
+                }
+            }
+            InterviewAction::IdentityOtherWay => identity_asked(&[], true),
             InterviewAction::Help
             | InterviewAction::HelpAsk
             | InterviewAction::HelpMessage
@@ -683,7 +737,7 @@ impl Stub {
         json!({ "question_id": question_id(index), "text": question.text,
                 "languages": question.languages, "starter_code": starters,
                 "time_limit_seconds": CODING_LIMIT_SECONDS, "asked_at": iso(asked_at),
-                "draft": draft })
+                "draft": draft, "examples": [] })
     }
 
     /// A code for the stub's phone step (a fresh pairing each time).
@@ -882,8 +936,9 @@ mod tests {
             .expect("briefing");
         assert_eq!(
             briefing["notice"]["items"].as_array().map(Vec::len),
-            Some(PURPOSES.len())
+            Some(PURPOSES.len() - 2)
         );
+        assert_eq!(briefing["identity_check"]["mode"], "off");
         let started = stub
             .interview("iv", InterviewAction::Start, None)
             .expect("start");
@@ -1031,5 +1086,33 @@ mod tests {
             iso(UNIX_EPOCH + Duration::from_secs(1_760_000_000)),
             "2025-10-09T08:53:20Z"
         );
+    }
+
+    #[test]
+    fn the_photos_are_taken_one_after_the_other_or_not_at_all() {
+        let stub = Stub {
+            asks_identity: true,
+            ..Stub::default()
+        };
+        stub.sign_in("asha@x.test", PASSWORD).expect("signed in");
+        let briefing = stub
+            .interview("iv", InterviewAction::Briefing, None)
+            .expect("briefing");
+        assert_eq!(briefing["identity_check"]["mode"], "photo_and_id");
+        assert_eq!(
+            briefing["notice"]["items"].as_array().map(Vec::len),
+            Some(PURPOSES.len())
+        );
+        let send = |body: Value| stub.interview("iv", InterviewAction::IdentityPhoto, Some(&body));
+        let face = send(json!({ "kind": "face", "image": "" })).expect("taken");
+        assert_eq!(face["taken"], json!(["face"]));
+        assert!(send(json!({ "kind": "document", "image": "" })).is_err());
+        let both = send(json!({ "kind": "document", "document_type": "voter_id", "image": "" }))
+            .expect("taken");
+        assert_eq!(both["taken"], json!(["face", "document"]));
+        let other = stub
+            .interview("iv", InterviewAction::IdentityOtherWay, None)
+            .expect("another way");
+        assert_eq!(other["other_way"], true);
     }
 }

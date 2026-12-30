@@ -43,6 +43,9 @@ const DEFAULTS: interviewsApi.InterviewDefaults = {
   coding: { enabled: false, languages: ["python"], minutes: 20, weight: 0 },
   proctoring_level: "standard",
   third_eye: "optional",
+  language: "en",
+  language_choice: false,
+  browser_interviews: false,
   recording: { screen: true, camera: true, audio: true },
   rubric: DIMENSIONS.map((dimension, index) => ({ dimension, weight: index < 4 ? 13 : 12 })),
   allowed_coding_languages: [
@@ -98,6 +101,19 @@ describe("Interview settings", () => {
       }),
     );
     await waitFor(() => expect(save).toBeDisabled());
+  });
+
+  it("sets what new interviews are held in, and whether candidates may change it", async () => {
+    renderAdmin(<InterviewSettings />);
+    await userEvent.selectOptions(await screen.findByLabelText("New interviews are held in"), "hi");
+    await userEvent.click(screen.getByLabelText("Candidates may change the language"));
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() =>
+      expect(vi.mocked(interviewsApi.saveInterviewDefaults).mock.calls.at(-1)?.[0]).toEqual({
+        language: "hi",
+        language_choice: true,
+      }),
+    );
   });
 
   it("takes a language that is no longer allowed off the ones ticked at first", async () => {

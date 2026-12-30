@@ -1,0 +1,81 @@
+# LiveKit needs ports of the machine itself, and the recorder a right that Chromium's sandbox asks
+# for: more than the strict rules of the "hirevion" namespace allow, so they are apart from it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hirevion-media
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: livekit
+  namespace: hirevion-media
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_LIVEKIT}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: egress
+  namespace: hirevion-media
+  annotations:
+    azure.workload.identity/client-id: ${CLIENT_ID_EGRESS}
+automountServiceAccountToken: false
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: turn
+  namespace: hirevion-media
+spec:
+  secretName: turn-tls
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - turn.${DOMAIN}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: livekit
+  namespace: hirevion-media
+spec:
+  podSelector:
+    matchLabels:
+      app: livekit
+  policyTypes: [Ingress]
+  ingress:
+    # Signalling comes from the edge and from our own programs only.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hirevion
+        - podSelector: {}
+      ports:
+        - { protocol: TCP, port: 7880 }
+    # Sound and pictures come from wherever the candidate is.
+    - ports:
+        - { protocol: TCP, port: 7881 }
+        - { protocol: UDP, port: 7882, endPort: 7885 }
+        - { protocol: UDP, port: 3478 }
+        - { protocol: TCP, port: 5349 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress
+  namespace: hirevion-media
+spec:
+  podSelector:
+    matchLabels:
+      app: egress
+  policyTypes: [Ingress]

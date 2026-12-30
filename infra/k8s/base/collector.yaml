@@ -1,0 +1,131 @@
+# Where the services send their metrics, traces and logs, and which sends them on to Azure.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collector
+  namespace: hirevion
+data:
+  config.yaml: |
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+      azure_auth:
+        workload_identity:
+          client_id: ${env:AZURE_CLIENT_ID}
+          tenant_id: ${env:AZURE_TENANT_ID}
+          federated_token_file: ${env:AZURE_FEDERATED_TOKEN_FILE}
+        scopes: [https://monitor.azure.com/.default]
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      memory_limiter:
+        check_interval: 5s
+        limit_percentage: 75
+        spike_limit_percentage: 20
+      batch: {}
+    exporters:
+      prometheusremotewrite:
+        endpoint: ${env:METRICS_URL}
+        auth:
+          authenticator: azure_auth
+        resource_to_telemetry_conversion:
+          enabled: false
+      azuremonitor:
+        connection_string: ${env:TRACES_TO}
+    service:
+      extensions: [health_check, azure_auth]
+      pipelines:
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [prometheusremotewrite]
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [azuremonitor]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [azuremonitor]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  namespace: hirevion
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: collector
+  template:
+    metadata:
+      labels:
+        app: collector
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: collector
+      nodeSelector:
+        hirevion/for: general
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: otel/opentelemetry-collector-contrib@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+          args: [--config=/etc/collector/config.yaml]
+          ports:
+            - { name: otlp, containerPort: 4318 }
+            - { name: health, containerPort: 13133 }
+          env:
+            - { name: METRICS_URL, value: "${METRICS_URL}" }
+            - { name: TRACES_TO, value: "${TRACES_TO}" }
+          readinessProbe:
+            httpGet: { path: /, port: health }
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            failureThreshold: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: config, mountPath: /etc/collector, readOnly: true }
+      volumes:
+        - name: config
+          configMap:
+            name: collector
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: hirevion
+spec:
+  selector:
+    app: collector
+  ports:
+    - { name: otlp, port: 4318, targetPort: otlp }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: collector
+  namespace: hirevion
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: collector
