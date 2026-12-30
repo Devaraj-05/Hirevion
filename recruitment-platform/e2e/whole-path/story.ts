@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { made } from "./run";
 
 /** Who and what this walk is about; `hv whole-path` made them up for this run. */
@@ -12,8 +12,3 @@ export const JOB = made.job.title;
 export const zone = { timezoneId: "Asia/Kolkata" };
 
 export const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-
-/** Waits until the page has what it asked for: no grey placeholder is left. */
-export async function loaded(page: Page): Promise<void> {
-  await expect(page.locator(".animate-pulse, .animate-shimmer")).toHaveCount(0);
-}

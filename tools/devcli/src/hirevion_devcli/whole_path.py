@@ -173,7 +173,6 @@ def suite_environment(
     folder: Path,
     *,
     alive: Path,
-    whole_clock: bool = False,
 ) -> dict[str, str]:
     """What the browser's side, and the web app it serves, needs to know."""
     return {
@@ -188,7 +187,6 @@ def suite_environment(
         "HV_WEB_PORT": str(places.web),
         "HV_WEB_DEV_TOOLS": "false",
         "HV_WHOLE_PATH_FOLDER": str(folder),
-        "HV_WHOLE_PATH_FULL": "true" if whole_clock else "false",
         ALIVE: str(alive),
         "NO_PROXY": "127.0.0.1,localhost,.localhost",
     }
@@ -380,11 +378,10 @@ def run(
     root: Path,
     *,
     build: bool = True,
-    whole_clock: bool = False,
     say: Callable[[str], None] = print,
 ) -> int:
     """Walks the path once; the browser test's exit code, or 1 when a program had an error.
-    `build` False serves the last builds; `whole_clock` lets the interview last its full time."""
+    `build` False serves the last builds."""
     pnpm, ffmpeg = _tools(run_docker)
     folder = root / FOLDER
     shutil.rmtree(folder, ignore_errors=True)
@@ -415,12 +412,7 @@ def run(
                 asyncio.run(start_programs(processes, places, programs, say))
                 say("Walking the path: a picture of each step is kept in " + FOLDER.as_posix())
                 suite = suite_environment(
-                    os.environ,
-                    values,
-                    places,
-                    folder,
-                    alive=programs / "alive",
-                    whole_clock=whole_clock,
+                    os.environ, values, places, folder, alive=programs / "alive"
                 )
                 code = _walk(root, playwright_command(pnpm), suite)
                 return code or _look_at_logs(processes, say)

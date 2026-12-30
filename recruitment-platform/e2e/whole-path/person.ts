@@ -1,6 +1,13 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContextOptions,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { violations } from "../accessibility";
 import { FOLDER } from "./run";
 
 /** Something a page may complain of, and why that is right. */
@@ -14,6 +21,9 @@ function picturesFolder(): string {
   mkdirSync(folder, { recursive: true });
   return folder;
 }
+
+/** The grey shapes that stand where something is still being fetched. */
+const PLACEHOLDER = ".animate-pulse";
 
 let pictures = 0;
 const everybody: Person[] = [];
@@ -110,11 +120,26 @@ export class Person {
     });
   }
 
+  private get placeholders(): Locator {
+    return this.page.locator(PLACEHOLDER).filter({ visible: true });
+  }
+
+  /** The page has everything it asked for and suits everybody (WCAG 2.2 AA); then its picture. */
+  async looksRight(of: string): Promise<void> {
+    await expect(this.placeholders).toHaveCount(0);
+    await this.picture(of);
+    expect(await violations(this.page), `accessibility of "${of}"`).toEqual([]);
+  }
+
   /** What they see now, kept for whoever wants to look: `07-admin-the-recruiter-is-invited.png`. */
   async picture(of: string): Promise<string> {
     pictures += 1;
     const name = `${String(pictures).padStart(2, "0")}-${this.name}-${of}`.replace(/\s+/g, "-");
     const path = join(picturesFolder(), `${name}.png`);
+    // A picture of a page that is still loading shows nothing; this isn't what is tested here.
+    await expect(this.placeholders)
+      .toHaveCount(0, { timeout: 5_000 })
+      .catch(() => {});
     await this.page.screenshot({ path, animations: "disabled" });
     return path;
   }

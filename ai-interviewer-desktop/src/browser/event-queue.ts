@@ -68,7 +68,7 @@ export class EventUploader {
   private adding: Promise<unknown> = Promise.resolve();
   private sending: Promise<boolean> | null = null;
   private readonly stopping = new AbortController();
-  /** The server closed the session: the interview is over there. */
+  /** The server takes no more events: the interview has been over for ten minutes there. */
   closed = false;
 
   private constructor(
@@ -148,15 +148,17 @@ export class EventUploader {
   }
 
   private async beats(signal: AbortSignal): Promise<void> {
+    let over = false;
     while (!signal.aborted && !this.closed) {
       try {
-        const answer = await this.deps.beat({ ...this.deps.health(), seq_high: this.seq });
-        for (const request of answer.snapshot_requests ?? []) this.deps.onSnapshot(request);
-      } catch (error) {
-        if (codeOf(error) === "proctor-session-closed") {
-          this.closed = true;
-          return;
+        if (!over) {
+          const answer = await this.deps.beat({ ...this.deps.health(), seq_high: this.seq });
+          for (const request of answer.snapshot_requests ?? []) this.deps.onSnapshot(request);
         }
+      } catch (error) {
+        // The interview has ended at the server. It wants no more beats, but it still takes the
+        // events: the last ones say how long what was going on had lasted.
+        over = codeOf(error) === "proctor-session-closed";
       }
       void this.flush();
       await this.deps.sleep(this.policy.heartbeat_seconds * 1000, signal).catch(() => undefined);

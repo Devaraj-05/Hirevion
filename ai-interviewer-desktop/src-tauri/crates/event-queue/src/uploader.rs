@@ -130,7 +130,8 @@ pub enum UploadState {
         code: String,
         attempt: u32,
     },
-    /// The server closed the proctor session (the interview completed). Nothing more is sent.
+    /// The server takes no more events: the interview ended more than ten minutes ago. Nothing
+    /// more is sent.
     Closed,
     /// [`UploaderHandle::stop`] was called.
     Stopped,
@@ -144,6 +145,8 @@ struct Shared {
     resend: Mutex<BTreeSet<u64>>,
     state: watch::Sender<UploadState>,
     stop: watch::Sender<bool>,
+    /// The interview has ended at the server, which still takes events for ten minutes.
+    over: watch::Sender<bool>,
     status: Arc<dyn Fn() -> DeviceStatus + Send + Sync>,
     config: UploaderConfig,
     snapshots: Mutex<SnapshotTracker>,
@@ -194,6 +197,7 @@ impl Shared {
 
     fn close(&self) {
         self.set_state(UploadState::Closed);
+        self.over.send_replace(true);
         let _ = self.stop.send(true);
     }
 
@@ -230,7 +234,8 @@ impl Uploader {
     ///   as missing, in batches of at most `batch_max_events`, in `seq` order.
     /// - **Heartbeat:** every `heartbeat_interval`, with `seq_high` and `status()`.
     /// - **Failures** back off exponentially with jitter (honouring `Retry-After`).
-    ///   `409 proctor-session-closed` stops both loops for good.
+    ///   `409 proctor-session-closed` ends the loop that gets it: the heartbeat's as soon as the
+    ///   interview is over, and both once the events are refused as well.
     pub fn spawn<A: ApiSource>(
         api: Arc<A>,
         queue: Arc<EventQueue>,
@@ -241,6 +246,7 @@ impl Uploader {
     ) -> UploaderHandle {
         let (state, _) = watch::channel(UploadState::Idle);
         let (stop, _) = watch::channel(false);
+        let (over, _) = watch::channel(false);
         let (snapshot_tx, snapshot_rx) = mpsc::channel(SNAPSHOT_BACKLOG);
         // The server asks every ten minutes, and a question is good for three.
         let (app_check_tx, app_check_rx) = mpsc::channel(1);
@@ -252,6 +258,7 @@ impl Uploader {
             resend: Mutex::new(BTreeSet::new()),
             state,
             stop,
+            over,
             status,
             config,
             snapshots: Mutex::new(SnapshotTracker::default()),
@@ -335,6 +342,12 @@ impl UploaderHandle {
     /// Follows state changes.
     pub fn subscribe(&self) -> watch::Receiver<UploadState> {
         self.shared.state.subscribe()
+    }
+
+    /// Turns `true` when the server says that the interview is over. It still takes what is left
+    /// in the queue, and what is added now, for ten minutes.
+    pub fn session_over(&self) -> watch::Receiver<bool> {
+        self.shared.over.subscribe()
     }
 
     /// Waits until everything appended so far is acknowledged (`true`), the session closed or
@@ -532,8 +545,10 @@ async fn heartbeat_loop(shared: Arc<Shared>) {
                     let _ = shared.app_check_tx.try_send(nonce);
                 }
             }
+            // Only the heartbeats end here: the last events say how long what was going on when
+            // the interview ended had lasted, and the server still takes them.
             Err(error) if error.is_problem(SESSION_CLOSED) => {
-                shared.close();
+                shared.over.send_replace(true);
                 return;
             }
             // The next tick tries again; the server notices missed heartbeats on its own.

@@ -315,6 +315,49 @@ async fn a_closed_proctor_session_stops_the_uploader() {
 }
 
 #[tokio::test]
+async fn the_last_events_still_go_out_when_the_server_has_ended_the_interview() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/proctoring/heartbeat"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(json!({
+            "type": "about:blank", "title": "Closed", "status": 409, "code": "proctor-session-closed"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/proctoring/events"))
+        .respond_with(Store::default())
+        .mount(&server)
+        .await;
+    let dir = TempDir::new();
+    let queue = Arc::new(EventQueue::open(&dir.0, SESSION).expect("queue"));
+    let uploader = Uploader::spawn(
+        client(&server),
+        queue.clone(),
+        SESSION.into(),
+        TOKEN.into(),
+        status(),
+        UploaderConfig {
+            heartbeat_interval: Duration::from_millis(30),
+            ..fast(10)
+        },
+    );
+    let mut over = uploader.session_over();
+    tokio::time::timeout(Duration::from_secs(5), over.wait_for(|over| *over))
+        .await
+        .expect("told in time")
+        .expect("channel");
+    // How long the face was away is known only now.
+    queue.append(draft(1)).expect("append after the end");
+    assert!(uploader.flush(Duration::from_secs(5)).await);
+    assert_eq!(uploader.state(), UploadState::Idle);
+    assert_eq!(event_requests(&server).await.len(), 1);
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    uploader.stop().await;
+}
+
+#[tokio::test]
 async fn heartbeats_carry_the_high_sequence_and_the_device_status() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

@@ -6,7 +6,9 @@
 //! - [`EventQueue`] numbers drafts (`seq`, never reused), keeps them on disk until the server
 //!   acknowledges them, and survives restarts.
 //! - [`Uploader`] sends the queue in batches, resends what the server says is missing, backs
-//!   off on failure, sends heartbeats, and stops for good on `409 proctor-session-closed`.
+//!   off on failure, sends heartbeats, and stops for good when the events are answered with
+//!   `409 proctor-session-closed`. The heartbeats get that answer as soon as the interview has
+//!   ended; the events are taken for ten more minutes ([`UploaderHandle::session_over`]).
 //!   The server's snapshot requests in heartbeat answers come out once each
 //!   ([`UploaderHandle::snapshot_requests`], [`SnapshotTracker`]).
 //!

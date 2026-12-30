@@ -246,6 +246,41 @@ describe("the proctoring queue", () => {
     expect(seen).toEqual([[1, 2], [3]]);
   });
 
+  it("still sends the last events when the server has ended the interview", async () => {
+    vi.useFakeTimers();
+    try {
+      const arrived: number[] = [];
+      let beats = 0;
+      let taken = true;
+      const world = {
+        ...deps(async (events) => {
+          if (!taken) throw new ApiFailure(409, "proctor-session-closed");
+          arrived.push(...events.map((one) => one.seq));
+          return { acked_through: events.at(-1)?.seq ?? 0 };
+        }),
+        beat: async () => {
+          beats += 1;
+          throw new ApiFailure(409, "proctor-session-closed");
+        },
+      };
+      const uploader = await EventUploader.open(world, policy());
+      uploader.run();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(beats).toBe(1);
+      await uploader.append(draft("FACE_ABSENT"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(arrived).toEqual([1]);
+      // Ten minutes later it takes none, and they stay here.
+      taken = false;
+      await uploader.append(draft("FACE_ABSENT"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(uploader.closed).toBe(true);
+      expect((await world.store.list("p")).map((one) => one.seq)).toEqual([2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("goes on after a reload, never using a number twice", async () => {
     const world = deps(async () => {
       throw new ApiFailure(0, "network");

@@ -199,12 +199,12 @@ def write_voice(folder: Path) -> None:
     import numpy as np
 
     from hirevion_voice_bench.audio import write_wav
-    from hirevion_voice_bench.load_sound import CONFIRM, STOP, sentence, words_of
+    from hirevion_voice_bench.load_sound import sentence, words_of
 
     folder.mkdir(parents=True, exist_ok=True)
     said: dict[str, dict[str, str]] = {}
-    names = {number: f"answer-{number + 1}" for number in range(ANSWERS)}
-    for number, name in {**names, STOP: "stop", CONFIRM: "confirm"}.items():
+    for number in range(ANSWERS):
+        name = f"answer-{number + 1}"
         sound = np.concatenate(words_of(number, VOICE_RATE))
         write_wav(folder / f"{name}.wav", sound, VOICE_RATE)
         said[name] = {"file": f"{name}.wav", "text": sentence(number)}

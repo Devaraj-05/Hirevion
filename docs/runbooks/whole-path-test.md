@@ -16,9 +16,8 @@ It reads no `.env`, needs no running stack, and doesn't touch the one you have r
 ## Running it
 
 ```bash
-uv run hv whole-path                 # builds the web app and the interview page, then walks
-uv run hv whole-path --no-build      # walks on the last build
-uv run hv whole-path --whole-clock   # the interview lasts its full 15 minutes
+uv run hv whole-path              # builds the web app and the interview page, then walks
+uv run hv whole-path --no-build   # walks on the last build
 ```
 
 Exit code 0 means that every step passed, that no page complained of anything unexpected, and that the API, the interviewer and the code runner logged no error.

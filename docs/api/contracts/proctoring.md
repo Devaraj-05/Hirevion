@@ -144,3 +144,4 @@ The recruiter's `GET /proctoring/{interview_id}` says so in `browser`: `null` fo
   - The start inventory's entries carry `"interview_app": true` for the interview's own processes.
   - **Privacy:** neither event carries window titles or the path.
   - **Use:** the server keeps both as records for the recruiter's list of background apps, never as findings.
+- 2026-12-30: no change to the calls. The desktop's side of the end is written down: `409 proctor-session-closed` on a heartbeat ends the heartbeats only, and the queue is still sent, since the events added last say how long what was going on had lasted. Until now the app and the browser version took it as the end of both, and an absence that lasted to the end stayed open with the length of its first report.

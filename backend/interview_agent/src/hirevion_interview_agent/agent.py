@@ -261,6 +261,8 @@ class Speaker:
         self._turn = 0
         # One answer at a time: the next one may end while the last is still being worked on.
         self._answering = asyncio.Lock()
+        # Their answer is being worked on; and it would be their turn, were it not for that.
+        self._working = self._turn_waits = False
         self._tasks: set[asyncio.Task[None]] = set()
         self.completed = asyncio.Event()
 
@@ -376,6 +378,11 @@ class Speaker:
         self.quiet.interviewer(event.new_state == "speaking")
         self.gaps.interviewer(event.new_state == "speaking")
         voice = VOICE_STATES.get(event.new_state)
+        self._turn_waits = voice == "listening" and self._working
+        if self._turn_waits:
+            # Only the acknowledgement was said. Told that it's their turn, they would talk over
+            # the next question.
+            voice = "thinking"
         if voice is not None:
             self.background(self.voice(voice))
 
@@ -442,7 +449,9 @@ class Speaker:
                 phrase, audio=NOT_GIVEN if audio is None else audio, add_to_chat_ctx=False
             )
         self.quiet.working(True)
+        self._working = True
         began = perf_counter()
+        spoken: Spoken | None = None
         try:
             spoken = await self._bridge.heard(
                 said.text,
@@ -456,6 +465,10 @@ class Speaker:
             )
         finally:
             self.quiet.working(False)
+            self._working = False
+            if self._turn_waits and (spoken is None or not spoken.text):
+                self._turn_waits = False
+                await self.voice("listening")  # nothing more is said: it is their turn after all
         signals().voice("thinking", perf_counter() - began)
         await self.say(spoken)
 

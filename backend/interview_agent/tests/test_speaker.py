@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 from livekit import rtc
-from livekit.agents import Agent, ModelSettings, stt
+from livekit.agents import Agent, AgentStateChangedEvent, ModelSettings, stt
 
 from hirevion_core.interview_session.conductor import QuestionView, SessionView
 from hirevion_interview_agent.agent import Interviewer, Speaker
@@ -208,6 +208,43 @@ async def test_a_reply_about_stopping_is_not_thanked_like_an_answer() -> None:
     speaker, session, _ = speaker_for(bridge)
     await speaker.answered("Yes I would like to end it there", None)
     assert not bridge.heard_[0]["acknowledged"] and session.said == ["Next question."]
+
+
+class Talking(Bridge):
+    """A bridge that takes its time over an answer, while the acknowledgement is played."""
+
+    def __init__(self, view: Any, says: str | None) -> None:
+        super().__init__(view)
+        self.after_ack = asyncio.Event()
+        self._next = says
+
+    async def voice(self, voice: Any) -> dict[str, Any] | None:
+        return state_message(self.last_view, voice)
+
+    async def heard(self, text: str, **speech: Any) -> Spoken | None:
+        await self.after_ack.wait()
+        return None if self._next is None else self._reply(self._next)
+
+
+@pytest.mark.parametrize("says", ["Next question.", "", None])
+async def test_it_is_not_their_turn_while_their_answer_is_worked_on(says: str | None) -> None:
+    """After the acknowledgement the session listens again, but the next question is still being
+    prepared: whoever reads "Your turn to speak" then talks over it."""
+    bridge = Talking(view_of("q2", asked_at=NOW), says)
+    speaker, session, room = speaker_for(bridge)
+    listening = AgentStateChangedEvent(old_state="speaking", new_state="listening")
+    answer = asyncio.create_task(speaker.answered("A pool keeps connections open.", 0.9))
+    await asyncio.sleep(0)
+    speaker.agent_state(listening)  # "Thank you." has been said
+    await asyncio.sleep(0.01)
+    assert [state["voice"] for state in room.states] == ["thinking"]
+    bridge.after_ack.set()
+    await answer
+    if says:
+        speaker.agent_state(listening)  # the next question has been asked
+    await asyncio.sleep(0.01)
+    assert room.states[-1]["voice"] == "listening"  # and theirs again, whatever came of it
+    assert session.said == ["Thank you.", *([says] if says else [])]
 
 
 async def test_a_quiet_candidate_is_prompted_and_the_desktop_is_told() -> None:

@@ -162,7 +162,7 @@ def test_the_candidates_voice_is_understood_by_the_recognisers_stand_in(tmp_path
 
     whole_path_set.write_voice(tmp_path)
     voice = json.loads((tmp_path / "voice.json").read_text(encoding="utf-8"))
-    assert {"answer-1", "answer-30", "stop", "confirm"} <= set(voice)
+    assert {"answer-1", "answer-30"} <= set(voice)
     samples, rate = read_wav(tmp_path / voice["answer-1"]["file"])
     times = np.arange(0, len(samples) / rate, 1 / HEARING_RATE)
     as_heard = np.interp(times, np.arange(len(samples)) / rate, samples).astype(np.int16)
@@ -209,9 +209,9 @@ def test_the_command_passes_on_what_it_was_asked(
         return code
 
     monkeypatch.setattr(whole_path, "run", walk)
-    result = CliRunner().invoke(app, ["whole-path", "--no-build", "--whole-clock"])
+    result = CliRunner().invoke(app, ["whole-path", "--no-build"])
     assert result.exit_code == code
-    assert (asked["build"], asked["whole_clock"]) == (False, True)
+    assert asked["build"] is False
 
 
 def _docker(missing: str) -> Any:

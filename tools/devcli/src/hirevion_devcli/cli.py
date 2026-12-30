@@ -573,12 +573,6 @@ def whole_path_command(
     build: Annotated[
         bool, typer.Option(help="Build the web app first; --no-build serves its last build.")
     ] = True,
-    whole_clock: Annotated[
-        bool,
-        typer.Option(
-            "--whole-clock", help="Let the interview last its full time (seven minutes more)."
-        ),
-    ] = False,
 ) -> None:
     """Walk the whole path once: from adding a recruiter to deleting the candidate's data, through
     the real web app and the real interview (audit Q45, ADR-0165). Needs Docker, but no .env and
@@ -586,9 +580,7 @@ def whole_path_command(
     from . import whole_path
 
     try:
-        code = whole_path.run(
-            repo_root(), build=build, whole_clock=whole_clock, say=lambda line: typer.echo(line)
-        )
+        code = whole_path.run(repo_root(), build=build, say=lambda line: typer.echo(line))
     except StackError as error:
         typer.echo(str(error))
         raise typer.Exit(code=1) from None

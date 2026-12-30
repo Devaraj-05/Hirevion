@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { type Browser, expect } from "@playwright/test";
 import { confirmPassword, ORG_ADMIN, seedPassword, signedIn } from "../auth/support";
 import { letter, linkIn } from "./mailbox";
@@ -9,6 +8,7 @@ import { best, firstName, heading, JOB, RECRUITER, worst, zone } from "./story";
 
 // Until the invitation: the admin's and the recruiter's side of it.
 
+const PASSWORD = `recruiter passphrase ${made.mark}`;
 const REASON = "Runs the same systems we do, and shows it in their resume.";
 
 export async function addRecruiter(admin: Person): Promise<void> {
@@ -44,14 +44,13 @@ export async function joins(browser: Browser): Promise<Person> {
   const { page } = person;
   person.expects(/GET \/api\/v1\/auth\/session 401/, "nobody is signed in on the sign-in page");
   await page.goto(linkIn(await letter(RECRUITER.email, /./), /\/set-password\//));
-  const password = `recruiter passphrase ${randomUUID().slice(0, 8)}`;
-  await page.getByLabel("New password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm the new password").fill(password);
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm the new password").fill(PASSWORD);
   await person.picture("choosing a password");
   await page.getByRole("button", { name: "Set the password" }).click();
   await expect(page).toHaveURL(/\/login\?set=1$/);
   await page.getByLabel("Email").fill(RECRUITER.email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(heading(page)).toHaveText("Jobs");
   await person.picture("signed in");

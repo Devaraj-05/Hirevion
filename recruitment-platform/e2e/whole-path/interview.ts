@@ -3,7 +3,7 @@ import { Line } from "./line";
 import { letter, linkIn } from "./mailbox";
 import { giveMicrophone, say } from "./microphone";
 import { Person } from "./person";
-import { INTERVIEW, made, PORTAL, sentence, WHOLE_CLOCK } from "./run";
+import { INTERVIEW, made, PORTAL, sentence } from "./run";
 import { patience } from "./speed";
 import { Stage } from "./stage";
 import { best, heading, JOB, zone } from "./story";
@@ -143,14 +143,6 @@ export async function begin(candidate: Person): Promise<Stage> {
 export async function drop(candidate: Person, stage: Stage): Promise<void> {
   const { page } = candidate;
   const dropped = page.getByText("Your connection dropped. We're reconnecting you");
-  await page.evaluate(() => {
-    let last = "";
-    setInterval(() => {
-      const now = [navigator.onLine, document.querySelector(".notices")?.textContent, document.querySelector(".stage-side section")?.textContent, [...document.querySelectorAll(".voice")].map((e) => e.textContent).join(" / ")].join(" | ");
-      if (now !== last) console.info(`DEV ${now}`);
-      last = now;
-    }, 200);
-  });
   await candidate.whileAway(async () => {
     await line.lose(8, page, async () => {
       await expect(dropped).toBeVisible({ timeout: patience(30) });
@@ -169,9 +161,9 @@ export async function help(candidate: Person, stage: Stage, recruiter: Person): 
   const { page } = candidate;
   expect(await stage.next()).toBe("my turn");
   await page.getByRole("button", { name: "Help", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Help" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Ask for help" }).click();
-  await dialog.getByRole("radio", { name: "The app or my computer" }).click();
+  await dialog.getByRole("radio", { name: "The browser or my computer" }).click();
   await dialog.getByLabel("What happened? (optional)").fill("The picture froze for a moment.");
   await candidate.picture("asking for help");
   await dialog.getByRole("button", { name: "Ask for help" }).click();
@@ -234,19 +226,18 @@ export async function writeCode(candidate: Person, stage: Stage): Promise<void> 
 
 export async function finish(candidate: Person, stage: Stage): Promise<void> {
   const { page } = candidate;
-  if (WHOLE_CLOCK) {
-    while ((await stage.next(180)) === "my turn") await stage.answer();
-  } else {
-    expect(await stage.next()).toBe("my turn");
+  // The server ends it, and the page hears of it a moment later.
+  candidate.expects(
+    /^refused: POST \/api\/v1\/proctoring\/heartbeat 409$/,
+    "a heartbeat that was on its way when the interview ended",
+  );
+  // What was left to ask, their own questions, and the goodbye: it ends by itself.
+  let now = await stage.next(180);
+  while (now === "my turn") {
     await stage.answer();
-    // They want to stop; the interviewer asks whether they are sure, and says goodbye.
-    expect(await stage.next()).toBe("my turn");
-    await stage.speak("stop");
-    expect(await stage.next()).toBe("my turn");
-    await candidate.picture("asked whether they are sure");
-    await stage.speak("confirm");
-    expect(await stage.next(120)).toBe("over");
+    now = await stage.next(180);
   }
+  expect(now).toBe("over");
   await expect(page.getByText("Interview submitted")).toBeVisible();
   // Every piece of the recording has arrived before they may close the page.
   await expect(page.locator("[data-upload=done]")).toBeVisible({ timeout: patience(120) });

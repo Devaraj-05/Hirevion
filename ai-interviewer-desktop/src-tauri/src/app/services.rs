@@ -59,6 +59,8 @@ pub type Notify = Arc<dyn Fn(&str, Value) + Send + Sync>;
 /// How long the last events get to reach the server when the interview ends.
 const FLUSH_ON_COMPLETE: Duration = Duration::from_secs(5);
 const FLUSH_ON_EXIT: Duration = Duration::from_secs(1);
+/// How long an interview that ended at the server may take to end on the screen as well.
+const LEFT_TO_THE_SCREEN: Duration = Duration::from_secs(5);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -279,8 +281,8 @@ struct ProctoringRun {
 }
 
 impl ProctoringRun {
-    /// Stops the watchers, closes the open periods, sends what's left (unless the server
-    /// closed the session) and stops the uploader. Returns the queue and whether it can go.
+    /// Stops the watchers, closes the open periods, sends what's left (unless the server takes
+    /// no more events) and stops the uploader. Returns the queue and whether it can go.
     async fn shutdown(self, mode: StopMode, session_closed: bool) -> (Arc<ProctoringShared>, bool) {
         let Self {
             shared,
@@ -322,6 +324,11 @@ impl ProctoringRun {
         stop_event_uploader(uploader).await;
         (shared, session_closed || delivered)
     }
+}
+
+/// Waits for `told` to say `true`; `false` when nobody is left to say it.
+async fn turned_true(told: &mut watch::Receiver<bool>) -> bool {
+    told.wait_for(|yes| *yes).await.is_ok()
 }
 
 /// `UploaderHandle::stop` consumes the handle, which the watcher shared until it was aborted.
@@ -1019,8 +1026,8 @@ impl Services {
             .map_err(|code| CommandError::new(code, None))
     }
 
-    /// Follows the event uploader: a rejected session token is replaced, and a closed proctor
-    /// session (409) ends the monitoring.
+    /// Follows the event uploader: a rejected session token is replaced, and an interview that is
+    /// over at the server (409) ends the monitoring.
     fn spawn_session_watcher(
         &self,
         live: &Live,
@@ -1032,17 +1039,27 @@ impl Services {
         let tokens = live.tokens.clone();
         let interview_id = interview_id.to_owned();
         let mut state = uploader.subscribe();
+        let mut over = uploader.session_over();
         tauri::async_runtime::spawn(async move {
-            while state.changed().await.is_ok() {
-                let current = state.borrow_and_update().clone();
-                match current {
-                    UploadState::Closed => {
+            loop {
+                tokio::select! {
+                    changed = state.changed() => if changed.is_err() { return },
+                    true = turned_true(&mut over) => {
+                        if *state.borrow() != UploadState::Closed {
+                            // The interview's screen is told as well, and stops everything in
+                            // order, with the camera's last events.
+                            tokio::time::sleep(LEFT_TO_THE_SCREEN).await;
+                        }
+                        let refused = *state.borrow() == UploadState::Closed;
                         // Not awaited here: shutting down aborts this very task.
                         tauri::async_runtime::spawn(async move {
-                            services.proctoring_closed().await;
+                            services.proctoring_over(refused).await;
                         });
                         return;
                     }
+                }
+                let current = state.borrow_and_update().clone();
+                match current {
                     UploadState::Retrying { code, .. } if code == "token-invalid" => {
                         tokens.forget(&interview_id);
                         if let Ok(token) = session_token(&session, &tokens, &interview_id).await {
@@ -1055,16 +1072,18 @@ impl Services {
         })
     }
 
-    /// The server closed the proctor session (the interview completed): stop watching and
-    /// delete the queue.
-    async fn proctoring_closed(&self) {
+    /// The interview is over at the server: stop watching, send the last events unless they are
+    /// `refused` as well, and delete the queue. What couldn't be sent stays on disk.
+    async fn proctoring_over(&self, refused: bool) {
         let mut guard = self.inner.active.lock().await;
         let Some(run) = guard.as_mut().and_then(|active| active.proctoring.take()) else {
             return;
         };
         *lock(&self.inner.proctoring) = None;
-        let (shared, _) = run.shutdown(StopMode::Complete, true).await;
-        purge(shared);
+        let (shared, done) = run.shutdown(StopMode::Complete, refused).await;
+        if done {
+            purge(shared);
+        }
     }
 
     async fn start_recording(

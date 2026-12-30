@@ -25,7 +25,19 @@ export async function evaluated(recruiter: Person): Promise<void> {
     await expect(page.getByText("Not scored yet")).toHaveCount(0, { timeout: 3_000 });
     await expect(scored).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: patience(180), intervals: [3_000] });
-  await recruiter.picture("evaluation");
+  const summary = page.getByRole("region", { name: "Interview summary" });
+  await expect(summary).toContainText(/\d\s*out of 10/);
+  await expect(summary).toContainText("The AI's assessment, not a hiring decision.");
+  // Each skill the job asks for has its score, and the words it rests on.
+  for (const skill of ["Python", "PostgreSQL", "Kubernetes"]) {
+    const row = page.getByRole("listitem").filter({ hasText: new RegExp(`^${skill}`) });
+    await expect(row.getByRole("button", { name: /^Jump to \d+:\d\d$/ }).first()).toBeVisible();
+  }
+  await expect(page.getByText(/^\d+ of 100$/).first()).toBeVisible();
+  // What happened on the way is explained beside the scores, and changes none of them.
+  await expect(page.getByRole("log", { name: "Messages" })).toContainText("The picture froze");
+  await expect(page.getByText("What the candidate agreed to")).toBeVisible();
+  await recruiter.looksRight("evaluation");
   await page.getByRole("button", { name: "Ask someone…" }).click();
   const dialog = page.getByRole("dialog", { name: "Ask someone to score this interview" });
   const person = dialog.getByLabel("Person");
@@ -37,16 +49,23 @@ export async function evaluated(recruiter: Person): Promise<void> {
   recruiter.noComplaints();
 }
 
-const tab = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: `Evaluation of ${best.name}` }).getByRole("link", { name });
+/** Opens one of the evaluation's views; it is open once its link says so. */
+async function open(page: Page, name: string): Promise<void> {
+  const views = page.getByRole("navigation", { name: `Evaluation of ${best.name}` });
+  const view = views.getByRole("link", { name });
+  await view.click();
+  await expect(view).toHaveAttribute("aria-current", "page");
+}
 
 export async function replay(recruiter: Person, said: readonly string[]): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Conversation").click();
+  await open(page, "Conversation");
   const player = page.getByRole("region", { name: "Recordings" });
+  const tracks = player.locator("video, audio");
+  // Screen, camera and microphone, once the worker has put their pieces together.
   await expect(async () => {
-    if ((await player.locator("[data-track]").count()) < 3) await page.reload();
-    await expect(player.locator("[data-track]")).toHaveCount(3, { timeout: 5_000 });
+    if ((await tracks.count()) < 3) await page.reload();
+    await expect(tracks).toHaveCount(3, { timeout: 5_000 });
   }).toPass({ timeout: patience(180), intervals: [3_000] });
   // Every word the candidate said, in order; the recogniser may have cut an answer in pieces.
   const lines = page
@@ -60,15 +79,13 @@ export async function replay(recruiter: Person, said: readonly string[]): Promis
   await expect
     .poll(
       () =>
-        player
-          .locator("video, audio")
-          .evaluateAll((all) =>
-            all.map((one) => (one as HTMLMediaElement).currentTime > 1).filter(Boolean),
-          ),
+        tracks.evaluateAll(
+          (all) => all.filter((one) => (one as HTMLMediaElement).currentTime > 1).length,
+        ),
       { timeout: patience(60) },
     )
-    .toHaveLength(3);
-  await recruiter.picture("the recording plays");
+    .toBe(3);
+  await recruiter.looksRight("the recording plays");
   await player.getByRole("button", { name: "Pause" }).click();
   await page.getByLabel("Add a note").fill("Explains the trade-off without being asked.");
   await page.getByRole("button", { name: "Add note" }).click();
@@ -78,18 +95,18 @@ export async function replay(recruiter: Person, said: readonly string[]): Promis
 
 export async function codeResults(recruiter: Person): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Code").click();
+  await open(page, "Code");
   await expect(page.getByText("merge_intervals").first()).toBeVisible();
   await expect(page.getByText(/^It passes all \d+ tests\.$/)).toBeVisible();
-  await recruiter.picture("the code");
+  await recruiter.looksRight("the code");
   recruiter.noComplaints();
 }
 
 export async function proctored(recruiter: Person): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Proctoring").click();
+  await open(page, "Proctoring");
   await expect(page.getByText("These are signals for a reviewer, not proof.")).toBeVisible();
-  await recruiter.picture("what was noticed");
+  await recruiter.looksRight("what was noticed");
   await page.getByRole("button", { name: "Review", exact: true }).first().click();
   await page.getByLabel("What do you make of it?").selectOption({ label: "Not relevant" });
   await page.getByLabel("Why?").fill("The connection dropped for a moment; they said so.");
@@ -108,7 +125,7 @@ export async function scoreBlind(browser: Browser): Promise<void> {
   await openEvaluation(second);
   await expect(page.getByText("Score this interview by yourself")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Result for/ })).toHaveCount(0);
-  await second.picture("scoring blind");
+  await second.looksRight("scoring blind");
   const answers = page.getByRole("listitem").filter({ hasText: "The answer" });
   for (const answer of await answers.all()) {
     await answer.getByRole("textbox").first().fill("7");
@@ -127,7 +144,7 @@ export async function scoreBlind(browser: Browser): Promise<void> {
 
 export async function rescore(recruiter: Person): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Summary").click();
+  await open(page, "Summary");
   await page.getByRole("button", { name: "Change a score" }).click();
   const change = page.getByRole("dialog", { name: "Change a score" });
   await change.getByLabel("What").selectOption({ label: "Communication" });
@@ -141,7 +158,7 @@ export async function rescore(recruiter: Person): Promise<void> {
 
 export async function decide(recruiter: Person): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Summary").click();
+  await open(page, "Summary");
   await page.getByRole("button", { name: `Result for ${best.name}: Pending` }).click();
   await page.getByRole("button", { name: "Selected", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Select ${best.name} for ${JOB}?` });
@@ -166,7 +183,7 @@ const NEXT_STEP = "We would like to move forward, and will write to you by Frida
 
 export async function feedback(recruiter: Person, candidate: Person): Promise<void> {
   const { page } = recruiter;
-  await tab(page, "Candidate feedback").click();
+  await open(page, "Candidate feedback");
   await page.getByRole("switch", { name: "The next step" }).check();
   await page.getByLabel("Words for: The next step").fill(NEXT_STEP);
   await page.getByRole("button", { name: "Approve and share…" }).click();
@@ -181,7 +198,7 @@ export async function feedback(recruiter: Person, candidate: Person): Promise<vo
   await expect(report).toContainText(NEXT_STEP);
   // Never a score, a recommendation or what was noticed about them.
   await expect(report).not.toContainText(/score|recommend|proctor|out of/i);
-  await candidate.picture("reading their report");
+  await candidate.looksRight("reading their report");
   candidate.noComplaints();
   recruiter.noComplaints();
 }
@@ -237,7 +254,7 @@ export async function audited(admin: Person): Promise<void> {
   await page.goto("/settings/audit");
   await page.getByRole("button", { name: "Check the chain" }).click();
   await expect(page.getByText(/^Intact: /)).toBeVisible();
-  await admin.picture("audit log");
+  await admin.looksRight("audit log");
   const found = await logged(page);
   console.log([...found].sort().join("\n"));
   admin.noComplaints();

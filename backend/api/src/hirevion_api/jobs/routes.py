@@ -207,7 +207,16 @@ async def _summaries(session: AsyncSession, rows: Sequence[Job]) -> list[JobSumm
     if user_ids:
         found = await session.execute(select(User.id, User.name).where(User.id.in_(user_ids)))
         users = {row.id: row.name for row in found}
-    counts = await jobs.job_counts(session, [job.id for job in rows])
+    ids = [job.id for job in rows]
+    counts = await jobs.job_counts(session, ids)
+    # Read again, after the counts: a description that was read in between fills its job in, and
+    # the list stops asking once it says "read" (Q45).
+    await session.scalars(
+        select(Job)
+        .where(Job.id.in_(ids))
+        .options(*LISTED_JOB)
+        .execution_options(populate_existing=True)
+    )
     return [
         JobSummary(
             id=job.id,
@@ -230,9 +239,11 @@ async def _summaries(session: AsyncSession, rows: Sequence[Job]) -> list[JobSumm
     ]
 
 
-async def _response(session: AsyncSession, detail: JobDetail) -> JobResponse:
-    counts = await jobs.job_counts(session, [detail.job.id])
-    return job_response(detail, counts[detail.job.id])
+async def _response(session: AsyncSession, principal: Principal, job_id: UUID) -> JobResponse:
+    """The job, if the principal's scope reaches it. The counts come first: a description that is
+    read in between fills the job in, and whoever is told "read" stops asking (Q45)."""
+    counts = await jobs.job_counts(session, [job_id])
+    return job_response(await _reachable(session, principal, job_id), counts[job_id])
 
 
 async def _reachable(session: AsyncSession, principal: Principal, job_id: UUID) -> JobDetail:
@@ -244,14 +255,13 @@ async def _detail(session: AsyncSession, principal: Principal, job_id: UUID) -> 
     await session.flush()
     session.expire_all()
     try:
-        detail = await _reachable(session, principal, job_id)
+        return await _response(session, principal, job_id)
     except NotFound:
         # The change put the job where its author can't reach it (another team, someone
         # else's): refused, and rolled back, rather than reported as a job that doesn't exist.
         raise Refused(
             "outside-your-scope", "You can only assign a job to your own teams or to yourself"
         ) from None
-    return await _response(session, detail)
 
 
 # Jobs
@@ -370,7 +380,7 @@ async def job_choices(request: Request, principal: ViewsJobs) -> JobChoices:
 @router.get("/jobs/{job_id}")
 async def get_job(job_id: UUID, request: Request, principal: ViewsJobs) -> JobResponse:
     async with own_tenant(request, principal) as session:
-        return await _response(session, await _reachable(session, principal, job_id))
+        return await _response(session, principal, job_id)
 
 
 @router.patch("/jobs/{job_id}")

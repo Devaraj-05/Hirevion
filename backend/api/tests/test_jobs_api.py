@@ -1,7 +1,7 @@
 """Jobs, job descriptions and skills over HTTP (SP-04a Task 6). Who may call each route is the
 authorisation matrix's job; these check what the routes do."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from io import BytesIO
 from typing import Any
 from uuid import UUID
@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from PIL import Image
 from sqlalchemy import func, text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from hirevion_core.ai import build_ai
 from hirevion_core.ai.mock import MockLLM, MockOCR
@@ -19,6 +19,7 @@ from hirevion_core.ai.settings import AiSettings
 from hirevion_core.db.session import Database
 from hirevion_core.documents.pipeline import DocumentServices, process_document
 from hirevion_core.documents.scan import FakeScanner
+from hirevion_core.jobs import jobs
 from hirevion_core.models import Department, Document, Team
 from hirevion_core.storage.paths import BlobPath
 
@@ -464,6 +465,31 @@ async def test_a_persons_edit_wins_over_the_file(
     assert (job["title"], job["version"], job["skills"]) == ("Platform lead", 2, [])
     # The description is read and waits for review, as for any job.
     assert (await recruiter.get(f"/api/v1/jobs/{imported['id']}/jd")).json()["status"] == "parsed"
+
+
+async def test_a_description_that_says_it_was_read_is_in_the_job(
+    recruiter: AsyncClient,
+    acme: UUID,
+    services: DocumentServices,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reading may end between two queries of one answer. The upload list stops asking at
+    "read", so what it was told last has to be the filled-in job (Q45)."""
+    counted = jobs.job_counts
+    unread: list[UUID] = []
+
+    async def read_meanwhile(session: AsyncSession, job_ids: Sequence[UUID]) -> Any:
+        while unread:
+            await process_document(services, acme, unread.pop())
+        return await counted(session, job_ids)
+
+    monkeypatch.setattr(jobs, "job_counts", read_meanwhile)
+    for path in ("/api/v1/jobs/{}", "/api/v1/jobs"):
+        imported = (await import_job(recruiter, "job.txt", JD.encode())).json()
+        unread.append(UUID(imported["latest_document"]["id"]))
+        answer = (await recruiter.get(path.format(imported["id"]))).json()
+        told = next(j for j in answer.get("items", [answer]) if j["id"] == imported["id"])
+        assert (told["title"], told["description_status"]) == ("Senior Python Engineer", "parsed")
 
 
 async def import_text(client: AsyncClient, text: str, key: str | None = None) -> Any:
