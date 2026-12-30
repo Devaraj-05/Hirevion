@@ -4042,7 +4042,9 @@
         "stillRunning": "Still running",
         "jumpStarted": "Play from {time}: {name} started",
         "jumpStopped": "Play from {time}: {name} stopped",
-        "empty": "No app ran in the background during the interview."
+        "empty": "No app ran in the background during the interview.",
+        "blocked": "Blocked",
+        "summary": "{count, plural, one {# background app} other {# background apps}}, {blocked, plural, =0 {none blocked} other {# blocked}}"
       }
     },
     "appCheck": {
@@ -4074,10 +4076,7 @@
       }
     },
     "footage": {
-      "title": "Footage",
-      "lead": "One row for each look-away, and for each other moment with pictures (an app's repeated alerts share a row): the screen, the main camera and the side camera, side by side.",
       "privacy": "For the hiring team only: candidates never see them. Each look is recorded, and the links expire after five minutes.",
-      "empty": "The candidate didn't look away, and no pictures were taken.",
       "loadFailed": "The pictures couldn't be loaded. Try again in a moment.",
       "sources": {
         "screen": "Screen",
@@ -4108,7 +4107,9 @@
       "next": "Next",
       "openNewTab": "Open in a new tab",
       "position": "Picture {index} of {total}",
-      "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}"
+      "untaken": "{count, plural, one {# more snapshot was asked for, but the desktop never sent it.} other {# more snapshots were asked for, but the desktop never sent them.}}",
+      "none": "No pictures",
+      "others": "Other pictures"
     },
     "queue": {
       "label": "Interviews awaiting a decision",
@@ -4465,6 +4466,23 @@
         "displays": "Whether there was a second screen",
         "whole_screen": "Whether the whole screen was shared, not one window"
       }
+    },
+    "events": {
+      "title": "Proctoring events",
+      "signals": "These are signals for a reviewer, not proof. A dismissed event stays in the report.",
+      "browser": "Taken in a browser, so some things couldn't be checked: they're listed below.",
+      "empty": "No proctoring events were recorded.",
+      "loadFailed": "The events couldn't be loaded, so nothing here says whether anything was noticed.",
+      "partFailed": "Some events couldn't be loaded, so this list isn't complete.",
+      "retry": "Try again",
+      "review": "Review",
+      "outcome": "What do you make of it?",
+      "reason": "Why?",
+      "forAll": "This goes for all {count} alerts.",
+      "save": "Save review",
+      "saved": "Review saved.",
+      "times": "{count, plural, one {once} other {# times}}",
+      "moreOfKind": "Show {count} more"
     }
   },
   "reports": {
@@ -4498,21 +4516,6 @@
       "title": "Transcript",
       "empty": "There is no transcript.",
       "jump": "Jump to {time}, {speaker}"
-    },
-    "events": {
-      "title": "Proctoring events",
-      "signals": "These are signals for a reviewer, not proof. A dismissed event stays in the report.",
-      "empty": "No proctoring events were recorded.",
-      "jump": "Jump to {name} at {time}",
-      "evidence": "{count, plural, one {# piece of evidence} other {# pieces of evidence}}",
-      "review": "Review",
-      "more": "Show more events",
-      "outcome": "What do you make of it?",
-      "reason": "Why?",
-      "save": "Save review",
-      "saved": "Review saved.",
-      "times": "{count, plural, one {once} other {# times}}",
-      "moreOfKind": "Show {count} more"
     },
     "notes": {
       "title": "Notes",

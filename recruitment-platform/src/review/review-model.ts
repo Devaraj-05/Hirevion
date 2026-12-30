@@ -41,7 +41,7 @@ export function kindOf(event: { event: string; details?: Record<string, unknown>
   return sure === false ? "POSSIBLE_PHONE" : event.event;
 }
 
-/** Events by kind, in the order each kind first happened. */
+/** Events by kind, the worst kinds first and equals in the order they first happened (C9-12). */
 export function groupByKind<
   T extends { event: string; severity: string; details?: Record<string, unknown> },
 >(events: readonly T[]): KindGroup<T>[] {
@@ -56,7 +56,8 @@ export function groupByKind<
     group.events.push(item);
     if ((RANK[item.severity] ?? 0) > (RANK[group.severity] ?? 0)) group.severity = item.severity;
   }
-  return groups;
+  // The sort is stable, so kinds of one severity keep their order.
+  return groups.sort((a, b) => (RANK[b.severity] ?? 0) - (RANK[a.severity] ?? 0));
 }
 
 /** The recording the player shows first: the first video that plays, else the first recording
