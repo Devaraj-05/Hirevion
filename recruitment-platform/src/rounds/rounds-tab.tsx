@@ -96,7 +96,7 @@ export function RoundsTab({
                 link: (words) => (
                   <Link
                     href={`/jobs/${jobId}?tab=ranking&round=none`}
-                    className="text-accent hover:underline"
+                    className="text-accent underline underline-offset-4"
                   >
                     {words}
                   </Link>

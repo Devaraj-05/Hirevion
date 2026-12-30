@@ -685,7 +685,7 @@ function Outcome({
                     ? `/interviews/${held[0].id}/questions`
                     : "/interviews?view=all"
                 }
-                className="text-accent underline-offset-4 hover:underline"
+                className="text-accent underline underline-offset-4"
               >
                 {t("reviewQuestions", { count: held.length })}
               </Link>

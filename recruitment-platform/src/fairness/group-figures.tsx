@@ -97,7 +97,10 @@ export function GroupFigures({ thisYear }: { thisYear: number }) {
       ) : !on ? (
         <p>
           {t("off")}{" "}
-          <Link href="/settings/protected-details" className="text-accent hover:underline">
+          <Link
+            href="/settings/protected-details"
+            className="text-accent underline underline-offset-4"
+          >
             {t("offLink")}
           </Link>
         </p>
