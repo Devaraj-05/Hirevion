@@ -55,7 +55,7 @@ export function NotificationBell() {
               {count > 0 ? (
                 <span
                   aria-hidden
-                  className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-accent px-1 text-center font-semibold text-[0.625rem] text-accent-foreground leading-4 tabular-nums"
+                  className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-accent px-1 text-center font-semibold text-accent-foreground text-xs leading-4 tabular-nums"
                 >
                   {count >= MANY ? t("many") : format.number(count)}
                 </span>
