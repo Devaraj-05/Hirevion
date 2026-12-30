@@ -43,6 +43,18 @@ describe("DecisionQueue", () => {
     );
   });
 
+  it("names the keys that step through the queue", async () => {
+    renderAdmin(<DecisionQueue interviewId="iv-2" />);
+    expect(await screen.findByRole("link", { name: "Next: Meera Iyer" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "J",
+    );
+    expect(screen.getByRole("link", { name: "Previous: Asha Rao" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "K",
+    );
+  });
+
   it("goes on to the longest waiting once this one is decided", async () => {
     renderAdmin(<DecisionQueue interviewId="iv-9" />);
     expect(await screen.findByText("3 interviews still await a decision")).toBeVisible();

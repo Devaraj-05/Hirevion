@@ -13,9 +13,9 @@ import {
   toast,
 } from "@hirevion/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
 import { OpenFile } from "@/candidates/open-file";
 import {
@@ -252,6 +252,7 @@ export function EvaluationSheet({
   rank,
   canManage,
   canSchedule,
+  walk,
   onSchedule,
   onClose,
 }: {
@@ -261,6 +262,14 @@ export function EvaluationSheet({
   rank: number | null;
   canManage: boolean;
   canSchedule: boolean;
+  /** Where the candidate stands in the list the sheet was opened from, and stepping through it;
+   * null at an end. */
+  walk?: {
+    position: number;
+    total: number;
+    onPrevious: (() => void) | null;
+    onNext: (() => void) | null;
+  };
   /** Schedules this candidate's interview; it's given their name. */
   onSchedule: (name: string) => void;
   onClose: () => void;
@@ -273,6 +282,12 @@ export function EvaluationSheet({
   const person = detail.data?.candidate.name ?? name;
   const place = detail.data?.rank ?? rank;
   const result = detail.data?.result;
+  // The next candidate is read from the top, wherever the last one was left.
+  const top = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another candidate is what moves it
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [applicationId]);
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent
@@ -286,43 +301,82 @@ export function EvaluationSheet({
         }
         closeLabel={t("evidence.close")}
         footer={
-          canSchedule ? (
-            <div className="flex justify-end">
-              <Button onClick={() => onSchedule(person)}>
-                <CalendarPlus className="size-4" aria-hidden />
-                {t("ranking.scheduleOne")}
-              </Button>
+          walk || canSchedule ? (
+            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+              {walk ? (
+                <>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      aria-keyshortcuts="K"
+                      disabled={!walk.onPrevious}
+                      onClick={walk.onPrevious ?? undefined}
+                    >
+                      <ChevronLeft className="size-4" aria-hidden />
+                      {t("sheet.previous")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      aria-keyshortcuts="J"
+                      disabled={!walk.onNext}
+                      onClick={walk.onNext ?? undefined}
+                    >
+                      {t("sheet.next")}
+                      <ChevronRight className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                  <p aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                    <span className="sr-only">{person} </span>
+                    <span>
+                      {t("sheet.position", { position: walk.position, total: walk.total })}
+                    </span>
+                  </p>
+                </>
+              ) : null}
+              {canSchedule ? (
+                <Button className="ml-auto" onClick={() => onSchedule(person)}>
+                  <CalendarPlus className="size-4" aria-hidden />
+                  {t("ranking.scheduleOne")}
+                </Button>
+              ) : null}
             </div>
           ) : undefined
         }
       >
-        {detail.data?.resume?.can_open ? (
-          <p className="mb-5 text-sm">
-            <OpenFile documentId={detail.data.resume.id}>{t("sheet.openResume")}</OpenFile>
-          </p>
-        ) : null}
-        {detail.isPending ? (
-          <Skeleton className="h-64 w-full" />
-        ) : detail.isError ? (
-          <QueryFailed onRetry={() => void detail.refetch()} />
-        ) : !result || !detail.data ? (
-          <div className="grid gap-4 text-sm">
-            <p>{t("evidence.noResult")}</p>
-            <CandidateRounds applicationId={applicationId} />
-            <SentForms applicationId={applicationId} />
-            <CandidateEmails applicationId={applicationId} canManage={canManage} />
-            <History entries={detail.data?.history ?? []} />
-          </div>
-        ) : result.scoring_version === 2 ? (
-          <Evaluation jobId={jobId} screening={detail.data} result={result} canManage={canManage} />
-        ) : (
-          <div className="grid gap-6">
-            <CandidateRounds applicationId={applicationId} />
-            <SentForms applicationId={applicationId} />
-            <CandidateEmails applicationId={applicationId} canManage={canManage} />
-            <Factors result={result} history={detail.data.history} />
-          </div>
-        )}
+        <div key={applicationId} ref={top}>
+          {detail.data?.resume?.can_open ? (
+            <p className="mb-5 text-sm">
+              <OpenFile documentId={detail.data.resume.id}>{t("sheet.openResume")}</OpenFile>
+            </p>
+          ) : null}
+          {detail.isPending ? (
+            <Skeleton className="h-64 w-full" />
+          ) : detail.isError ? (
+            <QueryFailed onRetry={() => void detail.refetch()} />
+          ) : !result || !detail.data ? (
+            <div className="grid gap-4 text-sm">
+              <p>{t("evidence.noResult")}</p>
+              <CandidateRounds applicationId={applicationId} />
+              <SentForms applicationId={applicationId} />
+              <CandidateEmails applicationId={applicationId} canManage={canManage} />
+              <History entries={detail.data?.history ?? []} />
+            </div>
+          ) : result.scoring_version === 2 ? (
+            <Evaluation
+              jobId={jobId}
+              screening={detail.data}
+              result={result}
+              canManage={canManage}
+            />
+          ) : (
+            <div className="grid gap-6">
+              <CandidateRounds applicationId={applicationId} />
+              <SentForms applicationId={applicationId} />
+              <CandidateEmails applicationId={applicationId} canManage={canManage} />
+              <Factors result={result} history={detail.data.history} />
+            </div>
+          )}
+        </div>
       </SheetContent>
     </Sheet>
   );
@@ -849,7 +903,12 @@ function Decide({
   return (
     <Section title={t("decide")}>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={act.isPending} onClick={() => choose("shortlist")}>
+        <Button
+          size="sm"
+          aria-keyshortcuts="S"
+          disabled={act.isPending}
+          onClick={() => choose("shortlist")}
+        >
           {t("shortlist")}
         </Button>
         <Button
@@ -860,7 +919,13 @@ function Decide({
         >
           {t("review")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => choose("reject")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-keyshortcuts="R"
+          disabled={act.isPending}
+          onClick={() => choose("reject")}
+        >
           {t("reject")}
         </Button>
       </div>

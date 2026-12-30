@@ -273,6 +273,24 @@ describe("EvaluationOverview: one interview", () => {
     expect(screen.queryByRole("link", { name: "Backend Engineer" })).not.toBeInTheDocument();
   });
 
+  it("asks for the decision with S and R", async () => {
+    const user = userEvent.setup();
+    resetNavigation("/evaluation", "job=j-1&interview=iv-2");
+    vi.mocked(interviews.getInterview).mockResolvedValue(detail());
+    renderAdmin(
+      <main id="main">
+        <EvaluationOverview access={ACCESS} />
+      </main>,
+    );
+    await screen.findByRole("heading", { name: "Ravi Kumar" });
+    await user.keyboard("r");
+    expect(await screen.findByRole("dialog", { name: /Reject Ravi Kumar/ })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.keyboard("s");
+    expect(await screen.findByRole("dialog", { name: /Select Ravi Kumar/ })).toBeVisible();
+  });
+
   it("says near the top why an interview ended early, and that there isn't enough to score", async () => {
     vi.mocked(interviews.getInterview).mockResolvedValue({
       ...detail(),

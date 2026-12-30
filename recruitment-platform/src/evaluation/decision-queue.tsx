@@ -61,9 +61,10 @@ function Step({
       {direction === "next" ? <ChevronRight className="size-4" aria-hidden /> : null}
     </>
   );
+  const key = direction === "next" ? "J" : "K";
   if (!to) {
     return (
-      <Button variant="secondary" size="sm" disabled>
+      <Button variant="secondary" size="sm" aria-keyshortcuts={key} disabled>
         {words}
       </Button>
     );
@@ -73,6 +74,7 @@ function Step({
       <Link
         href={evaluationHref({ job: to.job_id, interview: to.id })}
         aria-label={t(`${direction}Named`, { name: to.candidate.name })}
+        aria-keyshortcuts={key}
       >
         {words}
       </Link>

@@ -624,22 +624,49 @@
       "language": "Language",
       "switchRole": "Switch role (development)",
       "signOut": "Sign out",
-      "accountPage": "Account"
+      "accountPage": "Account",
+      "shortcuts": "Keyboard shortcuts"
     },
     "languages": {
       "en-IN": "English (India)",
       "en-US": "English (United States)"
     },
     "candidateSearch": {
-      "label": "Search candidates",
-      "placeholder": "Name, email, phone, skill or a word from a resume",
-      "start": "Type a name, an email, a phone number, a skill or a word from a resume.",
+      "label": "Search",
+      "placeholder": "A candidate, a job or an interview",
+      "start": "Type a name, an email, a skill, a word from a resume, a job's title or an interview's number.",
       "searching": "Searching…",
-      "nobody": "Nobody found",
+      "nobody": "Nothing found",
       "failed": "The search didn't work. Try again.",
       "candidates": "Candidates",
-      "more": "More",
-      "all": "All results for “{words}”"
+      "all": "All candidates for “{words}”",
+      "jobs": "Jobs",
+      "interviews": "Interviews"
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "lead": "A key does what a button on the screen does. Decisions still ask you first.",
+      "close": "Close",
+      "groups": {
+        "anywhere": "Anywhere",
+        "lists": "In a list",
+        "candidates": "With a candidate or an evaluation open"
+      },
+      "keys": {
+        "find": "Find a candidate, a job or an interview",
+        "help": "Show these shortcuts",
+        "down": "Next row",
+        "up": "Previous row",
+        "open": "Open the row",
+        "tick": "Tick the row, in a ranking",
+        "next": "Next candidate",
+        "previous": "Previous candidate",
+        "yes": "Shortlist or select",
+        "no": "Reject",
+        "close": "Close"
+      },
+      "single": "Single-key shortcuts",
+      "singleHint": "Turn them off if you use speech input or press keys by accident. Ctrl K keeps working."
     }
   },
   "data": {
@@ -3096,7 +3123,10 @@
       "gatePolicy": "Gate: {policy}",
       "openResume": "Open resume",
       "translated": "This resume is in {language}. The quotes are an AI translation into English, with the resume's own words under each.",
-      "untested": "Hirevion hasn't been tested with resumes in {language}. Read this one yourself before you decide."
+      "untested": "Hirevion hasn't been tested with resumes in {language}. Read this one yourself before you decide.",
+      "previous": "Previous",
+      "next": "Next",
+      "position": "{position} of {total} on this page"
     }
   },
   "questions": {

@@ -9,9 +9,26 @@ import { useEffect, useState } from "react";
 import { searchCandidates } from "@/candidates/api";
 import { candidateHref } from "@/candidates/found";
 import { toFragment } from "@/candidates/search-view";
+import { evaluationHref } from "@/evaluation/api";
+import { type InterviewSummary, listInterviews } from "@/interviews/assigned-api";
+import { listJobs } from "@/jobs/api";
 
 const WAIT_MS = 250;
 const SHOWN = 6;
+/** Jobs and interviews beside the candidates: enough to pick the one that was meant. */
+const BESIDE = 4;
+const HELD: ReadonlySet<InterviewSummary["status"]> = new Set([
+  "completed",
+  "evaluating",
+  "evaluated",
+]);
+
+/** An interview that was held opens its evaluation; any other its place in the job's list. */
+function interviewHref(interview: InterviewSummary): string {
+  return HELD.has(interview.status)
+    ? evaluationHref({ job: interview.job_id, interview: interview.id })
+    : `/jobs/${encodeURIComponent(interview.job_id)}?tab=interviews`;
+}
 
 /** `value` once it has stayed the same for a moment, so not every letter asks the server. */
 function useSettled(value: string): string {
@@ -26,11 +43,20 @@ function useSettled(value: string): string {
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
- * Finding a candidate from any page: the box at the top of the sidebar, or Ctrl K (⌘ K on a Mac).
- * The first few results open their evaluation; the last entry goes on to the search page with all
- * of them and its filters.
+ * Finding a candidate, a job or an interview from any page: the box at the top of the sidebar, or
+ * Ctrl K (⌘ K on a Mac). The first few candidates open their evaluation; the last entry goes on
+ * to the search page with all of them and its filters. `jobs` and `interviews` say what else the
+ * reader may open; each is a search of its own, so one that fails leaves the others.
  */
-export function CandidateSearch({ compact = false }: { compact?: boolean }) {
+export function CandidateSearch({
+  compact = false,
+  jobs = false,
+  interviews = false,
+}: {
+  compact?: boolean;
+  jobs?: boolean;
+  interviews?: boolean;
+}) {
   const t = useTranslations("shell.candidateSearch");
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -42,6 +68,21 @@ export function CandidateSearch({ compact = false }: { compact?: boolean }) {
     queryKey: ["candidates", "quick-search", settled],
     queryFn: () => searchCandidates({ words: settled, limit: SHOWN }),
     enabled: open && settled !== "",
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const beside = { q: settled, limit: BESIDE };
+  const foundJobs = useQuery({
+    queryKey: ["jobs", "quick-search", settled],
+    queryFn: () => listJobs(beside),
+    enabled: jobs && open && settled !== "",
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const foundInterviews = useQuery({
+    queryKey: ["interviews", "quick-search", settled],
+    queryFn: () => listInterviews(beside),
+    enabled: interviews && open && settled !== "",
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
@@ -66,7 +107,11 @@ export function CandidateSearch({ compact = false }: { compact?: boolean }) {
   }
   const typed = words.trim();
   const people = typed ? (found.data?.items ?? []) : [];
-  const waiting = typed !== settled || (found.isFetching && !found.data);
+  const roles = typed ? (foundJobs.data?.items ?? []) : [];
+  const talks = typed ? (foundInterviews.data?.items ?? []) : [];
+  const waiting =
+    typed !== settled ||
+    [found, foundJobs, foundInterviews].some((one) => one.isFetching && !one.data);
   const palette = (
     <CommandPalette
       open={open}
@@ -77,24 +122,21 @@ export function CandidateSearch({ compact = false }: { compact?: boolean }) {
         !typed ? t("start") : found.isError ? t("failed") : waiting ? t("searching") : t("nobody")
       }
       query={{ value: words, onChange: setWords }}
-      groups={
-        people.length > 0
+      groups={[
+        ...(people.length > 0
           ? [
               {
                 heading: t("candidates"),
-                items: people.map((person) => ({
-                  id: person.id,
-                  label: person.name,
-                  hint: person.applications[0]?.job_title ?? person.headline ?? "",
-                  onSelect: () =>
-                    router.push(
-                      candidateHref(person) ?? `/candidates${toFragment({ words: person.name })}`,
-                    ),
-                })),
-              },
-              {
-                heading: t("more"),
                 items: [
+                  ...people.map((person) => ({
+                    id: person.id,
+                    label: person.name,
+                    hint: person.applications[0]?.job_title ?? person.headline ?? "",
+                    onSelect: () =>
+                      router.push(
+                        candidateHref(person) ?? `/candidates${toFragment({ words: person.name })}`,
+                      ),
+                  })),
                   {
                     id: "all",
                     label: t("all", { words: typed }),
@@ -103,8 +145,34 @@ export function CandidateSearch({ compact = false }: { compact?: boolean }) {
                 ],
               },
             ]
-          : []
-      }
+          : []),
+        ...(roles.length > 0
+          ? [
+              {
+                heading: t("jobs"),
+                items: roles.map((job) => ({
+                  id: job.id,
+                  label: job.title,
+                  hint: job.reference,
+                  onSelect: () => router.push(`/jobs/${encodeURIComponent(job.id)}`),
+                })),
+              },
+            ]
+          : []),
+        ...(talks.length > 0
+          ? [
+              {
+                heading: t("interviews"),
+                items: talks.map((interview) => ({
+                  id: interview.id,
+                  label: interview.candidate.name,
+                  hint: `${interview.reference} · ${interview.job_title}`,
+                  onSelect: () => router.push(interviewHref(interview)),
+                })),
+              },
+            ]
+          : []),
+      ]}
     />
   );
   if (compact) {

@@ -228,7 +228,10 @@ export function RankingTab({
   const emailNote = useEmailNote();
   // The decision on those chosen being made, and whether it goes against the ranking (the API
   // says so, and then wants a reason).
-  const [asking, setAsking] = useState<"shortlist" | "reject" | null>(null);
+  const [asking, setAsking] = useState<{
+    action: "shortlist" | "reject";
+    people: ReadonlyMap<string, string>;
+  } | null>(null);
   const [against, setAgainst] = useState(false);
   const [writing, setWriting] = useState(false);
   const decide = useMutation({
@@ -341,6 +344,23 @@ export function RankingTab({
       return next;
     });
   }
+  function ask(action: "shortlist" | "reject", people: ReadonlyMap<string, string>) {
+    if (decide.isPending || people.size > DECIDE_MAX) return;
+    setAgainst(false);
+    setAsking({ action, people });
+  }
+  // The keys of the row in focus: a decision is about those ticked, or else about that row.
+  const about = (row: RankedApplication) =>
+    selected.size > 0 ? selected : new Map([[row.application_id, row.candidate.name]]);
+  const rowKeys = {
+    x: (row: RankedApplication) => toggle(row, !selected.has(row.application_id)),
+    ...(canRank
+      ? {
+          s: (row: RankedApplication) => ask("shortlist", about(row)),
+          r: (row: RankedApplication) => ask("reject", about(row)),
+        }
+      : {}),
+  };
   // Years to one decimal, as a number: the messages choose "yr" or "yrs" by it.
   const years = (months: number) => Math.round((months / 12) * 10) / 10;
   const dash = <span className="text-muted-foreground">{DASH}</span>;
@@ -522,9 +542,12 @@ export function RankingTab({
     },
   ];
 
-  const opened = view.candidate
-    ? rows.find((row) => row.application_id === view.candidate)
-    : undefined;
+  const openedAt = rows.findIndex((row) => row.application_id === view.candidate);
+  const opened = rows[openedAt];
+  const step = (by: 1 | -1) => {
+    const to = openedAt === -1 ? undefined : rows[openedAt + by];
+    return to ? () => change({ candidate: to.application_id }) : null;
+  };
   const spread = current ? CATEGORIES.filter((name) => (current.categories?.[name] ?? 0) > 0) : [];
 
   return (
@@ -663,6 +686,7 @@ export function RankingTab({
             columns={columns}
             rows={rows}
             getRowId={(row) => row.application_id}
+            rowKeys={rowKeys}
             loading={page.isLoading}
             empty={
               filtered ? (
@@ -716,19 +740,18 @@ export function RankingTab({
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-keyshortcuts="R"
                       disabled={decide.isPending || selected.size > DECIDE_MAX}
-                      onClick={() => setAsking("reject")}
+                      onClick={() => ask("reject", selected)}
                     >
                       {t("decide.rejectButton")}
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
+                      aria-keyshortcuts="S"
                       disabled={decide.isPending || selected.size > DECIDE_MAX}
-                      onClick={() => {
-                        setAgainst(false);
-                        setAsking("shortlist");
-                      }}
+                      onClick={() => ask("shortlist", selected)}
                     >
                       {t("decide.shortlistButton")}
                     </Button>
@@ -777,13 +800,13 @@ export function RankingTab({
 
       {asking ? (
         <DecisionDialog
-          decision={asking === "reject" ? "rejected" : "shortlisted"}
-          people={[...selected].map(([id, name]) => ({ id, name }))}
-          reasonNeeded={asking === "reject" || against}
-          againstRanking={asking === "shortlist" && against}
+          decision={asking.action === "reject" ? "rejected" : "shortlisted"}
+          people={[...asking.people].map(([id, name]) => ({ id, name }))}
+          reasonNeeded={asking.action === "reject" || against}
+          againstRanking={asking.action === "shortlist" && against}
           pending={decide.isPending}
           onDecide={(decided) =>
-            decide.mutate({ ids: [...selected.keys()], action: asking, ...decided })
+            decide.mutate({ ids: [...asking.people.keys()], action: asking.action, ...decided })
           }
           onCancel={() => setAsking(null)}
         />
@@ -818,13 +841,22 @@ export function RankingTab({
       ) : null}
       {view.candidate ? (
         <EvaluationSheet
-          key={view.candidate}
           jobId={jobId}
           applicationId={view.candidate}
           name={opened?.candidate.name ?? ""}
           rank={opened?.rank ?? null}
           canManage={canRank}
           canSchedule={canSchedule}
+          {...(openedAt === -1
+            ? {}
+            : {
+                walk: {
+                  position: openedAt + 1,
+                  total: rows.length,
+                  onPrevious: step(-1),
+                  onNext: step(1),
+                },
+              })}
           onSchedule={(name) => {
             setScheduling(new Map([[view.candidate as string, name]]));
             change({ candidate: null });

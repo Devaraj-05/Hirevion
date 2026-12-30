@@ -383,6 +383,19 @@ describe("EvaluationSheet", () => {
     );
   });
 
+  it("names the keys of its decisions", async () => {
+    open();
+    const decide = await screen.findByRole("region", { name: "Decide" });
+    expect(within(decide).getByRole("button", { name: "Shortlist…" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "S",
+    );
+    expect(within(decide).getByRole("button", { name: "Reject…" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "R",
+    );
+  });
+
   it("adds a note about the candidate", async () => {
     const user = userEvent.setup();
     vi.mocked(api.addCandidateNote).mockResolvedValue({

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { can, type Session } from "@/auth/permissions";
 import { HelpDesk } from "@/help/help-desk";
 import { NotificationBell } from "@/notifications/bell";
+import { Shortcuts } from "@/shortcuts/shortcuts";
 import { OrganizationMark } from "./brand-mark";
 import { CandidateSearch } from "./candidate-search";
 import { Sidebar } from "./sidebar";
@@ -30,8 +31,10 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
   const t = useTranslations("shell");
   const app = useTranslations("app");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [keysShown, setKeysShown] = useState(false);
   // A development session has no account behind it: there is nobody it could find.
   const searches = session.source !== "dev" && can(session, "candidates.view");
+  const finds = { jobs: can(session, "jobs.view"), interviews: can(session, "interviews.view") };
   const isTold = session.source !== "dev" && can(session, "notifications.view");
 
   return (
@@ -50,14 +53,14 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
         </div>
         {searches ? (
           <div className="px-3 pb-1">
-            <CandidateSearch />
+            <CandidateSearch {...finds} />
           </div>
         ) : null}
         <div className="flex-1 overflow-y-auto px-3 py-2">
           <Sidebar session={session} />
         </div>
         <div className="border-separator border-t p-2">
-          <UserMenu session={session} devTools={devTools} />
+          <UserMenu session={session} devTools={devTools} onShortcuts={() => setKeysShown(true)} />
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -70,7 +73,14 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
               <div className="flex h-full flex-col gap-4">
                 <Sidebar session={session} onNavigate={() => setMobileNavOpen(false)} />
                 <div className="mt-auto border-separator border-t pt-2">
-                  <UserMenu session={session} devTools={devTools} />
+                  <UserMenu
+                    session={session}
+                    devTools={devTools}
+                    onShortcuts={() => {
+                      setMobileNavOpen(false);
+                      setKeysShown(true);
+                    }}
+                  />
                 </div>
               </div>
             </SheetContent>
@@ -79,7 +89,7 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
             <OrganizationMark session={session} collapsed={false} fallback={app("name")} />
           </span>
           <span className="ml-auto flex items-center gap-1">
-            {searches ? <CandidateSearch compact /> : null}
+            {searches ? <CandidateSearch compact {...finds} /> : null}
             {isTold ? <NotificationBell /> : null}
           </span>
         </header>
@@ -89,6 +99,7 @@ export function AppShell({ session, devTools, children }: AppShellProps) {
           <div className="mx-auto w-full max-w-[1280px] px-6 pt-8 pb-12 lg:px-10">{children}</div>
         </main>
       </div>
+      <Shortcuts help={keysShown} onHelp={setKeysShown} />
     </div>
   );
 }

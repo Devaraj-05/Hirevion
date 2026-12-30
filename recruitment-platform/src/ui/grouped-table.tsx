@@ -1,5 +1,6 @@
 import { cn, Skeleton } from "@hirevion/ui";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { shortcutKey } from "@/shortcuts/keys";
 
 export interface GroupedColumn<T> {
   id: string;
@@ -22,6 +23,7 @@ export function GroupedTable<T>({
   empty,
   footer,
   loading = false,
+  rowKeys,
 }: {
   caption: string;
   columns: readonly GroupedColumn<T>[];
@@ -30,7 +32,15 @@ export function GroupedTable<T>({
   empty?: ReactNode;
   footer?: ReactNode;
   loading?: boolean;
+  /** Single-key shortcuts for the row that has the focus (J and K move it), by key. */
+  rowKeys?: Readonly<Record<string, (row: T) => void>>;
 }) {
+  const pressed = (event: KeyboardEvent<HTMLTableRowElement>, row: T) => {
+    const run = rowKeys?.[shortcutKey(event) ?? ""];
+    if (!run || event.repeat) return;
+    event.preventDefault();
+    run(row);
+  };
   return (
     <div className="grid gap-3">
       <div className="surface-card overflow-hidden">
@@ -69,7 +79,8 @@ export function GroupedTable<T>({
                 {rows.map((row) => (
                   <tr
                     key={getRowId(row)}
-                    className="border-separator border-b transition-colors last:border-b-0 hover:bg-surface-muted"
+                    onKeyDown={rowKeys ? (event) => pressed(event, row) : undefined}
+                    className="border-separator border-b transition-colors last:border-b-0 hover:bg-surface-muted has-[:focus-visible]:bg-surface-muted"
                   >
                     {columns.map((column) => (
                       <td
