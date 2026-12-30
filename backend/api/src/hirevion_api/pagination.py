@@ -20,7 +20,7 @@ from uuid import UUID
 
 from fastapi import Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Select, literal, tuple_
+from sqlalchemy import ColumnElement, Select, and_, false, literal, or_, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -161,3 +161,45 @@ async def paginate[T](
         return rows, None
     rows = rows[: params.limit]
     return rows, encode_cursor(order, [getattr(rows[-1], column.key) for column in order_by])
+
+
+@dataclass(frozen=True, slots=True)
+class SortKey:
+    """One key of an order made of computed values (a count, say). It must never be NULL."""
+
+    value: ColumnElement[Any] | InstrumentedAttribute[Any]
+    descending: bool = False
+
+
+async def paginate_by[T](
+    session: AsyncSession,
+    statement: Select[T],
+    order: str,
+    keys: Sequence[SortKey],
+    params: PageParams,
+) -> tuple[list[T], str | None]:
+    """As `paginate`, for keys that are expressions and may each run their own way. `order`
+    names the order in the cursor; the last key must be unique."""
+    if params.cursor is not None:
+        values = decode_cursor(order, params.cursor)
+        if len(values) != len(keys):
+            raise _invalid_cursor()
+        # After the last row: a later value of some key, with every key before it equal.
+        after: ColumnElement[bool] = false()
+        for key, value in reversed(list(zip(keys, values, strict=True))):
+            last = literal(value, key.value.type)
+            beyond = key.value < last if key.descending else key.value > last
+            after = or_(beyond, and_(key.value == last, after))
+        statement = statement.where(after)
+    ordering = [key.value.desc() if key.descending else key.value.asc() for key in keys]
+    found = (
+        await session.execute(
+            statement.add_columns(*(key.value for key in keys))
+            .order_by(*ordering)
+            .limit(params.limit + 1)
+        )
+    ).all()
+    rows = [row[0] for row in found[: params.limit]]
+    if len(found) <= params.limit:
+        return rows, None
+    return rows, encode_cursor(order, list(found[params.limit - 1][1:]))
