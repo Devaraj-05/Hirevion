@@ -73,10 +73,13 @@ Below that, `core/tests/db/test_isolation.py` looks at the database itself: ever
 |---|---|---|
 | Bandit | Our Python code | No finding of medium severity or higher. Seven were looked at and marked as harmless: fixed table names, test servers, a path inside the sandbox. |
 | Semgrep | Python and TypeScript, OWASP and secrets rules | No open finding. Eleven were looked at and marked as harmless, each beside its reason: fixed names in SQL (seven), the signature format Amazon's mail events use, the careers page's escaped script block, a test container that needs root, and our own ffmpeg. |
-| OSV-Scanner | Every library in the three lock files | Five known weaknesses: `tao`, `zbus` (2), `zvariant` in the Windows app, `pnpm` as a build tool. OSV_RESULT |
+| OSV-Scanner | Every library in the three lock files | No open finding (30 December 2026, 1,244 libraries). Five known weaknesses were found first and are fixed by newer versions: `tao`, `zbus` (2) and `zvariant` in the Windows app, and `pnpm` as a build tool. |
 | Licence check | Every library | No library with a licence outside the allowed list, in Python or JavaScript. |
 
-Eleven other reports about libraries don't apply to us, mostly because the Windows app doesn't contain the Linux part concerned. Each has its reason in `osv-scanner.toml`.
+Eleven other reports are accepted for now. Each has its reason in `osv-scanner.toml`, and a date on which it has to be looked at again:
+
+- **Nine don't touch what we run.** Most are about the Linux part of a library, which the Windows app doesn't contain; the others are about functions we don't use.
+- **Two concern a library that runs on the server** (OpenTelemetry, which reads tracing headers). The fixed version needs a larger upgrade of the AI libraries. Until then our own code drops the headers that could do harm, and a test proves it.
 
 ## 5. What we didn't test
 

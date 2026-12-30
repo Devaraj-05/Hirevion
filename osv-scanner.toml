@@ -36,15 +36,17 @@ reason = "zvariant_derive is Tauri's Linux D-Bus stack; not in the Windows graph
 # SDK 3 (a major upgrade of the AI layer, done separately). Until then the API drops either
 # header when it is longer than 512 characters, whatever its case, before tracing parses it
 # (hirevion_api.middleware.TraceStateGuard, test_middleware.py); the interview agent takes no
-# inbound HTTP. Short expiry: upgrade as soon as the AI-layer change lands.
+# inbound HTTP. Looked at again on 2026-12-30: livekit-agents 1.9.7 has the fix and still requires
+# the OpenAI SDK 3 (we use 2), and the guard's tests pass. The upgrade is an open point in
+# docs/STATUS.md; the expiry stays short so that it isn't forgotten.
 [[IgnoredVulns]]
 id = "GHSA-xcq7-p3pf-p88h"
-ignoreUntil = 2026-12-31
+ignoreUntil = 2027-02-28
 reason = "Mitigated: TraceStateGuard drops tracestate over 512 chars before OpenTelemetry parses it; the fix needs livekit-agents 1.8.8, which requires the OpenAI SDK 3"
 
 [[IgnoredVulns]]
 id = "GHSA-mf5v-w3w3-f6cg"
-ignoreUntil = 2026-12-31
+ignoreUntil = 2027-02-28
 reason = "Mitigated like GHSA-xcq7-p3pf-p88h: TraceStateGuard drops a traceparent over 512 chars before OpenTelemetry parses it; the fix (opentelemetry-api 1.45.2) needs livekit-agents 1.8.8, which requires the OpenAI SDK 3"
 
 # Rust: crypto-bigint 0.5 (via p256 0.13 in hv-security) has timing variability in operations
