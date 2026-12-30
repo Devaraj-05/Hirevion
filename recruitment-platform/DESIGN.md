@@ -204,7 +204,8 @@ The system's own faces: SF on a Mac and Segoe UI Variable on Windows (`-apple-sy
   A job page puts its content under the segmented tabs.
 - **Work waiting comes first.** Interviews opens on "Awaiting decision", longest waiting first, across all jobs, with "All interviews" beside it (`?view=all`). An evaluation says where it stands in that queue and links the one before and after. No page opens on "Choose a job".
 - **Many at once.** A job can hold hundreds of resumes: Rank takes the next N or all of them as well as ticked ones, the resumes left to rank fold away once some are ranked, and the ranked list has a search.
-- **URLs carry state.** The tab, search, filters, page size, the open sheet (`?invite=1`) and pickers (`?job=&interview=`) all live in the URL.
+- **URLs carry state.** The tab, search, filters, order, page and page size (`?page=&size=`), the open sheet (`?invite=1`) and pickers (`?job=&interview=`) all live in the URL. An API cursor never does: it can hold a person's name.
+- **What needs you comes first.** Lists of work open in the order of what waits (recruiters by decisions waiting, proctoring by severity) and say so in a few words; a heading sorts another way.
 
 ## Elevation & Depth
 
@@ -246,9 +247,10 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
 - **`.surface-card`:** a white group with a hairline and the small shadow. Utilities on the same element (padding, a tint) win, since they sit in a later layer.
 - **`GroupedTable`** (`src/ui/grouped-table.tsx`):
   - one group containing a table with a screen-reader caption, hairline rows (44 px), and right-aligned tabular number columns;
-  - columns can hide below breakpoints;
+  - columns can hide below breakpoints; the name column takes the room that is left (`w-full`), and the row's menu never scrolls out of view;
+  - a heading that sorts is a button with an arrow and `aria-sort`, in its one useful direction; choosing it again returns to the page's order;
   - loading shows placeholder rows, and no rows shows the `empty` state inside the group.
-- **`Figures`** (`src/ui/figures.tsx`): a row of counts in one group, separated by hairlines. Labels come first in the markup, so a screen reader reads "Recruiters, 27".
+- **`Figures`** (`src/ui/figures.tsx`): a row of counts in one group, separated by hairlines. Labels come first in the markup, so a screen reader reads "Recruiters, 27". A long label wraps; it is never cut.
 - **Selection bar:** once rows are ticked, a `.chrome` bar sticks to the bottom of the window with the count, Clear and what can be done with them, so it stays in reach on a long list. The count is announced to screen readers.
 - **`Segmented`** (`src/ui/segmented.tsx`): buttons that switch between views of one list, each with its count; segmented tabs that are pages stay links.
 - **`PageControls`** (`src/ui/page-controls.tsx`): "26–50 of 312", 25, 50 or 100 rows per page, and previous and next, over cursor pages.
@@ -279,9 +281,23 @@ A pill in the status's wash with its ink and its word: Active (green), Invited (
 
 ### Pipeline strip (signature)
 
-`PipelineStrip` (`src/ui/pipeline-strip.tsx`) shows five tabular counts: Resumes, Ranked, Scheduled, Completed, Selected. They sit on a hairline track that fills with the accent up to the furthest stage reached.
+`PipelineStrip` (`src/ui/pipeline-strip.tsx`) shows five tabular counts: Resumes, Ranked, Interviews, Completed, Selected. They sit on a hairline track; a stage takes the accent only when somebody is in it.
 - **Where it appears:** it heads each job page; it is condensed (`compact`) into each Jobs row; and it sums a recruiter's jobs on their page.
+- **It leads somewhere:** on a job's page each stage opens the tab its count comes from, and one line under the strip names the next step (decide, schedule, rank or upload) with its link.
 - **Semantics:** it is a named group (a `fieldset` with a legend, "Where this job stands" or "Where their jobs stand") around a definition list.
+
+### Proctoring events
+
+The Proctoring tab (`src/evaluation/events.tsx`) goes from what was noticed to what was merely running:
+- **Events first**, one group per kind, the worst severity on top, three moments each and the rest on request.
+- **Footage belongs to its event**, on the dark stage: screen, main camera, side camera, always in that order. A moment without pictures is one line.
+- **Long lists that say little are one line** ("35 background apps, none blocked") that opens, and open by themselves when something in them is blocked.
+- **Not knowing is said.** A failed load never looks like "nothing happened".
+
+### Keyboard shortcuts
+
+- A single key presses a visible button that names it (`aria-keyshortcuts`): `J` and `K` for next and previous, `X` tick, `S` shortlist or select, `R` reject, `?` the list. `Ctrl K` searches from anywhere.
+- A decision still opens its dialog. The keys rest while a field has the focus, and can be switched off in the list.
 
 ### Empty, loading and error states
 
