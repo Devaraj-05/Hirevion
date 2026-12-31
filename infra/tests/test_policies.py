@@ -211,3 +211,10 @@ def test_what_cannot_be_made_again_cannot_be_destroyed(file: str, resource: str)
     text = (INFRA / "terraform" / file).read_text(encoding="utf-8")
     body = text.split(f"resource {resource} {{", 1)[1].split("\n}", 1)[0]
     assert "prevent_destroy = true" in body
+
+
+def test_the_camera_checkers_library_cannot_report_home(manifests: list[Manifest]) -> None:
+    agents = [pod for name, _, pod in pods(manifests) if name == "Deployment/vision-agent"]
+    assert agents
+    for pod in agents:
+        assert pod["hostAliases"] == [{"ip": "127.0.0.1", "hostnames": ["play.googleapis.com"]}]

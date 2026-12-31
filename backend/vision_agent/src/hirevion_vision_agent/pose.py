@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from hirevion_vision_agent.detector import Pixels
+from hirevion_vision_agent.on_device import on_device
 
 MODEL = Path(__file__).parent / "models" / "pose_landmarker_lite.task"
 MODEL_SHA256 = "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"
@@ -43,12 +44,11 @@ class MediaPipePose:
         if not model.exists():
             raise FileNotFoundError(f"The pose model isn't at {model}")
         import mediapipe as mp
-        from mediapipe.tasks import python as tasks
         from mediapipe.tasks.python import vision
 
         self._mp = mp
         options = vision.PoseLandmarkerOptions(
-            base_options=tasks.BaseOptions(model_asset_path=str(model)),
+            base_options=on_device(model),
             running_mode=vision.RunningMode.IMAGE,
             num_poses=1,
             min_pose_detection_confidence=0.5,

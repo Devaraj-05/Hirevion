@@ -41,6 +41,7 @@
 - **What starting them found:** the edge let another customer's Front Door in, because Caddy asked who was there only after it had answered. It asks first now, and `infra/tests/test_edge_running.py` tries every host.
 - The interview agent's image leaves its download step with `os._exit`, because LiveKit's library aborts while Python shuts down. Built on 2026-12-30 (2.3 GB) and started as user 10001 without a network, a writable disk or capabilities: the voice detection and the turn detector load from the image.
 - **Not proved:** anything that only Azure can answer. [infra/README.md](../../../infra/README.md) lists what to look at first.
+- **What the images call:** two libraries reported to Microsoft and to Google. Both are stopped ([ADR-0173](0173-no-library-reports-home.md)).
 
 ## Alternatives
 

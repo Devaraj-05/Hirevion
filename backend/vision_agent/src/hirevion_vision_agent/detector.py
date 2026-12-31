@@ -20,6 +20,7 @@ from livekit import rtc
 from numpy.typing import NDArray
 from PIL import Image
 
+from hirevion_vision_agent.on_device import on_device
 from hirevion_vision_agent.watch import Detection
 
 MODEL = Path(__file__).parent / "models" / "efficientdet_lite2.tflite"
@@ -78,12 +79,11 @@ class MediaPipeDetector:
         if not model.exists():
             raise FileNotFoundError(f"The vision model isn't at {model}")
         import mediapipe as mp
-        from mediapipe.tasks import python as tasks
         from mediapipe.tasks.python import vision
 
         self._mp = mp
         options = vision.ObjectDetectorOptions(
-            base_options=tasks.BaseOptions(model_asset_path=str(model)),
+            base_options=on_device(model),
             running_mode=vision.RunningMode.IMAGE,
             score_threshold=MIN_SCORE,
             max_results=10,

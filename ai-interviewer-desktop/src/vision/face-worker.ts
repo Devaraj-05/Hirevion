@@ -6,7 +6,10 @@ import { toFaceBoxes } from "./detections";
 import { frameStats } from "./frame-stats";
 import { type GazeReading, readingFromLandmarks } from "./gaze";
 import { readyModuleFactory } from "./mediapipe-loader";
+import { onlyOwnNetwork } from "./own-network";
 import type { Delegate, FromWorker, ToWorker } from "./protocol";
+
+onlyOwnNetwork();
 
 // Vite's dev server refuses dynamic imports of files in public/, which is how MediaPipe loads
 // its WebAssembly loader; development therefore loads it from the package, and builds use the

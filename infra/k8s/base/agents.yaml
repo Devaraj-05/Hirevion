@@ -184,6 +184,11 @@ spec:
           labelSelector:
             matchLabels:
               app: vision-agent
+      # Where MediaPipe reports to Google how it is used. The agent gives it nothing to report with
+      # (hirevion_vision_agent/on_device.py); here the address leads nowhere as well.
+      hostAliases:
+        - ip: 127.0.0.1
+          hostnames: [play.googleapis.com]
       containers:
         - name: agent
           image: ${REGISTRY}/hirevion-vision-agent:${VERSION}

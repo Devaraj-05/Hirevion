@@ -232,6 +232,7 @@ for (const [screen, cases] of Object.entries(SCREENS)) {
 test("the interview, in every state of the gallery", async ({ page }) => {
   test.setTimeout(600_000);
   await page.goto("/#/gallery?state=list");
+  await expect(page.getByRole("link").first()).toBeVisible({ timeout: 30_000 });
   const looks = await page.getByRole("link").allTextContents();
   expect(looks.length).toBeGreaterThan(20);
   for (const look of looks) {
@@ -329,7 +330,5 @@ test("the code editor lets the keyboard out", async ({ page }) => {
 test("a new question and a dropped connection are said to a screen reader", async ({ page }) => {
   await page.goto("/#/gallery?state=reconnecting");
   const live = page.locator('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"]');
-  expect(await live.count()).toBeGreaterThan(0);
-  const said = (await live.allTextContents()).join(" ");
-  expect(said).toMatch(/reconnect/i);
+  await expect(live.filter({ hasText: /reconnect/i }).first()).toBeAttached({ timeout: 30_000 });
 });

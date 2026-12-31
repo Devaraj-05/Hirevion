@@ -66,17 +66,22 @@ test("launch → ready", async (t) => {
     const start = await session.waitFor(button("Start interview"));
     assert.equal(await start.property("disabled"), true, "Start waits for every step");
 
-    // 1. The Terms come first (C8-43): the rules, every recorded item and how long it is kept are
-    // on the page, then one checkbox accepts them all (owner, 2026-11-15).
-    await session.waitFor(
-      `//label[starts-with(normalize-space(), "I have read and agree")]`,
-      30_000,
-    );
-    await session.find(`//h3[normalize-space()="The rules"]`);
-    await session.find(`//dl//dt[normalize-space()="Camera"]`);
+    // 1. The Terms come first (C8-43): the rules, then what is collected and why, each purpose
+    // with an answer of its own and nothing ticked beforehand (audit Q128, ADR-0128).
+    await session.waitFor(`//h3[normalize-space()="The rules"]`, 30_000);
+    await session.waitFor(`//dl//dt[normalize-space()="Camera"]`);
     const boxes = await session.findAll("button[role=checkbox]");
-    assert.equal(boxes.length, 1, "one checkbox, for the Terms and Conditions");
-    await boxes[0].click();
+    assert.ok(boxes.length > 1, "a checkbox for each purpose");
+    for (const box of boxes) {
+      assert.equal(await box.property("ariaChecked"), "false", "nothing is ticked beforehand");
+    }
+    // Without the parts the interview needs, it doesn't go on, and says so.
+    await session.click(button("Continue"));
+    await session.waitFor(
+      `//*[@role="alert"][starts-with(normalize-space(), "The interview needs your agreement")]`,
+    );
+    for (const box of boxes) await box.click();
+    await session.click(button("Continue"));
 
     // 2. Camera and microphone: allowed (fake devices), seen, then Continue.
     await (await session.waitFor(button("Allow access"), 20_000)).click();

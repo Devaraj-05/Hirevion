@@ -142,5 +142,6 @@
 | [0166](0166-an-interview-waits-for-its-interviewer.md) | An interview waits for its interviewer, and its clock with it: when every agent is full it is sent again every 10 seconds, the time stands still until one comes, and the candidate is told | Accepted |
 | [0171](0171-the-cloud-as-code.md) | The cloud as code: one AKS cluster in Central India, code runners on closed machines outside it, one way in through Front Door, LiveKit self-hosted unless a setting says otherwise, no secret in a file or a state, migrations without a superuser; checked by tools, never applied to an account | Accepted |
 | [0172](0172-recruiter-app-what-needs-you-first.md) | The recruiter app says what needs you, and keeps your place: the pipeline strip's next step, the page in the address but never the cursor, shortcuts that only press visible buttons, recruiters by decisions waiting with their jobs handed over in one step, and proctoring with the worst events first and their footage inside | Accepted |
+| [0173](0173-no-library-reports-home.md) | No library reports home: ONNX Runtime's and MediaPipe's usage reports to Microsoft and Google are stopped on the server and in the candidate's app | Accepted |
 
 New decisions copy [0000-template.md](0000-template.md) and take the next number.

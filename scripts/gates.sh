@@ -78,7 +78,7 @@ gate_trivy() {
   docker save "$image" -o "$out/api-image.tar"
   docker_run -v "$(host_dir)/$out:/work" -v hirevion-trivy-cache:/root/.cache "$TRIVY_IMAGE" \
     image --input /work/api-image.tar --severity HIGH,CRITICAL --ignore-unfixed \
-    --exit-code 1 --no-progress
+    --exit-code 1 --no-progress --timeout 30m # its own 5 minutes are too few on a busy PC
 }
 
 gate_syft() {

@@ -5,6 +5,9 @@
 import { FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
 import type { Detection } from "../third-eye/framing";
 import { readyModuleFactory } from "./mediapipe-loader";
+import { onlyOwnNetwork } from "./own-network";
+
+onlyOwnNetwork();
 
 // As in face-worker.ts: development loads MediaPipe's WebAssembly from the package, builds from
 // the copy in public/mediapipe.
