@@ -108,6 +108,7 @@ IN_PATH: dict[str, str | list[tuple[str, str]]] = {
     "notification_id": "notification",
     "request_id": [("/help-requests/", "help_request"), ("", "candidate_request")],
     "photo_id": "photo",
+    "report_id": "problem_report",
     "accommodation_id": "accommodation",
     "sheet_id": "score_sheet",
     "event_id": "proctor_event",
@@ -595,6 +596,22 @@ def make_world(
                     reason="sound",
                     interview_status="in_progress",
                     paused=False,
+                ),
+            )
+            await add(
+                "problem_report",
+                m.ProblemReport(
+                    organization_id=org,
+                    interview_id=ids["interview"],
+                    number=1,
+                    interview_status="in_progress",
+                    client="app",
+                    app_version="1.0.0",
+                    os="Windows 11",
+                    note=word,
+                    log=word,
+                    shortened=False,
+                    agreed_to="1",
                 ),
             )
             check = m.IdentityCheck(

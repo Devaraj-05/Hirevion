@@ -32,6 +32,7 @@ Pages = Annotated[PageParams, Depends(page_params)]
 
 NotificationKind = Literal[
     "help_requested",
+    "problem_reported",
     "no_time_suits",
     "evaluation_ready",
     "decision_needed",

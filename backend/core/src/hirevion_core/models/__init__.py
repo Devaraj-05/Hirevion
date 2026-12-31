@@ -117,6 +117,7 @@ from hirevion_core.models.screening import (
 )
 from hirevion_core.models.skill import Skill, SkillAlias, SkillRelation
 from hirevion_core.models.sso import SsoConnection, SsoIdentity, VerifiedDomain
+from hirevion_core.models.support import ProblemReport
 from hirevion_core.models.team import Team, TeamMember
 from hirevion_core.models.text_message import TextConsent, TextMessage, TextSettings
 from hirevion_core.models.third_eye import ThirdEyePairing
@@ -216,6 +217,7 @@ __all__ = [
     "OutboxEvent",
     "Passkey",
     "PastCandidateContact",
+    "ProblemReport",
     "ProctorEvent",
     "ProctorEventReview",
     "ProctorEvidence",

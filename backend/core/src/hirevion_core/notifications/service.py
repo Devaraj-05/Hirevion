@@ -99,6 +99,8 @@ class Shown:
         match row.kind:
             case "help_requested":
                 return f"/interviews?help={data.get('help_id', '')}"
+            case "problem_reported":
+                return f"/interviews?technical={row.interview_id or ''}"
             case "resumes_screened":
                 return f"{job}?tab=ranking"
             case "evaluation_ready" if row.count == 1 and row.job_id and row.interview_id:

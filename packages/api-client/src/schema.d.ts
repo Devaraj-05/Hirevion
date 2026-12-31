@@ -2976,6 +2976,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interviews/{interview_id}/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interview Diagnostics
+         * @description The interview's technical history: checks, connection, recording, phone camera, AI
+         *     services and help, with the problems the candidate reported. Nothing about their answers.
+         */
+        get: operations["interview_diagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/diagnostics/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diagnostics File
+         * @description The same as a file for Hirevion's support: without the candidate's name or what they
+         *     wrote, with the logs they agreed to send. Downloading it is on record.
+         */
+        get: operations["diagnostics_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interviews/{interview_id}/evaluation": {
         parameters: {
             query?: never;
@@ -3388,6 +3430,27 @@ export interface paths {
          * @description Adds a note to the interview, optionally at a moment of it (milliseconds from its start).
          */
         post: operations["add_interview_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interviews/{interview_id}/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report A Problem
+         * @description Sends a technical problem to the hiring team, with the app's log, once the candidate has
+         *     seen it and agreed. It has no part in how the interview is judged.
+         */
+        post: operations["report_a_problem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6900,6 +6963,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/problem-reports/{report_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Problem Report */
+        post: operations["close_problem_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-reports/{report_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Problem Log
+         * @description The app's log as the candidate saw it. Who opened it is on record.
+         */
+        get: operations["problem_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proctoring/events": {
         parameters: {
             query?: never;
@@ -8235,6 +8335,19 @@ export interface components {
             answers: number;
             /** Interviews */
             interviews: number;
+        };
+        /** AiCallsState */
+        AiCallsState: {
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** Purpose */
+            purpose: string;
+            /** Slowest Ms */
+            slowest_ms: number;
+            /** Usual Ms */
+            usual_ms: number;
         };
         /** AiConfiguration */
         AiConfiguration: {
@@ -11930,6 +12043,42 @@ export interface components {
              */
             third_eye: "up" | "down" | "unknown";
         };
+        /** DiagnosticsResponse */
+        DiagnosticsResponse: {
+            /** Ai */
+            ai: components["schemas"]["AiCallsState"][];
+            /** App Version */
+            app_version: string | null;
+            /** Client */
+            client: ("app" | "browser") | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** History */
+            history: components["schemas"]["TechnicalEntry"][];
+            /** Interruptions */
+            interruptions: number;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            /** Os */
+            os: string | null;
+            /** Reconnects */
+            reconnects: number;
+            /** Reference */
+            reference: string;
+            /** Reports */
+            reports: components["schemas"]["ProblemReportView"][];
+            /** Shortened */
+            shortened: boolean;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Tracks */
+            tracks: components["schemas"]["TrackState"][];
+        };
         /** DocumentResponse */
         DocumentResponse: {
             /** Attempts */
@@ -15516,7 +15665,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
+            kind: "help_requested" | "problem_reported" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
         };
         /** NotificationSettingsBody */
         NotificationSettingsBody: {
@@ -15555,7 +15704,7 @@ export interface components {
              * Urgent
              * @description These don't wait for quiet hours to end.
              */
-            urgent: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in")[];
+            urgent: ("help_requested" | "problem_reported" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in")[];
             /**
              * Used Timezone
              * @description The one times are read in now.
@@ -15602,7 +15751,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
+            kind: "help_requested" | "problem_reported" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in";
             /**
              * Last At
              * Format: date-time
@@ -17111,6 +17260,88 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ProblemLog */
+        ProblemLog: {
+            /** Log */
+            log: string;
+        };
+        /** ProblemReportBody */
+        ProblemReportBody: {
+            /**
+             * Agreed To
+             * @description The version of the words the candidate agreed to.
+             */
+            agreed_to: string;
+            /** App Version */
+            app_version: string;
+            /**
+             * Client
+             * @enum {string}
+             */
+            client: "app" | "browser";
+            /**
+             * Log
+             * @description The app's log exactly as the candidate saw it before agreeing.
+             * @default
+             */
+            log: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Os */
+            os: string;
+        };
+        /** ProblemReportSent */
+        ProblemReportSent: {
+            /**
+             * Kept Until
+             * Format: date-time
+             */
+            kept_until: string;
+            /** Reference */
+            reference: string;
+        };
+        /** ProblemReportView */
+        ProblemReportView: {
+            /** App Version */
+            app_version: string;
+            /**
+             * Client
+             * @enum {string}
+             */
+            client: "app" | "browser";
+            /** Closed At */
+            closed_at: string | null;
+            /** Closed By */
+            closed_by: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kept Until
+             * Format: date-time
+             */
+            kept_until: string;
+            /** Log Characters */
+            log_characters: number;
+            /** Note */
+            note: string;
+            /** Os */
+            os: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            /** Shortened */
+            shortened: boolean;
+        };
         /**
          * ProctorEventItem
          * @description An event as PRD §67 describes it, with the server's severity and the review.
@@ -18070,7 +18301,7 @@ export interface components {
         /** ReadAllNotifications */
         ReadAllNotifications: {
             /** Kind */
-            kind?: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
+            kind?: ("help_requested" | "problem_reported" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
             /**
              * Until
              * Format: date-time
@@ -20772,6 +21003,27 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** TechnicalEntry */
+        TechnicalEntry: {
+            /**
+             * Area
+             * @enum {string}
+             */
+            area: "interview" | "checks" | "app" | "agent" | "recording" | "phone" | "ai" | "help" | "report";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Until */
+            until: string | null;
+            /** What */
+            what: string;
+        };
         /** TelemetryBody */
         TelemetryBody: {
             /** Events */
@@ -21415,6 +21667,21 @@ export interface components {
             acknowledged_through: number | null;
             /** Missing */
             missing: number[];
+        };
+        /** TrackState */
+        TrackState: {
+            /** Arrived */
+            arrived: number;
+            /** Gaps */
+            gaps: number;
+            /** Most Attempts */
+            most_attempts: number;
+            /** Status */
+            status: string | null;
+            /** Track */
+            track: string;
+            /** Waiting */
+            waiting: number;
         };
         /** TranscriptConfidence */
         TranscriptConfidence: {
@@ -28500,6 +28767,84 @@ export interface operations {
             };
         };
     };
+    interview_diagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    diagnostics_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     interview_evaluation: {
         parameters: {
             query?: never;
@@ -29389,6 +29734,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    report_a_problem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReportSent"];
                 };
             };
             /** @description Client error, as an RFC 9457 problem */
@@ -33177,7 +33566,7 @@ export interface operations {
             query?: {
                 /** @description Only those not read yet. */
                 unread?: boolean;
-                kind?: ("help_requested" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
+                kind?: ("help_requested" | "problem_reported" | "no_time_suits" | "evaluation_ready" | "decision_needed" | "resumes_screened" | "interview_scheduled" | "interview_booked" | "interview_completed" | "interview_missed" | "request_received" | "request_due" | "email_bounced" | "connection_failing" | "budget_warning" | "new_sign_in") | null;
                 /** @description How many items to return. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */
@@ -38493,6 +38882,86 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    close_problem_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReportView"];
+                };
+            };
+            /** @description Client error, as an RFC 9457 problem */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error, as an RFC 9457 problem */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    problem_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemLog"];
+                };
             };
             /** @description Client error, as an RFC 9457 problem */
             "4XX": {

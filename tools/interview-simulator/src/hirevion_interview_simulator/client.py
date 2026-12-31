@@ -217,6 +217,19 @@ class DesktopClient:
         body = {"text": text} if text is not None else None
         return await self._ok(await self.interview("POST", interview_id, f"help/{step}", body))
 
+    async def report_problem(self, interview_id: str, note: str, log: str, **says: Any) -> Any:
+        """Sends a technical problem, with the app's log, as the candidate agreed to."""
+        body = {
+            "agreed_to": "1",
+            "client": "app",
+            "app_version": "1.0.0",
+            "os": "Windows 11",
+            "note": note,
+            "log": log,
+            **says,
+        }
+        return await self._ok(await self.interview("POST", interview_id, "problem-reports", body))
+
     async def start(self, interview_id: str, system_check_id: str, consent_id: str) -> Any:
         body = {"system_check_id": system_check_id, "consent_id": consent_id}
         return await self._ok(await self.interview("POST", interview_id, "start", body))

@@ -149,6 +149,22 @@ async def help_requested(
     )
 
 
+async def problem_reported(
+    session: AsyncSession, interview: Interview, report_id: UUID, *, now: datetime
+) -> set[UUID]:
+    """A candidate sent a report of a technical problem (ADR-0174). What they wrote stays there."""
+    people = [i for i in (interview.recruiter_id, interview.created_by) if i]
+    return await notify(
+        session,
+        interview.organization_id,
+        "problem_reported",
+        people or await administrators(session),
+        About(interview.job_id, interview.id, None, {"report_id": str(report_id)}),
+        group=str(interview.id),
+        now=now,
+    )
+
+
 async def no_time_suits(
     session: AsyncSession, interview: Interview, people: Sequence[UUID]
 ) -> set[UUID]:

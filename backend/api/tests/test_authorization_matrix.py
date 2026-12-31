@@ -229,6 +229,11 @@ EXPECTED: dict[str, tuple[tuple[str, ...], bool]] = {
     "POST /api/v1/help-requests/{request_id}/messages": (("interviews.manage",), False),
     "POST /api/v1/help-requests/{request_id}/more-time": (("interviews.manage",), False),
     "POST /api/v1/help-requests/{request_id}/close": (("interviews.manage",), False),
+    # Support tools (ADR-0174).
+    "GET /api/v1/interviews/{interview_id}/diagnostics": (("interviews.manage",), False),
+    "GET /api/v1/interviews/{interview_id}/diagnostics/file": (("interviews.manage",), False),
+    "GET /api/v1/problem-reports/{report_id}/log": (("interviews.manage",), False),
+    "POST /api/v1/problem-reports/{report_id}/close": (("interviews.manage",), False),
     "GET /api/v1/interviews/{interview_id}/recordings": (("reports.interview.view",), False),
     "POST /api/v1/interviews/{interview_id}/accommodations/{accommodation_id}/decision": (
         ("interviews.manage",),

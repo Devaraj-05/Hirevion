@@ -71,6 +71,8 @@ from hirevion_api.interview_session.live import router as interview_live_router
 from hirevion_api.interview_session.network import router as network_check_router
 from hirevion_api.interview_session.recruiter import router as interview_recruiter_router
 from hirevion_api.interview_session.routes import router as interview_session_router
+from hirevion_api.interview_session.support import candidate_router as support_candidate_router
+from hirevion_api.interview_session.support import team_router as support_team_router
 from hirevion_api.interview_session.webhook import router as livekit_webhook_router
 from hirevion_api.interviews.assigned import router as assigned_interviews_router
 from hirevion_api.interviews.booking import router as booking_router
@@ -325,6 +327,8 @@ def create_app(
     app.include_router(network_check_router)
     app.include_router(help_candidate_router)
     app.include_router(help_team_router)
+    app.include_router(support_candidate_router)
+    app.include_router(support_team_router)
     app.include_router(identity_candidate_router)
     app.include_router(identity_team_router)
     app.include_router(interview_recruiter_router)

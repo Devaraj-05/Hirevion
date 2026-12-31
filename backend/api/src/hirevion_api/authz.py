@@ -133,6 +133,7 @@ UNGUARDED: dict[str, str] = {
     "POST /api/v1/interviews/{interview_id}/help/messages": "interview",
     "POST /api/v1/interviews/{interview_id}/help/close": "interview",
     "POST /api/v1/interviews/{interview_id}/help/continue": "interview",
+    "POST /api/v1/interviews/{interview_id}/problem-reports": "interview",
     "POST /api/v1/interviews/{interview_id}/consents": "interview",
     "POST /api/v1/interviews/{interview_id}/identity-photos": "interview",
     "POST /api/v1/interviews/{interview_id}/identity-other-way": "interview",

@@ -34,6 +34,8 @@ def sentence(shown: Shown) -> str:
     match row.kind:
         case "help_requested":
             return f"{who} asked for help{at}"
+        case "problem_reported":
+            return f"{who} reported a technical problem{at}"
         case "no_time_suits":
             return f"None of the interview times suits {who}{at}"
         case "evaluation_ready":

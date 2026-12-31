@@ -568,6 +568,39 @@
         "title": "AgreementMinimum",
         "type": "object"
       },
+      "AiCallsState": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "slowest_ms": {
+            "title": "Slowest Ms",
+            "type": "integer"
+          },
+          "usual_ms": {
+            "title": "Usual Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "calls",
+          "failed",
+          "usual_ms",
+          "slowest_ms"
+        ],
+        "title": "AiCallsState",
+        "type": "object"
+      },
       "AiConfiguration": {
         "properties": {
           "default_monthly_budget_usd": {
@@ -10410,6 +10443,143 @@
           "third_eye"
         ],
         "title": "Devices",
+        "type": "object"
+      },
+      "DiagnosticsResponse": {
+        "properties": {
+          "ai": {
+            "items": {
+              "$ref": "#/components/schemas/AiCallsState"
+            },
+            "title": "Ai",
+            "type": "array"
+          },
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "enum": [
+                  "app",
+                  "browser"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TechnicalEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "interruptions": {
+            "title": "Interruptions",
+            "type": "integer"
+          },
+          "interview_id": {
+            "format": "uuid",
+            "title": "Interview Id",
+            "type": "string"
+          },
+          "os": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os"
+          },
+          "reconnects": {
+            "title": "Reconnects",
+            "type": "integer"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemReportView"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "shortened": {
+            "title": "Shortened",
+            "type": "boolean"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackState"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "interview_id",
+          "reference",
+          "status",
+          "started_at",
+          "ended_at",
+          "client",
+          "app_version",
+          "os",
+          "interruptions",
+          "reconnects",
+          "history",
+          "shortened",
+          "tracks",
+          "ai",
+          "reports"
+        ],
+        "title": "DiagnosticsResponse",
         "type": "object"
       },
       "DocumentResponse": {
@@ -21071,6 +21241,7 @@
           "kind": {
             "enum": [
               "help_requested",
+              "problem_reported",
               "no_time_suits",
               "evaluation_ready",
               "decision_needed",
@@ -21194,6 +21365,7 @@
             "items": {
               "enum": [
                 "help_requested",
+                "problem_reported",
                 "no_time_suits",
                 "evaluation_ready",
                 "decision_needed",
@@ -21300,6 +21472,7 @@
           "kind": {
             "enum": [
               "help_requested",
+              "problem_reported",
               "no_time_suits",
               "evaluation_ready",
               "decision_needed",
@@ -25136,6 +25309,177 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProblemLog": {
+        "properties": {
+          "log": {
+            "title": "Log",
+            "type": "string"
+          }
+        },
+        "required": [
+          "log"
+        ],
+        "title": "ProblemLog",
+        "type": "object"
+      },
+      "ProblemReportBody": {
+        "properties": {
+          "agreed_to": {
+            "description": "The version of the words the candidate agreed to.",
+            "maxLength": 20,
+            "title": "Agreed To",
+            "type": "string"
+          },
+          "app_version": {
+            "maxLength": 40,
+            "title": "App Version",
+            "type": "string"
+          },
+          "client": {
+            "enum": [
+              "app",
+              "browser"
+            ],
+            "title": "Client",
+            "type": "string"
+          },
+          "log": {
+            "default": "",
+            "description": "The app's log exactly as the candidate saw it before agreeing.",
+            "maxLength": 200000,
+            "title": "Log",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          },
+          "os": {
+            "maxLength": 200,
+            "title": "Os",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreed_to",
+          "client",
+          "app_version",
+          "os"
+        ],
+        "title": "ProblemReportBody",
+        "type": "object"
+      },
+      "ProblemReportSent": {
+        "properties": {
+          "kept_until": {
+            "format": "date-time",
+            "title": "Kept Until",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "kept_until"
+        ],
+        "title": "ProblemReportSent",
+        "type": "object"
+      },
+      "ProblemReportView": {
+        "properties": {
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "client": {
+            "enum": [
+              "app",
+              "browser"
+            ],
+            "title": "Client",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept_until": {
+            "format": "date-time",
+            "title": "Kept Until",
+            "type": "string"
+          },
+          "log_characters": {
+            "title": "Log Characters",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "os": {
+            "title": "Os",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "shortened": {
+            "title": "Shortened",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "sent_at",
+          "kept_until",
+          "client",
+          "app_version",
+          "os",
+          "note",
+          "log_characters",
+          "shortened",
+          "closed_at",
+          "closed_by"
+        ],
+        "title": "ProblemReportView",
+        "type": "object"
+      },
       "ProctorEventItem": {
         "description": "An event as PRD §67 describes it, with the server's severity and the review.",
         "properties": {
@@ -27870,6 +28214,7 @@
               {
                 "enum": [
                   "help_requested",
+                  "problem_reported",
                   "no_time_suits",
                   "evaluation_ready",
                   "decision_needed",
@@ -34869,6 +35214,60 @@
         "title": "TeamUpdate",
         "type": "object"
       },
+      "TechnicalEntry": {
+        "properties": {
+          "area": {
+            "enum": [
+              "interview",
+              "checks",
+              "app",
+              "agent",
+              "recording",
+              "phone",
+              "ai",
+              "help",
+              "report"
+            ],
+            "title": "Area",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "until",
+          "area",
+          "what",
+          "details"
+        ],
+        "title": "TechnicalEntry",
+        "type": "object"
+      },
       "TelemetryBody": {
         "additionalProperties": false,
         "properties": {
@@ -36791,6 +37190,51 @@
           "missing"
         ],
         "title": "TrackProgress",
+        "type": "object"
+      },
+      "TrackState": {
+        "properties": {
+          "arrived": {
+            "title": "Arrived",
+            "type": "integer"
+          },
+          "gaps": {
+            "title": "Gaps",
+            "type": "integer"
+          },
+          "most_attempts": {
+            "title": "Most Attempts",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "track": {
+            "title": "Track",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "track",
+          "status",
+          "arrived",
+          "waiting",
+          "most_attempts",
+          "gaps"
+        ],
+        "title": "TrackState",
         "type": "object"
       },
       "TranscriptConfidence": {
@@ -48219,6 +48663,107 @@
         ]
       }
     },
+    "/api/v1/interviews/{interview_id}/diagnostics": {
+      "get": {
+        "description": "The interview's technical history: checks, connection, recording, phone camera, AI\nservices and help, with the problems the candidate reported. Nothing about their answers.",
+        "operationId": "interview_diagnostics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Interview Diagnostics",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/diagnostics/file": {
+      "get": {
+        "description": "The same as a file for Hirevion's support: without the candidate's name or what they\nwrote, with the logs they agreed to send. Downloading it is on record.",
+        "operationId": "diagnostics_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Diagnostics File",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
     "/api/v1/interviews/{interview_id}/evaluation": {
       "get": {
         "description": "The final evaluation (PRD §70): the overall and skill scores, communication, strengths,\nknowledge gaps and follow-up performance, each with its verified evidence, and the\nquestions' scores. There is no overall score when too little was assessed: `withheld_reason`\nsays why and `coverage` how much was (ADR-0107). It is `none` until the interview ends,\n`evaluating` while the evaluator runs and `failed` if it gave up; the interview then waits for\nthe full model and is asked for again at `next_try_at`. Looking at it is audited, and someone\nscoring the interview blind gets 409 `scoring-open` until they submit.",
@@ -49499,6 +50044,70 @@
         "summary": "Add Interview Note",
         "tags": [
           "review"
+        ]
+      }
+    },
+    "/api/v1/interviews/{interview_id}/problem-reports": {
+      "post": {
+        "description": "Sends a technical problem to the hiring team, with the app's log, once the candidate has\nseen it and agreed. It has no part in how the interview is judged.",
+        "operationId": "report_a_problem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "interview_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Interview Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProblemReportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemReportSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Report A Problem",
+        "tags": [
+          "interview-session"
         ]
       }
     },
@@ -55244,6 +55853,7 @@
                 {
                   "enum": [
                     "help_requested",
+                    "problem_reported",
                     "no_time_suits",
                     "evaluation_ready",
                     "decision_needed",
@@ -62264,6 +62874,113 @@
         "summary": "See Portal Updates",
         "tags": [
           "portal"
+        ]
+      }
+    },
+    "/api/v1/problem-reports/{report_id}/close": {
+      "post": {
+        "operationId": "close_problem_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Close Problem Report",
+        "tags": [
+          "interviews"
+        ]
+      }
+    },
+    "/api/v1/problem-reports/{report_id}/log": {
+      "get": {
+        "description": "The app's log as the candidate saw it. Who opened it is on record.",
+        "operationId": "problem_log",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemLog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error, as an RFC 9457 problem"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error, as an RFC 9457 problem"
+          }
+        },
+        "summary": "Problem Log",
+        "tags": [
+          "interviews"
         ]
       }
     },

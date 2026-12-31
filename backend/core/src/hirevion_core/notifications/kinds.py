@@ -21,6 +21,7 @@ class Kind:
 
 KINDS: dict[str, Kind] = {
     "help_requested": Kind(("interviews.manage",), "now", urgent=True),
+    "problem_reported": Kind(("interviews.manage",), "now"),
     "no_time_suits": Kind(("interviews.manage",), "now", urgent=True),
     "evaluation_ready": Kind(("reports.interview.view",), "now"),
     "decision_needed": Kind(("hiring.decide",), "daily"),

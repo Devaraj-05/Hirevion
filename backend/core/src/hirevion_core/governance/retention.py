@@ -39,6 +39,7 @@ from hirevion_core.models import (
     Interview,
     MailDelivery,
     OrganizationSettings,
+    ProblemReport,
     ProctorEvent,
     ProctorEvidence,
     Recording,
@@ -46,6 +47,7 @@ from hirevion_core.models import (
     ReportExport,
     WebhookDelivery,
 )
+from hirevion_core.models.support import KEPT_DAYS as REPORTS_KEPT_DAYS
 from hirevion_core.notifications.service import forget_old
 from hirevion_core.protected_details import vault as protected_details
 from hirevion_core.storage.paths import BlobPath
@@ -427,6 +429,7 @@ async def sweep(
     await _help(
         session, organization_id, now - timedelta(days=policy["help_messages"]), held, report
     )
+    await _problem_reports(session, organization_id, now, held, report)
     await _identity_photos(
         session, organization_id, policy["identity_photos"], now, held, blobs, report
     )
@@ -511,6 +514,38 @@ async def _help(
     for request_id, interview_id in rows:
         # The messages go with it (ON DELETE CASCADE).
         await session.execute(delete(HelpRequest).where(HelpRequest.id == request_id))
+        report.rows[klass] += 1
+        await _note(
+            session, organization_id, "interview", interview_id, {"class": klass, "rows": 1}
+        )
+
+
+async def _problem_reports(
+    session: AsyncSession, organization_id: UUID, now: datetime, held: Held, report: SweepReport
+) -> None:
+    """Technical problems that candidates reported, with the app's log: a month, whatever the
+    organisation keeps its interviews for (ADR-0174)."""
+    klass = "problem_reports"
+    old = ProblemReport.created_at < now - timedelta(days=REPORTS_KEPT_DAYS)
+    report.skipped_for_holds += await _count_held(
+        session,
+        select(func.count())
+        .select_from(ProblemReport)
+        .join(Interview, Interview.id == ProblemReport.interview_id)
+        .where(old),
+        held,
+    )
+    rows = (
+        await session.execute(
+            select(ProblemReport.id, ProblemReport.interview_id)
+            .join(Interview, Interview.id == ProblemReport.interview_id)
+            .where(old, *_free(held))
+            .order_by(ProblemReport.id)
+            .limit(BATCH)
+        )
+    ).all()
+    for report_id, interview_id in rows:
+        await session.execute(delete(ProblemReport).where(ProblemReport.id == report_id))
         report.rows[klass] += 1
         await _note(
             session, organization_id, "interview", interview_id, {"class": klass, "rows": 1}
