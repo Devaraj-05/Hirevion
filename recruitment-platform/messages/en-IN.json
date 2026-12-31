@@ -3684,6 +3684,7 @@
         "additional_review": "{name}: sent for another review"
       },
       "openEvaluation": "Open evaluation",
+      "technical": "Technical details",
       "emptyTitle": "No interviews for this job yet",
       "emptyAllTitle": "No interviews yet",
       "empty": "Schedule interviews from a job's Ranking tab: select candidates, then Schedule interviews.",
@@ -5531,6 +5532,124 @@
       "hint": "The candidate asked a person for help. It explains a pause in the recording, and no score uses it."
     }
   },
+  "technical": {
+    "open": "Technical details",
+    "linkHint": "Checks, connection, recording and problems the candidate reported.",
+    "title": "Technical details of {reference}",
+    "titleUnknown": "Technical details",
+    "close": "Close",
+    "missing": "This interview doesn't exist, or you can't see it.",
+    "unknown": "Not known",
+    "intro": "What the equipment, the connection and our services did. It says nothing about the candidate's answers, and it has no effect on the result.",
+    "facts": {
+      "computer": "Computer",
+      "app": "Took part with",
+      "interruptions": "Interruptions",
+      "reconnects": "Reconnections"
+    },
+    "clients": {
+      "app": "Desktop app",
+      "browser": "Browser"
+    },
+    "reports": {
+      "title": "Problems the candidate reported",
+      "noNote": "No message, only the app's log.",
+      "showLog": "Show the app's log",
+      "logOf": "App log of {reference}",
+      "shortened": "(The beginning was left out: the log was too long.)",
+      "solve": "Mark as solved",
+      "solved": "Solved",
+      "solvedToast": "Marked as solved",
+      "solvedBy": "Solved by {name}, {time}",
+      "kept": "Deleted on {time}"
+    },
+    "recordings": {
+      "title": "Recordings",
+      "arrived": "{count, plural, one {# piece arrived} other {# pieces arrived}}",
+      "waiting": "{count, plural, one {# piece hasn''t arrived} other {# pieces haven''t arrived}}",
+      "gaps": "{count, plural, one {# gap} other {# gaps}}",
+      "attempts": "up to {count} attempts for one piece"
+    },
+    "services": {
+      "title": "AI services",
+      "summary": "{calls, plural, one {# request} other {# requests}}, {failed, plural, =0 {none failed} one {# failed} other {# failed}}. The slowest took {slowest}."
+    },
+    "tracks": {
+      "screen": "Screen {number}",
+      "camera": "Camera",
+      "mic": "Microphone",
+      "conversation-audio": "Conversation {number}",
+      "third-eye": "Phone camera {number}"
+    },
+    "history": {
+      "title": "What happened",
+      "empty": "Nothing yet.",
+      "shortened": "Only the latest 500 entries are shown.",
+      "seconds": "{count, plural, one {# second} other {# seconds}}",
+      "reportNumber": "report {number}",
+      "says": {
+        "interview": {
+          "invited": "Invitation sent",
+          "rescheduled": "Moved to another time",
+          "started": "Interview started",
+          "interrupted": "The connection was lost",
+          "resumed": "The candidate came back",
+          "completed": "Interview finished",
+          "abandoned": "The interview stopped early",
+          "expired": "The time to take it ran out",
+          "cancelled": "Interview cancelled",
+          "no_sound": "No sound from the microphone",
+          "question_no_sound": "No sound in an answer"
+        },
+        "checks": {
+          "passed": "System check passed",
+          "failed": "System check failed"
+        },
+        "app": {
+          "verified": "The app is genuine and up to date",
+          "outdated": "The app is out of date",
+          "unknown_build": "The app's version isn't known to us",
+          "altered": "The app's file was changed",
+          "unanswered": "The app didn't answer the check",
+          "browser_not_allowed": "Tried in a browser, which isn't allowed"
+        },
+        "agent": {
+          "awaited": "The interview waited for the AI interviewer",
+          "sent_again": "The AI interviewer was sent for again"
+        },
+        "recording": {
+          "started": "Recording started",
+          "stalled": "The recording stopped arriving",
+          "assembled": "Recording ready",
+          "failed": "The recording couldn't be put together",
+          "gap": "A piece of the recording is missing"
+        },
+        "phone": {
+          "code_shown": "Code for the phone camera shown",
+          "paired": "Phone paired",
+          "removed": "Phone removed",
+          "connected": "Phone camera connected",
+          "disconnected": "Phone camera disconnected"
+        },
+        "ai": {
+          "failed": "An AI service didn't answer"
+        },
+        "help": {
+          "requested": "The candidate asked for help",
+          "paused": "The interview waited for help",
+          "resumed": "The interview went on",
+          "closed": "Help finished"
+        },
+        "report": {
+          "sent": "The candidate reported a problem"
+        }
+      }
+    },
+    "file": {
+      "save": "Save the file",
+      "hint": "For Hirevion's support: these details and the logs, without the candidate's name or message."
+    }
+  },
   "emails": {
     "editor": {
       "begin": "Begin with",
@@ -5961,6 +6080,7 @@
     "someone": "A candidate",
     "says": {
       "help_requested": "{who} asked for help",
+      "problem_reported": "{count, plural, one {{who} reported a technical problem} other {{who} reported # technical problems}}",
       "no_time_suits": "None of the interview times suits {who}",
       "evaluation_ready": "{count, plural, one {The interview report of {who} is ready} other {# interview reports are ready}}",
       "decision_needed": "{count, plural, one {# candidate waits for your decision} other {# candidates wait for your decision}}",
@@ -5980,6 +6100,7 @@
     "unknownPlace": "an unknown browser",
     "kinds": {
       "help_requested": "A candidate asks for help",
+      "problem_reported": "A candidate reports a technical problem",
       "no_time_suits": "None of the times suits a candidate",
       "evaluation_ready": "An interview report is ready",
       "decision_needed": "Candidates wait for a decision",

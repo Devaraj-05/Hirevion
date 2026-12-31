@@ -23,6 +23,7 @@ import { QueryFailed } from "@/data/query-failed";
 import { useListPage, useUrlPageAddress } from "@/data/use-list-page";
 import { evaluationHref } from "@/evaluation/api";
 import { OverallScore } from "@/evaluation/score";
+import { useTechnicalDetails } from "@/support/technical-desk";
 import { type GroupedColumn, GroupedTable } from "@/ui/grouped-table";
 import { PageControls } from "@/ui/page-controls";
 import {
@@ -278,11 +279,16 @@ function RowMenu({
     : { invite: false, reschedule: false, cancel: false };
   const evaluate = canReview && FINISHED.has(interview.status);
   const questions = TO_COME.has(interview.status);
+  // Before the invitation nothing has happened that could go wrong.
+  const technical = canManage && interview.status !== "scheduled";
+  const details = useTechnicalDetails();
   // The first invitation waits for the questions' approval, which sends it.
   const waits =
     interview.status === "scheduled" &&
     (interview.questions_approval === "waiting" || interview.questions_approval === "changed");
-  if (!can.invite && !can.reschedule && !can.cancel && !evaluate && !questions) return null;
+  if (!can.invite && !can.reschedule && !can.cancel && !evaluate && !questions && !technical) {
+    return null;
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -295,6 +301,13 @@ function RowMenu({
         {questions ? (
           <DropdownMenuItem asChild>
             <Link href={questionsHref(interview.id)}>{t("questions")}</Link>
+          </DropdownMenuItem>
+        ) : null}
+        {evaluate ? (
+          <DropdownMenuItem asChild>
+            <Link href={evaluationHref({ job: interview.job_id, interview: interview.id })}>
+              {t("openEvaluation")}
+            </Link>
           </DropdownMenuItem>
         ) : null}
         {can.invite && !waits ? (
@@ -319,6 +332,11 @@ function RowMenu({
             {assigned(interview.browser ? "browserStop" : "browserAllow")}
           </DropdownMenuItem>
         ) : null}
+        {technical ? (
+          <DropdownMenuItem onSelect={() => details.open(interview.id)}>
+            {t("technical")}
+          </DropdownMenuItem>
+        ) : null}
         {can.cancel ? (
           <DropdownMenuItem onSelect={() => onAsk("cancel")}>{assigned("cancel")}</DropdownMenuItem>
         ) : null}
@@ -340,13 +358,6 @@ function RowMenu({
               <a href={`/api/v1/interviews/${interview.id}/calendar.ics`}>{t("calendar.file")}</a>
             </DropdownMenuItem>
           </>
-        ) : null}
-        {evaluate ? (
-          <DropdownMenuItem asChild>
-            <Link href={evaluationHref({ job: interview.job_id, interview: interview.id })}>
-              {t("openEvaluation")}
-            </Link>
-          </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>

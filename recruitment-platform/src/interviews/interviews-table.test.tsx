@@ -257,6 +257,7 @@ describe("InterviewsTable", () => {
       "Reschedule",
       "Change the language",
       "Allow a browser",
+      "Technical details",
       "Cancel interview",
     ]);
     expect(within(menu).getByRole("menuitem", { name: "See the questions" })).toHaveAttribute(
@@ -270,7 +271,11 @@ describe("InterviewsTable", () => {
     menu = await screen.findByRole("menu");
     const open = within(menu).getByRole("menuitem", { name: "Open evaluation" });
     expect(open).toHaveAttribute("href", "/evaluation?job=j-1&interview=iv-2");
-    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Open evaluation", "Technical details"]);
   });
 
   it("offers a reader who can only look the questions of an interview to come, nothing else", async () => {

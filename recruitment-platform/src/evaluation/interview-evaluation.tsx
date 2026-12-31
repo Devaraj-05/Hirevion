@@ -22,6 +22,7 @@ import { ScoresPanel } from "@/review/scores-panel";
 import { timelineEnd } from "@/review/sync";
 import { BlindForm } from "@/scoring/blind-form";
 import { ScoreSheets } from "@/scoring/score-sheets";
+import { TechnicalLink } from "@/support/technical-desk";
 import { AfterHire } from "./after-hire";
 import { evaluationHref } from "./api";
 import { WorthChecking } from "./attention";
@@ -149,6 +150,7 @@ export function InterviewEvaluation({
                       <ScoresPanel id={interview.id} canModify={access.modifyScores} />
                       <ScoreSheets id={interview.id} canChoose={access.pickJob} />
                       {access.costs ? <InterviewCost interviewId={interview.id} /> : null}
+                      {access.manage ? <TechnicalLink interviewId={interview.id} /> : null}
                     </div>
                   </div>
                 ) : tab === "conversation" ? (
