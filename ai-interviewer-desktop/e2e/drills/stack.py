@@ -59,7 +59,7 @@ async def seed(label: str) -> dict[str, Any]:
         seed_test_interview,
     )
 
-    interview_id = await seed_test_interview(coding=False)
+    interview_id = await seed_test_interview(coding=False, browser=False)
     title = f"Drill {label} {secrets.token_hex(3)}"
     database = _admin()
     try:

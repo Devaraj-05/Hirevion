@@ -8,7 +8,6 @@ export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const button = (text) => `//button[normalize-space()="${text}"]`;
 const heading = (text) => `//h1[normalize-space()="${text}"]`;
-const AGREE = `//label[starts-with(normalize-space(), "I have read and agree")]`;
 /** The interview screen's clock: no other screen has one. */
 const IN_INTERVIEW = "//header//time";
 const NEEDS_ATTENTION = `//*[starts-with(normalize-space(), "These need attention")]`;
@@ -102,8 +101,10 @@ export class Candidate {
     const s = this.session;
     await s.click(this.card(title, "Get ready"), 30_000);
 
-    await s.waitFor(AGREE, 30_000);
-    await s.click("button[role=checkbox][aria-checked=false]");
+    // The Terms: each purpose has a box of its own (ADR-0128), and this candidate agrees to all.
+    await s.waitFor(`//h3[normalize-space()="The rules"]`, 30_000);
+    for (const box of await s.findAll("button[role=checkbox]")) await box.click();
+    await s.click(button("Continue"));
 
     await s.click(button("Allow access"), 30_000);
     await s.click(button("Continue"), 30_000);
