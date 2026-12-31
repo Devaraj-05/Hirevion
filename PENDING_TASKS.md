@@ -285,8 +285,8 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [ ] C9-9 New ways in: careers pages Q104, Hindi Q59, the photo check Q124, interviews in a browser Q132 (waits for a real Mac) (ADR-0151, 0161, 0162, 0164).
   - [x] C9-10 Operations: backups Q156 and alerts Q158 done; costs Q159 and Q161, load Q153 and Q154, the internal security test Q151, the EU AI Act file Q150, the cloud as code Q157 (ADR-0137 to 0139, 0145, 0171).
   - [x] C9-11 Accessibility on every page Q163; the whole path in one automated run Q45 (ADR-0165).
-  - [x] C9-12 The recruiter app's four fixes from the UI/UX review (W7 to W10): proctoring with the events first, shortcuts and lists that keep their page, the pipeline strip's next step, recruiters by decisions waiting and their jobs handed over (ADR-0172). Not from the audit; built on `feat/c9-recruiter-fixes`. The browser specs and the whole Python suite wait for the final gate.
-  - Exit: every item is ticked, or waits only for something the owner alone can give (a certificate, a live key, real people); the full local gate passes.
+  - [x] C9-12 The recruiter app's four fixes from the UI/UX review (W7 to W10): proctoring with the events first, shortcuts and lists that keep their page, the pipeline strip's next step, recruiters by decisions waiting and their jobs handed over (ADR-0172). Not from the audit.
+  - Exit: every item is ticked, or waits only for something the owner alone can give (a certificate, a live key, real people); the full local gate passes. The gate passed on 2026-12-31 (what it found: ADR-0173 and `docs/STATUS.md`); Q132's Mac is left.
 
 ### Lane D — quality, media services, identity and governance
 
