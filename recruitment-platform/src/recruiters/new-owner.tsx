@@ -4,7 +4,7 @@ import { Label, NativeSelect } from "@hirevion/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
-import { activeRecruiters, type Me, type Recruiter, recruiterKeys } from "./api";
+import { activeRecruiters, type Me, recruiterKeys } from "./api";
 
 export interface NewOwner {
   id: string;
@@ -12,9 +12,9 @@ export interface NewOwner {
 }
 
 /**
- * Who takes over a recruiter's jobs: the admin themselves or another active recruiter, each
+ * Who takes over a recruiter's jobs, or a single one: the admin themselves or another active recruiter, each
  * with the open jobs they already have, so the work doesn't pile up on one person. `none` is
- * what choosing nobody means here.
+ * what choosing nobody means here, and `hint` what a choice brings with it.
  */
 export function NewOwnerSelect({
   label,
@@ -23,13 +23,16 @@ export function NewOwnerSelect({
   me,
   value,
   onChange,
+  hint,
 }: {
   label: string;
   none: string;
-  from: Recruiter;
+  /** Whose they are now, who isn't offered again; no id when a job has no recruiter. */
+  from: { id: string | null };
   me: Me;
   value: NewOwner | null;
   onChange: (owner: NewOwner | null) => void;
+  hint?: string | undefined;
 }) {
   const t = useTranslations("recruiters.reassign");
   const id = useId();
@@ -45,7 +48,11 @@ export function NewOwnerSelect({
       <NativeSelect
         id={id}
         value={value?.id ?? ""}
-        aria-describedby={active.isError ? `${id}-error` : undefined}
+        aria-describedby={
+          [hint ? `${id}-hint` : "", active.isError ? `${id}-error` : ""]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         onChange={(event) =>
           onChange(people.find((person) => person.id === event.target.value) ?? null)
         }
@@ -58,6 +65,11 @@ export function NewOwnerSelect({
           })),
         ]}
       />
+      {hint ? (
+        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+          {hint}
+        </p>
+      ) : null}
       {active.isError ? (
         <p id={`${id}-error`} role="alert" className="text-danger text-sm">
           {t("peopleFailed")}{" "}

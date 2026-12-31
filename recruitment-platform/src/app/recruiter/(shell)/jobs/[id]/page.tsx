@@ -6,6 +6,7 @@ import { requireRoute } from "@/auth/server";
 import { JobPage } from "@/jobs/job-page";
 import { routeMetadata } from "@/page/guarded-page";
 import { PageHeader } from "@/page/page-header";
+import { jobManager } from "@/recruiters/bodies";
 
 export const generateMetadata = routeMetadata("/jobs/[id]");
 
@@ -32,6 +33,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       canManageInterviews={can(session, "interviews.manage")}
       canViewInterviews={can(session, "interviews.view")}
       canReviewInterviews={can(session, "reports.interview.view")}
+      admin={can(session, "admin.users.manage") ? jobManager(session) : null}
     />
   );
 }

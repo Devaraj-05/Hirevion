@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as interviews from "@/interviews/assigned-api";
+import * as recruiters from "@/recruiters/api";
 import { resetNavigation } from "@/test/navigation";
 import { renderAdmin } from "@/test/render";
 import * as api from "./api";
@@ -18,6 +19,11 @@ vi.mock("@/candidates/api", async (importOriginal) => ({
 vi.mock("@/interviews/assigned-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/interviews/assigned-api")>()),
   listInterviews: vi.fn(),
+}));
+
+vi.mock("@/recruiters/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/recruiters/api")>()),
+  activeRecruiters: vi.fn(),
 }));
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -286,5 +292,73 @@ describe("JobPage", () => {
         experience_max: 6,
       }),
     );
+  });
+
+  const ADMIN = { id: "u-admin", name: "Olivia Admin" };
+  const active = [
+    { id: "u-asha", name: "Asha Rao", open_jobs: 2 },
+    { id: "u-dev", name: "Dev Patel", open_jobs: 1 },
+  ] as recruiters.Recruiter[];
+
+  it("lets the admin give the job to another recruiter", async () => {
+    const user = userEvent.setup();
+    vi.mocked(recruiters.activeRecruiters).mockResolvedValue(active);
+    vi.mocked(api.getJob).mockResolvedValue(job());
+    vi.mocked(api.updateJob).mockResolvedValue(
+      job({ recruiter_id: "u-dev", recruiter_name: "Dev Patel" }),
+    );
+    renderAdmin(<JobPage id="j-1" canEdit admin={ADMIN} />);
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit details" });
+    await within(sheet).findByRole("option", { name: "Dev Patel (1 open job)" });
+    const select = within(sheet).getByRole("combobox", { name: "Recruiter" });
+    // The one it has now is chosen, and offered once.
+    expect(select).toHaveDisplayValue("Asha Rao");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Asha Rao", "You (Olivia Admin)", "Dev Patel (1 open job)"]);
+    expect(within(sheet).queryByText(/interviews on this job/)).toBeNull();
+
+    await user.selectOptions(select, "u-dev");
+    expect(select).toHaveAccessibleDescription(
+      "The interviews on this job go to Dev Patel too. Candidates assigned to Asha Rao by name stay with Asha Rao.",
+    );
+    await user.click(within(sheet).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(api.updateJob).toHaveBeenLastCalledWith("j-1", { recruiter_id: "u-dev" }),
+    );
+    expect(await screen.findByText("Recruiter: Dev Patel")).toBeVisible();
+  });
+
+  it("says when the job has no recruiter, and when the others can't be loaded", async () => {
+    const user = userEvent.setup();
+    vi.mocked(recruiters.activeRecruiters).mockRejectedValue(new Error("offline"));
+    vi.mocked(api.getJob).mockResolvedValue(job({ recruiter_id: null, recruiter_name: null }));
+    renderAdmin(<JobPage id="j-1" canEdit admin={ADMIN} />);
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit details" });
+    expect(within(sheet).getByRole("combobox", { name: "Recruiter" })).toHaveDisplayValue(
+      "No recruiter",
+    );
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      "The other recruiters couldn't be loaded.",
+    );
+    // Taking it on themselves still works; nobody's interviews move, so nothing says they do.
+    await user.selectOptions(within(sheet).getByRole("combobox", { name: "Recruiter" }), "u-admin");
+    expect(within(sheet).queryByText(/interviews on this job/)).toBeNull();
+  });
+
+  it("offers a recruiter no way to give the job away", async () => {
+    const user = userEvent.setup();
+    vi.mocked(recruiters.activeRecruiters).mockClear();
+    vi.mocked(api.getJob).mockResolvedValue(job());
+    renderAdmin(<JobPage id="j-1" canEdit />);
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit details" });
+    expect(within(sheet).queryByRole("combobox", { name: "Recruiter" })).toBeNull();
+    // The list of recruiters is the admin's to read: it isn't asked for.
+    expect(recruiters.activeRecruiters).not.toHaveBeenCalled();
   });
 });

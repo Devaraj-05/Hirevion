@@ -14,6 +14,7 @@ import { InterviewsTable } from "@/interviews/interviews-table";
 import { OfferedTimes } from "@/interviews/offered-times";
 import { JobMessages } from "@/messages/job-messages";
 import { SectionTabs } from "@/page/section-tabs";
+import type { Me } from "@/recruiters/api";
 import { RoundsTab } from "@/rounds/rounds-tab";
 import { RankingTab } from "@/screening/ranking-tab";
 import { PipelineStrip } from "@/ui/pipeline-strip";
@@ -50,6 +51,7 @@ export function JobPage({
   canManageInterviews = false,
   canViewInterviews = false,
   canReviewInterviews = false,
+  admin = null,
 }: {
   id: string;
   canEdit: boolean;
@@ -58,6 +60,8 @@ export function JobPage({
   canManageInterviews?: boolean;
   canViewInterviews?: boolean;
   canReviewInterviews?: boolean;
+  /** The reader, if they manage the recruiters: they may give the job to another one. */
+  admin?: Me | null;
 }) {
   const t = useTranslations("jobs");
   const titles = useTranslations("routes");
@@ -265,7 +269,9 @@ export function JobPage({
             </div>
           ))}
       </div>
-      {canEdit ? <EditSheet job={current} open={editing} onOpenChange={setEditing} /> : null}
+      {canEdit ? (
+        <EditSheet job={current} admin={admin} open={editing} onOpenChange={setEditing} />
+      ) : null}
       {gates ? (
         <Dialog open onOpenChange={(shown) => (shown ? undefined : setGates(null))}>
           <DialogContent

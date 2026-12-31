@@ -5,6 +5,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { useAdminProblem } from "@/admin/problems";
+import { interviewKeys } from "@/interviews/assigned-api";
+import { type Me, recruiterKeys } from "@/recruiters/api";
+import { type NewOwner, NewOwnerSelect } from "@/recruiters/new-owner";
 import { type Job, type JobFields, updateJob } from "./api";
 import { keys } from "./queries";
 import { SkillPicker, type SkillValue } from "./skill-picker";
@@ -14,6 +17,8 @@ const EMPLOYMENT_TYPES = ["full_time", "part_time", "contract", "internship", "t
 
 type Draft = {
   title: string;
+  /** Whom the job goes to; null keeps the recruiter it has. */
+  recruiter: NewOwner | null;
   location: string;
   work_model: string;
   employment_type: Job["employment_type"];
@@ -25,6 +30,7 @@ type Draft = {
 function draftOf(job: Job): Draft {
   return {
     title: job.title,
+    recruiter: null,
     location: job.location ?? "",
     work_model: job.work_model ?? "",
     employment_type: job.employment_type,
@@ -45,6 +51,7 @@ export function changesOf(job: Job, draft: Draft): JobFields {
   const before = draftOf(job);
   const changes: JobFields = {};
   if (draft.title.trim() !== before.title) changes.title = draft.title.trim();
+  if (draft.recruiter) changes.recruiter_id = draft.recruiter.id;
   if (draft.location.trim() !== before.location) changes.location = draft.location.trim() || null;
   if (draft.work_model !== before.work_model) {
     changes.work_model = (draft.work_model || null) as Exclude<JobFields["work_model"], undefined>;
@@ -63,13 +70,17 @@ export function changesOf(job: Job, draft: Draft): JobFields {
 }
 
 /** Edit details (C8-24): the job's title, where and how it's worked, the experience it asks
- * for and its skills with their importance. The description itself is on its own tab. */
+ * for and its skills with their importance. The admin can also give it to another recruiter
+ * (ADR-0172). The description itself is on its own tab. */
 export function EditSheet({
   job,
+  admin = null,
   open,
   onOpenChange,
 }: {
   job: Job;
+  /** The reader, if they may choose the job's recruiter. */
+  admin?: Me | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -83,13 +94,13 @@ export function EditSheet({
         className="w-[min(34rem,100vw)]"
       >
         {/* Mounted afresh each time it opens, so it starts from the job as it is now. */}
-        {open ? <EditForm job={job} onDone={() => onOpenChange(false)} /> : null}
+        {open ? <EditForm job={job} admin={admin} onDone={() => onOpenChange(false)} /> : null}
       </SheetContent>
     </Sheet>
   );
 }
 
-function EditForm({ job, onDone }: { job: Job; onDone: () => void }) {
+function EditForm({ job, admin, onDone }: { job: Job; admin: Me | null; onDone: () => void }) {
   const t = useTranslations("jobs.edit");
   const form = useTranslations("jobs.form");
   const labels = useTranslations("jobs");
@@ -102,9 +113,15 @@ function EditForm({ job, onDone }: { job: Job; onDone: () => void }) {
 
   const save = useMutation({
     mutationFn: (changes: JobFields) => updateJob(job.id, changes),
-    onSuccess: (saved) => {
+    onSuccess: (saved, changes) => {
       queryClient.setQueryData(keys.job(job.id), saved);
       void queryClient.invalidateQueries({ queryKey: keys.list });
+      if (changes.recruiter_id) {
+        // The recruiters' figures and the interviews' recruiter moved with the job.
+        for (const queryKey of [recruiterKeys.all, interviewKeys.list, interviewKeys.dashboard]) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+      }
       toast.success(t("saved"), {});
       onDone();
     },
@@ -148,6 +165,12 @@ function EditForm({ job, onDone }: { job: Job; onDone: () => void }) {
       </p>
     ) : null;
 
+  // Interviews follow from one recruiter to the next: a job that had none has none to hand on.
+  const hint =
+    draft.recruiter && job.recruiter_name
+      ? t("recruiterHint", { name: draft.recruiter.name, from: job.recruiter_name })
+      : undefined;
+
   return (
     <form method="post" noValidate onSubmit={submit} className="grid gap-5">
       <div className="grid gap-1.5">
@@ -161,6 +184,17 @@ function EditForm({ job, onDone }: { job: Job; onDone: () => void }) {
         />
         {message("title")}
       </div>
+      {admin ? (
+        <NewOwnerSelect
+          label={t("recruiter")}
+          none={job.recruiter_name ?? t("noRecruiter")}
+          from={{ id: job.recruiter_id }}
+          me={admin}
+          value={draft.recruiter}
+          onChange={(recruiter) => set({ recruiter })}
+          hint={hint}
+        />
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-location`}>{form("location")}</Label>

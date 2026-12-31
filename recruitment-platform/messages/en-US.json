@@ -1056,6 +1056,9 @@
     "edit": {
       "title": "Edit details",
       "close": "Close",
+      "recruiter": "Recruiter",
+      "noRecruiter": "No recruiter",
+      "recruiterHint": "The interviews on this job go to {name} too. Candidates assigned to {from} by name stay with {from}.",
       "saved": "Changes saved.",
       "experience": "Experience (years)",
       "to": "to"
@@ -1721,6 +1724,7 @@
       "legal-advice-required": "Confirm that legal advice was taken before you switch this on.",
       "not-switched-on": "Candidates aren't asked for these details. Switch it on in the settings first.",
       "protected-details-key-missing": "The server has no key for sealing the answers yet.",
+      "invalid-user": "That person can't be chosen any more. Choose someone else.",
       "invalid-recruiter": "That person can't take these jobs any more. Choose someone else.",
       "jobs-forbidden": "You don't have permission to change jobs."
     },
@@ -4879,7 +4883,7 @@
     "order": "Active first, most decisions waiting first",
     "reassign": {
       "title": "Reassign {name}'s jobs",
-      "body": "All their jobs go to one person, with the candidates and interviews on them. To move a single job, change its recruiter on the job's page.",
+      "body": "All their jobs go to one person, with the candidates and interviews on them. To move a single job, change its recruiter under Edit details on the job's page.",
       "to": "Give them to",
       "choose": "Choose a person",
       "you": "You ({name})",
