@@ -1,6 +1,6 @@
 # Support and grievance contacts
 
-> **Draft for legal review**, not yet in force. Version 2026-12-23.
+> **Draft for legal review**, not yet in force. Version 2027-01-01.
 
 ## Questions about your application or interview
 
@@ -12,6 +12,7 @@ Contact **the organisation you applied to**. Its support email is in your invita
 ## Technical problems with the app
 
 - **The interview app** has "Ask for help" during the interview: a person in the recruiting team answers, and your time stops while you wait.
+- **"Report a technical problem"** in the app's Help shows you the app's log. You can send it to the recruiting team, or copy it into an email before you have signed in. You get a number to quote.
 - **Hirevion support:** support@hirevion.example (to be replaced with the production address), Monday to Friday, 9:00 to 18:00 IST.
 - **During an interview:** if the app stops working, reopen it. The interview resumes where it stopped if you return within the time allowed.
 

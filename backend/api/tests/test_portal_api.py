@@ -325,14 +325,14 @@ async def test_notices_and_downloads_are_public(portal) -> None:
     # PRD §83's ten, the AI's scoring (ADR-0128) and the photo check's two (ADR-0162).
     assert len(body["disclosures"]) == 13
     assert {"ai_evaluation", "identity_photo", "identity_document"} <= set(body["disclosures"])
-    # In this order; the photo check gave two of them a new version (ADR-0162).
+    # In this order; reports of technical problems gave three of them a new version (ADR-0174).
     assert [(policy["key"], policy["version"]) for policy in body["policies"]] == [
-        ("privacy", "2026-12-24"),
+        ("privacy", "2027-01-01"),
         ("recording", "2026-12-23"),
         ("proctoring", "2026-12-23"),
-        ("data-retention", "2026-12-24"),
+        ("data-retention", "2027-01-01"),
         ("deletion", "2026-12-23"),
-        ("support", "2026-12-23"),
+        ("support", "2027-01-01"),
     ]
     downloads = await client.get("/api/v1/portal/downloads")
     assert downloads.status_code == 200

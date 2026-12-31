@@ -1,6 +1,6 @@
 # Data retention policy
 
-> **Draft for legal review**, not yet in force. Version 2026-12-24.
+> **Draft for legal review**, not yet in force. Version 2027-01-01.
 
 Each organisation sets how long it keeps candidates' data, in line with its legal obligations and its own policy. Hirevion deletes the data in the first table when its period ends. These are the periods when an organisation hasn't set its own:
 
@@ -14,6 +14,7 @@ Each organisation sets how long it keeps candidates' data, in line with its lega
 | Proctoring events and their pictures | 90 days after they happened | |
 | Interview report files | 1 year after they were made | |
 | Messages with the recruiting team during an interview | 180 days | |
+| Reports of a technical problem, with the app's log | 30 days after you sent them | Only if you sent any. The organisation can't set a longer time. The log on your own computer holds one week at most |
 | Your answers for checking that hiring is fair | 2 years after you gave them | Only if you gave any. You can delete them yourself at any time |
 | Your agreement to be considered for future jobs | 1 year after you gave it | After that you aren't found for other jobs. Your resume itself is in the second table |
 

@@ -1,6 +1,6 @@
 # Privacy policy
 
-> **Draft for legal review**, not yet in force. Version 2026-12-24.
+> **Draft for legal review**, not yet in force. Version 2027-01-01.
 
 This policy explains how your personal data is handled when you apply for a job with an organisation that uses Hirevion, and when you take an AI interview on Hirevion's desktop app.
 
@@ -24,8 +24,11 @@ This policy explains how your personal data is handled when you apply for a job 
 | Computer checks | Which window is in front, displays, applications that are open (never keystrokes) | The desktop app |
 | Proctoring events | Signals such as "face not visible" or "second screen", with their time and, for some, a still picture | The desktop app and the platform |
 | Help during the interview | What you and the recruiting team write when you ask for help | You; the recruiting team |
+| Reports of a technical problem | The app's own log of what went wrong, its version and your system, and your message if you write one | You, when you choose to send it |
 
 The screening never uses your age, gender, religion, caste, marital status, health or similar characteristics, and nobody who decides about you is shown them. Some organisations invite you to give a few of these yourself, to check that their hiring is fair; see below. Government ID numbers that appear on a resume (Aadhaar, PAN) are masked before anything is stored.
+
+**Reports of a technical problem.** The app writes down on your own computer what goes wrong: codes and times, never what you say or type. It sends none of it by itself. If you report a problem, you see the whole text first and decide. The recruiting team gets it. They may pass the log on to Hirevion's support, without your name and your message. It has no part in how your interview is judged.
 
 **Photos of who you are.** Some organisations ask for a photo of you before the interview, and some also for a photo of an ID. A person on the recruiting team compares them with the pictures from the interview. No software compares faces, and nothing about your face is measured or kept. The app asks you to cover the number on the ID; the number is never read or stored. You can say no to either photo and still take the interview: a person then makes sure who you are another way. An Aadhaar card is never required.
 

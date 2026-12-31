@@ -1,6 +1,14 @@
 {
   "privacy": [
     {
+      "version": "2027-01-01",
+      "material": false,
+      "changes": "Reports of a technical problem: what is in one, that you read it before you send it, and who gets it. You never have to send one.",
+      "sha256": {
+        "shared": "1d866368158ce42d0751b4cead9a35245d8df3a42fa6343114e5c63f1bd1c9df"
+      }
+    },
+    {
       "version": "2026-12-24",
       "material": true,
       "changes": "Photos of who you are, for organisations that ask for them: what they are for, that only a person compares them, and that you can say no. Details you may give to check that hiring is fair, and being kept in mind for future jobs: both are your choice.",
@@ -63,6 +71,14 @@
   ],
   "data-retention": [
     {
+      "version": "2027-01-01",
+      "material": false,
+      "changes": "How long a report of a technical problem is kept.",
+      "sha256": {
+        "shared": "47df55e99b7110f43bfc11d8075b716b08d0f87baf0df0b45140c18996980cb6"
+      }
+    },
+    {
       "version": "2026-12-24",
       "material": true,
       "changes": "How long photos of who you are are kept: days after a person compared them. How long answers for checking fairness are kept, and an agreement about future jobs.",
@@ -106,6 +122,14 @@
     }
   ],
   "support": [
+    {
+      "version": "2027-01-01",
+      "material": false,
+      "changes": "How to report a technical problem from the interview app.",
+      "sha256": {
+        "shared": "60b23546ac4fdd34b69fbbc9ab7ed91df327a9797c7ae0ddb9f4de71e87c95e6"
+      }
+    },
     {
       "version": "2026-12-23",
       "material": false,
