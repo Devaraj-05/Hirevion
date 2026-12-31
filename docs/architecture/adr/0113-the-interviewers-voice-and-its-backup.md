@@ -34,6 +34,7 @@
    |---|---|---|
    | Final transcript | 1.0 s after the silence and after the last new word | the words heard so far are the answer; what the final transcript adds joins it later, without cutting off the question |
    | First sound | 2.5 s after the last word | the target itself |
+   | The last of an answer's several final transcripts | none: the pipeline ends the turn with the ones it has | the words of the last one, as heard so far, are added to the answer when the turn ends; what it adds joins later, in the same way (2026-12-31) |
    | Live analysis | 3.5 s | the rules' own look at the answer picks the next question |
    | Analysis and follow-up together | 4.5 s, the follow-up at least 1 s | the prepared follow-up is asked |
 
@@ -58,4 +59,5 @@ These show how the reply path deals with slow vendors. They don't measure the ve
 - **The interviewer's words go to ElevenLabs,** the candidate's first name among them, and the candidate's voice too while the backup listens. ElevenLabs keeps what it processes unless the plan is an enterprise one with zero retention (`HV_ELEVENLABS_ZERO_RETENTION=true`). Before real candidates are interviewed the owner needs an agreement with ElevenLabs that matches the privacy policy, or `HV_STT_BACKUP=none` and Aura's voice. The privacy policy (a draft) names both vendors.
 - List prices, 22 December 2026: Flash v2.5 $0.04 for 1,000 characters (Aura $0.03), so an interviewer who speaks 6,000 characters costs about $0.24 before the plan's credits.
 - While ElevenLabs is down, LiveKit tries it again beside each sentence. A try that succeeds costs that sentence's characters twice.
+- The recogniser finishes a long answer in parts. Until 2026-12-31 only an answer whose *first* part was late was looked after. When the last part was late, the answer went on without it, and the next question was cut off and asked again when it came. The load test of interviews at once found it.
 - An answer taken from the words heard so far can miss its last words for a moment. The next question is then chosen without them; the transcript and the scores have them.

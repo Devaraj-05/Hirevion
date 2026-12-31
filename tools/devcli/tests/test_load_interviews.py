@@ -18,6 +18,7 @@ from hirevion_devcli import load_interviews, pc
 from hirevion_devcli.cli import app
 from hirevion_devcli.envfile import generate_local_secrets
 from hirevion_devcli.load_figures import (
+    AWAY,
     CONVERSATION_ONLY,
     MB,
     WITH_SOUND,
@@ -402,6 +403,10 @@ def level_notes() -> list[dict[str, Any]]:
         | {"message": None, "notice": None},
         {"what": "waiting", "at": 35.0, "interview": "next", "seconds": 20.0}
         | {"message": "One moment", "notice": None},
+        {"what": "waiting", "at": 45.0, "interview": "next", "seconds": 30.0}
+        | {"message": None, "notice": None, "interviewer_away": True},
+        {"what": "asked_again", "at": 45.0, "interview": "a"},
+        {"what": "not_told", "at": 46.0, "interview": "b", "voice": "thinking"},
         {"what": "job", "at": 53.0, "interview": "next", "worker": "worker-1"},
         {"what": "greeted", "at": 54.0, "interview": "next", "seconds": 39.0},
         {"what": "over", "at": 80.0, "interview": "next", "how": "goodbye"},
@@ -410,6 +415,7 @@ def level_notes() -> list[dict[str, Any]]:
         {"what": "late", "at": 60.0, "seconds": 0.9},  # one hiccup
         *use_notes("agent", 1, 0.2, 400),
         *use_notes("api", 2, 0.1, 250),
+        *use_notes("worker", 4, 0.05, 190),
         *use_notes("candidates", 3, 0.3, 150),
     ]
     return notes
@@ -435,7 +441,9 @@ def test_a_levels_figures_come_from_its_notes() -> None:
     waited = level.next
     assert waited is not None
     assert (waited.greeted_after, waited.worker, waited.how) == (39.0, "worker-1", "goodbye")
-    assert waited.told == ["One moment"]
+    assert waited.told == ["One moment", AWAY]
+    assert (level.asked_again, level.not_told) == (1, 1)
+    assert level.worker.memory_mb == 190
 
 
 # Checks and report
@@ -478,6 +486,7 @@ def test_a_good_level_passes(sound: bool) -> None:
         ({"greeted": [1.0, 16.0]}, "The interviewer was there quickly"),
         ({"greeted": [1.0]}, "The interviewer was there quickly"),
         ({"holed": 1}, "The voice has no holes"),
+        ({"not_told": 1}, "The screen said whose turn it was"),
         ({"interviewers_most": 2}, "One interviewer in a room"),
         ({"own_delay": 0.5}, "This PC kept up with the test itself"),
         ({"busy": 0.97}, "This PC kept up with the test itself"),

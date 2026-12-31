@@ -93,6 +93,20 @@ async def test_the_late_transcript_gives_only_what_it_adds() -> None:
     assert watch.passes(event(KIND.FINAL_TRANSCRIPT, INTERIM))[1] is False
 
 
+async def test_what_is_still_on_its_way_when_the_turn_ends_is_taken_once() -> None:
+    watch, taken = watching()
+    watch.passes(event(KIND.FINAL_TRANSCRIPT, "We used Redis for sessions."))
+    assert watch.outstanding() == ""
+    watch.passes(event(KIND.INTERIM_TRANSCRIPT, INTERIM))
+    watch.speaking(False)
+    assert watch.outstanding() == INTERIM
+    assert watch.outstanding() == ""
+    await asyncio.sleep(0.1)
+    assert taken == []  # the turn is over: nothing is left to wait for
+    passed, late = watch.passes(event(KIND.FINAL_TRANSCRIPT, FINAL))
+    assert late and passed is not None and passed.alternatives[0].text == "open for the workers."
+
+
 async def test_the_same_words_again_are_dropped() -> None:
     passed, late, _ = await late_final("a pool keeps a fixed number of connections.")
     assert passed is None and late

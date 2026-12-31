@@ -23,12 +23,17 @@ from hirevion_interview_simulator.child import Notes
 from hirevion_interview_simulator.client import DesktopClient, SimulatorError
 from hirevion_interview_simulator.load_part import Part, Started, begin, read_parts, start
 
-from .load_sound import ANSWERS, CONFIRM, STOP, sentence, words_of
-from .room import RATE, AgentEar, Microphone
+from .load_sound import ANSWERS, CONFIRM, HEARING_RATE, STOP, sentence, words_of
+from .room import AgentEar, Microphone
 
 STATE_TOPIC = "hv.state"
 QUIET_SECONDS = 1.2
-"""Silence after which the candidate takes the interviewer to have finished."""
+"""Silence after which the candidate answers, once the screen says that it's their turn."""
+NOT_TOLD_SECONDS = 8.0
+"""Silence after which they speak although the screen says nothing of the kind."""
+STATE_SECONDS = 0.15
+"""How far a state and the sound it is about can be apart."""
+CONFIRMS_MOST = 3
 REPLY_SECONDS = 20.0
 QUESTION_SECONDS = 12.0
 GOODBYE_SECONDS = 45.0
@@ -36,6 +41,8 @@ LOOK_EVERY = 10.0
 PAUSES = 0.25
 """How many answers have a pause in the middle that sounds like their end."""
 FRAME_MS = 20
+"""Many candidates share one processor: 16 kHz in pieces of 20 ms is less work than the
+voice benchmark's 48 kHz in pieces of 10 ms, and all that the recogniser is given anyway."""
 
 
 class Over(Exception):
@@ -45,6 +52,9 @@ class Over(Exception):
 class Screen(AgentEar):
     """What the candidate hears and sees: the interviewer's voice, and the state it sends."""
 
+    rate = HEARING_RATE
+    frame_ms = FRAME_MS
+
     def __init__(self) -> None:
         super().__init__()
         self.question: str | None = None
@@ -53,9 +63,14 @@ class Screen(AgentEar):
         """When the open question appeared on the screen."""
         self.asking: float | None = None
         """The first sound after that."""
+        self._changes: list[float] = []
+        """When the interviewer began or ended something it said."""
 
     def show(self, state: dict[str, Any], now: float) -> None:
-        self.voice = str(state.get("voice"))
+        voice = str(state.get("voice"))
+        if voice != self.voice:
+            self.voice = voice
+            self._changes.append(now)
         question = (state.get("question") or {}).get("id")
         if question and question != self.question:
             self.question, self.asked, self.asking = str(question), now, None
@@ -65,10 +80,25 @@ class Screen(AgentEar):
         if self.asked is not None and self.asking is None and now > self.asked:
             self.asking = now
 
+    def their_turn(self, now: float) -> bool:
+        silent = now - self.last_voiced
+        return silent >= (QUIET_SECONDS if self.voice == "listening" else NOT_TOLD_SECONDS)
+
     def holes(self) -> list[float]:
-        """Silences inside the question that was just asked."""
+        """Silences inside the question that was just asked. Between the thanks for an answer and
+        the next question the state changes: that silence is meant."""
         since = self.asking
-        return [] if since is None else [s for at, s in self.silences if at >= since]
+        if since is None:
+            return []
+        return [
+            seconds
+            for at, seconds in self.silences
+            if at >= since
+            and not any(
+                at - STATE_SECONDS <= change <= at + seconds + STATE_SECONDS
+                for change in self._changes
+            )
+        ]
 
 
 class Candidate:
@@ -133,7 +163,10 @@ class Candidate:
         @room.on("data_received")
         def on_data(packet: rtc.DataPacket) -> None:
             if packet.topic == STATE_TOPIC:
+                before = screen.voice, screen.question
                 screen.show(json.loads(packet.data), time.perf_counter())
+                if before != (screen.voice, screen.question):
+                    self.note("sees", voice=screen.voice, question=screen.question)
 
         @room.on("participant_connected")
         def on_joined(_: rtc.RemoteParticipant) -> None:
@@ -146,11 +179,11 @@ class Candidate:
 
         await room.connect(started.livekit_url, started.token)
         self._count_interviewers(room)
-        source = rtc.AudioSource(RATE, 1, queue_size_ms=2 * FRAME_MS)
+        source = rtc.AudioSource(HEARING_RATE, 1, queue_size_ms=2 * FRAME_MS)
         track = rtc.LocalAudioTrack.create_audio_track("microphone", source)
         options = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE)
         await room.local_participant.publish_track(track, options)
-        self._microphone = Microphone(source, FRAME_MS)
+        self._microphone = Microphone(source, FRAME_MS, HEARING_RATE)
         self._keep(self._microphone.run())
 
     def _count_interviewers(self, room: rtc.Room) -> None:
@@ -183,10 +216,11 @@ class Candidate:
             if now >= look:
                 look = now + LOOK_EVERY
                 state = await self._desktop.state(self.part.interview)
+                shown = ("status", "voice", "message", "notice", "interviewer_away")
                 self.note(
                     "waiting",
                     seconds=now - since,
-                    **{name: state.get(name) for name in ("status", "voice", "message", "notice")},
+                    **{name: state.get(name) for name in shown},
                     remaining=state.get("remaining_seconds"),
                 )
             await asyncio.sleep(0.05)
@@ -202,9 +236,10 @@ class Candidate:
         return True
 
     async def _quiet(self) -> None:
-        await self._until(
-            lambda: time.perf_counter() - self._screen.last_voiced >= QUIET_SECONDS, 120
-        )
+        """Until the interviewer has finished."""
+        await self._until(lambda: self._screen.their_turn(time.perf_counter()), 120)
+        if self._screen.voice != "listening":
+            self.note("not_told", voice=self._screen.voice)
 
     async def _listen(self) -> None:
         """Until the first question, or the one asked again after a break, has been said."""
@@ -216,10 +251,12 @@ class Candidate:
         microphone = self._microphone
         if microphone is None:
             raise Over("no microphone")
-        words = list(words_of(number, RATE))
+        words = list(words_of(number, HEARING_RATE))
         if pause:
-            silence = np.zeros(int(self._rng.uniform(0.7, 1.6) * RATE), dtype=np.int16)
+            seconds = self._rng.uniform(0.7, 1.6)
+            silence = np.zeros(int(seconds * HEARING_RATE), dtype=np.int16)
             words.insert(len(words) // 2, silence)
+        self.note("speaks", number=number)
         microphone.say(np.concatenate(words))
         await microphone.speech_done.wait()
         self.note("said", number=number, text=sentence(number), pause=pause)
@@ -280,14 +317,15 @@ class Candidate:
         self.note("back", seconds=time.perf_counter() - began)
 
     async def _say_goodbye(self) -> None:
-        for number in (STOP, CONFIRM):
+        for turn, number in enumerate((STOP, *[CONFIRM] * CONFIRMS_MOST)):
+            if turn > 1:
+                self.note("asked_again")
             await asyncio.sleep(0.5)
             ended = await self._speak(number)
             self._screen.watch_after(ended)
-            await self._until(lambda: self._screen.first_voiced is not None, REPLY_SECONDS)
+            await self._until(lambda: self._screen.first_voiced is not None, GOODBYE_SECONDS)
             await self._quiet()
-        if not await self._until(lambda: False, GOODBYE_SECONDS):
-            raise Over("no goodbye")
+        raise Over("no goodbye")
 
 
 async def own_delay(notes: Notes) -> None:

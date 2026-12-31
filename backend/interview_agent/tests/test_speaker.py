@@ -555,6 +555,50 @@ async def test_a_late_transcript_joins_its_answer_without_cutting_off_the_questi
     assert not turn["acknowledged"]
 
 
+@pytest.mark.parametrize("final", ["open for the workers.", "open for the workers. Always."])
+async def test_the_end_of_a_long_answer_is_taken_with_it_when_only_its_final_transcript_is_late(
+    monkeypatch: pytest.MonkeyPatch, final: str
+) -> None:
+    """The recogniser finishes a long answer in parts. The pipeline ends the turn with the parts
+    it has, so the last one was missing, and the next question was cut off when it came (the load
+    test of 2026-12-31)."""
+    bridge = Bridge(view_of("q2", asked_at=NOW), says="next")
+    speaker, _, _ = speaker_for(bridge)
+
+    def transcript(kind: stt.SpeechEventType, text: str, start: float) -> stt.SpeechEvent:
+        data = stt.SpeechData(language="en", text=text, start_time=start, end_time=start + 2)  # type: ignore[arg-type]
+        return stt.SpeechEvent(type=kind, alternatives=[data])
+
+    async def events(_agent: Any, audio: Any, _settings: Any) -> AsyncIterator[stt.SpeechEvent]:
+        async for _ in audio:
+            pass
+        yield transcript(stt.SpeechEventType.FINAL_TRANSCRIPT, "A pool keeps connections", 1.0)
+        yield transcript(stt.SpeechEventType.INTERIM_TRANSCRIPT, "open for the workers.", 3.0)
+        speaker.transcripts.speaking(False)
+        await speaker.answered("A pool keeps connections", 0.9)  # the pipeline ends the turn
+        yield transcript(stt.SpeechEventType.FINAL_TRANSCRIPT, final, 3.0)
+
+    async def audio() -> AsyncIterator[rtc.AudioFrame]:
+        yield rtc.AudioFrame(b"\x00\x00" * 1600, 16_000, 1, 1600)
+
+    monkeypatch.setattr(Agent.default, "stt_node", events)
+    monkeypatch.setattr(
+        AudioTimeline, "at", lambda _self, position: NOW + timedelta(seconds=5 + position)
+    )
+    passed = [e.type async for e in Interviewer(bridge, speaker).stt_node(audio(), ModelSettings())]
+    speaker.transcripts.close()
+    for task in list(speaker._tasks):
+        await task
+    first = bridge.heard_[0]
+    assert first["text"] == "A pool keeps connections open for the workers."
+    assert first["timed"] and first["ended_at"] == NOW + timedelta(seconds=10)
+    # The pipeline doesn't get the last part again, or it would be the next answer.
+    assert passed == [
+        stt.SpeechEventType.FINAL_TRANSCRIPT,
+        stt.SpeechEventType.INTERIM_TRANSCRIPT,
+    ]
+
+
 async def test_nobody_is_thanked_for_words_said_to_whoever_helps_them() -> None:
     """ADR-0116: while a person helps the candidate the interviewer stays out of it, and the
     "help" message makes it say at once that it waits."""

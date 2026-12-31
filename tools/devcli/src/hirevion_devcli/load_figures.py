@@ -34,6 +34,10 @@ HOLE_SHARE = 0.02
 """How many of the questions may have a hole in their sound."""
 
 
+AWAY = "the interviewer is coming, and the time hasn't started"
+"""What the app says while the state has `interviewer_away` (ADR-0166)."""
+
+
 def limit_of(sound: bool) -> float:
     return REPLY_P95_SECONDS if sound else TEXT_P95_SECONDS
 
@@ -214,6 +218,10 @@ class Level:
     questions: list[float] = field(default_factory=list)
     """From the last word to the next question's first sound."""
     no_reply: int = 0
+    asked_again: int = 0
+    """How often somebody had to say again that they want to stop."""
+    not_told: int = 0
+    """How often the screen didn't say whose turn it was."""
     asked: int = 0
     holed: int = 0
     """Questions with a hole in their sound."""
@@ -232,6 +240,8 @@ class Level:
     """The agents before the first interview."""
     agents: Use = field(default_factory=Use)
     api: Use = field(default_factory=Use)
+    worker: Use = field(default_factory=Use)
+    """The background worker: it scores what is finished meanwhile."""
     candidates: Use = field(default_factory=Use)
     containers: dict[str, Use] = field(default_factory=dict)
     connections: int = 0
@@ -319,6 +329,10 @@ def level_figures(level: Level, notes: Sequence[Mapping[str, Any]], extra: str |
                 level.longest_hole = max(level.longest_hole, one["longest_hole"])
         elif what == "no_reply":
             level.no_reply += 1
+        elif what == "asked_again":
+            level.asked_again += 1
+        elif what == "not_told":
+            level.not_told += 1
         elif what == "dropped":
             level.dropped += 1
         elif what == "back":
@@ -337,6 +351,7 @@ def level_figures(level: Level, notes: Sequence[Mapping[str, Any]], extra: str |
         level.plateau = window[1] - window[0]
         level.agents = used(notes, "agent", *window)
         level.api = used(notes, "api", *window)
+        level.worker = used(notes, "worker", *window)
         level.candidates = used(notes, "candidates", *window)
     if extra is not None and level.next is not None:
         next_figures(level.next, [one for one in notes if one.get("interview") == extra])
@@ -350,6 +365,8 @@ def next_figures(found: Next, notes: Sequence[Mapping[str, Any]]) -> None:
             found.waited = max(found.waited, one["seconds"])
             notice = one.get("notice")
             told = one.get("message") or (json.dumps(notice, sort_keys=True) if notice else "")
+            if one.get("interviewer_away"):
+                told = AWAY
             if told and told not in found.told:
                 found.told.append(told)
         elif one["what"] == "job":
@@ -384,7 +401,8 @@ def checks(level: Level) -> list[Check]:
         "Every interview was finished",
         level.ended["goodbye"] == level.completed == count,
         f"{level.ended['goodbye']} of {count} heard the goodbye, {level.completed} are completed"
-        + "".join(f"; {number} {how}" for how, number in level.ended.items() if how != "goodbye"),
+        + "".join(f"; {number} {how}" for how, number in level.ended.items() if how != "goodbye")
+        + (f"; {level.asked_again} had to say it again" if level.asked_again else ""),
     )
     reply, limit = level.reply, limit_of(level.sound)
     note(
@@ -425,6 +443,11 @@ def checks(level: Level) -> list[Check]:
             len(level.greeted) == count and max(level.greeted) <= GREETED_SECONDS,
             f"{len(level.greeted)} of {count}, the last after "
             f"{max(level.greeted, default=0):.1f} s (limit {GREETED_SECONDS:.0f})",
+        )
+        note(
+            "The screen said whose turn it was",
+            level.not_told == 0,
+            f"{level.not_told} times it didn't",
         )
         note(
             "The voice has no holes",
@@ -611,6 +634,11 @@ def _section(levels: Sequence[Level], sound: bool, minutes: float) -> list[str]:
         ),
         ("From the sign-in to the start: 95% within", [_started(level) for level in levels]),
         ("The API", [_use(level.api) for level in levels]),
+        *(
+            [("The background worker", [_use(level.worker) for level in levels])]
+            if any(level.worker.memory_mb for level in levels)
+            else []
+        ),
         *(
             (name, [_use(level.containers.get(key, Use())) for level in levels])
             for name, key in (

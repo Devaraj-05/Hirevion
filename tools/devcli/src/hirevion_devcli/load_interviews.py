@@ -38,6 +38,7 @@ from typing import Any
 from pydantic import SecretStr
 from sqlalchemy import select, text
 
+from hirevion_core.analytics.validity import HELD
 from hirevion_core.db.migrate import migrate
 from hirevion_core.db.session import Database, create_database
 from hirevion_core.identity.bootstrap import seed_email, seed_identity
@@ -580,7 +581,10 @@ async def run_level(stack: Stack, count: int) -> Level:
     after = None if extra is None else extra.interview
     level_figures(level, notes, after)
     watch.fill(level, plateau(notes, planned))
-    level.turns = turns_of(notes, await _transcripts(stack.admin, planned), after)
+    transcripts = await _transcripts(stack.admin, planned)
+    file = folder / "transcripts.json"
+    await asyncio.to_thread(file.write_text, json.dumps(transcripts, indent=1), encoding="utf-8")
+    level.turns = turns_of(notes, transcripts, after)
     level.completed = await _completed(stack.admin, planned)
     if options.sound:
         for number in range(workers):
@@ -640,13 +644,14 @@ async def _transcripts(admin: Database, interviews: set[str]) -> dict[str, str]:
 
 
 async def _completed(admin: Database, interviews: set[str]) -> int:
+    """How many were held to the end; the worker may have begun to score them."""
     async with admin.unscoped() as session:
         found = await session.scalar(
             text(
-                "SELECT count(*) FROM interviews WHERE status = 'completed' "
+                "SELECT count(*) FROM interviews WHERE status = ANY(:held) "
                 "AND id = ANY(CAST(:ids AS uuid[]))"
             ),
-            {"ids": sorted(interviews)},
+            {"ids": sorted(interviews), "held": list(HELD)},
         )
         return int(found or 0)
 
@@ -711,6 +716,9 @@ async def _run(
         processes.start("api", "hirevion_devcli.load_api", str(ports.api))
         live = f"http://127.0.0.1:{ports.api}/api/v1/health/live"
         await processes.wait_for("api", lambda: answers(live), 120)
+        # It sends an interviewer again to whoever waits for one (ADR-0166), and scores the
+        # finished interviews, as in production.
+        processes.start("worker", "hirevion_devcli.load_worker")
         stack = Stack(
             root=root,
             folder=folder,

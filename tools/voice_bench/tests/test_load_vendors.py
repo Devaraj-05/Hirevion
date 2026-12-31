@@ -22,7 +22,13 @@ from hirevion_interview_agent.speech import Vendors, build_hearing, build_voice
 from hirevion_interview_simulator.child import Notes, read_notes
 from hirevion_voice_bench import load_vendors
 from hirevion_voice_bench.delays import Delays
-from hirevion_voice_bench.load_sound import HEARING_RATE, sentence, spoken_seconds, words_of
+from hirevion_voice_bench.load_sound import (
+    ANSWERS,
+    HEARING_RATE,
+    sentence,
+    spoken_seconds,
+    words_of,
+)
 
 SETTINGS = AgentSettings(
     _env_file=None,  # type: ignore[call-arg]
@@ -48,6 +54,25 @@ async def stand_in(
     at = f"http://127.0.0.1:{runner.addresses[0][1]}/v1"
     yield vendors, Vendors(elevenlabs=at, deepgram=at)
     await runner.cleanup()
+
+
+@pytest.mark.parametrize(("pause", "finals"), [(0.0, 1), (0.2, 1), (1.0, 2)])
+@pytest.mark.parametrize("number", range(ANSWERS))
+async def test_only_a_pause_ends_a_transcript(number: int, pause: float, finals: int) -> None:
+    """A word can last longer than the silence that ends a transcript: that is no pause."""
+    words = list(words_of(number, HEARING_RATE))
+    words.insert(len(words) // 2, np.zeros(int(pause * HEARING_RATE), dtype=np.int16))
+    sound = np.concatenate([*words, np.zeros(HEARING_RATE, dtype=np.int16)])
+
+    class Socket:
+        async def send_json(self, _: Any) -> None: ...
+
+    hearing = load_vendors.Hearing(Socket(), random.Random(1))  # type: ignore[arg-type]  # noqa: S311
+    for start in range(0, len(sound), 800):
+        await hearing.feed(sound[start : start + 800].tobytes())
+    heard = [hearing._finals.get_nowait()[1] for _ in range(hearing._finals.qsize())]
+    assert len(heard) == finals
+    assert " ".join(word.text for part in heard for word in part) == sentence(number)
 
 
 async def test_what_is_said_comes_back_as_the_final_transcript(stand_in: Any) -> None:

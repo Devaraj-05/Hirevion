@@ -98,7 +98,8 @@ class Hearing:
         if len(self._words) >= self._told + 2:
             self._told = len(self._words)
             self._after(INTERIM_SECONDS, results(self._words, final=False))
-        if self._words and self._ears.seconds - self._words[-1].end >= PAUSE_SECONDS:
+        silent = self._ears.silent_since
+        if self._words and silent is not None and silent >= PAUSE_SECONDS:
             self.finish()
 
     def finish(self) -> None:

@@ -169,6 +169,11 @@ class Ears:
             self.seconds += _HOP / HEARING_RATE
         return done
 
+    @property
+    def silent_since(self) -> float | None:
+        """How long nothing has been said, in seconds; None while a word is being said."""
+        return None if self._open is not None else self.seconds - self._since
+
     def _close(self) -> list[HeardWord]:
         # One window alone can be the seam between two words.
         if self._open is None or self._windows < 2:

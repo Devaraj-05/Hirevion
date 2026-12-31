@@ -23,7 +23,11 @@ from livekit.agents import AgentServer, AutoSubscribe, JobContext, JobProcess, J
 from redis.asyncio import Redis
 
 from hirevion_core.db.session import Database, create_database
-from hirevion_core.interview_session.agent_load import DRAIN_SECONDS, session_load
+from hirevion_core.interview_session.agent_load import (
+    DRAIN_SECONDS,
+    LOAD_THRESHOLD,
+    session_load,
+)
 from hirevion_core.interview_session.conductor import vision_key
 from hirevion_core.interview_session.held_key import HeldKey
 from hirevion_core.interview_session.media import (
@@ -195,7 +199,7 @@ def main() -> None:
         api_secret=settings.livekit_api_secret.get_secret_value(),
         setup_fnc=prewarm,
         load_fnc=session_load(settings.hv_vision_max_sessions),
-        load_threshold=1.0,
+        load_threshold=LOAD_THRESHOLD,
         drain_timeout=DRAIN_SECONDS,
     )
     server.rtc_session(entrypoint, on_request=accept)

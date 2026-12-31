@@ -64,6 +64,7 @@ Also try production's models (`gpt-6-luna`, `gpt-6.1-terra`) once with a real ke
 - The gateway must let `/api/v1/mail/preferences/*` and `/api/v1/careers/*` through, the latter up to 11 MB.
 - Webhooks need a fixed outgoing address if customers filter by address.
 - Alerts need a real mail server or webhook.
+- Before a customer with many interviews at the same time: `uv run hv load-interviews --interviews 10,25,50` in staging. On your PC, 50 at once passed without sound, but with sound it is full at four (`docs/runbooks/load-testing.md`).
 - LiveKit's own cloud doesn't record on the server in this version; your own server does.
 
 ## 7. Your decisions

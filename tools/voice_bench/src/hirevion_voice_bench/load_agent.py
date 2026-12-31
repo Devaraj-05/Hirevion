@@ -10,9 +10,10 @@ import os
 from functools import cache, partial
 from typing import Any
 
-from livekit.agents import AgentServer, JobContext
+from livekit.agents import AgentServer, AgentSession, JobContext, get_job_context
 
 from hirevion_interview_agent import agent, speech
+from hirevion_interview_agent.bridge import InterviewBridge
 from hirevion_interview_simulator.child import Notes
 
 from .load_ai import slow_ai
@@ -21,6 +22,8 @@ VENDORS = "HV_LOAD_VENDORS"
 """Where the stand-in answers (`http://127.0.0.1:port/v1`)."""
 
 _entrypoint = agent.entrypoint
+_say = AgentSession.say
+_heard = InterviewBridge.heard
 
 
 @cache
@@ -39,6 +42,34 @@ def stand_in() -> None:
     patched.build_hearing = partial(speech.build_hearing, at=at)
     patched.build_ai = slow_ai
     patched.repo_env_file = lambda: None
+    session_class: Any = AgentSession
+    session_class.say = say
+    bridge_class: Any = InterviewBridge
+    bridge_class.heard = heard
+
+
+def say(session: Any, text: Any, **options: Any) -> Any:
+    """What the interviewer says, and when it was over: a run whose checks fail is read from it."""
+    interview, _ = agent.job_ids(get_job_context().job.metadata)
+    handle = _say(session, text, **options)
+    notes().note("says", interview=str(interview), speech=handle.id, text=str(text))
+    handle.add_done_callback(
+        lambda one: notes().note(
+            "says_over", interview=str(interview), speech=one.id, cut=one.interrupted
+        )
+    )
+    return handle
+
+
+async def heard(bridge: InterviewBridge, text: str, **about: Any) -> Any:
+    notes().note(
+        "takes",
+        interview=str(bridge.interview_id),
+        text=text,
+        timed=about.get("timed"),
+        unheard=about.get("unheard"),
+    )
+    return await _heard(bridge, text, **about)
 
 
 async def entrypoint(ctx: JobContext) -> None:

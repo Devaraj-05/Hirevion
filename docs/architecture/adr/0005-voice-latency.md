@@ -56,6 +56,7 @@ The remaining ~1 s is the silence Silero voice detection waits for before it dec
   - No interview audio goes to a service without a data-processing agreement.
 - **Dispatch reliability:**
   - The worker reports its load as sessions in use ÷ `HV_AGENT_MAX_SESSIONS` (`load.py`). LiveKit's default reports the whole machine's CPU. On a busy PC that made the worker look full, and LiveKit's automatic dispatch then left rooms with no agent, silently and without retrying.
+  - Since 2026-12-31 a full worker reports 0.65 and not 1.0. LiveKit's server offers nothing to a worker above 70% load (`agents.target_load`, 0.7 by default), so a worker of ten places got only seven interviews, and one of four got three. The load test of interviews at once found it.
   - Each job ends as soon as its session closes, so the worker is free again at once.
 
 ## Consequences

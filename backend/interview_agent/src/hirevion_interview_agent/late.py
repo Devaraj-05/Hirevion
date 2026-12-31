@@ -6,6 +6,10 @@ made the slowest replies slow. The recogniser has long since said what it heard 
 interim transcript), so after `TRANSCRIPT_SECONDS` of silence, and as long without a new word,
 that is taken as the answer.
 
+A long answer comes in several final transcripts. The pipeline then ends the turn with the ones it
+has, however late the last one is, so the words it lacks are added when the turn ends
+(`outstanding`).
+
 The final transcript still comes. It says the same words again, so it is held back: only what it
 adds is kept, and joins the answer it belongs to (ADR-0109).
 """
@@ -83,13 +87,22 @@ class TranscriptWatch:
 
     async def _wait(self) -> None:
         await asyncio.sleep(self._seconds)
-        if not self._interim:
-            return
-        self._taken, self._taken_at = self._interim, self._now()
-        self._interim = ""
-        self.times += 1
-        log.info("The final transcript is late: the words heard so far are the answer")
-        self._commit()
+        if self._take():
+            log.info("The final transcript is late: the words heard so far are the answer")
+            self._commit()
+
+    def _take(self) -> str:
+        words, self._interim = self._interim, ""
+        if words:
+            self._taken, self._taken_at = words, self._now()
+            self.times += 1
+        return words
+
+    def outstanding(self) -> str:
+        """The words at the end of the turn that has just ended whose final transcript is still
+        on its way. They are taken now; what it adds comes later."""
+        self._stop_waiting()
+        return self._take()
 
     def passes(self, event: stt.SpeechEvent) -> tuple[stt.SpeechEvent | None, bool]:
         """The event to hand on, and whether it belongs to the answer already taken: what a late

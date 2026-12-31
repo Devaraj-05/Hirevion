@@ -165,7 +165,7 @@ For customers in the EU set `log_retention_days = 183` or more, and the retentio
 
 ## Sizes
 
-What each number is based on. Measured: one API process answers 30 requests a second, also with 50,000 candidates, where a candidate's page and the dashboard are a little over their budget ([load-testing.md](load-testing.md)). Set, not measured on these machines: 10 interviews to an interview agent, 4 to a vision agent. Do a load test in staging before a large customer.
+What each number is based on. Measured: one API process answers 30 requests a second, also with 50,000 candidates, where a candidate's page and the dashboard are a little over their budget ([load-testing.md](load-testing.md)). 50 interviews at once lose no answer and keep their pace in the conversation, the database and the queue. With sound, an interview takes about 0.4 cores in the agent, measured with two at once on a PC. Set, not measured on these machines: 10 interviews to an interview agent, 4 to a vision agent. Do a load test in staging (`hv load-interviews --interviews 10,25,50`) before a large customer.
 
 | | small | medium | large |
 |---|---|---|---|

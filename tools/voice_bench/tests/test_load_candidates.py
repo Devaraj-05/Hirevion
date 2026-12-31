@@ -16,7 +16,7 @@ from hirevion_core.engine.pace import SILENCE_SECONDS, TRANSCRIPT_SECONDS
 from hirevion_voice_bench import load_ai
 from hirevion_voice_bench.delays import Delays
 from hirevion_voice_bench.load_ai import SlowRecorder, slow_ai
-from hirevion_voice_bench.load_candidates import Screen
+from hirevion_voice_bench.load_candidates import NOT_TOLD_SECONDS, QUIET_SECONDS, Screen
 from hirevion_voice_bench.load_talk import heard_after
 
 
@@ -47,6 +47,28 @@ def test_only_silences_inside_the_question_are_holes() -> None:
     screen.voiced(10.6)  # half a second missing in the middle
     screen.voiced(10.7)
     assert screen.holes() == [pytest.approx(0.5)]
+
+
+def test_the_moment_between_the_thanks_and_the_question_is_no_hole() -> None:
+    screen = Screen()
+    screen.show(question("one"), 9.0)
+    screen.voiced(9.1)  # "Thank you."
+    screen.show(question("one", "thinking"), 9.3)
+    screen.show(question("one"), 9.9)
+    for moment in (10.0, 10.2, 10.7):
+        screen.voiced(moment)
+    assert screen.holes() == [pytest.approx(0.5)]
+
+
+def test_the_candidate_speaks_when_the_screen_says_it_is_their_turn() -> None:
+    screen = Screen()
+    screen.show(question("one"), 9.0)
+    screen.voiced(10.0)
+    assert not screen.their_turn(10.0 + QUIET_SECONDS + 1)  # a hole, or more to come
+    assert screen.their_turn(10.0 + NOT_TOLD_SECONDS)  # nobody waits for ever
+    screen.show(question("one", "listening"), 10.1)
+    assert not screen.their_turn(10.0 + QUIET_SECONDS - 0.1)
+    assert screen.their_turn(10.0 + QUIET_SECONDS + 0.1)
 
 
 def test_the_state_without_a_question_changes_nothing() -> None:

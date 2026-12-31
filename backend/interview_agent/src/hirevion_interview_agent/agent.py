@@ -90,7 +90,7 @@ from .gaps import GapWatch
 from .heard import Asked
 from .late import TranscriptWatch
 from .latency import LatencyCollector, TurnLatency
-from .load import DRAIN_SECONDS, session_load
+from .load import DRAIN_SECONDS, LOAD_THRESHOLD, session_load
 from .lock import AgentLock
 from .priority import favour_live_audio
 from .quiet import SilenceWatch
@@ -247,6 +247,8 @@ class Speaker:
         self.transcripts = TranscriptWatch(
             lambda: session.commit_user_turn(transcript_timeout=0.0, stt_flush_duration=0.0)
         )
+        # The words whose final transcript is still on its way.
+        self._saying: Said | None = None
         # When the candidate last stopped, until the interviewer makes a sound.
         self._silent_since: float | None = None
         self._session = session
@@ -381,8 +383,11 @@ class Speaker:
                 )
         except Exception:
             logger.warning("A transcript's times couldn't be read", exc_info=True)
-        if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT and not late:
-            self._said.heard(said, datetime.now(UTC))
+        if not late:
+            final = event.type == stt.SpeechEventType.FINAL_TRANSCRIPT
+            self._saying = None if final else said
+            if final:
+                self._said.heard(said, datetime.now(UTC))
         return said
 
     async def more(self, said: Said) -> None:
@@ -422,6 +427,12 @@ class Speaker:
         await self.publish(await self._bridge.voice(voice))  # type: ignore[arg-type]
 
     async def answered(self, text: str, confidence: float | None) -> None:
+        rest, saying = self.transcripts.outstanding(), self._saying
+        if rest and saying is not None and saying.text == rest:
+            # The pipeline waits for the first of an answer's transcripts, not for its last.
+            text = f"{text} {rest}"
+            self._said.heard(saying, datetime.now(UTC))
+        self._saying = None
         # From the answer's first speech to its last; speech from here on is the next answer's.
         started_at, ended_at = self._speech.take(datetime.now(UTC))
         parts = self._said.take(text)
@@ -813,7 +824,7 @@ def main() -> None:
         num_idle_processes=IDLE_RUNNERS,
         initialize_process_timeout=INITIALIZE_TIMEOUT_SECONDS,
         load_fnc=session_load(settings.hv_agent_max_sessions),
-        load_threshold=1.0,
+        load_threshold=LOAD_THRESHOLD,
         drain_timeout=DRAIN_SECONDS,
     )
     server.rtc_session(entrypoint)

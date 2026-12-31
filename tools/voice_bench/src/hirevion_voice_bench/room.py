@@ -24,23 +24,26 @@ HOLE_SECONDS = 0.25
 class Microphone:
     """Feeds real-time audio: queued speech, otherwise silence."""
 
-    def __init__(self, source: rtc.AudioSource, frame_ms: int = FRAME_MS) -> None:
+    def __init__(self, source: rtc.AudioSource, frame_ms: int = FRAME_MS, rate: int = RATE) -> None:
         self._source = source
         self._frame_ms = frame_ms
+        self._rate = rate
         self._pending: deque[Samples] = deque()
-        self._silence = np.zeros(RATE * frame_ms // 1000, dtype=np.int16)
+        self._silence = np.zeros(rate * frame_ms // 1000, dtype=np.int16)
         self.speech_done = asyncio.Event()
         self.speech_ended_at = 0.0
 
     def say(self, samples: Samples) -> None:
         self.speech_done.clear()
-        self._pending.extend(split_frames(samples, RATE, self._frame_ms))
+        self._pending.extend(split_frames(samples, self._rate, self._frame_ms))
 
     async def run(self) -> None:
         while True:
             frame = self._pending.popleft() if self._pending else self._silence
             finished_speech = frame is not self._silence and not self._pending
-            await self._source.capture_frame(rtc.AudioFrame(frame.tobytes(), RATE, 1, len(frame)))
+            await self._source.capture_frame(
+                rtc.AudioFrame(frame.tobytes(), self._rate, 1, len(frame))
+            )
             if finished_speech:
                 self.speech_ended_at = time.perf_counter()
                 self.speech_done.set()
@@ -48,6 +51,9 @@ class Microphone:
 
 class AgentEar:
     """Listens to the agent's audio and timestamps voiced frames."""
+
+    rate = RATE
+    frame_ms = FRAME_MS
 
     def __init__(self) -> None:
         self.last_voiced = 0.0
@@ -73,7 +79,10 @@ class AgentEar:
             self.first_voiced = now
 
     async def consume(self, track: rtc.Track) -> None:
-        async for event in rtc.AudioStream(track, sample_rate=RATE, num_channels=1):
+        stream = rtc.AudioStream(
+            track, sample_rate=self.rate, num_channels=1, frame_size_ms=self.frame_ms
+        )
+        async for event in stream:
             now = time.perf_counter()
             if frame_rms(np.frombuffer(event.frame.data, dtype=np.int16)) >= VOICED_RMS:
                 self.voiced(now)
