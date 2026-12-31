@@ -19,6 +19,8 @@ from hirevion_core.telemetry import Telemetry, TelemetrySettings, setup_telemetr
 
 router = APIRouter(prefix="/api/v1/test")
 
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
 
 @router.get("/boom")
 async def boom() -> None:
@@ -119,37 +121,44 @@ def test_telemetry_settings_are_read_from_the_environment(
     assert settings.hv_environment == "staging"
 
 
-async def test_an_oversized_tracestate_is_dropped_before_tracing_parses_it(
+async def test_a_callers_trace_state_is_kept(
     telemetry: Telemetry,
     exporter: InMemorySpanExporter,
     client_for: Callable[[FastAPI], AsyncClient],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """GHSA-xcq7-p3pf-p88h: OpenTelemetry parses `tracestate` in quadratic time, so a long run
-    of spaces stalls the worker. The W3C limit is 512 characters; anything longer never
-    reaches the parser."""
-    from opentelemetry.trace.span import TraceState
+    app = create_app(ApiSettings(), telemetry=telemetry)
+    app.include_router(router)
 
-    seen: list[str] = []
-    parse = TraceState.from_header
+    await client_for(app).get(
+        "/api/v1/test/boom", headers={"traceparent": TRACEPARENT, "tracestate": "vendor=v1"}
+    )
 
-    def spy(header_list: list[str]) -> TraceState:
-        seen.extend(header_list)
-        return parse(header_list)
+    spans = server_spans(exporter)
+    assert spans and spans[-1].context.trace_state.get("vendor") == "v1"
 
-    monkeypatch.setattr(TraceState, "from_header", staticmethod(spy))
+
+async def test_overlong_trace_headers_are_not_read(
+    telemetry: Telemetry,
+    exporter: InMemorySpanExporter,
+    client_for: Callable[[FastAPI], AsyncClient],
+) -> None:
+    """GHSA-xcq7-p3pf-p88h and GHSA-mf5v-w3w3-f6cg: reading a long `tracestate` or `traceparent`
+    took quadratic time, so one request without a sign-in could hold a worker for seconds.
+    OpenTelemetry refuses long ones itself since 1.45.2: over 8,192 and 512 characters. These two
+    are well formed, so an older version would take them over."""
     app = create_app(ApiSettings(), telemetry=telemetry)
     app.include_router(router)
     client = client_for(app)
-    parent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
-
-    attack = "a=" + " " * 100_000 + "b"
-    await client.get("/api/v1/test/boom", headers={"traceparent": parent, "tracestate": attack})
-    assert all(len(header) <= 512 for header in seen)
+    long_state = ",".join(f"vendor{n}={'v' * 256}" for n in range(32))
+    long_parent = TRACEPARENT.replace("00-", "01-", 1) + "-" + "a" * 600
 
     await client.get(
-        "/api/v1/test/boom", headers={"traceparent": parent, "tracestate": "vendor=v1"}
+        "/api/v1/test/boom", headers={"traceparent": TRACEPARENT, "tracestate": long_state}
     )
-    assert "vendor=v1" in seen
-    spans = server_spans(exporter)
-    assert spans and spans[-1].context.trace_state.get("vendor") == "v1"
+    await client.get("/api/v1/test/boom", headers={"traceparent": long_parent})
+
+    with_state, with_parent = server_spans(exporter)
+    callers_trace = int(TRACEPARENT.split("-")[1], 16)
+    assert with_state.context.trace_id == callers_trace
+    assert len(with_state.context.trace_state) == 0
+    assert with_parent.context.trace_id != callers_trace
