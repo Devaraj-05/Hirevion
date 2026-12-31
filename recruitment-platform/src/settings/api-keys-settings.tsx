@@ -3,6 +3,7 @@
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   EmptyState,
@@ -213,14 +214,18 @@ function CreateDialog({
           >
             <legend className="mb-2 font-medium text-sm">{t("scopes")}</legend>
             {SCOPES.map((scope) => (
-              <label key={scope} className="flex items-start gap-2.5 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4"
+              <label
+                key={scope}
+                htmlFor={`${id}-${scope}`}
+                className="flex items-start gap-2.5 text-sm"
+              >
+                <Checkbox
+                  id={`${id}-${scope}`}
+                  className="mt-0.5"
                   checked={scopes.includes(scope)}
-                  onChange={(event) =>
+                  onCheckedChange={(checked) =>
                     setScopes((now) =>
-                      event.target.checked ? [...now, scope] : now.filter((one) => one !== scope),
+                      checked === true ? [...now, scope] : now.filter((one) => one !== scope),
                     )
                   }
                 />

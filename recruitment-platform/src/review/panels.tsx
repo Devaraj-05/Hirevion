@@ -6,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   Label,
   Skeleton,
   Textarea,
@@ -129,10 +130,16 @@ export function NotesPanel({ id, offset }: { id: string; offset: number }) {
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-            {t("pin", { time: clock(offset) })}
-          </label>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${field}-pin`}
+              checked={pinned}
+              onCheckedChange={(checked) => setPinned(checked === true)}
+            />
+            <Label htmlFor={`${field}-pin`} className="font-normal">
+              {t("pin", { time: clock(offset) })}
+            </Label>
+          </div>
           <div>
             <Button type="submit" size="sm" disabled={add.isPending || body.trim() === ""}>
               {t("add")}

@@ -23,10 +23,22 @@ describe("PortalBrand", () => {
     expect(screen.queryByText("Hirevion")).toBeNull();
   });
 
-  it("shows Hirevion's name before sign-in, and no image without a logo", () => {
+  it("shows Hirevion's mark and name before sign-in", () => {
     const { container } = render(<PortalBrand brand={null} fallback="Hirevion" />);
     expect(screen.getByText("Hirevion")).toBeVisible();
+    expect(container.querySelector("svg")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("never puts Hirevion's mark beside an organisation that has no logo", () => {
+    const { container } = render(
+      <PortalBrand
+        brand={{ name: "Acme Careers", accent_color: "#0b6e4f", logo_url: null }}
+        fallback="Hirevion"
+      />,
+    );
+    expect(screen.getByText("Acme Careers")).toBeVisible();
+    expect(container.querySelector("svg, img")).toBeNull();
   });
 });
 

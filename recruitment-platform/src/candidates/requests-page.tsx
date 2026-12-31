@@ -4,6 +4,7 @@ import {
   Badge,
   type BadgeTone,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   EmptyState,
@@ -356,12 +357,11 @@ function EraseDialog({ request, onClose }: { request: CandidateRequest; onClose:
       >
         <p className="text-muted-foreground text-sm">{t("holds")}</p>
         <label htmlFor={`${id}-sure`} className="flex items-start gap-2 text-sm">
-          <input
+          <Checkbox
             id={`${id}-sure`}
-            type="checkbox"
-            className="mt-0.5 size-4"
+            className="mt-0.5"
             checked={sure}
-            onChange={(event) => setSure(event.target.checked)}
+            onCheckedChange={(checked) => setSure(checked === true)}
           />
           {t("confirm")}
         </label>

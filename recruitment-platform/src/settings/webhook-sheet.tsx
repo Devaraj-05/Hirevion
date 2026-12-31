@@ -1,7 +1,7 @@
 "use client";
 
 import { isApiProblem } from "@hirevion/api-client";
-import { Button, Input, Label, Sheet, SheetContent, toast } from "@hirevion/ui";
+import { Button, Checkbox, Input, Label, Sheet, SheetContent, toast } from "@hirevion/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
@@ -165,12 +165,16 @@ export function WebhookSheet({
                     </Button>
                   </div>
                   {inside.map((event) => (
-                    <label key={event} className="flex items-start gap-2.5">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4"
+                    <label
+                      key={event}
+                      htmlFor={`${id}-${event}`}
+                      className="flex items-start gap-2.5"
+                    >
+                      <Checkbox
+                        id={`${id}-${event}`}
+                        className="mt-0.5"
                         checked={chosen.includes(event)}
-                        onChange={(change) => tick(event, change.target.checked)}
+                        onCheckedChange={(checked) => tick(event, checked === true)}
                       />
                       <span className="grid">
                         {t(`eventNames.${eventKey(event)}`)}

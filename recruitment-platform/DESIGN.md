@@ -260,12 +260,15 @@ Row actions sit behind a labelled `IconButton` ("Actions for Asha Rao") that ope
 - Inputs and native selects are 36 px with an `--input` edge (`#c9c9cf` / `#48484d`) and the blue focus ring.
 - Labels are always visible above the field, and errors sit under the field they belong to. A refusal about a field (an address already in use) goes under that field, not in a toast.
 - Searches are `type="search"` with an accessible name ("Search recruiters") and apply on Enter.
+- Boxes to tick are the kit's `Checkbox`, with a label tied to it; only the careers form keeps the browser's, in the accent, as it has to work without scripts. Radio buttons are the browser's in the accent. `src/ui/controls.test.ts` checks both.
 - `FileDrop` (`src/ui/file-drop.tsx`) wraps a real, labelled file input with a "Choose files" button. The zone only adds dropping.
 
 ### Navigation
 
 - **Sidebar items** are 36 px rows at 15 px with an accent icon. The current page has `bg-sidebar-selected`, medium weight and `aria-current="page"`.
 - **Segmented tabs** (`src/page/section-tabs.tsx`) are links, not an ARIA tab list, because each one is a URL. The selected segment is a white raised pill in a sunken well.
+
+- **Before anybody is signed in** (sign-in, the emailed-link pages, the portal), the header shows the product's mark beside its name (`ProductMark`); once an organisation is known, its own logo and name take its place, never both.
 
 ### Sheets and dialogs
 

@@ -1,3 +1,4 @@
+import { ProductMark } from "@/shell/brand-mark";
 import type { PortalSession } from "./server";
 
 type Brand = PortalSession["organization"]["brand"];
@@ -17,9 +18,9 @@ export function brandLook(brand: Brand | null | undefined): {
 }
 
 /** The portal's header mark (D5-4b, ADR-0060): the organisation's logo and the name candidates
- * see once signed in; Hirevion's name before that. */
+ * see once signed in; Hirevion's own mark and name before that. */
 export function PortalBrand({ brand, fallback }: { brand: Brand | null; fallback: string }) {
-  if (!brand) return <span className="font-semibold">{fallback}</span>;
+  if (!brand) return <ProductMark name={fallback} />;
   const { logo } = brandLook(brand);
   return (
     <span className="flex min-w-0 items-center gap-2 font-semibold">

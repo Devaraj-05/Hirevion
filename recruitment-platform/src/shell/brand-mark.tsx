@@ -36,6 +36,16 @@ export function OrganizationMark({
   );
 }
 
+/** Hirevion's mark and name, at the top of the pages nobody is signed in to yet. */
+export function ProductMark({ name }: { name: string }) {
+  return (
+    <span className="flex items-center gap-2.5 font-semibold">
+      <BrandMark />
+      {name}
+    </span>
+  );
+}
+
 /**
  * Hirevion's mark: the candidate app's waveform emblem (five bars, the middle one dotted as the
  * "i" of AI) on a blue-to-violet tile, so both apps carry the same sign.

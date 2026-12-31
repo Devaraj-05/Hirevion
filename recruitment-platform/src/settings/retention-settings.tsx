@@ -341,7 +341,7 @@ function PlaceDialog({ onClose }: { onClose: () => void }) {
                   <input
                     type="radio"
                     name={`${id}-subject`}
-                    className="size-4"
+                    className="size-4 accent-accent"
                     checked={chosen === one.id}
                     onChange={() => setChosen(one.id)}
                   />
