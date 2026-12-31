@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-31
 - **Sub-project:** C9-12, the four recruiter-app fixes left from the UI/UX review of 2026-12-18 (W7 to W10)
-- **Request:** the product owner, 2026-12-30: "yes, build the four recruiter app fixes".
+- **Request:** the product owner, 2026-12-30: "yes, build the four recruiter app fixes"; 2026-12-31: "yes, move the scheduled interviews to the new recruiter too" (when a single job changes hands).
 
 ## Context
 
@@ -40,6 +40,7 @@ The review named four faults that C8-44 (ADR-0105) left open:
 - `awaiting_decision` counts the same interviews that the Interviews page lists under "Awaiting decision". It is tinted while it is above zero.
 - **All of a recruiter's jobs can be given to one other person** (`POST /api/v1/recruiters/{id}/reassign-jobs`), from the row's menu, from the recruiter's page, or while deactivating them. It covers every job, closed ones too, since their candidates and records still need somebody. The interviews on those jobs, and the candidates that named the old recruiter, go along: an interview keeps a copy of its recruiter, who is told about it and can open it.
 - The new owner must be active and allowed to manage jobs. The person asking needs `admin.users.manage` and `jobs.create`.
+- **When only one job gets a new recruiter** (`PATCH /api/v1/jobs/{id}`), its interviews go along by the same rule: every interview on it that names the old recruiter, held ones included, as the job's figures move too. Interviews given to somebody else stay with them, and so do candidates assigned to the old recruiter by name, because that recruiter is still here. A job left without a recruiter keeps its interviews as they are.
 - Each job writes a version and an audit entry (`job.updated`, with `reassigned_from`), and the recruiter gets one entry (`recruiter.jobs_reassigned`).
 - When both are asked for, the deactivation goes first, so a cancelled password check changes nothing. If the jobs then can't be moved, the page says so and they can be reassigned afterwards.
 
@@ -57,8 +58,7 @@ The review named four faults that C8-44 (ADR-0105) left open:
 - Opening a far page of a long list from a link costs one request for each page before it.
 - All events are read before the first is shown, because a kind on the last page may be the worst. That is a few requests for a very long interview.
 - Reassigning writes a version for each job, so a recruiter with hundreds of jobs takes a few seconds. It is one transaction: all of them or none.
-- Changing the recruiter on a job's own page still changes only the job; the interviews already scheduled keep their recruiter. That was so before, and is left for the owner to decide.
-- The endpoint moves all jobs or none. A single job changes hands on its own page.
+- The endpoint moves all jobs or none. A single job changes hands through the API only: the web app has no field for a job's recruiter yet.
 
 ## Alternatives
 

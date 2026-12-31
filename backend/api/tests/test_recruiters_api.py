@@ -431,6 +431,57 @@ async def test_nobody_elses_work_moves(
     assert (again.status_code, again.json()) == (200, {"jobs": 0})
 
 
+async def test_one_jobs_interviews_follow_its_new_recruiter(
+    admin: AsyncClient, admin_engine: AsyncEngine, make_hiring, make_user, world: World
+) -> None:
+    dev = await make_user(world.org, name="Dev Patel", roles=["recruiter"])
+    hiring = await waiting(admin_engine, make_hiring, world.org, world.chitra)
+    await interview(admin_engine, hiring, "scheduled")
+    await interview(admin_engine, hiring, "cancelled")
+    other = await waiting(admin_engine, make_hiring, world.org, world.chitra)
+    for job in (hiring.job_id, other.job_id):
+        await run(
+            admin_engine,
+            "UPDATE interviews SET recruiter_id = CASE status WHEN 'cancelled' "
+            "THEN CAST(:manager AS uuid) ELSE CAST(:who AS uuid) END WHERE job_id = :job",
+            manager=world.manager,
+            who=world.chitra,
+            job=job,
+        )
+    await run(
+        admin_engine,
+        "UPDATE applications SET recruiter_id = :who WHERE id = :app",
+        who=world.chitra,
+        app=hiring.application_id,
+    )
+
+    async def owners(job: UUID) -> dict[str, UUID]:
+        async with admin_engine.connect() as conn:
+            rows = await conn.execute(
+                text("SELECT status, recruiter_id FROM interviews WHERE job_id = :job"),
+                {"job": job},
+            )
+            return {status: who for status, who in rows}
+
+    path = f"/api/v1/jobs/{hiring.job_id}"
+    changed = await admin.patch(path, json={"recruiter_id": str(dev)})
+    assert changed.status_code == 200, changed.text
+    # The one to come and the one held; the one somebody else was given stays with them.
+    moved = {"scheduled": dev, "evaluated": dev, "cancelled": world.manager}
+    assert await owners(hiring.job_id) == moved
+    assert await owners(other.job_id) == {"evaluated": world.chitra}
+    # A candidate given to a recruiter by name stays theirs: that is a choice of its own.
+    named = "SELECT recruiter_id FROM applications WHERE id = :id"
+    assert await one(admin_engine, named, id=hiring.application_id) == world.chitra
+    entry = "SELECT details ->> 'reassigned_from' FROM audit_logs WHERE resource_id = :id"
+    assert await one(admin_engine, entry, id=str(hiring.job_id)) == str(world.chitra)
+
+    # Another change, or no recruiter at all, moves nothing.
+    for body in ({"location": "Pune"}, {"recruiter_id": None}):
+        assert (await admin.patch(path, json=body)).status_code == 200
+        assert await owners(hiring.job_id) == moved
+
+
 async def test_jobs_go_only_to_someone_who_can_run_them(
     admin: AsyncClient, make_user, world: World
 ) -> None:

@@ -26,7 +26,7 @@ from hirevion_core.access.errors import Invalid, NotFound, Refused
 from hirevion_core.db.search import like_escape
 from hirevion_core.identity.grants import load_grants
 from hirevion_core.interviews.lifecycle import AWAITING, STATUS_GROUPS
-from hirevion_core.jobs.jobs import HELD_INTERVIEWS, bump
+from hirevion_core.jobs.jobs import HELD_INTERVIEWS, bump, move_interviews
 from hirevion_core.models import (
     Application,
     Document,
@@ -255,7 +255,7 @@ async def reassign_jobs(session: AsyncSession, actor: Actor, user_id: UUID, to: 
     """Gives every job of a recruiter to someone else, whatever the job's status, and returns
     how many. The interviews on them and the candidates that name the recruiter go along, so
     the new owner is told about them and finds them under their own name. Each job writes a
-    version and an audit entry, as when its recruiter is changed on its own page."""
+    version and an audit entry, as when only its own recruiter is changed."""
     if MANAGE_JOBS not in actor.permissions:
         raise Refused("jobs-forbidden", "You need permission to manage jobs to reassign them")
     recruiter = (await get_recruiter(session, user_id)).user
@@ -280,13 +280,13 @@ async def reassign_jobs(session: AsyncSession, actor: Actor, user_id: UUID, to: 
             details={"fields": ["recruiter_id"], "reassigned_from": str(recruiter.id)},
         )
     moved = [job.id for job in jobs]
-    for model in (Interview, Application):
-        await session.execute(
-            update(model)
-            .where(model.job_id.in_(moved), model.recruiter_id == recruiter.id)
-            .values(recruiter_id=owner)
-            .execution_options(synchronize_session=False)
-        )
+    await move_interviews(session, moved, recruiter.id, owner)
+    await session.execute(
+        update(Application)
+        .where(Application.job_id.in_(moved), Application.recruiter_id == recruiter.id)
+        .values(recruiter_id=owner)
+        .execution_options(synchronize_session=False)
+    )
     await record(
         session,
         actor,

@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -373,9 +373,23 @@ async def _live[T: (Department, Team)](
     return row.id
 
 
+async def move_interviews(
+    session: AsyncSession, job_ids: Sequence[UUID], previous: UUID, to: UUID
+) -> None:
+    """Gives the interviews on these jobs to the jobs' new recruiter (ADR-0172). An interview
+    keeps a copy of its recruiter, who is told about it; one that names somebody else was given
+    to them on purpose and stays."""
+    await session.execute(
+        update(Interview)
+        .where(Interview.job_id.in_(job_ids), Interview.recruiter_id == previous)
+        .values(recruiter_id=to)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def _apply(session: AsyncSession, job: Job, changes: JobChanges) -> list[str]:
     """Checks `changes`, writes them to `job` and returns the names of the fields that changed
-    (`skills` included)."""
+    (`skills` included). The job's interviews follow a new recruiter."""
     if not isinstance(changes.skills, Unset):
         _check_skills(changes.skills)  # before anything is written to the job
     if not isinstance(changes.requirements, Unset):
@@ -458,8 +472,12 @@ async def _apply(session: AsyncSession, job: Job, changes: JobChanges) -> list[s
         raise Invalid("invalid-range", "The maximum is below the minimum", field="salary_max")
 
     changed = sorted(name for name, value in values.items() if getattr(job, name) != value)
+    previous = job.recruiter_id
     for name in changed:
         setattr(job, name, values[name])
+    # A job left without a recruiter keeps its interviews with the old one: somebody must be told.
+    if "recruiter_id" in changed and previous is not None and job.recruiter_id is not None:
+        await move_interviews(session, [job.id], previous, job.recruiter_id)
     if not isinstance(changes.skills, Unset) and await _replace_skills(
         session, job, changes.skills
     ):
@@ -1053,12 +1071,16 @@ async def _ask_for_embedding(session: AsyncSession, job: Job, changed: Sequence[
 
 async def update_job(session: AsyncSession, actor: Actor, job_id: UUID, changes: JobChanges) -> Job:
     job = await _job(session, job_id)
+    previous = job.recruiter_id
     changed = await _apply(session, job, changes)
     if changed:
         if job.status == "open":
             await _require_complete(session, job, changed)
         await bump(session, actor, job, "edited")
-        await record(session, actor, "job.updated", "job", job.id, details={"fields": changed})
+        details: dict[str, Any] = {"fields": changed}
+        if "recruiter_id" in changed and previous is not None:
+            details["reassigned_from"] = str(previous)
+        await record(session, actor, "job.updated", "job", job.id, details=details)
         await _ask_for_embedding(session, job, changed)
     return job
 
