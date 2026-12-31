@@ -607,6 +607,22 @@ By product-owner decision (2026-11-14) the `dev` profile sends screening work (j
 | Asking for help is used against a candidate | No score, report or proctoring rule reads it. |
 | The page's own reads keep an unattended browser signed in | They carry `X-Hirevion-Background`, and the server doesn't count them as activity. The header can only shorten a session, never extend one. |
 
+## Support tools (ADR-0174)
+
+**Assets:** what the app's log says about a candidate's computer and connection; the candidate's freedom to say no; the interview's technical history.
+
+| Threat | Mitigation |
+|---|---|
+| The log carries personal data or secrets out of the computer | Only codes and names of parts are written. Emails, tokens, addresses, passwords and folder names are removed before a line is kept, and again on the server. The candidate reads the whole text before it goes. |
+| Something is sent without the candidate knowing | Nothing leaves without the ticked box. The server refuses a report that doesn't name the version of the words agreed to. |
+| A problem is held against the candidate | No score, report or proctoring rule reads a report. The history leaves out adjustments, proctoring events, answers and scores, by a list of what may be in it. |
+| Somebody reads another interview's log or history | `interviews.manage` and the reader's own scope on every call; another organisation's answers `404` behind row-level security. Each look at a log is audited. |
+| Support becomes a way around the tenants | Hirevion's staff have no access. The file names no candidate and leaves out what they wrote; its logs are the ones they agreed to pass on. Saving it is audited. |
+| Reports fill the database | 20 for each interview, five in ten minutes, 200,000 characters each, deleted after 30 days. |
+| A log line forges another or breaks the page | Control characters are removed, and the web app shows the log as plain text. |
+
+**Accepted for now:** scrubbing knows patterns, not meaning. A name in a device's label would stay; the candidate sees it first.
+
 ## The interviewer's voice (ADR-0113)
 
 ElevenLabs speaks and Deepgram listens; each is the other's backup.

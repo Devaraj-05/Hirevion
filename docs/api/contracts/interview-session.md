@@ -243,6 +243,18 @@ The candidate's side, with the interview-session token. Every call answers with 
 
 `overdue` means that nobody has answered in two minutes: show `support_email` too. The hiring team's side needs `interviews.manage` and reaches only its own interviews: `GET /help-requests/waiting`, `GET /interviews/{id}/help-requests`, `GET /help-requests/{id}`, and `POST /help-requests/{id}/seen`, `/messages`, `/more-time` (`409 help-no-more-time`) and `/close`.
 
+### Reporting a technical problem (SP-23; ADR-0174)
+
+With the interview-session token, in any state of the interview:
+
+| Call | Body | What it does |
+|---|---|---|
+| `POST /interviews/{id}/problem-reports` | `{ "agreed_to": "1", "client": "app \| browser", "app_version": "1.4.0", "os": "Windows 11 …", "note": "…", "log": "…" }` (`note` 1000, `log` 200,000 characters) | `201` `{ "reference": "IV-0042-1", "kept_until": "…" }`. Tells the hiring team. |
+
+- **`log` is exactly the text that was shown to the candidate,** and `agreed_to` the version of the words beside the box they ticked. `422 not-agreed` for any other version, `422 nothing-to-send` without a note and a log, `409 too-many-reports` after 20 reports, and five reports in ten minutes.
+- The client removes personal data before it shows the text; the server does so again. A report is deleted after 30 days.
+- The hiring team (`interviews.manage`, its own interviews): `GET /interviews/{id}/diagnostics`, `GET /interviews/{id}/diagnostics/file` (an attachment without the candidate's name or message, with the logs; audited), `GET /problem-reports/{id}/log` (each look audited) and `POST /problem-reports/{id}/close`.
+
 ## Who takes the interview (Q124; ADR-0162)
 
 Only when the interview asks for it (`briefing.identity_check.mode`), after the consents `identity_photo` and `identity_document`, and before `start`. A person compares the pictures later; nothing here compares faces.
@@ -259,6 +271,7 @@ Only when the interview asks for it (`briefing.identity_check.mode`), after the 
 
 ## Changes
 
+- 2027-01-01 (SP-23; ADR-0174): added `POST /interviews/{id}/problem-reports` and the hiring team's technical history.
 - 2026-12-30 (audit Q154; ADR-0166): added `interviewer_away` to the state and to `hv.state`.
 - 2026-12-23 (audit Q132; ADR-0164): **an interview in a browser.** The system check's rules for one (above) and `start`'s `browser-not-allowed`. The app check isn't asked of a browser: there is no released program to compare. For the hiring team: `PUT /interviews/{id}/browser` `{ "allowed": true }` (`interviews.manage`), until the interview starts; `422 browser-not-offered`, `409 interview-started`.
 - 2026-12-23 (audit Q59; ADR-0161): **the interview's language.** The briefing gains `language` (`{code, name, own_name}`; `en` or `hi`) and `language_choices`, the languages the candidate may still choose (empty when the recruiter set it, or the interview has started). New: `PUT /interviews/{id}/briefing/language` `{language}` (session token) answers the briefing in that language; `409 language-fixed` or `interview-started`, `422 unknown-interview-language`. For the hiring team: `PUT /interviews/{id}/language` (`interviews.manage`). A quote in an evaluation may carry `translation`, an English reading that is not evidence.

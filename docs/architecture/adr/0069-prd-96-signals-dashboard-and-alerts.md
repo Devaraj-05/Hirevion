@@ -55,4 +55,4 @@
 
 - An operator can see each §96 signal and is told when one goes wrong, locally now and in the cloud with the same files (the Cloud Migration Plan adds contact points).
 - Signals that need live traffic stay empty on an idle stack: voice stages, WebRTC, recordings and the desktop. The panels and rules are in place for them.
-- The desktop crash rate on the dashboard is an upper bound: rejoined interviews include dropped networks. Exact crash counts per release are in GlitchTip, and crashes outside an interview reach the server only with the desktop log-bundle upload (support tooling, master plan §14 SP-23).
+- The desktop crash rate on the dashboard is an upper bound: rejoined interviews include dropped networks. Exact crash counts per release are in GlitchTip, and crashes outside an interview reach the server only when the candidate sends the app's log ([ADR-0174](0174-support-tools.md)).
