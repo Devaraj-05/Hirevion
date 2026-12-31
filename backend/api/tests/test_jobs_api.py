@@ -283,9 +283,11 @@ async def test_the_form_choices(
     assert str(user) in [p["id"] for p in choices["people"]]
 
 
-async def limited(signed_in, acme: UUID, make_user, admin_engine: AsyncEngine) -> AsyncClient:
-    """A recruiter who reaches only their own teams' jobs and their own."""
-    user = await make_user(acme, roles=["recruiter"])
+async def limited(
+    signed_in, acme: UUID, make_user, admin_engine: AsyncEngine, role: str = "recruiter"
+) -> AsyncClient:
+    """Someone who reaches only their own teams' jobs and their own."""
+    user = await make_user(acme, roles=[role])
     async with admin_engine.begin() as conn:
         await conn.execute(
             text("UPDATE users SET access_scope = 'teams' WHERE id = :id"), {"id": user}
@@ -296,7 +298,8 @@ async def limited(signed_in, acme: UUID, make_user, admin_engine: AsyncEngine) -
 async def test_assigning_a_job_out_of_reach_is_refused_not_a_missing_job(
     signed_in, acme: UUID, make_user, admin_engine: AsyncEngine, app_db: Database
 ) -> None:
-    client = await limited(signed_in, acme, make_user, admin_engine)
+    # An admin limited to their teams: a recruiter can't give a job away at all.
+    client = await limited(signed_in, acme, make_user, admin_engine, role="org_admin")
     colleague = await make_user(acme, roles=["recruiter"])
     async with app_db.tenant(acme) as session:
         other_team = Team(organization_id=acme, name="Elsewhere")

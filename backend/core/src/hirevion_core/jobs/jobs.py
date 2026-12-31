@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hirevion_core.access import UNSET, Unset
 from hirevion_core.access.actor import Actor
 from hirevion_core.access.audit import record
-from hirevion_core.access.errors import Conflict, Invalid, NotFound
+from hirevion_core.access.errors import Conflict, Invalid, NotFound, Refused
 from hirevion_core.access.scope import ResourceScope, job_scope_clause
 from hirevion_core.db.search import like_escape
 from hirevion_core.documents.files import display_name
@@ -93,6 +93,8 @@ SALARY_MAX = Decimal("999999999999.99")
 EMBEDDED_FIELDS = frozenset(
     {"title", "description", "responsibilities", "qualifications", "domain", "skills"}
 )
+# Whoever manages the people manages whose job is whose, as on the Recruiters page.
+ASSIGN_JOBS = "admin.users.manage"
 _CURRENCY = re.compile(r"[A-Z]{3}")
 
 # Where a job may go from each status (PRD §11: Draft → Open → Paused → Closed → Archived).
@@ -387,9 +389,21 @@ async def move_interviews(
     )
 
 
-async def _apply(session: AsyncSession, job: Job, changes: JobChanges) -> list[str]:
+def _check_may_assign(actor: Actor, job: Job, changes: JobChanges) -> None:
+    """Whose job it is decides who sees it and its candidates, so only an admin gives it to
+    somebody else, or to nobody (the owner, 2026-12-31; ADR-0172). A form that sends the
+    recruiter back unchanged is fine."""
+    given = changes.recruiter_id
+    if isinstance(given, Unset) or given == job.recruiter_id:
+        return
+    if ASSIGN_JOBS not in actor.permissions:
+        raise Refused("recruiter-admin-only", "Only an admin can change a job's recruiter")
+
+
+async def _apply(session: AsyncSession, actor: Actor, job: Job, changes: JobChanges) -> list[str]:
     """Checks `changes`, writes them to `job` and returns the names of the fields that changed
     (`skills` included). The job's interviews follow a new recruiter."""
+    _check_may_assign(actor, job, changes)
     if not isinstance(changes.skills, Unset):
         _check_skills(changes.skills)  # before anything is written to the job
     if not isinstance(changes.requirements, Unset):
@@ -739,7 +753,7 @@ async def create_job(
         break
     else:
         raise Conflict("busy", "Too many jobs created at once; try again")
-    changed = await _apply(session, job, changes)
+    changed = await _apply(session, actor, job, changes)
     await session.flush()
     await _snapshot(session, job, reason, actor)
     await record(
@@ -1072,7 +1086,7 @@ async def _ask_for_embedding(session: AsyncSession, job: Job, changed: Sequence[
 async def update_job(session: AsyncSession, actor: Actor, job_id: UUID, changes: JobChanges) -> Job:
     job = await _job(session, job_id)
     previous = job.recruiter_id
-    changed = await _apply(session, job, changes)
+    changed = await _apply(session, actor, job, changes)
     if changed:
         if job.status == "open":
             await _require_complete(session, job, changed)
@@ -1092,7 +1106,7 @@ async def update_criteria(
     its requirements, and the role's other titles, seniority and industry. A change writes a
     version (`criteria`), so a result keeps naming the criteria it was scored on."""
     job = await _job(session, job_id)
-    changed = await _apply(session, job, changes)
+    changed = await _apply(session, actor, job, changes)
     if changed:
         if job.status == "open":
             await _require_complete(session, job, changed)
@@ -1142,7 +1156,7 @@ async def apply_jd(
         changes = replace(changes, description=document.text[:DESCRIPTION_MAX])
     changes = _with_description(changes, jd_changes(document.extraction or {}))
     already_applied = job.jd_document_id == document.id
-    changed = await _apply(session, job, changes)
+    changed = await _apply(session, actor, job, changes)
     if already_applied and not changed:
         return job  # the same description with nothing new: no version, no second embedding
     job.jd_document_id = document.id

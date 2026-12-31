@@ -3,6 +3,7 @@ since, the open-job rules, number ranges, hiring-manager access and the skills t
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -35,6 +36,10 @@ def recruiter_actor(organization_id: UUID, user_id: UUID) -> Actor:
 async def acme(make_organization: MakeOrganization, make_user) -> Actor:
     organization = await make_organization("Acme")
     return recruiter_actor(organization, await make_user(organization, roles=["recruiter"]))
+
+
+def admin_of(actor: Actor) -> Actor:
+    return replace(actor, permissions=frozenset(permissions_for(["org_admin"])))
 
 
 async def open_job(app_db: Database, actor: Actor, **fields: Any) -> UUID:
@@ -77,7 +82,7 @@ async def test_a_job_keeps_the_recruiter_and_department_that_were_archived_since
         department = await structure.create_department(session, acme, "Platform", None)
         job = await jobs.create_job(
             session,
-            acme,
+            admin_of(acme),
             JobChanges(title="Engineer", recruiter_id=colleague, department_id=department.id),
         )
     async with admin_engine.begin() as conn:
@@ -98,7 +103,9 @@ async def test_a_job_keeps_the_recruiter_and_department_that_were_archived_since
         assert saved.location == "Pune"
         # A new choice must still be current.
         with pytest.raises(Invalid):
-            await jobs.update_job(session, acme, job.id, JobChanges(recruiter_id=UUID(int=5)))
+            await jobs.update_job(
+                session, admin_of(acme), job.id, JobChanges(recruiter_id=UUID(int=5))
+            )
 
 
 async def test_an_open_job_cannot_be_edited_into_one_that_could_not_be_opened(

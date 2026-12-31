@@ -1,6 +1,7 @@
 """Jobs: create, edit, lifecycle, versions and scoped listing (SP-04a Task 3)."""
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -130,6 +131,8 @@ async def test_assignment_stays_in_the_organisation_and_its_live_structure(
 ) -> None:
     outsider = await make_user(await make_organization("Globex"))
     leaver = await make_user(acme.organization_id, status="disabled")
+    # An admin: only they choose the recruiter at all.
+    admin = replace(acme, permissions=frozenset(permissions_for(["org_admin"])))
     async with app_db.tenant(acme.organization_id) as session:
         old = await structure.create_department(session, acme, "Old", None)
         await structure.update_department(session, acme, old.id, archived=True)
@@ -140,7 +143,7 @@ async def test_assignment_stays_in_the_organisation_and_its_live_structure(
     ):
         with pytest.raises(Invalid) as refusal:
             async with app_db.tenant(acme.organization_id) as session:
-                await jobs.create_job(session, acme, changes)
+                await jobs.create_job(session, admin, changes)
         assert refusal.value.field == field
 
 

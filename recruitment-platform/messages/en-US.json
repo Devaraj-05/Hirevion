@@ -1725,6 +1725,7 @@
       "not-switched-on": "Candidates aren't asked for these details. Switch it on in the settings first.",
       "protected-details-key-missing": "The server has no key for sealing the answers yet.",
       "invalid-user": "That person can't be chosen any more. Choose someone else.",
+      "recruiter-admin-only": "Only an admin can change a job's recruiter.",
       "invalid-recruiter": "That person can't take these jobs any more. Choose someone else.",
       "jobs-forbidden": "You don't have permission to change jobs."
     },

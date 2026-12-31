@@ -482,6 +482,40 @@ async def test_one_jobs_interviews_follow_its_new_recruiter(
         assert await owners(hiring.job_id) == moved
 
 
+async def test_only_an_admin_gives_a_job_to_another_recruiter(
+    signed_in, admin: AsyncClient, admin_engine: AsyncEngine, make_user, world: World
+) -> None:
+    dev = await make_user(world.org, name="Dev Patel", roles=["recruiter"])
+    client = await signed_in(world.org, dev)
+    mine = await client.post("/api/v1/jobs", json={"title": "Engineer", "recruiter_id": str(dev)})
+    assert mine.status_code == 201, mine.text  # naming yourself changes nothing
+    path = f"/api/v1/jobs/{mine.json()['id']}"
+
+    # Not to somebody else, not to nobody, and not along with a change they may make.
+    for body in (
+        {"recruiter_id": str(world.asha)},
+        {"recruiter_id": None},
+        {"recruiter_id": str(world.asha), "location": "Pune"},
+        {"recruiter_id": str(uuid7())},
+    ):
+        refused = await client.patch(path, json=body)
+        assert (refused.status_code, refused.json()["code"]) == (403, "recruiter-admin-only")
+    other = await client.post(
+        "/api/v1/jobs", json={"title": "Analyst", "recruiter_id": str(world.asha)}
+    )
+    assert (other.status_code, other.json()["code"]) == (403, "recruiter-admin-only")
+    count = "SELECT count(*) FROM jobs WHERE organization_id = :o AND title = 'Analyst'"
+    assert await one(admin_engine, count, o=world.org) == 0
+    after = (await client.get(path)).json()
+    assert (after["recruiter_id"], after["location"], after["version"]) == (str(dev), None, 1)
+
+    # The rest of the job stays theirs to edit, with the recruiter sent back as it was.
+    saved = await client.patch(path, json={"recruiter_id": str(dev), "location": "Pune"})
+    assert (saved.status_code, saved.json()["location"]) == (200, "Pune")
+    given = await admin.patch(path, json={"recruiter_id": str(world.asha)})
+    assert (given.status_code, given.json()["recruiter_id"]) == (200, str(world.asha))
+
+
 async def test_jobs_go_only_to_someone_who_can_run_them(
     admin: AsyncClient, make_user, world: World
 ) -> None:
