@@ -23,6 +23,7 @@ def server_with(sessions: int, promised: int = 0, places: int = 4) -> Any:
         _num_idle_processes=places,
         _devmode=False,
         _draining=False,
+        _closed=False,
         _simulation=False,
     )
     server._worker_load = session_load(places)(server)

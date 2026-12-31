@@ -7,8 +7,8 @@ dependencies = [
   "hirevion-interview-agent",
   "hirevion-interview-simulator",
   "httpx>=0.27",
-  "livekit>=1.0",
-  "livekit-api>=1.0",
+  "livekit>=1.3",
+  "livekit-api>=2.1",
   "numpy>=1.26",
 ]
 

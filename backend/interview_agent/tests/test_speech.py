@@ -306,8 +306,12 @@ async def test_the_first_vendor_speaks_again_once_it_is_back(vendors: Any) -> No
         voice.on("tts_availability_changed", lambda event: back.append(event.available))
         await speak(voice)
         fake.voice = None
-        await speak(voice)  # the adapter tries the failed vendor beside the one that speaks
-        await eventually(lambda: back[-1:] == [True])
+        # Beside the vendor that speaks, the adapter tries the failed one, and waits longer after
+        # each try that fails (LiveKit 1.9): a few answers later it is back, as in an interview.
+        async with asyncio.timeout(10):
+            while back[-1:] != [True]:
+                await speak(voice)
+                await asyncio.sleep(0.2)
         fake.said.clear()
         await speak(voice)
     assert {vendor for vendor, _ in fake.said} == {"elevenlabs"}

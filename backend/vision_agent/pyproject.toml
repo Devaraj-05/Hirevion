@@ -5,7 +5,7 @@ description = "LiveKit Agents worker that watches the third eye's picture for a 
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "hirevion-core",
-  "livekit-agents>=1.2",
+  "livekit-agents>=1.9.7",
   "mediapipe>=1.2.3",
   "numpy>=2.0",
   "pillow>=11.0",

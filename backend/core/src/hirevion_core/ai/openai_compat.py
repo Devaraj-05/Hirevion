@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal, cast
 
-import httpx
+import httpx2
 import openai
 from openai import AsyncOpenAI
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -281,7 +281,7 @@ class OpenAICompatible:
             max_retries=max_retries,
             timeout=DEFAULT_TIMEOUT,
             http_client=openai.DefaultAsyncHttpxClient(
-                limits=httpx.Limits(
+                limits=httpx2.Limits(
                     max_connections=100,
                     max_keepalive_connections=20,
                     keepalive_expiry=KEEP_ALIVE_SECONDS,

@@ -50,7 +50,7 @@ Every later sub-project adds endpoints to one API that three clients use: the re
   - Requests and queries are traced; health probes are not, including their database and Valkey calls.
   - SQL parameter values and Valkey arguments never reach span attributes.
   - Logs are JSON lines with trace and span ids. A redacting filter masks emails, phone, Aadhaar and PAN numbers, bearer tokens and JWTs, password or secret values, and URL credentials in messages and tracebacks.
-  - OpenTelemetry stays on 1.44 because `livekit-agents` 1.8.3 requires `< 1.45`.
+  - OpenTelemetry follows `livekit-agents`, which allows only one minor version: 1.45 with 1.9.7 (2026-12-31). From 1.45.2 the trace headers are parsed in linear time, so the API no longer drops long ones itself (`TraceStateGuard`, removed).
 - **Contract.**
   - Operation ids are the route functions' names.
   - `hv openapi` writes `packages/api-client/openapi.json` (sorted keys).

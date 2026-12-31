@@ -27,7 +27,6 @@ Anyone who agreed to the older privacy policy is asked again, because the text c
 
 | By | What |
 |---|---|
-| **28 February 2027** | Upgrade to OpenAI SDK 3 and livekit-agents 1.9 (two known weaknesses), and the Windows app's `p256` library to 0.14. All are accepted only until then, and a test fails afterwards. A session with me can do this; you only have to start it |
 | **1 April 2027** | Replace `gpt-5.4-nano` in development: OpenAI switches it off. `gpt-5-mini` is already gone there and only runs through Azure on OpenRouter |
 | **12 November 2027** | SAP SuccessFactors ends its old sign-in for integrations |
 

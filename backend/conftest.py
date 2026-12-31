@@ -21,6 +21,7 @@ from uuid import UUID
 import pytest
 from docx import Document as DocxDocument
 from redis.asyncio import Redis
+from respx.mocks import HTTPCoreMocker
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 
@@ -41,6 +42,17 @@ os.environ["HV_MAIL_KEY"] = base64.b64encode(os.urandom(32)).decode()
 os.environ["HV_IDENTITY_PHOTOS_KEY"] = base64.b64encode(os.urandom(32)).decode()
 # And for the protected details candidates volunteer (ADR-0143).
 os.environ["HV_PROTECTED_DETAILS_KEY"] = base64.b64encode(os.urandom(32)).decode()
+
+# The OpenAI SDK sends its requests through httpx2 since version 3, which respx doesn't know:
+# without this a test's request would leave for the network instead of meeting its mock.
+HTTPCoreMocker.add_targets(
+    "httpcore2._sync.connection.HTTPConnection",
+    "httpcore2._sync.connection_pool.ConnectionPool",
+    "httpcore2._sync.http_proxy.HTTPProxy",
+    "httpcore2._async.connection.AsyncHTTPConnection",
+    "httpcore2._async.connection_pool.AsyncConnectionPool",
+    "httpcore2._async.http_proxy.AsyncHTTPProxy",
+)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
