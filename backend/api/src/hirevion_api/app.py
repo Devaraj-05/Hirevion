@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from importlib.metadata import version
 
@@ -171,13 +171,15 @@ def create_app(
     candidate_auth: CandidateAuthSettings | None = None,
     media: MediaControl | None = None,
     pdf: PdfRenderer | None = None,
+    ready: Callable[[], None] | None = None,
 ) -> FastAPI:
     """Build the API. Injected `db` and `redis` are used as they are and never closed here;
     otherwise the lifespan opens them from `core` (loaded from `.env` when not given), and also
     runs the background workers (`HV_API_RUN_WORKERS`). `telemetry` traces requests and
     queries; the lifespan shuts it down on exit. `ai` is built from `.env` when not given; the
     routes that need it answer 503 when it can't be (missing keys). `media` (LiveKit) likewise:
-    the interview routes answer 503 without it."""
+    the interview routes answer 503 without it. `ready` runs when everything is loaded, before the
+    first request."""
     settings = api or load_api_settings()
     identity_settings = identity or load_identity_settings()
     local_passwords = LocalListChecker.from_package()
@@ -227,6 +229,8 @@ def create_app(
                 app.state.candidate_password_policy = PasswordPolicy(
                     breaches, min_length=CANDIDATE_PASSWORD_MIN
                 )
+            if ready is not None:
+                ready()
             yield
 
     docs = settings.docs_enabled

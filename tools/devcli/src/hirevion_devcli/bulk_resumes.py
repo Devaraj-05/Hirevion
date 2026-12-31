@@ -71,6 +71,7 @@ AZURITE_PORT = 10020
 API_PORT = 8083
 FOLDER = Path(".ci-local/load-resumes")
 SENDERS = 3
+POLL_SECONDS = 2.0
 KILL_AT = 0.4
 NEIGHBOUR_AT = 0.1
 NEIGHBOUR_EMAIL = "recruiter@small-firm.example.test"
@@ -506,13 +507,23 @@ async def _until_done(
         elif time.monotonic() - moved > STALLED_SECONDS * max(outcome.options.speed, 0.2):
             say(f"Nothing has moved for a while: {done} of {total}")
             return
-        if not killed and done >= KILL_AT * total:
+        # Not while the other organisation waits: a dead worker's resumes are taken over after two
+        # minutes, and whether the organisations take turns is another question.
+        if not killed and done >= KILL_AT * total and other is not None and other.done():
             killed = True
             await processes.kill_a_worker()
             outcome.kills.append(f"{phase}, after {done} of {total}")
             say(f"{phase}: {done} of {total}. Killed a worker; another one starts")
         await recruiter.look(phase)
-        await asyncio.sleep(2)
+        await asyncio.sleep(POLL_SECONDS)
+
+
+def killed_twice(outcome: Outcome) -> Check:
+    return Check(
+        "A worker was killed in each stage",
+        len(outcome.kills) == 2,
+        "; ".join(outcome.kills) or "none",
+    )
 
 
 # The figures
@@ -639,6 +650,7 @@ async def _check(
         f"{paid} readings of {contents} different resumes "
         f"(up to {outcome.options.at_once} more for the killed worker)",
     )
+    outcome.checks.append(killed_twice(outcome))
     waits = outcome.neighbour
     note(
         "Another organisation doesn't wait for the thousand",

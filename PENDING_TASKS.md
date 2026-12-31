@@ -278,7 +278,7 @@ A box is ticked in the PR that merges the part. Deliverables are in MASTER §14;
   - [x] C9-2 The voice, the network and live help: Q17–23, 69, 160 (ADR-0110, 0113, 0114, 0116, 0166).
   - [x] C9-3 The desktop app's checks and its release: Q117, 121–123, 127, 129, 131, 135, 136 (ADR-0111, 0112, 0115, 0163).
   - [x] C9-4 Recruiters, admins and candidates: Q36, 39, 40, 42, 44, 103, 109, 111, 112, 140, 149, 164, 165 (ADR-0121 to 0129, 0135).
-  - [ ] C9-5 Screening: Q30 done; Q31 and Q99 (a thousand resumes at once, to be repeated on a quiet PC), Q32, Q100, Q105 (ADR-0131 to 0134, 0136).
+  - [x] C9-5 Screening: Q30 to 32, Q99 (a thousand resumes at once, 14 of 14 checks on 2026-12-31), Q100, Q105 (ADR-0131 to 0134, 0136).
   - [x] C9-6 Coding answers run in a sandbox, accepted approaches, a verdict: Q13, 14, 79 (ADR-0141, 0142).
   - [x] C9-7 Comparing candidates, fairness, past candidates: Q84, 95, 102 (ADR-0143, 0144).
   - [x] C9-8 Notifications, calendar, text messages, the sending domain: Q108, 113–115 (ADR-0152 to 0154).

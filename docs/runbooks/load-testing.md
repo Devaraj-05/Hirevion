@@ -89,6 +89,7 @@ What the numbers say:
 - **The budget isn't quite kept with 50,000 candidates.** With three users who never stop, a candidate's page and the dashboard take 220 to 270 ms at p95 against a budget of 200. Nothing fails under load; pages get slower.
 - **Analytics comes from the store.** Counting takes between 1 and 2 seconds with this much data, and happens once a minute as long as nobody changes anything. A step of 30 seconds asks 16 to 42 times, so one or two counts decide its p95; the p50 shows what people usually wait.
 - **The run found a mistake in the store.** Every note somebody wrote threw the figures away, although no figure counts notes: the p50 was 827 ms with one worker and three users, and 2,745 ms with twenty. Leaving notes out (ADR-0137) also gave the other pages room: 15 to 32% more requests/s in every step.
+- **Measured again after the pauses were fixed.** The same day `hv load-resumes` found that Python's garbage collection stopped a process for 0.2 to 0.3 s about every twenty seconds (ADR-0132). Without those pauses all twelve steps gave the same figures within the usual spread, so the candidate's page and the dashboard are slow because of their queries.
 - **This PC is the limit from two workers on.** The load generator, Postgres and the API share eight processors. A production server with its own database has to be measured by itself.
 
 ## Measuring further

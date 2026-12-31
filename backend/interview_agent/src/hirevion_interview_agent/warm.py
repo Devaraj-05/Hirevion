@@ -20,6 +20,7 @@ from livekit.agents.utils.hw import get_cpu_monitor
 from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import silero
 
+from hirevion_core.steady import settle
 from hirevion_core.telemetry import Telemetry, setup_telemetry
 
 from .priority import favour_live_audio
@@ -64,3 +65,4 @@ def prewarm(process: JobProcess) -> None:
     start_telemetry()
     process.userdata["vad"] = silero.VAD.load()
     warm_up()
+    settle()  # last: a collection over all of it would stop the voice

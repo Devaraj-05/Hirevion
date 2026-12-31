@@ -22,9 +22,13 @@ def test_warm_up_loads_the_database_driver_and_the_orm() -> None:
 
 def test_prewarm_also_loads_the_voice_activity_model(monkeypatch: Any) -> None:
     monkeypatch.setattr(warm.silero.VAD, "load", staticmethod(lambda: "vad"))
+    settled: list[bool] = []
+    monkeypatch.setattr(warm, "settle", lambda: settled.append("asyncpg" in sys.modules))
     process = SimpleNamespace(userdata={})
     warm.prewarm(process)  # type: ignore[arg-type]
     assert process.userdata["vad"] == "vad"
+    # Last, with everything loaded: a full collection over it makes a hole in the voice.
+    assert settled == [True]
 
 
 def test_one_runner_waits_ready_and_a_slow_pc_gets_time_to_make_it() -> None:

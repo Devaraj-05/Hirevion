@@ -190,6 +190,48 @@ def outcome(*checks: Check) -> Outcome:
     )
 
 
+async def test_no_worker_is_killed_while_the_other_organisation_waits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What a killed worker had in hand waits two minutes for another one (ADR-0132). With the
+    other organisation's one resume among it, the check of the turns would fail for that."""
+    monkeypatch.setattr(bulk_resumes, "POLL_SECONDS", 0)
+    seen: list[str] = []
+    found, done = asyncio.Event(), 0
+
+    async def progress() -> tuple[int, int]:
+        nonlocal done
+        done += 10
+        if done == 80:
+            found.set()
+        return done, 100
+
+    async def neighbour() -> None:
+        await found.wait()
+        seen.append(f"answered at {done}")
+
+    class Fakes:
+        async def kill_a_worker(self) -> None:
+            seen.append("killed")
+
+        async def look(self, phase: str) -> None:
+            pass
+
+    fakes: Any = Fakes()
+    result = outcome()
+    result.kills.clear()
+    await bulk_resumes._until_done(progress, fakes, "reading", fakes, result, neighbour, str)
+    assert seen == ["answered at 80", "killed"]
+    assert result.kills == ["reading, after 90 of 100"]
+
+
+def test_a_run_in_which_no_worker_was_killed_proves_nothing_about_it() -> None:
+    assert bulk_resumes.killed_twice(outcome()).ok
+    one = outcome()
+    del one.kills[1]
+    assert not bulk_resumes.killed_twice(one).ok
+
+
 def test_one_failed_check_fails_the_run() -> None:
     good, bad = Check("No file is lost", True, "100"), Check("Memory", False, "900 MB")
     assert outcome(good).ok

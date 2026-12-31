@@ -39,6 +39,7 @@ from hirevion_core.interview_session.media import (
 from hirevion_core.models import Interview
 from hirevion_core.proctoring.service import ProctorEngine
 from hirevion_core.settings import load_core_settings
+from hirevion_core.steady import settle
 from hirevion_core.storage.service import StorageService, load_storage_settings
 from hirevion_vision_agent.detector import Detector, MediaPipeDetector, rgb_from_frame
 from hirevion_vision_agent.pose import MediaPipePose, PoseEstimator
@@ -112,6 +113,7 @@ def prewarm(process: JobProcess) -> None:
     # The model loads once per worker process, not per interview.
     process.userdata["detector"] = MediaPipeDetector()
     process.userdata["pose"] = load_pose()
+    settle()
 
 
 def load_pose() -> PoseEstimator | None:
