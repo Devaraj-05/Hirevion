@@ -164,7 +164,10 @@ async def world(
 async def rows(db: Database, world: World, *where: Any) -> list[ProctorEvent]:
     async with db.tenant(world.org) as session:
         found = await session.scalars(
-            select(ProctorEvent).where(*where).order_by(ProctorEvent.started_at, ProctorEvent.seq)
+            select(ProctorEvent)
+            .where(*where)
+            # The server's own events have no `seq`; ids are in the order of writing.
+            .order_by(ProctorEvent.started_at, ProctorEvent.seq, ProctorEvent.id)
         )
         return list(found.all())
 
