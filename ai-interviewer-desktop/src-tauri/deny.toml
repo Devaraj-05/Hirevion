@@ -8,14 +8,7 @@ targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-  # crypto-bigint 0.5 (via p256 0.13 in hv-security): timing variability in operations meant to
-  # be constant-time. The Windows app signs DPoP proofs only through NCrypt (the TPM or the
-  # Microsoft software KSP) and never falls back to a software key; p256 verifies public
-  # signatures and signs only in non-Windows builds (not shipped) and tests. Accepted until
-  # 2027-02-28 (osv-scanner.toml); upgrade hv-security to p256 0.14 before then (docs/STATUS.md).
-  { id = "RUSTSEC-2026-0387", reason = "the shipped Windows app signs only through NCrypt; p256 signs only in non-Windows builds and tests; p256 0.14 upgrade tracked in docs/STATUS.md" },
-]
+ignore = []
 
 [licenses]
 version = 2

@@ -25,12 +25,12 @@ fn verify_independently(proof: &str) -> (serde_json::Value, serde_json::Value) {
     let y = URL_SAFE_NO_PAD
         .decode(header["jwk"]["y"].as_str().expect("y"))
         .expect("y bytes");
-    let point = p256::EncodedPoint::from_affine_coordinates(
-        p256::FieldBytes::from_slice(&x),
-        p256::FieldBytes::from_slice(&y),
+    let point = p256::Sec1Point::from_affine_coordinates(
+        &p256::FieldBytes::try_from(x.as_slice()).expect("32 bytes"),
+        &p256::FieldBytes::try_from(y.as_slice()).expect("32 bytes"),
         false,
     );
-    let key = VerifyingKey::from_encoded_point(&point).expect("valid point");
+    let key = VerifyingKey::from_sec1_point(&point).expect("valid point");
     let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(parts[2]).expect("sig"))
         .expect("64-byte r||s");
     let signing_input = format!("{}.{}", parts[0], parts[1]);

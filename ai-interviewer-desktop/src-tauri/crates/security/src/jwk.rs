@@ -55,17 +55,16 @@ impl Jwk {
         }
         let x = b64_decode(&self.x)?;
         let y = b64_decode(&self.y)?;
-        if x.len() != 32 || y.len() != 32 {
+        let (Ok(x), Ok(y)) = (
+            p256::FieldBytes::try_from(x.as_slice()),
+            p256::FieldBytes::try_from(y.as_slice()),
+        ) else {
             return Err(SecurityError::InvalidKey(
                 "P-256 coordinates must be 32 bytes".into(),
             ));
-        }
-        let point = p256::EncodedPoint::from_affine_coordinates(
-            p256::FieldBytes::from_slice(&x),
-            p256::FieldBytes::from_slice(&y),
-            false,
-        );
-        VerifyingKey::from_encoded_point(&point)
+        };
+        let point = p256::Sec1Point::from_affine_coordinates(&x, &y, false);
+        VerifyingKey::from_sec1_point(&point)
             .map_err(|_| SecurityError::InvalidKey("the point is not on P-256".into()))
     }
 }

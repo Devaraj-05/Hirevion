@@ -1,6 +1,6 @@
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{Signature, SigningKey};
-use rand_core::OsRng;
+use p256::elliptic_curve::Generate as _;
 
 use crate::{Jwk, SecurityError};
 
@@ -30,7 +30,7 @@ pub struct SoftwareKey {
 impl SoftwareKey {
     /// A new random key from the operating system's RNG.
     pub fn generate() -> Self {
-        Self::from_signing_key(SigningKey::random(&mut OsRng))
+        Self::from_signing_key(SigningKey::generate())
     }
 
     /// Restores a key from its 32-byte big-endian private scalar.
@@ -46,7 +46,7 @@ impl SoftwareKey {
     }
 
     fn from_signing_key(key: SigningKey) -> Self {
-        let point = key.verifying_key().to_encoded_point(false);
+        let point = key.verifying_key().to_sec1_point(false);
         // An uncompressed point always has both coordinates.
         let x = point.x().map(|x| x.to_vec()).unwrap_or_default();
         let y = point.y().map(|y| y.to_vec()).unwrap_or_default();
