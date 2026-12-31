@@ -7,8 +7,21 @@ import type { Page } from "@playwright/test";
 /** What Hirevion holds itself to (PRD §94): WCAG 2.2, levels A and AA. No rule is switched off. */
 export const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+/** Waits until nothing fades or slides any more: halfway from the light look to the dark one, a
+ * button has colours that nobody chose. What runs for ever, like a spinner, isn't waited for. */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const ending = document.getAnimations().filter((one) => {
+      const end = one.effect?.getComputedTiming().endTime;
+      return one.playState === "running" && typeof end === "number" && Number.isFinite(end);
+    });
+    await Promise.all(ending.map((one) => one.finished.catch(() => undefined)));
+  });
+}
+
 /** What axe finds wrong on the page as it is now, one line per rule with the first places. */
 export async function violations(page: Page): Promise<string[]> {
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   return results.violations.map((found) => {
     const places = found.nodes.slice(0, 3).map((node) => node.target.join(" "));
