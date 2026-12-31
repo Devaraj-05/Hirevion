@@ -119,13 +119,12 @@ export async function proctored(recruiter: Person): Promise<void> {
   await expect(page.getByText("These are signals for a reviewer, not proof.")).toBeVisible();
   // The made-up camera never shows a face. That is noticed soon after the start, and goes on (now
   // and then as a new event) until the interview is over.
-  const face = page.getByRole("listitem").filter({ hasText: "Face not visible" });
-  const footage = page.getByRole("list", { name: "Footage" }).getByRole("listitem");
-  await expect(footage.first()).toBeVisible();
-  const lengths = (await footage.filter({ hasText: "Face not visible" }).allInnerTexts()).map(
-    secondsIn,
-  );
+  const face = page.getByRole("list", { name: "Face not visible" }).getByRole("listitem");
+  await expect(face.first()).toBeVisible();
+  const lengths = (await face.allInnerTexts()).map(secondsIn);
   expect(lengths.reduce((all, one) => all + one, 0)).toBeGreaterThan(180);
+  // Asked for when it was noticed: the camera's picture, and no other for something it saw.
+  await expect(face.first().getByRole("img", { name: /^Main camera at / })).toBeVisible();
   await recruiter.looksRight("what was noticed");
   await face.getByRole("button", { name: "Review", exact: true }).first().click();
   await page.getByLabel("What do you make of it?").selectOption({ label: "Not relevant" });
