@@ -50,7 +50,8 @@ export default defineConfig({
   testDir: "./e2e",
   ...(WITH_API
     ? { testMatch: "auth/**/*.spec.ts", globalSetup: "./e2e/auth/global-setup.ts" }
-    : { testIgnore: "auth/**" }),
+    : // The identity servers' and the whole path's specs have configurations of their own.
+      { testIgnore: ["auth/**", "identity/**", "whole-path/**"] }),
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
