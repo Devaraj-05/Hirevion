@@ -52,7 +52,9 @@ test("a recruiter ranks a job's resumes and reads why one ranks first", async ({
 
   await explain.click();
   const sheet = page.getByRole("dialog", { name: "Why Meera Iyer ranks #1" });
-  await expect(sheet.getByText("Builds data pipelines in Python")).toBeVisible();
+  const python = sheet.getByRole("region", { name: "Skills" }).getByRole("listitem");
+  await expect(python).toContainText("Shown");
+  await expect(python).toContainText("“Python”"); // the resume's own word for it
   await noAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("cell", { name: "Not scheduled" })).toBeVisible();

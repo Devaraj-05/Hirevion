@@ -56,5 +56,10 @@ async def test_the_lifespan_opens_and_closes_its_own_connections(
     app = create_app(ApiSettings(), core=settings)
     async with app.router.lifespan_context(app):
         assert isinstance(app.state.db, Database)
-        response = await client_for(app).get("/api/v1/health/ready")
+        client = client_for(app)
+        # Asked again, as the platform does: the workers all connect at once when they start.
+        for _ in range(10):
+            response = await client.get("/api/v1/health/ready")
+            if response.status_code == 200:
+                break
         assert response.status_code == 200

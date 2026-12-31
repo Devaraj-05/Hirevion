@@ -152,7 +152,7 @@ describe("one candidate's request", () => {
     // Nothing is sent before they have read it.
     expect(api.replyToHelp).not.toHaveBeenCalled();
     expect(box).toHaveFocus();
-    expect((box as HTMLTextAreaElement).value).toContain("Windows Settings");
+    expect((box as HTMLTextAreaElement).value).toContain("sound settings");
     await userEvent.clear(box);
     await userEvent.type(box, "Hello{Enter}");
     await waitFor(() => expect(api.replyToHelp).toHaveBeenCalledWith("h-1", "Hello"));

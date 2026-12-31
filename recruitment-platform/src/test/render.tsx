@@ -1,9 +1,10 @@
 import { TooltipProvider } from "@hirevion/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement, ReactNode } from "react";
 import { StepUpProvider } from "@/admin/step-up";
+import { AppQueryClient } from "@/data/query-client";
 import messages from "../../messages/en-IN.json";
 
 function IntlProviders({ children }: { children: ReactNode }) {
@@ -21,7 +22,7 @@ export function renderWithIntl(ui: ReactElement) {
 
 /** Also the shell's query client (no retries, so failures show at once) and step-up. */
 export function renderAdmin(ui: ReactElement) {
-  const client = new QueryClient({
+  const client = new AppQueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(

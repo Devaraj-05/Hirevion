@@ -562,7 +562,8 @@ async def test_the_end_of_a_long_answer_is_taken_with_it_when_only_its_final_tra
     """The recogniser finishes a long answer in parts. The pipeline ends the turn with the parts
     it has, so the last one was missing, and the next question was cut off when it came (the load
     test of 2026-12-31)."""
-    bridge = Bridge(view_of("q2", asked_at=NOW), says="next")
+    now = datetime.now(UTC)  # not `NOW`: in a long run that was an hour ago
+    bridge = Bridge(view_of("q2", asked_at=now), says="next")
     speaker, _, _ = speaker_for(bridge)
 
     def transcript(kind: stt.SpeechEventType, text: str, start: float) -> stt.SpeechEvent:
@@ -583,7 +584,7 @@ async def test_the_end_of_a_long_answer_is_taken_with_it_when_only_its_final_tra
 
     monkeypatch.setattr(Agent.default, "stt_node", events)
     monkeypatch.setattr(
-        AudioTimeline, "at", lambda _self, position: NOW + timedelta(seconds=5 + position)
+        AudioTimeline, "at", lambda _self, position: now + timedelta(seconds=5 + position)
     )
     passed = [e.type async for e in Interviewer(bridge, speaker).stt_node(audio(), ModelSettings())]
     speaker.transcripts.close()
@@ -591,7 +592,7 @@ async def test_the_end_of_a_long_answer_is_taken_with_it_when_only_its_final_tra
         await task
     first = bridge.heard_[0]
     assert first["text"] == "A pool keeps connections open for the workers."
-    assert first["timed"] and first["ended_at"] == NOW + timedelta(seconds=10)
+    assert first["timed"] and first["ended_at"] == now + timedelta(seconds=10)
     # The pipeline doesn't get the last part again, or it would be the next answer.
     assert passed == [
         stt.SpeechEventType.FINAL_TRANSCRIPT,

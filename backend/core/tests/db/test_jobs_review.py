@@ -203,7 +203,9 @@ async def test_creating_and_editing_a_job_asks_for_its_embedding(
                 {"org": acme.organization_id},
             )
         ).scalars()
-        asked = [p for p in payloads if p == {"action": "embed-job", "job_id": str(job_id)}]
+        # In a line of its own, not behind the job's resumes (ADR-0132).
+        wanted = {"action": "embed-job", "job_id": str(job_id), "lane": f"{job_id}:job"}
+        asked = [p for p in payloads if p == wanted]
     assert len(asked) == 2  # on creating it, and on renaming it
 
 

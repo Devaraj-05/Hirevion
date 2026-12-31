@@ -272,7 +272,9 @@ async def test_a_partial_nested_setting_changes_only_what_was_sent(
             made.template.id,
             TemplateFields(recording={"screen": False}, coding={"minutes": 30}),
         )
-        assert edited.version.recording == {"screen": False, "camera": False, "audio": True}
+        # `optional`: what a candidate may refuse (ADR-0128).
+        kept = {"camera": False, "audio": True, "optional": ["audio"]}
+        assert edited.version.recording == {"screen": False, **kept}
         assert edited.version.coding == {"enabled": True, "languages": ["sql"], "minutes": 30}
         saved = await templates.save_interview_defaults(
             session, acme, {"recording": {"camera": False}}
@@ -280,8 +282,8 @@ async def test_a_partial_nested_setting_changes_only_what_was_sent(
         again = await templates.save_interview_defaults(
             session, acme, {"recording": {"audio": False}}
         )
-        assert saved["recording"] == {"screen": True, "camera": False, "audio": True}
-        assert again["recording"] == {"screen": True, "camera": False, "audio": False}
+        assert saved["recording"] == {"screen": True, **kept}
+        assert again["recording"] == {"screen": True, **kept, "audio": False}
 
 
 async def test_saving_defaults_audits_old_and_new_and_keeps_only_what_was_set(

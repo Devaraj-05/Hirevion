@@ -39,10 +39,18 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # The turn detector's model, for HV_TURN_DETECTION=multilingual: part of the image, so a new
 # container asks no model store for anything. It leaves by os._exit, because LiveKit's native
 # library aborts while Python shuts down in the ordinary way; a failed download still fails here.
-RUN python -c "import os, livekit.plugins.silero, livekit.plugins.turn_detector.multilingual; \
-from livekit.agents import Plugin; \
-[plugin.download_files() for plugin in Plugin.registered_plugins]; \
-print('the models are here', flush=True); os._exit(0)"
+RUN python <<'EOF'
+import os
+
+import livekit.plugins.silero
+import livekit.plugins.turn_detector.multilingual
+from livekit.agents import Plugin
+
+for plugin in Plugin.registered_plugins:
+    plugin.download_files()
+print("the models are here", flush=True)
+os._exit(0)
+EOF
 ENV HF_HUB_OFFLINE=1
 USER 10001
 # The agent server's own health page: it answers 503 when the connection to LiveKit is lost.

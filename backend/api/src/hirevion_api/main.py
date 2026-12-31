@@ -2,6 +2,7 @@
 
 from importlib.metadata import version
 
+from fastapi.routing import iter_route_contexts
 from sqlalchemy.orm import configure_mappers
 
 from hirevion_api.app import create_app
@@ -11,7 +12,10 @@ from hirevion_core.telemetry import setup_telemetry
 
 
 def ready() -> None:
-    configure_mappers()  # the first query would do it, with somebody waiting
+    """What would otherwise happen with the first request, and everybody waiting for it."""
+    configure_mappers()
+    for _ in iter_route_contexts(app.routes):  # FastAPI prepares a route when it is looked at
+        pass
     settle()
 
 

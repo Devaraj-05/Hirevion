@@ -10,7 +10,7 @@ def test_select_profiles() -> None:
 
 
 def test_every_profile_is_stopped() -> None:
-    assert ALL_PROFILES == ("core", "edge", "media", "obs", "sso")
+    assert ALL_PROFILES == ("core", "edge", "media", "obs", "sso", "backup")
 
 
 def test_compose_command_uses_project_env_file_and_profiles(tmp_path: Path) -> None:

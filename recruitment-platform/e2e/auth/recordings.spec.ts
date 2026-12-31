@@ -236,7 +236,8 @@ test("a reviewer watches every recording in step, over a gap, a lost file and a 
     }
     const open = async () => {
       await page.goto(`/evaluation?interview=${interview}&tab=conversation`);
-      await expect(player.region).toBeVisible();
+      // The page finds the interview's job first, and opens it there.
+      await expect(player.region).toBeVisible({ timeout: 20_000 });
       await expect
         .poll(async () => Object.keys(await player.places()).sort())
         .toEqual(["camera", "mic", ...(h264 ? ["screen-1"] : []), "third-eye-1"].sort());

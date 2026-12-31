@@ -98,8 +98,13 @@ export function InterviewsTable({
     },
   );
   // The tab stays in the page while another is shown: it is brought up to date when opened again.
+  // A list that is only just loading is up to date, and isn't loaded twice.
   useEffect(() => {
-    if (active) void queryClient.invalidateQueries({ queryKey: interviewKeys.list });
+    if (!active) return;
+    void queryClient.invalidateQueries({
+      queryKey: interviewKeys.list,
+      predicate: (query) => query.state.data !== undefined,
+    });
   }, [active, queryClient]);
 
   function refresh() {

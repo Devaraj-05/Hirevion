@@ -177,6 +177,7 @@
   aside,
   .chrome,
   [data-print="hide"] {
+    /* biome-ignore lint/complexity/noImportantStyles: on paper this wins over every screen style */
     display: none !important;
   }
 

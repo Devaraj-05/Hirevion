@@ -237,4 +237,5 @@ async def test_applying_a_reviewed_description(
                 {"org": acme.organization_id},
             )
         ).scalars()
-        assert {"action": "embed-job", "job_id": str(job.id)} in list(payloads)
+        wanted = {"action": "embed-job", "job_id": str(job.id), "lane": f"{job.id}:job"}
+        assert wanted in list(payloads)

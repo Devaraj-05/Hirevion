@@ -4,22 +4,50 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from functools import cache, wraps
 from typing import Any, Protocol
 from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import _IncludedRouter
 from httpx import ASGITransport, AsyncClient, Request
 from redis.asyncio import Redis
+from starlette.routing import BaseRoute
 
+from hirevion_api import app as api_app
 from hirevion_api import ratelimit
-from hirevion_api.app import create_app
 from hirevion_api.auth.cookies import CSRF_COOKIE, SESSION_COOKIE
 from hirevion_api.settings import ApiSettings
 from hirevion_core.db.session import Database
 from hirevion_core.identity.sessions import create_session
 from hirevion_core.identity.settings import IdentitySettings
 from hirevion_core.ids import uuid7
+
+_create_app = api_app.create_app
+
+
+@cache
+def _prepared() -> list[BaseRoute]:
+    return [r for r in _create_app(ApiSettings()).router.routes if isinstance(r, _IncludedRouter)]
+
+
+@wraps(_create_app)
+def create_app(*args: Any, **kwargs: Any) -> FastAPI:
+    """FastAPI prepares an app's 500 routes for its first request, which takes a second or two.
+    They are the same in every app, and a request brings its own app along, so all tests share the
+    ones prepared for the first."""
+    app = _create_app(*args, **kwargs)
+    prepared = iter(_prepared())
+    app.router.routes[:] = [
+        next(prepared) if isinstance(route, _IncludedRouter) else route
+        for route in app.router.routes
+    ]
+    return app
+
+
+# Before any test module takes it from there.
+api_app.create_app = create_app
 
 BASE_URL = "http://api.hirevion.localhost"
 # The recruiter app's origin: session cookies are Secure, and state changes need this Origin.

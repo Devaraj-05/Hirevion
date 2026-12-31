@@ -170,7 +170,7 @@ test("a candidate sets a password from the invitation, sees the interview and as
 
   const candidate = await candidatePortal(browser, job, `portal passphrase ${suffix}`);
   const card = candidate.getByRole("listitem").filter({ hasText: job });
-  await expect(card.getByText("Invited")).toBeVisible();
+  await expect(card.getByText("Invited", { exact: true })).toBeVisible();
   await expect(card.getByText(/Opens in|Closes in/)).toBeVisible();
   await noAxeViolations(candidate);
 
