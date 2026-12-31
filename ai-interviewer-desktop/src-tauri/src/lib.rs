@@ -104,6 +104,7 @@ pub fn run() {
         .setup(move |app| {
             let data_dir = app.path().app_local_data_dir()?;
             let version = app.package_info().version.to_string();
+            app::journal::open(&data_dir, &format!("version {version}"));
             let state =
                 app::AppState::new(&version, &data_dir, integrity_variables, debugger_present)?;
             app.manage(state);
@@ -135,6 +136,7 @@ pub fn run() {
             app::update::update_install,
             crash::crash_report,
             crash::service_problem,
+            app::journal::problem_log,
             app::app_identity::app_check,
             app::interview::interview_request,
             app::close_guard::close_guard_live,
@@ -173,6 +175,7 @@ pub fn run() {
         app::update::update_install,
         crash::crash_report,
         crash::service_problem,
+        app::journal::problem_log,
         app::app_identity::app_check,
         app::interview::interview_request,
         app::close_guard::close_guard_live,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import rust from "../../src-tauri/src/app/interview.rs?raw";
 import { createCommands, INTERVIEW_ROUTES, type Parts } from "./commands";
 import { ApiFailure } from "./failure";
+import { openJournal } from "./journal";
 
 /**
  * The browser answers the desktop's commands: the same names, the same routes, the same errors.
@@ -23,6 +24,7 @@ const FILES = Object.fromEntries(
 );
 const files = (keep: (file: string) => boolean) => Object.keys(FILES).filter(keep);
 const inBrowser = (file: string) => file.startsWith("browser/");
+const silent = await openJournal(null);
 const parts = (over: Partial<Parts> = {}): Parts => ({
   about: { name: "Firefox 141", os: "Linux" },
   session: {} as Parts["session"],
@@ -31,6 +33,7 @@ const parts = (over: Partial<Parts> = {}): Parts => ({
   share: {} as Parts["share"],
   thirdEye: {} as Parts["thirdEye"],
   page: {} as Parts["page"],
+  journal: silent,
   ...over,
 });
 const none = new Headers();
@@ -52,6 +55,19 @@ describe("the browser's commands", () => {
       ),
     );
     expect(INTERVIEW_ROUTES).toEqual(routes);
+  });
+
+  it("notes which call failed and why, never what was in it", async () => {
+    const journal = await openJournal(null);
+    const forInterview = async () => {
+      throw new ApiFailure(409, "help-closed", "Closed", { status: 409 });
+    };
+    const { interview_request: request, problem_log: log } = createCommands(
+      parts({ session: { forInterview } as unknown as Parts["session"], journal }),
+    );
+    const args = { interviewId: "a1", action: "help_message", body: { text: "My number is 5" } };
+    await expect(request?.(args, none)).rejects.toMatchObject({ code: "help-closed" });
+    expect(await log?.({}, none)).toMatch(/ api: help_message failed: help-closed$/);
   });
 
   it("rejects like the desktop: a code, a detail and the problem's own fields", async () => {

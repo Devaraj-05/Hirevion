@@ -598,6 +598,13 @@ impl Stub {
             | InterviewAction::HelpMessage
             | InterviewAction::HelpClose
             | InterviewAction::HelpContinue => self.live_help(action, body)?,
+            InterviewAction::ProblemReport => {
+                let agreed = body.is_some_and(|body| body["agreed_to"].is_string());
+                if !agreed {
+                    return Err(CommandError::new("not-agreed", None));
+                }
+                json!({ "reference": "IV-0042-1", "kept_until": "2027-01-30T09:00:00Z" })
+            }
             InterviewAction::Complete => {
                 if let Ok(mut count) = self.answered.lock() {
                     *count = 0;

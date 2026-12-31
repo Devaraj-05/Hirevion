@@ -15,6 +15,7 @@ use hv_event_queue::{AppRules, holds_start};
 use super::app_identity::checked;
 use super::commands::scan_apps;
 use super::error::{CommandError, CommandResult};
+use super::journal::say;
 use super::state::{AppCheck, AppState, Backend};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -55,6 +56,9 @@ pub enum InterviewAction {
     HelpClose,
     /// The candidate is ready: a waiting interview goes on.
     HelpContinue,
+    /// A technical problem with the app's log, once the candidate has read it and agreed
+    /// (ADR-0174).
+    ProblemReport,
 }
 
 impl InterviewAction {
@@ -81,6 +85,7 @@ impl InterviewAction {
             Self::HelpMessage => (Method::POST, "help/messages"),
             Self::HelpClose => (Method::POST, "help/close"),
             Self::HelpContinue => (Method::POST, "help/continue"),
+            Self::ProblemReport => (Method::POST, "problem-reports"),
         }
     }
 }
@@ -205,7 +210,9 @@ pub async fn interview_request(
             )
             .await
         }
-    }?;
+    }
+    // Which call and the server's code: never what was sent or answered.
+    .inspect_err(|error| say!("api: {action:?} failed: {}", error.code))?;
     // The server's word on the third eye (a waiver already applied), for the heartbeat.
     match action {
         InterviewAction::Briefing | InterviewAction::BriefingLanguage => {
@@ -268,7 +275,7 @@ async fn apps_closed(state: &AppState, interview_id: &str) -> CommandResult<()> 
             return Ok(());
         }
     }
-    eprintln!("start: the running apps couldn't be checked twice; the interview starts");
+    say!("start: the running apps couldn't be checked twice; the interview starts");
     Ok(())
 }
 
@@ -320,6 +327,8 @@ mod tests {
             ("help_message", "help/messages"),
             ("help_close", "help/close"),
             ("help_continue", "help/continue"),
+            // Support tools (ADR-0174).
+            ("problem_report", "problem-reports"),
         ] {
             let action: InterviewAction =
                 serde_json::from_value(serde_json::json!(name)).expect("known");

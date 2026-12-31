@@ -20,6 +20,7 @@ use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 
 use super::interview::{SessionTokens, session_token};
+use super::journal::say;
 use super::services::Notify;
 
 /// The event that asks the webview for one camera frame (payload: `{ request_id }`).
@@ -143,7 +144,7 @@ pub async fn answer_all<P, A, T>(
                         release(&request.request_id);
                     }
                     if outcome != Outcome::Answered {
-                        eprintln!(
+                        say!(
                             "proctoring: snapshot {} ({}) not answered: {outcome:?}",
                             request.request_id,
                             request.kind.as_str()

@@ -756,6 +756,26 @@
       "read": "Read",
       "unread": "New answer",
       "cancel": "Back"
+    },
+    "problem": {
+      "title": "Report a technical problem",
+      "about": "Send the hiring team what the app wrote down when something went wrong. You see it before it is sent.",
+      "start": "Report a problem",
+      "body": "This helps {company} find out what went wrong. It has no part in how your interview is judged. If you need an answer now, ask a person for help instead.",
+      "shown": "This is what will be sent:",
+      "log": "The app's log",
+      "app": "App {version}, {os}",
+      "reading": "Reading the app's log…",
+      "noLog": "The app's log can't be read. Close this and try again.",
+      "agree": "Send this to {company}. They may pass it on to Hirevion, which makes this app, without my name.",
+      "send": "Send the report",
+      "sending": "Sending…",
+      "cancel": "Back",
+      "sent": "{company} has your report.",
+      "reference": "If you write or call about it, give this number:",
+      "kept": "The report is deleted on {date}.",
+      "done": "Done",
+      "copy": "Select the text below, copy it, and put it in your email to the company that invited you. Names, addresses and passwords have been taken out."
     }
   },
   "adjustment": {

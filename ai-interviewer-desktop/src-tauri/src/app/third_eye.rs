@@ -17,6 +17,7 @@ use tauri::State;
 
 use super::error::{CommandError, CommandResult};
 use super::interview::{SessionTokens, check_interview_id, send_path};
+use super::journal::say;
 use super::state::{AppState, Backend};
 
 /// White space around the code, in modules (the QR standard's quiet zone).
@@ -271,7 +272,7 @@ impl Pairings {
         if let Ok(bytes) = serde_json::to_vec(ids)
             && let Err(error) = std::fs::write(file, bytes)
         {
-            eprintln!("third eye: the pairing couldn't be saved: {error}");
+            say!("third eye: the pairing couldn't be saved: {error}");
         }
     }
 }

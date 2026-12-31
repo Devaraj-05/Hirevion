@@ -18,6 +18,8 @@ use sentry::protocol::{Context, Event, Exception, Frame, Level, Stacktrace, Valu
 use sentry::{ClientInitGuard, ClientOptions};
 use serde::Deserialize;
 
+use crate::app::journal::say;
+
 /// The GlitchTip project's DSN, fixed at build time. Absent means crash reporting is off.
 const DSN: Option<&str> = option_env!("HV_GLITCHTIP_DSN");
 /// A runaway render loop must not flood the project: this many webview reports per run.
@@ -281,6 +283,8 @@ pub fn capture_webview_error(error: &WebviewError) {
 
 #[tauri::command]
 pub fn crash_report(error: WebviewError) {
+    let kind = truncate(&error.kind, 40);
+    say!("page: {kind}: {}", truncate(&error.message, MAX_MESSAGE));
     capture_webview_error(&error);
 }
 
@@ -305,7 +309,7 @@ fn problem_line(part: &str, reason: &str) -> String {
 #[tauri::command]
 pub fn service_problem(part: String, reason: String) {
     let line = problem_line(&part, &reason);
-    eprintln!("{line}");
+    say!("{line}");
     sentry::add_breadcrumb(sentry::Breadcrumb {
         category: Some("services".into()),
         message: Some(line),

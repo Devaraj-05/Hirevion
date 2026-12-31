@@ -3,9 +3,10 @@ import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { SupportContact } from "../checks/app-list";
 import { AskForm, Conversation } from "../help/person";
+import { ProblemForm, ProblemText } from "../help/problem-form";
 import { type LiveHelp, useLiveHelp } from "../help/provider";
 import { Icon } from "./icons";
-import { Button, Notice } from "./kit";
+import { Button, Notice, TextButton } from "./kit";
 
 const FACTS = ["voice", "pace", "code", "attempt", "people"] as const;
 
@@ -60,7 +61,10 @@ export function HelpButton({
   const request = live && live.stage !== "ask" ? (live.answer?.help ?? null) : null;
   // Asking takes the whole window: its button is never below the fold.
   const [asking, setAsking] = useState(false);
-  const person = live && (request || asking);
+  const [reporting, setReporting] = useState(false);
+  const topics = live?.topics ?? [];
+  const person = live && !reporting && (request || asking);
+  const plain = !person && !reporting;
   return (
     <>
       <Button variant="quiet" className="relative gap-1.5 px-2.5" onClick={() => setOpen(true)}>
@@ -77,16 +81,29 @@ export function HelpButton({
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setAsking(false);
+          if (!next) {
+            setAsking(false);
+            setReporting(false);
+          }
         }}
       >
         <DialogContent
-          title={person ? t("person.title") : t("title")}
+          title={reporting ? t("problem.title") : person ? t("person.title") : t("title")}
           closeLabel={t("close")}
-          footer={person ? undefined : <Button onClick={() => setOpen(false)}>{t("close")}</Button>}
+          footer={plain ? <Button onClick={() => setOpen(false)}>{t("close")}</Button> : undefined}
         >
           <div className="grid gap-4 text-[0.95rem]">
-            {live && request ? (
+            {reporting ? (
+              live && topics.length > 0 ? (
+                <ProblemForm
+                  topics={topics}
+                  company={live.company}
+                  onDone={() => setReporting(false)}
+                />
+              ) : (
+                <ProblemText onDone={() => setReporting(false)} />
+              )
+            ) : live && request ? (
               <Conversation help={live} request={request} support={support} />
             ) : live && asking ? (
               <AskForm
@@ -106,6 +123,10 @@ export function HelpButton({
                   </Topic>
                 ))}
                 <Person live={live} support={support} onAsk={() => setAsking(true)} />
+                <Topic title={t("problem.title")}>{t("problem.about")}</Topic>
+                <TextButton className="w-fit" onClick={() => setReporting(true)}>
+                  {t("problem.start")}
+                </TextButton>
               </>
             )}
           </div>

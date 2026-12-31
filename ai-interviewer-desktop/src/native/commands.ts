@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type { NetworkRoom } from "../checks/network-media";
 import type { SystemCheckPayload } from "../checks/payload";
 import type { CheckResult } from "../checks/types";
+import type { ProblemReport, ProblemSent } from "../help/problem";
 import type { LiveThirdEye } from "../third-eye/pairing";
 import type { ProctoringEventDraft } from "../vision/types";
 
@@ -242,6 +243,11 @@ export const commands = {
   /** The candidate is ready to go on; the conversation stays open. */
   continueInterview: (interviewId: string) =>
     interviewRequest<HelpAnswer>(interviewId, "help_continue"),
+  /** The app's own log, personal data removed: what the candidate reads before sending it. */
+  problemLog: () => invoke<string>("problem_log"),
+  /** Sends a technical problem with the log the candidate read and agreed to send (ADR-0174). */
+  reportProblem: (interviewId: string, report: ProblemReport) =>
+    interviewRequest<ProblemSent>(interviewId, "problem_report", report),
   /** Starts the proctor session, the native monitor and recording; safe to call again. `records` is
    * the interview state's own list: Rust never captures a screen that isn't on it. */
   servicesStart: (interviewId: string, records: readonly Recorded[] | null) =>
@@ -305,7 +311,8 @@ export type InterviewAction =
   | "help_ask"
   | "help_message"
   | "help_close"
-  | "help_continue";
+  | "help_continue"
+  | "problem_report";
 
 function interviewRequest<T>(interviewId: string, action: InterviewAction, body?: unknown) {
   return invoke<T>("interview_request", { interviewId, action, body: body ?? null });

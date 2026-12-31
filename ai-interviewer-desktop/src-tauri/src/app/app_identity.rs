@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 
 use super::error::{CommandError, CommandResult};
 use super::interview::{SessionTokens, interview_path, send_path};
+use super::journal::say;
 use super::state::{AppState, Backend};
 
 /// Who the app is and how it was started.
@@ -154,7 +155,7 @@ pub async fn checked(
     match tell(session, tokens, about, interview_id, None).await {
         Ok(answer) => refusal(&answer).map_or(Ok(()), Err),
         Err(error) => {
-            eprintln!("app check: {} {:?}", error.code, error.detail);
+            say!("app check: {} {:?}", error.code, error.detail);
             Ok(())
         }
     }
@@ -171,7 +172,7 @@ pub async fn answer_questions(
 ) {
     while let Some(nonce) = questions.recv().await {
         if let Err(error) = tell(&session, &tokens, &about, &interview_id, Some(nonce)).await {
-            eprintln!("app check: {} {:?}", error.code, error.detail);
+            say!("app check: {} {:?}", error.code, error.detail);
         }
     }
 }

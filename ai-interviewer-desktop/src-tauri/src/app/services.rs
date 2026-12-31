@@ -42,6 +42,7 @@ use tokio::sync::{broadcast, watch};
 use super::app_identity::{AboutApp, answer_questions};
 use super::error::{CommandError, CommandResult};
 use super::interview::{SessionTokens, check_interview_id, session_token};
+use super::journal::say;
 use super::proctoring::{FaceEvent, StatusSnapshot, device_label, heartbeat_status};
 use super::snapshots::{CameraFrames, LiveAnswers, LivePictures, LiveTime, Release, answer_all};
 use super::third_eye::{ThirdEyeWatch, watch_third_eye};
@@ -148,7 +149,7 @@ impl ProctoringShared {
             return;
         }
         if let Err(error) = self.queue.append_all(drafts) {
-            eprintln!("proctoring: an event couldn't be queued: {error}");
+            say!("proctoring: an event couldn't be queued: {error}");
         }
     }
 
@@ -223,16 +224,16 @@ impl ProctoringShared {
 /// Deletes a finished proctor session's queue, once nothing else holds it.
 fn purge(shared: Arc<ProctoringShared>) {
     let Ok(shared) = Arc::try_unwrap(shared) else {
-        eprintln!("proctoring: the queue is still in use, so it stays on disk");
+        say!("proctoring: the queue is still in use, so it stays on disk");
         return;
     };
     match Arc::try_unwrap(shared.queue) {
         Ok(queue) => {
             if let Err(error) = queue.purge() {
-                eprintln!("proctoring: the queue couldn't be deleted: {error}");
+                say!("proctoring: the queue couldn't be deleted: {error}");
             }
         }
-        Err(_) => eprintln!("proctoring: the queue is still in use, so it stays on disk"),
+        Err(_) => say!("proctoring: the queue is still in use, so it stays on disk"),
     }
 }
 
@@ -479,7 +480,7 @@ pub(super) fn react_to(event: &UploadEvent) -> Reaction {
 /// Footage whose number was already taken is worth a line: it says a recorder counted wrong.
 fn log_renumbered(event: &UploadEvent) {
     if let UploadEvent::Renumbered { track, from, to } = event {
-        eprintln!("recording: {track} segment {from} was taken; it uploads as {to}");
+        say!("recording: {track} segment {from} was taken; it uploads as {to}");
     }
 }
 
@@ -534,13 +535,13 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
         ) {
             Ok(new) => new,
             Err(why) => {
-                eprintln!("recording: a screen segment was dropped: {why}");
+                say!("recording: a screen segment was dropped: {why}");
                 return;
             }
         };
         match self.store.put_as_new(new, &segment.bytes) {
             Ok(_) => (self.wake)(),
-            Err(error) => eprintln!(
+            Err(error) => say!(
                 "recording: {} segment {seq} couldn't be stored: {error}",
                 segment.track,
             ),
@@ -548,7 +549,7 @@ impl hv_recorder::recorder::SegmentSink for ScreenSink {
     }
 
     fn display_failed(&self, track: &str, error: &str) {
-        eprintln!("recording: {track} stopped: {error}");
+        say!("recording: {track} stopped: {error}");
         if let Some(shared) = self.proctoring.upgrade() {
             shared.set_screen_capturing(false, None);
             shared.append(vec![screen_stopped(
@@ -760,12 +761,12 @@ impl Services {
         ) {
             Ok((store, recovery)) => {
                 if recovery != hv_segment_store::Recovery::default() {
-                    eprintln!("recording: the store recovered after a crash: {recovery:?}");
+                    say!("recording: the store recovered after a crash: {recovery:?}");
                 }
                 Some(Arc::new(store))
             }
             Err(error) => {
-                eprintln!("recording: the segment store couldn't be opened: {error}");
+                say!("recording: the segment store couldn't be opened: {error}");
                 None
             }
         };
@@ -865,7 +866,7 @@ impl Services {
         if let Some(acked_through) = policy.acked_through
             && let Err(error) = queue.record_ack(acked_through)
         {
-            eprintln!("proctoring: the server's acknowledgement couldn't be saved: {error}");
+            say!("proctoring: the server's acknowledgement couldn't be saved: {error}");
         }
         let shared = Arc::new(ProctoringShared::new(
             Arc::new(queue),
@@ -900,14 +901,14 @@ impl Services {
                 match spawn_pump(shared.clone(), observations, clock.clone()) {
                     Ok(pump) => Some((handle, pump)),
                     Err(error) => {
-                        eprintln!("proctoring: the event pump couldn't start: {error}");
+                        say!("proctoring: the event pump couldn't start: {error}");
                         handle.stop();
                         None
                     }
                 }
             }
             Err(error) => {
-                eprintln!("proctoring: native monitoring couldn't start: {error}");
+                say!("proctoring: native monitoring couldn't start: {error}");
                 None
             }
         };
@@ -991,7 +992,7 @@ impl Services {
         let blob = match BlobClient::new(cfg!(debug_assertions)) {
             Ok(blob) => blob,
             Err(error) => {
-                eprintln!("proctoring: snapshots are off: {error}");
+                say!("proctoring: snapshots are off: {error}");
                 return None;
             }
         };
@@ -1133,7 +1134,7 @@ impl Services {
             let interview_id = interview_id.to_owned();
             tauri::async_runtime::spawn(async move {
                 if let Err(error) = uploader.run(&interview_id, stop_receiver).await {
-                    eprintln!("recording: the uploader stopped: {error}");
+                    say!("recording: the uploader stopped: {error}");
                 }
             })
         };
@@ -1213,7 +1214,7 @@ impl Services {
             Ok(Err(error)) => error,
             Err(error) => error.to_string(),
         };
-        eprintln!("recording: the screen recorder couldn't start: {failure}");
+        say!("recording: the screen recorder couldn't start: {failure}");
         if let Some(shared) = proctoring {
             shared.set_screen_capturing(false, None);
             shared.append(vec![screen_stopped(
@@ -1343,11 +1344,11 @@ impl Services {
                         if let Some(store) = store.filter(|_| !records_again) {
                             match store.forget_interview(&interview_id) {
                                 Ok(_) => tokens.forget(&interview_id),
-                                Err(error) => eprintln!("recording: the key couldn't be dropped: {error}"),
+                                Err(error) => say!("recording: the key couldn't be dropped: {error}"),
                             }
                         }
                     }
-                    Err(error) => eprintln!("recording: the upload stopped: {error}"),
+                    Err(error) => say!("recording: the upload stopped: {error}"),
                 },
                 _ = stop.wait_for(|stopped| *stopped) => {}
                 _ = drain.stop.wait_for(|stopped| *stopped) => {}
@@ -1370,7 +1371,7 @@ impl Services {
         let pending = match store.interviews_with_pending() {
             Ok(pending) => pending,
             Err(error) => {
-                eprintln!("recording: the pending interviews couldn't be listed: {error}");
+                say!("recording: the pending interviews couldn't be listed: {error}");
                 return;
             }
         };
@@ -1388,7 +1389,7 @@ impl Services {
             });
             match self.recording_uploader(session, store.clone()) {
                 Ok(uploader) => self.spawn_drain(&interview_id, uploader),
-                Err(error) => eprintln!("recording: the uploader couldn't be built: {error}"),
+                Err(error) => say!("recording: the uploader couldn't be built: {error}"),
             }
         }
     }

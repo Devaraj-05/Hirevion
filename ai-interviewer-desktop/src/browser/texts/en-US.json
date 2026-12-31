@@ -110,6 +110,14 @@
         "reasons": {
           "computer": "The browser or my computer"
         }
+      },
+      "problem": {
+        "about": "Send the hiring team what this page wrote down when something went wrong. You see it before it is sent.",
+        "log": "This page's log",
+        "app": "{version}, {os}",
+        "reading": "Reading this page's log…",
+        "noLog": "This page's log can't be read. Close this and try again.",
+        "agree": "Send this to {company}. They may pass it on to Hirevion, which makes this page, without my name."
       }
     }
   }

@@ -8,6 +8,7 @@ import {
   deviceKey,
   openDatabase,
 } from "./database";
+import { openJournal } from "./journal";
 import { Page } from "./page";
 import { Recordings } from "./recordings";
 import { ScreenShare } from "./screen-share";
@@ -69,6 +70,8 @@ export async function startBrowser(): Promise<Browser> {
   });
   const session = new BrowserSession(api, about, origin);
   const notes = databaseNotes(database);
+  const journal = await openJournal(notes);
+  journal.note(`page: started, ${about.name} on ${about.os}`);
   const bus = new Bus();
   const page = new Page();
   const share = new ScreenShare();
@@ -119,7 +122,16 @@ export async function startBrowser(): Promise<Browser> {
       });
     });
   current = {
-    commands: createCommands({ about, session, recordings, services, share, thirdEye, page }),
+    commands: createCommands({
+      about,
+      session,
+      recordings,
+      services,
+      share,
+      thirdEye,
+      page,
+      journal,
+    }),
     bus,
     page,
     share,

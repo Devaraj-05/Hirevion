@@ -8,6 +8,7 @@ pub mod close_guard;
 pub mod commands;
 pub mod error;
 pub mod interview;
+pub mod journal;
 pub mod network_check;
 mod proctoring;
 pub mod service_commands;

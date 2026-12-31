@@ -106,7 +106,7 @@ export function AskForm({
   );
 }
 
-function Choice({
+export function Choice({
   legend,
   name,
   value,

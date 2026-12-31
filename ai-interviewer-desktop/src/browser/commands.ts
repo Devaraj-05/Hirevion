@@ -3,6 +3,7 @@ import type { Codec, Container } from "../recording/formats";
 import type { ProctoringEventDraft } from "../vision/types";
 import { computerChecks, lookAtComputer, screenCheck } from "./checks";
 import { ApiFailure, asCommandError, codeOf, failure } from "./failure";
+import type { Journal } from "./journal";
 import { measureUpload, PIECE_TIMEOUT_MS } from "./network-upload";
 import type { Page } from "./page";
 import type { Recordings } from "./recordings";
@@ -28,6 +29,7 @@ export interface Parts {
   share: ScreenShare;
   thirdEye: ThirdEye;
   page: Page;
+  journal: Journal;
 }
 
 /** The interview calls (contract interview-session), as in `src-tauri/src/app/interview.rs`. */
@@ -55,6 +57,7 @@ export const INTERVIEW_ROUTES: Readonly<
   help_message: ["POST", "help/messages"],
   help_close: ["POST", "help/close"],
   help_continue: ["POST", "help/continue"],
+  problem_report: ["POST", "problem-reports"],
 };
 
 const NO_APPS: AppsToClose = { blocked: [], background: [], open: [] };
@@ -69,7 +72,7 @@ function bytesOf(args: Args): Uint8Array<ArrayBuffer> {
 const TRACKS: readonly string[] = ["camera", "mic"];
 
 export function createCommands(parts: Parts): Record<string, Command> {
-  const { session, recordings, services, share, thirdEye, page, about } = parts;
+  const { session, recordings, services, share, thirdEye, page, about, journal } = parts;
   const named = (args: Args) => args as Record<string, unknown>;
   const interviewOf = (args: Args) => checkInterviewId(named(args).interviewId);
 
@@ -79,12 +82,18 @@ export function createCommands(parts: Parts): Record<string, Command> {
     if (!route) throw failure("invalid-action");
     const [method, path] = route;
     const body = named(args).body ?? undefined;
-    const answer = await session.forInterview<unknown>(
-      interviewId,
-      method,
-      `interviews/${interviewId}/${path}`,
-      body === undefined ? {} : { body },
-    );
+    const answer = await session
+      .forInterview<unknown>(
+        interviewId,
+        method,
+        `interviews/${interviewId}/${path}`,
+        body === undefined ? {} : { body },
+      )
+      .catch((error: unknown) => {
+        // Which call and the server's code: never what was sent or answered.
+        journal.note(`api: ${String(named(args).action)} failed: ${codeOf(error)}`);
+        throw error;
+      });
     if (path.startsWith("briefing")) thirdEye.noteMode(interviewId, answer);
     if (path === "start" || path === "session") {
       thirdEye.noteMode(interviewId, (answer as { state?: unknown } | null)?.state);
@@ -112,7 +121,12 @@ export function createCommands(parts: Parts): Record<string, Command> {
     // A page is always the released one: the server sent it just now.
     release_check: async () => ({ status: "ok" }),
     update_install: async () => ({ status: "up-to-date", version: null }),
-    crash_report: async () => null,
+    crash_report: async (args) => {
+      const error = named(args).error as { kind?: unknown; message?: unknown } | undefined;
+      journal.note(`page: ${String(error?.kind)}: ${String(error?.message)}`);
+      return null;
+    },
+    problem_log: async () => journal.text(),
     sign_in: async (args) => {
       const result = await session.signIn(String(named(args).email), String(named(args).password));
       if (result.status === "ok") void resume();
@@ -183,6 +197,7 @@ export function createCommands(parts: Parts): Record<string, Command> {
     },
     service_problem: async (args) => {
       console.warn("interview:", named(args).part, named(args).reason);
+      journal.note(`services: ${String(named(args).part)}: ${String(named(args).reason)}`);
       return null;
     },
     proctoring_set_devices: async (args) => {

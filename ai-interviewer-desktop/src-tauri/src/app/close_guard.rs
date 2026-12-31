@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, Runtime};
 
 use super::AppState;
+use super::journal::say;
 
 /// How long a page has to answer a close request before the next request closes the window.
 pub const UNANSWERED: Duration = Duration::from_secs(3);
@@ -113,7 +114,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
     if guard.on_close_requested(Instant::now()) == CloseDecision::Ask {
         api.prevent_close();
         if let Err(error) = window.emit(CLOSE_REQUESTED_EVENT, ()) {
-            eprintln!("close guard: couldn't ask the page: {error}");
+            say!("close guard: couldn't ask the page: {error}");
         }
         return;
     }
