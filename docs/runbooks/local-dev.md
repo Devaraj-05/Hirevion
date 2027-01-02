@@ -1030,5 +1030,6 @@ required), and Bandit, `pytest-cov` and `pip-licenses` come with `uv sync`.
 | `https://…hirevion.localhost` shows a certificate warning | Run `uv run hv trust-ca` again and restart the browser. |
 | A Python/Node tool can't resolve `*.hirevion.localhost` | Run `uv run hv hosts`. |
 | A page suddenly answers 502 or "connection refused", and nothing is in the web server's output | Node itself may have crashed. Node 24.15.0 did so on Windows three times in the signed-in browser suite (exit code `0xC0000409`, January 2027); the whole suite ran on 24.24.0 without a crash. Update Node: `node --version` shows yours. |
+| Resumes stay unread and the worker's log says "nemotron's model is down (400)" | NVIDIA's embedding model has an outage (seen on 2 January 2027). Each resume is tried again up to five times, ten minutes or more apart. If it lasts, set `HV_AI_EMBEDDING_PROVIDER=openrouter` in `.env` and restart the API and the worker: the stored vectors are made again on their own. |
 | Docker runs out of memory | `%UserProfile%\.wslconfig` sets 10 GB for Docker (`[wsl2]` / `memory=10GB`). Stop `--obs` services when you don't need them. |
 | You want a clean slate | `uv run hv reset`, then `uv run hv up`. |

@@ -51,6 +51,8 @@ KEEP_ALIVE_SECONDS = 300.0
 every answer waited for a new one (product audit Q22, ADR-0113)."""
 WARM_EVERY_SECONDS = 45.0
 WARM_TIMEOUT = 5.0
+# What NVIDIA's API says, with a 400, while one of its models is down.
+NVIDIA_DOWN = "DEGRADED function cannot be invoked"
 EMBEDDING_BATCH = 100
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 GUARD = (
@@ -319,6 +321,10 @@ class OpenAICompatible:
                 raise AiUnavailable(f"{self.provider} needs credit (402)") from error
             if error.status_code == 429 or error.status_code >= 500:
                 raise AiUnavailable(f"{self.provider} answered {error.status_code}") from error
+            if error.status_code == 400 and NVIDIA_DOWN in str(error.body):
+                # An outage dressed as a refusal: as one, each resume sent meanwhile would fail
+                # for good instead of being read once the model is back.
+                raise AiUnavailable(f"{self.provider}'s model is down (400)") from error
             raise AiRequestError(
                 f"{self.provider} refused the request ({error.status_code})"
             ) from error

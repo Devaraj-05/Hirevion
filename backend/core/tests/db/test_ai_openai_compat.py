@@ -201,6 +201,17 @@ async def test_two_invalid_replies_give_up(
         (httpx.Response(429, json={"error": {"message": "slow down"}}), AiUnavailable),
         (httpx.Response(400, json={"error": {"message": "bad request"}}), AiRequestError),
         (httpx.Response(401, json={"error": {"message": "bad key"}}), AiRequestError),
+        (  # NVIDIA's answer while one of its models is down (2027-01-02)
+            httpx.Response(
+                400,
+                json={
+                    "status": 400,
+                    "title": "Bad Request",
+                    "detail": "Function id 'x': DEGRADED function cannot be invoked",
+                },
+            ),
+            AiUnavailable,
+        ),
         (httpx.ReadTimeout("slow"), AiUnavailable),
     ],
 )
