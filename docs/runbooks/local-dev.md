@@ -1029,5 +1029,6 @@ required), and Bandit, `pytest-cov` and `pip-licenses` come with `uv sync`.
 | ClamAV stays "starting" | The first start downloads about 300 MB of signatures. Wait, then `uv run hv logs clamav`. |
 | `https://…hirevion.localhost` shows a certificate warning | Run `uv run hv trust-ca` again and restart the browser. |
 | A Python/Node tool can't resolve `*.hirevion.localhost` | Run `uv run hv hosts`. |
+| A page suddenly answers 502 or "connection refused", and nothing is in the web server's output | Node itself may have crashed. Node 24.15.0 did so on Windows three times in the signed-in browser suite (exit code `0xC0000409`, January 2027); the whole suite ran on 24.24.0 without a crash. Update Node: `node --version` shows yours. |
 | Docker runs out of memory | `%UserProfile%\.wslconfig` sets 10 GB for Docker (`[wsl2]` / `memory=10GB`). Stop `--obs` services when you don't need them. |
 | You want a clean slate | `uv run hv reset`, then `uv run hv up`. |

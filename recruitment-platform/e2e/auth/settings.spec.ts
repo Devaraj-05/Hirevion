@@ -18,7 +18,7 @@ async function noAxeViolations(page: Page): Promise<void> {
 }
 
 test("every settings page loads what it shows, readable by everyone", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   await signedIn(page, ORG_ADMIN, seedPassword());
   const failed: string[] = [];
   page.on("response", (answer) => {

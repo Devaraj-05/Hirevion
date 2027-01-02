@@ -7,7 +7,8 @@ Everything here needs your accounts, your money, a real device, a real person or
 1. **ElevenLabs key.** The main checkout's `.env` doesn't have it yet. In `D:\Deva\Hirevion` run `npx -y @elevenlabs/cli@latest onboard connect`. Without it the interviewer speaks with the backup voice.
 2. **New keys.** Run `uv run hv env-sync`. It makes the keys that are missing. **Keep a copy of `HV_BACKUP_KEY` and `HV_PROTECTED_DETAILS_KEY` somewhere else:** without them no backup and no protected answer can be read again.
 3. **File storage.** Run `uv run hv storage-init` once more (a new rule for browser uploads), and restart the gateway.
-4. **Code runner.** Run `uv run hv code-images` once. `uv run hv code-runner` must be running whenever candidates run code.
+4. **Node.** Update Node 24 to 24.24.0 or newer. The installed 24.15.0 crashed on Windows while pages were open, and later versions have security fixes.
+5. **Code runner.** Run `uv run hv code-images` once. `uv run hv code-runner` must be running whenever candidates run code.
 
 ## 2. Before the first real candidate
 
