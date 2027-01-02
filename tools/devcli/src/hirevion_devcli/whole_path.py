@@ -209,11 +209,23 @@ def build_commands(pnpm: str) -> list[tuple[str, list[str]]]:
     ]
 
 
+# LiveKit's WebRTC library says these at level ERROR in a call that works: it tries every network
+# adapter of the computer, also those that lead nowhere, and compares what both sides offer.
+USUAL = re.compile(
+    r"libwebrtc:.*("
+    r"\(stun_port\.cc:\d+\): .*(failed with error \d+|Binding request timed out)"
+    r"|BUNDLE group contains a codec collision"
+    r"|Inconsistent congestion control feedback types)"
+)
+
+
 def troubles(log: str) -> list[str]:
     """What a program wrote about itself that nobody expected: its errors, one line for each."""
     found: list[str] = []
     lines = log.splitlines()
     for at, line in enumerate(lines):
+        if USUAL.search(line):
+            continue
         if re.search(r"\b(ERROR|CRITICAL)\b", line):
             found.append(line.strip()[:300])
         elif line.startswith("Traceback (most recent call last)"):

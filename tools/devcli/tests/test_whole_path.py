@@ -115,6 +115,33 @@ def test_an_error_in_a_programs_log_is_told_once() -> None:
     assert troubles("INFO: no errors\nWARNING: an ERRORLESS day") == []
 
 
+WEBRTC = "ERROR livekit libwebrtc:67:libwebrtc::imp::peer_connection_factory - "
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "(stun_port.cc:324): Port[a]: UDP send of 20 bytes to host x failed with error 10049",
+        "(stun_port.cc:124): Binding request timed out from 172.25.176.x:50317 (2)",
+        "(sdp_offer_answer.cc:575): A BUNDLE group contains a codec collision between {a} and {b}",
+        "(sdp_offer_answer.cc:5511): Warning: Inconsistent congestion control feedback types",
+    ],
+)
+def test_what_webrtc_says_of_a_working_call_is_no_error(said: str) -> None:
+    assert troubles(WEBRTC + said) == []
+
+
+def test_anything_else_webrtc_calls_an_error_is_told() -> None:
+    for said in (
+        "(sdp_offer_answer.cc:3100): Failed to set remote audio description send parameters",
+        "(stun_port.cc:200): UDP socket creation failed",
+    ):
+        assert troubles(WEBRTC + said) == [WEBRTC + said]
+    # The same words from a program of ours are ours to look at.
+    ours = "ERROR hirevion_core.mail Binding request timed out"
+    assert troubles(ours) == [ours]
+
+
 # The made-up set
 
 

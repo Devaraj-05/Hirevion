@@ -287,9 +287,9 @@ export async function forget(admin: Person, candidate: Person, recruiter: Person
   // Nobody finds them any more, not in the job and not by their name.
   await recruiter.page.goto("/evaluation");
   await expect(heading(recruiter.page)).toHaveText("Evaluation");
-  await recruiter.page.getByRole("button", { name: "Search candidates" }).click();
+  await recruiter.page.getByRole("button", { name: "Search", exact: true }).click();
   await recruiter.page.getByRole("combobox").fill(best.name);
-  await expect(recruiter.page.getByRole("dialog")).toContainText("Nobody found");
+  await expect(recruiter.page.getByRole("dialog")).toContainText("Nothing found");
   await recruiter.picture("nobody by that name");
   await recruiter.page.keyboard.press("Escape");
   await expect(recruiter.page.getByRole("main")).not.toContainText(best.name);
