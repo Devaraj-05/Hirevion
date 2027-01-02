@@ -100,6 +100,15 @@ export const ANSWERS: Record<string, Answer> = {
   "interview_request:network_room": { ok: { livekit_url: null, token: null, room: null } },
   "interview_request:consents": { ok: { id: "consent", complete: true, missing: [] } },
   "interview_request:system_checks": { ok: { id: "checks", passed: true, failed_mandatory: [] } },
+  problem_log: {
+    ok: [
+      "2027-01-01T09:00:00.000Z app: started, version 0.2.0",
+      `2027-01-01T09:12:41.250Z recording: screen-1 stopped: ${"device lost ".repeat(12)}`,
+    ].join("\n"),
+  },
+  "interview_request:problem_report": {
+    ok: { reference: "IV-0042-1", kept_until: "2027-01-31T09:00:00Z" },
+  },
   "interview_request:help": {
     ok: {
       help: null,

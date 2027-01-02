@@ -207,6 +207,24 @@ test("an interview, with a reload and a lost connection in the middle", async ({
   await offline(context, false);
   await expect.poll(() => held("camera"), { timeout: 90_000 }).toBeGreaterThan(arrived);
 
+  // What went wrong is written down through the reload, and goes as it was read, or not at all.
+  await press(page, "Help");
+  await press(page, "Report a problem");
+  const log = page.getByRole("log", { name: "This page's log" });
+  await expect(log).toContainText("page: started");
+  const read = (await log.innerText()).split("\n").slice(1).join("\n");
+  expect(read.match(/page: started/g)).toHaveLength(2);
+  expect(read).not.toContain("example.test");
+  await expect(page.getByRole("button", { name: "Send the report" })).toBeDisabled();
+  expect(service.reported).toBeNull();
+  await page.getByRole("dialog").getByRole("checkbox").check();
+  await press(page, "Send the report");
+  await expect(page.getByText("IV-0042-1")).toBeVisible();
+  expect(service.reported).toMatchObject({ agreed_to: "1", client: "browser", log: read });
+  await press(page, "Done");
+  // Not with Escape: Firefox takes that key to leave the full screen.
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+
   // The end: the page says when it may be closed, and it is right.
   await press(page, "End interview");
   const endedAt = Date.now();

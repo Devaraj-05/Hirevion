@@ -49,6 +49,14 @@ async function signIn(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+async function report(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  await page.getByRole("button", { name: "Report a problem" }).click();
+  await expect(page.getByRole("log", { name: "The app's log" })).toContainText("screen-1 stopped");
+  // The button that was pressed is gone: the keyboard stays in the window all the same.
+  await expect(page.locator('[role="dialog"]:focus, [role="dialog"] :focus')).toHaveCount(1);
+}
+
 interface Case {
   name: string;
   native?: Record<string, Answer>;
@@ -86,6 +94,7 @@ const SCREENS: Record<FlowState["screen"], Case[]> = {
   ],
   "sign-in": [
     { name: "empty", shows: /Sign in to your interview/ },
+    { name: "the app's log to copy", shows: /put it in your email/, open: report },
     {
       name: "refused",
       shows: /password/,
@@ -126,6 +135,28 @@ const SCREENS: Record<FlowState["screen"], Case[]> = {
   ],
   interviews: [
     { name: "one open", shows: /assigned to you/, open: signIn },
+    {
+      name: "a technical problem to report",
+      shows: /This is what will be sent/,
+      open: async (page) => {
+        await signIn(page);
+        await expect(heading(page)).toBeVisible();
+        await report(page);
+        await expect(page.getByRole("button", { name: "Send the report" })).toBeDisabled();
+      },
+    },
+    {
+      name: "a technical problem reported",
+      shows: /IV-0042-1/,
+      open: async (page) => {
+        await signIn(page);
+        await expect(heading(page)).toBeVisible();
+        await report(page);
+        await page.getByRole("checkbox").check();
+        await page.getByRole("button", { name: "Send the report" }).click();
+        await expect(page.getByText("IV-0042-1")).toBeVisible();
+      },
+    },
     {
       name: "none",
       shows: /No interviews right now/,
@@ -222,7 +253,13 @@ for (const [screen, cases] of Object.entries(SCREENS)) {
       await withNative(page, native);
       await page.goto("/");
       await open?.(page);
-      if (name !== "checking" && name !== "loading") await expect(heading(page)).toHaveCount(1);
+      const window = page.getByRole("dialog");
+      if (await window.count()) {
+        // An open window hides the page behind it, so its own title says where somebody is.
+        await expect(window).toHaveAccessibleName(/\w/);
+      } else if (name !== "checking" && name !== "loading") {
+        await expect(heading(page)).toHaveCount(1);
+      }
       await expect(page.locator("body")).toContainText(shows);
       await inEveryLook(page);
     });

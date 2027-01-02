@@ -106,6 +106,8 @@ export class InterviewService {
   readonly keys = new Set<string>();
   readonly problems: string[] = [];
   consents: Record<string, unknown> | null = null;
+  /** The technical problem the candidate reported, as it arrived. */
+  reported: Record<string, unknown> | null = null;
   checks: { results: { check: string; status: string; value?: string | null }[] } | null = null;
   status: "invited" | "in_progress" | "completed" = "invited";
   starts = 0;
@@ -377,6 +379,9 @@ export class InterviewService {
       case "complete":
         this.status = "completed";
         return { state: this.state() };
+      case "problem-reports":
+        this.reported = call.body;
+        return (ANSWERS["interview_request:problem_report"] as { ok: unknown }).ok;
       case "help":
         return (ANSWERS["interview_request:help"] as { ok: unknown }).ok;
       default:
