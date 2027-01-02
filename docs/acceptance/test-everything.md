@@ -10,6 +10,12 @@ One hiring story from beginning to end on your own PC, with the real AI and the 
 
 **From scratch** means a new recruiter, a new job and new candidates. You don't need to delete anything. `hv reset` would delete everything for good.
 
+**Settings, in this order.** Replace `.env` first if you have a newer copy; whatever you change before that is lost. Then open it with `notepad .env` and check:
+
+- `ELEVENLABS_API_KEY` is there. Without it another voice speaks, and `hv doctor` leaves the line out without a warning.
+- `HV_AI_EMBEDDING_PROVIDER=openrouter` while NVIDIA's embedding service is down, as on 2 January 2027. Otherwise every resume stays unread. What was read before is converted by itself.
+- OpenRouter has some credit. Scanned resumes need it.
+
 Once, in PowerShell in `D:\Deva\Hirevion`:
 
 ```powershell
@@ -25,7 +31,7 @@ uv run hv doctor
 uv run hv voice-check
 ```
 
-- `doctor` should say `ok` for openrouter, nemotron, deepgram and elevenlabs. Gemini isn't used.
+- `doctor` should list openrouter, nemotron, deepgram and elevenlabs, each with `ok`. Gemini isn't used and may fail.
 - `voice-check` writes one spoken sentence to a file and says who spoke. It should be ElevenLabs.
 
 Then these five, each in its own PowerShell window, and leave them open:
@@ -133,6 +139,7 @@ It is ready a few minutes after the end.
 ## When something is wrong
 
 - **Nothing moves** (a resume stays unread, no email, no evaluation): look at window 1. The last red lines say why.
+- **A page suddenly says 502:** Node.js 24.15.0 sometimes crashes on Windows. Start window 2 again. Version 24.24.0 ran a whole test suite without that.
 - **The interviewer doesn't speak:** window 3 must say `registered worker`.
 - **The voice isn't Monika's:** window 3 says why, for example that the plan's credits are used up.
 - **"Too many attempts":** `uv run hv reset-limits`.
